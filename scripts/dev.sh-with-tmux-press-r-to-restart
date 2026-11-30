@@ -1,0 +1,75 @@
+#!/bin/bash
+# Run everything manually (no Docker):  ./dev.sh        -> http://localhost:9999
+# Needs: node 20+, a recent Rust toolchain.
+#
+# tmux controls:
+#   r       = restart dev.sh
+#   Ctrl+C  = stop dev.sh and close the tmux session
+#   Ctrl+B, d = detach and leave it running
+#
+# Works with both:
+#   ./dev.sh
+#   bash dev.sh
+
+# ============================================================
+# TMUX SESSION MANAGER
+# ============================================================
+
+# Get the absolute path to this script.
+SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+
+# If we're not already inside tmux, create or attach to our session.
+if [ -z "$TMUX" ]; then
+  SESSION="admindash4"
+
+  # Attach to the existing session if it already exists.
+  if tmux has-session -t "$SESSION" 2>/dev/null; then
+    exec tmux attach-session -t "$SESSION"
+  fi
+
+  # Create a new session running this script through Bash.
+  tmux new-session -d -s "$SESSION" "bash '$SCRIPT'"
+
+  # --------------------------------------------------------
+  # PLAIN r: restart the current pane's command.
+  # --------------------------------------------------------
+
+  # Uncomment this line to use plain r.
+  tmux bind-key -n r respawn-pane -k
+
+  # Alternative: Ctrl+B, then r.
+  # Uncomment this and comment out the plain r binding above.
+  # tmux bind-key r respawn-pane -k
+
+  # Close the pane when dev.sh exits.
+  tmux set-option -t "$SESSION" remain-on-exit off
+
+  # Set the tmux window title.
+  tmux set-window-option -t "$SESSION" automatic-rename off
+  tmux rename-window -t "$SESSION" "@@@ r=restart, ctrl+c=close @@@"
+
+  # Attach to the new session.
+  exec tmux attach-session -t "$SESSION"
+fi
+
+# ============================================================
+# YOUR ORIGINAL DEV SCRIPT
+# ============================================================
+
+set -e
+cd "$(dirname "$0")"
+./scripts/check-icons.sh
+ROOT="$PWD"
+(cd frontend && { [ -d node_modules ] || npm install; } && npm run build)
+# rebuild the frontend in the background whenever you edit it; DEV=1 re-reads inlined CSS/JS per request
+(cd frontend && npm run watch >/dev/null 2>&1) &
+WATCH=$!
+trap 'kill "$WATCH" 2>/dev/null' EXIT
+cd backend
+
+# HMR WORKAROUND
+cargo clean # To Emulate HMR/Dioxus and catch icon changes.
+#DEV=1 DATA_DIR="$ROOT/data" STATIC_DIR="$ROOT/frontend/dist" PORT="${PORT:-9999}" bacon run # <-- doesnt catch my changes to label/blah.rs!!
+DEV=1 DATA_DIR="$ROOT/data" STATIC_DIR="$ROOT/frontend/dist" PORT="${PORT:-9999}" cargo run # <-- Works perfect
+
+

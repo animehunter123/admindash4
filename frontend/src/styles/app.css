@@ -1,0 +1,1814 @@
+/* CRITICAL CSS - inlined into every page's <head>. Keep it small: shell, search, basics. */
+/* System font stack only — no web fonts, no CDN (the app works offline). */
+
+/* ---- themes (v3 §3 + v3.1 §1): 10 themes, CSS custom properties only ---- */
+/* Tokens every theme defines: bg, surface, border, text, muted, accent,
+ * accent-text, hover, good, bad, mark, shadow. Shared aliases live on
+ * :root: --panel (= --surface, used by panels.css), --danger (= --bad),
+ * --radius (12px cards). `dark` is the default: :root carries the dark
+ * tokens, and the inline <head> script in layout.rs sets data-theme
+ * from the cookie before paint (falling back to the OS preference), so
+ * a page without data-theme still paints dark. The two
+ * prefers-color-scheme blocks below only matter with JS disabled. */
+:root {
+  --panel: var(--surface);
+  --danger: var(--bad);
+  --radius: 12px;
+  --bg: #0f1116; --surface: #181b22; --border: #2a2f3a; --text: #e8eaee; --muted: #8b93a3;
+  --accent: #5b8cff; --accent-text: #0b0d12; --hover: #202638; --good: #34c77b; --bad: #ff6b6b;
+  --mark: #6b5a12; --shadow: 0 8px 24px rgba(0, 0, 0, .5); color-scheme: dark;
+}
+[data-theme="dark"] {
+  --bg: #0f1116; --surface: #181b22; --border: #2a2f3a; --text: #e8eaee; --muted: #8b93a3;
+  --accent: #5b8cff; --accent-text: #0b0d12; --hover: #202638; --good: #34c77b; --bad: #ff6b6b;
+  --mark: #6b5a12; --shadow: 0 8px 24px rgba(0, 0, 0, .5); color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #f5f6f8; --surface: #fff; --border: #dde1e8; --text: #1b1f27; --muted: #6a7280;
+  --accent: #2f6fed; --accent-text: #fff; --hover: #eaf0fe; --good: #1e9e5a; --bad: #d63b3b;
+  --mark: #ffe58a; --shadow: 0 8px 24px rgba(27, 31, 39, .12); color-scheme: light;
+}
+[data-theme="ocean"] {
+  --bg: #0a1622; --surface: #102636; --border: #1e3a4d; --text: #dceef7; --muted: #7fa3b5;
+  --accent: #38bdf8; --accent-text: #06202e; --hover: #16374a; --good: #2dd4a7; --bad: #fb7185;
+  --mark: #5a4a12; --shadow: 0 8px 24px rgba(0, 0, 0, .5); color-scheme: dark;
+}
+[data-theme="forest"] {
+  --bg: #0d1a12; --surface: #14261b; --border: #23402e; --text: #e2f0e4; --muted: #8aa895;
+  --accent: #4ade80; --accent-text: #0a1f12; --hover: #1d3a28; --good: #4ade80; --bad: #f87171;
+  --mark: #5a4a12; --shadow: 0 8px 24px rgba(0, 0, 0, .5); color-scheme: dark;
+}
+[data-theme="sunset"] {
+  --bg: #1d1210; --surface: #2a1a16; --border: #4a2c24; --text: #f7e8e0; --muted: #c09a8a;
+  --accent: #fb923c; --accent-text: #2a1005; --hover: #3d241c; --good: #a3e635; --bad: #f87171;
+  --mark: #6b4a12; --shadow: 0 8px 24px rgba(0, 0, 0, .5); color-scheme: dark;
+}
+[data-theme="lavender"] {
+  --bg: #f3f0fa; --surface: #fff; --border: #ddd5f0; --text: #2a2438; --muted: #7a7090;
+  --accent: #8b5cf6; --accent-text: #fff; --hover: #ede8fb; --good: #16a34a; --bad: #dc2626;
+  --mark: #ffe58a; --shadow: 0 8px 24px rgba(42, 36, 56, .12); color-scheme: light;
+}
+[data-theme="solar"] {
+  --bg: #fdf6e3; --surface: #eee8d5; --border: #d3c9a8; --text: #586e75; --muted: #93a1a1;
+  --accent: #268bd2; --accent-text: #fdf6e3; --hover: #e3dcc3; --good: #859900; --bad: #dc322f;
+  --mark: #ffe58a; --shadow: 0 8px 24px rgba(88, 110, 117, .18); color-scheme: light;
+}
+[data-theme="mono"] {
+  --bg: #141414; --surface: #1e1e1e; --border: #333; --text: #e5e5e5; --muted: #9a9a9a;
+  --accent: #d4d4d4; --accent-text: #141414; --hover: #2a2a2a; --good: #8fbc8f; --bad: #d08a8a;
+  --mark: #555; --shadow: 0 8px 24px rgba(0, 0, 0, .55); color-scheme: dark;
+}
+/* ---- glass themes (v3.1 §1): Liquid Glass, after the CodePen
+ * "Responsive Dashboard with Sliders and Music Player" (ecemgo).
+ * No images: the page backdrop is a layered CSS gradient (radial
+ * blobs + linear wash) stored in --bg itself, so `body { background:
+ * var(--bg) }` paints it. Surfaces are translucent rgba + the
+ * backdrop blur below, 1px translucent-white borders, 15px radius
+ * (--radius override) and the CodePen's inset-highlight shadow.
+ * Every token the other 8 themes define is defined here too, so the
+ * variable system restyles shell, sidebar, top bar, cards, board,
+ * kanban, modals, forms and scrollbars with no extra rules. */
+[data-theme="glass-dark"] {
+  --bg: radial-gradient(60rem 40rem at 15% -10%, rgba(124, 93, 250, .55), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 10%, rgba(56, 189, 248, .45), transparent 60%),
+    radial-gradient(46rem 40rem at 80% 100%, rgba(236, 72, 153, .35), transparent 60%),
+    linear-gradient(135deg, #1b1440 0%, #10153d 45%, #0b1030 100%);
+  --surface: rgba(16, 21, 61, .55); --border: rgba(255, 255, 255, .35);
+  --text: #f4f6ff; --muted: rgba(255, 255, 255, .65);
+  --accent: #a5b4fc; --accent-text: #10153d; --hover: rgba(255, 255, 255, .12);
+  --good: #4ade80; --bad: #fb7185; --mark: rgba(251, 191, 36, .45);
+  --radius: 15px;
+  --shadow: 0 .5px 0 1px rgba(255, 255, 255, .23) inset, 0 1px 0 0 rgba(255, 255, 255, .6) inset, 0 4px 16px rgba(0, 0, 0, .12);
+  scrollbar-color: rgba(255, 255, 255, .35) transparent; color-scheme: dark;
+}
+[data-theme="glass-light"] {
+  --bg: radial-gradient(60rem 40rem at 15% -10%, rgba(147, 197, 253, .7), transparent 60%),
+    radial-gradient(50rem 36rem at 95% 10%, rgba(196, 181, 253, .7), transparent 60%),
+    radial-gradient(46rem 40rem at 80% 100%, rgba(252, 231, 243, .8), transparent 60%),
+    linear-gradient(135deg, #dbeafe 0%, #ede9fe 50%, #fce7f3 100%);
+  --surface: rgba(255, 255, 255, .55); --border: rgba(30, 36, 51, .3);
+  --text: #1e2433; --muted: rgba(30, 36, 51, .65);
+  --accent: #6d28d9; --accent-text: #fff; --hover: rgba(255, 255, 255, .6);
+  --good: #16a34a; --bad: #dc2626; --mark: #ffe58a;
+  --radius: 15px;
+  --shadow: 0 .5px 0 1px rgba(255, 255, 255, .23) inset, 0 1px 0 0 rgba(255, 255, 255, .6) inset, 0 4px 16px rgba(0, 0, 0, .12);
+  scrollbar-color: rgba(30, 36, 51, .3) transparent; color-scheme: light;
+}
+/* The frosted part: only the glass themes get backdrop-filter, and
+ * only on elements that are actually translucent (their background
+ * comes from the rgba --surface / --panel above). -webkit- prefix is
+ * for Safari. The page gradient must not scroll away under the
+ * panels, so the body background is fixed on glass themes.
+ * The top bar is NOT in this list (v3.2 §11): it must be solid and
+ * blur-free, so scrolling content can never show through it — its
+ * own solid-background override lives next to the .topbar rule. */
+[data-theme="glass-dark"] body, [data-theme="glass-light"] body { background-attachment: fixed; }
+[data-theme="glass-dark"] .sidebar,
+[data-theme="glass-dark"] .card, [data-theme="glass-dark"] .post,
+[data-theme="glass-dark"] .widget, [data-theme="glass-dark"] dialog,
+[data-theme="glass-dark"] #results, [data-theme="glass-dark"] #search-wrap input,
+[data-theme="glass-dark"] .user-menu-body, [data-theme="glass-dark"] .composer,
+[data-theme="glass-dark"] .kanban-column, [data-theme="glass-dark"] select#theme-picker,
+[data-theme="glass-dark"] .tree-flyout,
+[data-theme="glass-light"] .sidebar,
+[data-theme="glass-light"] .card, [data-theme="glass-light"] .post,
+[data-theme="glass-light"] .widget, [data-theme="glass-light"] dialog,
+[data-theme="glass-light"] #results, [data-theme="glass-light"] #search-wrap input,
+[data-theme="glass-light"] .user-menu-body, [data-theme="glass-light"] .composer,
+[data-theme="glass-light"] .kanban-column, [data-theme="glass-light"] select#theme-picker,
+[data-theme="glass-light"] .tree-flyout {
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+[data-theme="glass-dark"] dialog::backdrop, [data-theme="glass-light"] dialog::backdrop {
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+/* Glass scrollbars (WebKit): translucent thumb on a transparent track. */
+[data-theme="glass-dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .3); border-radius: 8px; }
+[data-theme="glass-light"] ::-webkit-scrollbar-thumb { background: rgba(30, 36, 51, .3); border-radius: 8px; }
+[data-theme="glass-dark"] ::-webkit-scrollbar-track, [data-theme="glass-light"] ::-webkit-scrollbar-track { background: transparent; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --bg: #f5f6f8; --surface: #fff; --border: #dde1e8; --text: #1b1f27; --muted: #6a7280;
+    --accent: #2f6fed; --accent-text: #fff; --hover: #eaf0fe; --good: #1e9e5a; --bad: #d63b3b;
+    --mark: #ffe58a; --shadow: 0 8px 24px rgba(27, 31, 39, .12); color-scheme: light;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0f1116; --surface: #181b22; --border: #2a2f3a; --text: #e8eaee; --muted: #8b93a3;
+    --accent: #5b8cff; --accent-text: #0b0d12; --hover: #202638; --good: #34c77b; --bad: #ff6b6b;
+    --mark: #6b5a12; --shadow: 0 8px 24px rgba(0, 0, 0, .5); color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: inherit; text-decoration: none; }
+/* List markers are reset ONLY on navigation/menu lists. Content
+ * lists (board posts, the editor) keep their markers — the old
+ * global `ul { list-style: none }` here nuked every bullet on the
+ * page, including `- blah` lists in posts (v3.1 §10: the bug was
+ * this CSS, not Tiptap — StarterKit turns `- ` / `* ` + space into
+ * a real <ul>, and the markers below render it). The lists that
+ * need the reset are: the sidebar/admin tree (ul.tree,
+ * ul.tree-flyout-list), the link cards (ul.links), the user bookmarks
+ * (ul.user-bookmarks-list) and the search results listbox (ul#results). */
+ul.tree, ul.tree-flyout-list, ul.links, ul.user-bookmarks-list, ul#results { list-style: none; margin: 0; padding: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Lucide sprite icons (frontend/static/icons.svg). 1em of the surrounding
+ * text by default; 40px ghost buttons get a fixed 20px icon. This rule
+ * lives here (not panels.css) because app.css is inlined at first paint
+ * and panels.css loads later — shell/topbar icons would otherwise be
+ * unstyled until then. (panels.css carries the same rule for board/panel
+ * usage; keep both consistent.) */
+.ic { width: 1em; height: 1em; vertical-align: -0.12em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn .ic { width: 20px; height: 20px; }
+
+/* ---- v3 shell: 220px sticky sidebar + 1fr main, 16px gap ---- */
+/* v0.0.2: two shells from one code path (body class nav-top /
+ * nav-left, layout.rs). LEFT keeps the 220px sidebar + 1fr main;
+ * TOP is a single column — there is no sidebar element at all, so
+ * the grid must not reserve a column for one. */
+.shell { display: grid; gap: 16px; padding: 16px; align-items: start; }
+body.nav-left .shell { grid-template-columns: var(--sidebar-width, 220px) minmax(0, 1fr); }
+body.nav-top .shell { grid-template-columns: minmax(0, 1fr); }
+.shell-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+/* One centred column (900px) inside the main column: hero search,
+ * message board, links cards, optional widgets. A dashboard, not a
+ * wall of panels. */
+main { max-width: 900px; width: 100%; margin: 0 auto; padding: 0 1rem 3rem; }
+main.narrow { max-width: 380px; padding-top: 3rem; }
+/* One width for every "app page" (v3.2 §2, standardised v0.0.3 §7):
+ * kanban, tree editor, history, AD settings (and the users list
+ * when it lands) all use `main.wide`: 95% of the main column, at
+ * most 1600px, centred, with the same 1rem left/right gutters as
+ * narrow `main` (the base rule above supplies the padding). The
+ * home page keeps plain `main` (the centred 900px column); the
+ * login page keeps `main.narrow`. NO page is 900px while another
+ * is full-width without a reason: `main` (900px) is only for
+ * genuinely form-like pages (login, `main.narrow` 380px), every
+ * content page — home, board, widgets, links, kanban, copypasta,
+ * remoteshell, manage, help, AD — is `main.wide`. kanban.css used
+ * to lift the cap for /kanban alone (`max-width: none`); that rule
+ * is gone now that the cap lives here, in the inlined shell CSS
+ * that loads on every page. */
+main.wide { width: 95%; max-width: 1600px; padding-top: 1.5rem; }
+
+/* v0.0.4 §1: the SIDEBAR is always in the DOM (layout.rs renders
+ * it on every page); the body class selects whether it shows, so
+ * the #nav-toggle button can switch modes without a reload. The
+ * TOP BAR is NOT always in the DOM any more: in nav-top mode it is
+ * a live header.topbar; in nav-left mode it rides inside an inert
+ * <template id="topbar-template"> and app.ts restores it on demand
+ * — the hidden one takes no space and the grid never reserves a
+ * column for it. The `body.nav-left .topbar { display: none }` rule
+ * below is only a safety net for a live bar that somehow survives a
+ * mode switch; the server renders no live top bar in left mode. */
+body.nav-top #sidebar { display: none; }
+body.nav-left .topnav { display: none; }
+body.nav-left header.topbar { display: none; }
+/* The narrow Menu button is a TOP-mode control only: in LEFT mode
+ * the sidebar carries the nav, so there is nothing for it to open. */
+body.nav-left .topnav-menu-btn { display: none; }
+/* v3.10 §5/§6 — the sidebar runs on an INTEGER vertical rhythm, so
+ * its rows can never drift apart by a subpixel. Every vertical
+ * metric in here is a whole pixel: line-height 22px, paddings 6px /
+ * 10px, gaps 2px. (Before, the rhythm was fractional — .35rem
+ * padding, .15rem gaps, 1.45 line-height — so each row sat at a
+ * different fraction of a pixel; at the bottom of a long page the
+ * sticky sidebar shifts by a uniform ~0.34px, and at 125–150%
+ * display scaling some rows rounded up a device pixel while their
+ * neighbours did not — the "some icons shift up, others don't" Lock
+ * reported. With an integer rhythm every row shares the sidebar's
+ * one fractional offset, so they all round the same way.) */
+.sidebar { position: sticky; top: 16px; height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; z-index: 20; line-height: 22px; }
+.sidebar-resizer { position: absolute; z-index: 30; top: 0; right: 0; width: 7px; height: 100%; cursor: ew-resize; touch-action: none; background: transparent; }
+.sidebar-resizer:hover, .sidebar-resizer:active { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.side-head { display: flex; align-items: center; gap: .5rem; padding: 10px .75rem; border-bottom: 1px solid var(--border); flex: none; }
+/* v0.0.4 §1: the brand home-link fills the head (the toggle and the
+ * collapse button sit after it); in the collapsed rail the head goes
+ * vertical and the brand becomes a 40px icon button (see below).
+ * v0.0.10 §2: the brand also carries the row padding of a
+ * .side-link (6px .55rem) + the 6px radius — two reasons: it is
+ * the sidebar's active-pill surface on "/" (see the unified
+ * active rule), and the padding shifts its home icon right onto
+ * the same x as every nav row's icon (.75rem nav padding + .55rem
+ * row padding = 1.3rem from the sidebar edge; the head's own
+ * padding is .75rem, so without row padding the icon sat .55rem
+ * left of the column — the misalignment in Lock's photo). */
+.side-head .side-home { flex: 1; min-width: 0; padding: 6px .55rem; border-radius: 6px; }
+/* v0.0.9 §1 — LEFT-NAV HEAD ORDER (expanded left mode only):
+ * Lock's photo: the head read backwards — the toggle and collapse
+ * buttons sat on row 1 and Home + "admindash4" alone on row 2.
+ * Now row 1 is the brand FIRST (home icon + the full site title,
+ * flex-grows) with the collapse chevron at its right; row 2 is
+ * the nav-toggle as a full-width LABELLED row (layout-dashboard
+ * icon + "Toggle navbar", the same 6px-padding row shape as a
+ * .side-link), so it reads as a nav item, not a stray icon.
+ * CSS `order` does the re-ordering — the DOM order in layout.rs
+ * is brand, toggle, collapse, so the collapse can stay last in
+ * the DOM while painting at the end of row 1. Scoped to
+ * `body.nav-left:not(.sidebar-collapsed)` at >= 861px, so the
+ * collapsed rail and the mobile rail keep their vertical head
+ * (flex-direction: column, 40px icon buttons, ~422-470 below)
+ * and top mode is untouched (its sidebar is display: none and
+ * its brand + toggle live in the top bar). The brand label keeps
+ * its no-ellipsis rule (white-space: normal, overflow: visible):
+ * at 220px the row still fits icon + title + chevron, and a long
+ * hand-set title wraps instead of truncating. */
+@media (min-width: 861px) {
+  body.nav-left:not(.sidebar-collapsed) .side-head { flex-wrap: wrap; row-gap: 6px; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-home { order: 1; flex: 1 1 auto; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-collapse { order: 2; margin-left: auto; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle { order: 3; flex: 1 1 100%; width: 100%; height: 36px; justify-content: flex-start; padding: 6px .55rem; gap: .5rem; border-radius: 6px; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle .ic { width: 16px; height: 16px; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-home .side-label { overflow: visible; text-overflow: clip; white-space: normal; }
+}
+/* v3.9 §5: reserve the scrollbar gutter even when the sidebar has
+ * no scrollbar, so the rows never reflow (and their icons never
+ * shift) when the sidebar's content grows past the threshold and a
+ * scrollbar appears — e.g. on a live install with many more items
+ * than the seed data. v3.10 §5 measured the real cause (see the
+ * .sidebar note above): a uniform ~0.34px sticky shift plus a
+ * fractional per-row rhythm, fixed by the integer rhythm, not by
+ * the gutter alone — the gutter stays as the reflow hardening. */
+.side-nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: .5rem .75rem .75rem; display: flex; flex-direction: column; gap: 2px; }
+.side-section { margin-bottom: .5rem; }
+.side-h { display: flex; align-items: center; gap: .45rem; font-size: .78em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin: 11px 0 6px; }
+.side-h:first-child { margin-top: .25rem; }
+.side-link { display: flex; align-items: center; gap: .5rem; padding: 6px .55rem; border-radius: 6px; white-space: nowrap; }
+.side-link:hover { background: var(--hover); }
+/* 48px footer block, pinned with margin-top: auto — it never scrolls
+ * away with the nav. */
+.side-foot { margin-top: auto; height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .9rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .8em; white-space: nowrap; }
+
+/* ---- sidebar: apps, search, login (v0.0.4 §1/§3/§5) ---- */
+/* The app links (nav.side-apps, layout.rs `nav_apps`) sit below the
+ * bookmark dropdowns in the scrolling nav: icon + label rows, same
+ * 16px icons and hover as .side-link above. Their icons come from
+ * the layout.rs `app_icon` table; the title tooltip names the app,
+ * which is what the collapsed icon rail shows on hover. */
+.side-apps { display: flex; flex-direction: column; gap: 2px; margin-top: .5rem; }
+/* The sidebar bookmark dropdowns (the same `topnav_dropdown`
+ * component as the top nav, layout.rs): the trigger is a normal
+ * .tree-row, so it gets the sidebar hover + 16px icons for free.
+ * The ONE difference from the top nav is the chevron: the top-nav
+ * trigger points DOWN (its panel drops downward); in the sidebar
+ * the panel opens RIGHTWARD (app.ts `positionFlyout` keys downward
+ * off `row.closest(".topnav")`, which is null here), so the chevron
+ * points RIGHT when closed and DOWN when open — the sidebar
+ * tree-toggle convention, not the top-nav one. */
+.sidebar .topnav-root > .tree-row > .tree-toggle .ic { transform: rotate(-90deg); }
+.sidebar .topnav-root.flyout-open > .tree-row > .tree-toggle .ic { transform: rotate(90deg); }
+/* v0.0.12 \u00a72 \u2014 the sidebar Search button (v0.0.8 \u00a7b) and
+ * its rules are REMOVED: in left mode the hero search at the top
+ * of <main> is the search (autofocused on load, \u00a71), so a
+ * sidebar button that only scrolled to it was redundant, and in
+ * top mode the sidebar is hidden anyway. `/` and Ctrl+K still
+ * focus the box from anywhere. */
+/* Login / user chip at the bottom (v0.0.4 §1): the same chip / link
+ * as the top bar, full-width. The chip's menu opens UPWARD here —
+ * the chip sits at the bottom of the viewport, so a downward menu
+ * would run off the bottom edge (the top bar's opens downward). */
+.side-user { flex: none; padding: .6rem .75rem; border-top: 1px solid var(--border); }
+.side-user .btn { width: 100%; justify-content: center; }
+.side-user .user-menu { width: 100%; }
+.side-user .user-chip { width: 100%; }
+.side-user .user-chip .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sidebar .user-menu-body { top: auto; bottom: calc(100% + .4rem); left: 0; right: 0; min-width: 0; }
+
+/* ---- System Bookmarks accordion tree ---- */
+.tree { display: flex; flex-direction: column; gap: 2px; }
+.tree-row { display: flex; align-items: center; gap: .15rem; }
+.tree-row > a, .tree-row > .menu-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: .45rem; padding: 6px .5rem; border-radius: 6px; background: none; border: 0; cursor: pointer; text-align: left; }
+/* v3.10 §6 — ONE icon size for the whole sidebar, and icons never
+ * shrink. Lucide icons are 1em (15px) by the global .ic rule and a
+ * custom upload is 20px, so the two never matched — and worse, a
+ * flex item with no `flex: none` SHRINKS when its row overflows:
+ * the long-title demo row's `info` icon measured 5.75px wide (a
+ * squished circle that reads as a dot) because its very long label
+ * squeezed it. Every sidebar icon is now a fixed 16px box (the
+ * same as the flyout chevron) that never shrinks; the label is the
+ * only thing that truncates. */
+.tree-row .ic, .side-link .ic, .sidebar .user-bookmark .ic { width: 16px; height: 16px; }
+.sidebar .ic { flex: none; }
+/* v3.12 §3 — the empty icon slot (layout.rs icon_or_custom): a node
+ * or bookmark with no icon still renders this 16px box, so its label
+ * lines up with rows that have icons. Invisible — it only holds the
+ * alignment — and `flex: none` so a long title can never squeeze it. */
+.nav-icon-spacer { width: 16px; height: 16px; flex: none; }
+/* v3.4 §3 — ONE unified row highlight: hovering ANY part of the row
+ * (the label/link, or the > chevron) highlights the whole row the
+ * same way. The old rule only highlighted the hovered child
+ * (`a:hover` / `.menu-btn:hover` / `.tree-toggle:hover` separately),
+ * so the label and the chevron behaved differently. */
+.tree-row:hover > a, .tree-row:hover > .menu-btn, .tree-row:hover > .tree-toggle { background: var(--hover); }
+.tree-row:hover > .tree-toggle { color: var(--text); }
+/* Long titles (v3.4 §3): one line, ellipsis, full name in the title
+ * attribute (layout.rs sets it). The flyout caps at 260px and the
+ * same ellipsis applies inside it. */
+.tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Custom uploaded icon (v3.4 §1): a fixed 16×16 box in the sidebar
+ * — the same size as the Lucide icons (v3.10 §6), so a custom image
+ * and a Lucide icon never look different — the image scaled to fit
+ * (object-fit: contain) with a 4px radius. Transparent PNGs look
+ * best; a white-background JPG shows its white box (expected). The
+ * icon-picker preview is bigger (20px, see below), so it is
+ * overridden there. */
+.nav-icon-img { width: 16px; height: 16px; flex: none; object-fit: contain; border-radius: 4px; }
+.icon-picker-preview .nav-icon-img { width: 20px; height: 20px; }
+.side-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The flyout toggle: a plain <button> whose aria-expanded state is
+ * mirrored by the .flyout-open class on the .tree-node (see layout.rs
+ * + app.ts). Flyout menus (v3.3 §1): clicking the row toggles the
+ * submenu panel to the right — the whole row for a node with children
+ * and no URL, the caret / row padding for a node that also has a URL
+ * (its link text still navigates). No :hover open state: click wins,
+ * on every viewport. */
+.tree-toggle { flex: none; background: none; border: 0; cursor: pointer; padding: .2rem; border-radius: 6px; color: var(--muted); display: flex; }
+.tree-toggle .ic { width: 16px; height: 16px; transition: transform .15s ease; }
+/* v3.4 §3: the chevron rotates to point DOWN when its flyout is
+ * open, driven by the same .flyout-open class app.ts puts on the
+ * .tree-node (a chevron-right rotated 90° points down). */
+.tree-node.flyout-open > .tree-row > .tree-toggle .ic { transform: rotate(90deg); }
+.tree-node.has-sub > .tree-row { cursor: pointer; }
+.tree-node.has-sub > .tree-row > a { cursor: pointer; }
+.sep { height: 1px; margin: .25rem .4rem; background: var(--border); }
+
+/* ---- flyout menus (v3.3 §1) ---- */
+/* One shared panel style for every level: surface background, 12px
+ * radius, 1px border, soft shadow, max-height with internal scroll.
+ * All colours come from the theme tokens, so it works in all 10
+ * themes; the glass themes add the frosted backdrop-filter in the
+ * glass block above (their --surface is translucent rgba). The panel
+ * is `position: fixed` and app.ts moves it to <body> when opened, so
+ * the sidebar's overflow and the glass backdrop-filter can never
+ * clip it, and opening one never changes the sidebar width (no
+ * reflow). Rows inside a flyout reuse the sidebar .tree-row rules. */
+.tree-flyout { display: none; position: fixed; z-index: 60; min-width: 200px; max-width: 260px; max-height: min(70vh, 560px); overflow-y: auto; padding: .35rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.tree-flyout.open { display: block; }
+.tree-flyout-list { display: flex; flex-direction: column; gap: .1rem; }
+
+/* ---- icon picker (v3.4 §1, in the tree-editor modal) ---- */
+/* Searchable, grouped grid of the 177 Lucide icons. The grid
+ * scrolls (max-height 260px); each icon is a button with a
+ * currentColor stroke, so it inherits the theme text colour in all
+ * 10 themes, glass included. The selected icon gets the accent
+ * border; the "None" button spans the full width. */
+.icon-picker-preview { display: inline-flex; align-items: center; gap: .5rem; margin-left: .5rem; vertical-align: middle; }
+.icon-picker-preview .ic { width: 20px; height: 20px; }
+.icon-picker-grid { display: flex; flex-direction: column; gap: .6rem; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: .5rem; margin-top: .35rem; }
+.icon-picker-group-title { font-size: .78em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin: .15rem 0 .35rem; }
+.icon-picker-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: .3rem; }
+.icon-picker-item { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 0; padding: .45rem .2rem; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; font-size: .68em; color: var(--muted); }
+.icon-picker-item .ic { width: 20px; height: 20px; flex: none; color: var(--text); }
+.icon-picker-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-picker-item:hover { background: var(--hover); color: var(--text); }
+.icon-picker-item.selected { border-color: var(--accent); color: var(--text); }
+.icon-picker-none { grid-column: 1 / -1; flex-direction: row; justify-content: center; font-size: .85em; padding: .4rem; }
+.icon-picker-empty { margin: .2rem 0; }
+
+/* ---- sidebar: collapsed (icon-only, desktop) ---- */
+.side-collapse .ic { width: 18px; height: 18px; transform: rotate(90deg); transition: transform .15s ease; }
+.side-collapse { width: 32px; height: 32px; flex: none; }
+@media (min-width: 861px) {
+  body.nav-left.sidebar-collapsed .shell { grid-template-columns: 64px minmax(0, 1fr); }
+  body.nav-left.sidebar-collapsed .sidebar .side-label,
+  body.nav-left.sidebar-collapsed .sidebar .tree-label,
+  body.nav-left.sidebar-collapsed .sidebar .side-h,
+  body.nav-left.sidebar-collapsed .sidebar .tree-toggle,
+  body.nav-left.sidebar-collapsed .sidebar .nav-edit,
+  body.nav-left.sidebar-collapsed .sidebar .user-bookmarks,
+  body.nav-left.sidebar-collapsed .sidebar .side-foot span:last-child { display: none; }
+  body.nav-left.sidebar-collapsed .side-foot { justify-content: center; padding: 0; }
+  /* v0.0.29 §7 — the collapsed rail KEEPS .side-user (v0.0.28 hid
+   * it entirely, which left a chevron-collapsed sidebar with no way
+   * to open the login modal at all). Logged out, the Login link
+   * collapses to its 40px log-in icon — the .side-label text hides
+   * with every other rail label, so the icon lands on the rail
+   * centre line like Home / collapse / the tree headers. Logged
+   * in, the user chip collapses to its 40px avatar alone (name +
+   * chevron hidden): the SAME account affordance, not a second
+   * login icon — and its menu pops out to the RIGHT of the rail
+   * (the expanded sidebar's above-the-chip menu would be 64px
+   * wide and unreadable here). The block is never an empty box:
+   * it always holds the icon or the avatar. */
+  body.nav-left.sidebar-collapsed .side-user { display: flex; justify-content: center; padding: .6rem .25rem; }
+  body.nav-left.sidebar-collapsed .side-user .btn { flex: none; width: 40px; height: 40px; padding: 0; }
+  body.nav-left.sidebar-collapsed .side-user .user-menu { width: auto; }
+  body.nav-left.sidebar-collapsed .side-user .user-chip { width: auto; padding: .2rem; }
+  body.nav-left.sidebar-collapsed .side-user .user-chip .who,
+  body.nav-left.sidebar-collapsed .side-user .user-chip > .ic { display: none; }
+  body.nav-left.sidebar-collapsed .sidebar .user-menu-body { left: calc(100% + .5rem); right: auto; top: auto; bottom: 0; min-width: 15rem; }
+  body.nav-left.sidebar-collapsed .side-link,
+  body.nav-left.sidebar-collapsed .tree-row > a,
+  body.nav-left.sidebar-collapsed .tree-row > .menu-btn { justify-content: center; padding: .4rem 0; }
+  /* v3.14 §4 — the collapsed rail was NOT centred: the rows are
+   * only as wide as .side-nav's CONTENT box, and that box is
+   * 64px − 2px border − 24px padding − ~13px vertical scrollbar
+   * ≈ 23px, so the 16px icons sat 7.5px left of the rail centre.
+   * The labels are hidden when collapsed, so the shrink-wrap that
+   * the long labels used to hide in the expanded sidebar is
+   * exposed. Fix: no horizontal padding on the nav, and no
+   * scrollbar taking layout space (wheel/touch scrolling still
+   * works — the track is just not drawn, as in most icon rails).
+   * The rows are then 62px wide and their centred icons land on
+   * the rail centre. */
+  body.nav-left.sidebar-collapsed .side-nav { padding: .5rem 0 .75rem; scrollbar-width: none; scrollbar-gutter: auto; }
+  body.nav-left.sidebar-collapsed .side-nav::-webkit-scrollbar { display: none; }
+  /* Collapsed head (v3.2 §1): a VERTICAL stack — collapse chevron on
+   * top, Home icon directly underneath, both the same 40px icon-button
+   * size as every other collapsed icon, centred. */
+  body.nav-left.sidebar-collapsed .side-head { flex-direction: column; align-items: center; justify-content: flex-start; gap: .35rem; padding: .6rem .25rem; }
+  body.nav-left.sidebar-collapsed .side-head .side-home { flex: none; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  body.nav-left.sidebar-collapsed .side-head .side-collapse { width: 40px; height: 40px; }
+  body.nav-left.sidebar-collapsed .side-collapse .ic { transform: rotate(-90deg); }
+  /* v0.0.9 §2 — COLLAPSED RAIL, ONE STRAIGHT LINE: the head stack
+   * and the app links were centred, but two row types kept their
+   * EXPANDED geometry, so their icons sat ~12px left of the rail
+   * centre line in Lock's photo: (a) the System / Admin section
+   * headers (summary.side-bookmarks-head) kept their left-aligned
+   * flex row + .5rem horizontal padding, and (b) the bookmark
+   * tree rows kept the expanded list's .75rem left indent
+   * (.side-bookmarks-list padding-left) — the rows inside centred
+   * within the indented list, not within the rail. Fix: the
+   * headers centre like every other row, the list indent goes to
+   * zero, the labelled toggle row collapses back to the same
+   * 40px centred box as Home / collapse, and tree rows centre
+   * across the full rail width. Every icon in the rail now sits
+   * on the one centre line (rail 64px → centre 32px). */
+  body.nav-left.sidebar-collapsed .side-head .side-toggle { flex: none; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  body.nav-left.sidebar-collapsed .side-bookmarks-head { justify-content: center; padding: .4rem 0; }
+  body.nav-left.sidebar-collapsed .side-bookmarks-list { padding-left: 0; }
+  /* v0.0.28 collapsed sidebar — TREES SHOW CLOSED: the expanded
+   * tree lists used to spill every bookmark as a centred icon
+   * down the 64px rail (the v0.0.9 straight-line fix only centred
+   * them, it never hid them). Hide the lists — presentation only:
+   * the <details> itself stays open, so no `toggle` event fires,
+   * eu_sidebar_open is untouched, and un-collapsing restores the
+   * exact tree state for free. The header (summary) stays, so the
+   * rail shows one closed-tree icon per tree (Bookmarks /
+   * Administrative / My Bookmarks / clones). .user-bookmarks is
+   * already hidden by the shared hide list above; it is listed
+   * again here so the rule reads as the complete tree-contents
+   * set in one place. */
+  body.nav-left.sidebar-collapsed .sidebar .side-bookmarks-list,
+  body.nav-left.sidebar-collapsed .sidebar .my-bookmarks-add,
+  body.nav-left.sidebar-collapsed .sidebar .side-bookmarks > .user-bookmarks { display: none; }
+  body.nav-left.sidebar-collapsed .tree-row { justify-content: center; }
+}
+
+/* ---- sidebar: icon-only rail on mobile (v3.1 §6) ---- */
+/* No hamburger, no overlay: on narrow screens the sidebar is a 64px
+ * icon rail (same icon-only treatment as the desktop collapsed
+ * sidebar), so the collapse chevron next to Home is always reachable
+ * — tap it to expand the sidebar to full width. */
+@media (max-width: 860px) {
+  body.nav-left .shell { grid-template-columns: 64px minmax(0, 1fr); padding: 12px; gap: 12px; }
+  .sidebar { position: sticky; top: 12px; height: calc(100dvh - 24px); }
+  .sidebar .side-label,
+  .sidebar .tree-label,
+  .sidebar .side-h,
+  .sidebar .tree-toggle,
+  .sidebar .nav-edit,
+  .sidebar .user-bookmarks,
+  .sidebar .side-foot span:last-child { display: none; }
+  .sidebar .side-foot { justify-content: center; padding: 0; }
+  /* v0.0.23: same collapsed-rail theme treatment as desktop —
+   * icon only in the foot, menu as a fixed flyout. */
+  .sidebar .side-foot { flex-wrap: nowrap; }
+  .sidebar .side-foot > span { display: none; }
+  .sidebar .side-foot .nav-theme-menu {
+    position: fixed; left: 76px; right: auto; top: auto; bottom: 12px;
+    max-height: min(16rem, calc(100dvh - 2rem));
+  }
+  /* v0.0.4 §1 (v0.0.8: the search BUTTON, not a slot): the button
+   * collapses to its 16px magnifier on the rail — the search lives
+   * in the hero in <main> (app.ts `placeSearchWrap`), so nothing is
+   * lost. v0.0.29 §7: the Login link collapses the same way — its
+   * log-in icon is the rail's login entry (the label hides with
+   * every other rail label) — and the LOGGED-IN chip is no longer
+   * hidden on the mobile rail either: it collapses to its 40px
+   * avatar alone, the same account affordance as the desktop rail,
+   * with its menu popping out to the right. (v0.0.28 hid the chip
+   * here for the same empty-box reason as the desktop rail; the
+   * avatar-only chip is never an empty box.) */
+  .sidebar .side-user { display: flex; justify-content: center; padding: .6rem .25rem; }
+  .sidebar .side-user .btn { flex: none; width: 40px; height: 40px; padding: 0; font-size: .8em; }
+  .sidebar .side-user .user-menu { display: block; width: auto; }
+  .sidebar .side-user .user-chip { width: auto; padding: .2rem; }
+  .sidebar .side-user .user-chip .who,
+  .sidebar .side-user .user-chip > .ic { display: none; }
+  .sidebar .user-menu-body { left: calc(100% + .5rem); right: auto; top: auto; bottom: 0; min-width: 15rem; }
+  .sidebar .side-link,
+  .sidebar .tree-row > a,
+  .sidebar .tree-row > .menu-btn { justify-content: center; padding: .4rem 0; }
+  /* v3.14 §4 — same as the desktop collapsed rail above: the
+   * mobile rail is the same 64px icon strip, so it gets the same
+   * no-horizontal-padding + no-scrollbar treatment, or its icons
+   * sit left of centre for the same reason. */
+  .sidebar .side-nav { padding: .5rem 0 .75rem; scrollbar-width: none; scrollbar-gutter: auto; }
+  .sidebar .side-nav::-webkit-scrollbar { display: none; }
+  /* Same vertical head as the desktop collapsed sidebar (v3.2 §1):
+   * chevron on top, Home icon underneath, both 40px, centred. */
+  .sidebar .side-head { flex-direction: column; align-items: center; justify-content: flex-start; gap: .35rem; padding: .6rem .25rem; }
+  .sidebar .side-head .side-home { flex: none; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  .sidebar .side-head .side-collapse { width: 40px; height: 40px; }
+  .sidebar .side-collapse .ic { transform: rotate(-90deg); }
+  /* v0.0.9 §2 — same one-straight-line fix as the desktop
+   * collapsed rail above: centre the section headers, drop the
+   * bookmark list's expanded indent, collapse the toggle row to
+   * the 40px box, centre tree rows across the full rail. */
+  .sidebar .side-head .side-toggle { flex: none; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  .sidebar .side-bookmarks-head { justify-content: center; padding: .4rem 0; }
+  .sidebar .side-bookmarks-list { padding-left: 0; }
+  .sidebar .tree-row { justify-content: center; }
+  /* v0.0.28 collapsed sidebar — MOBILE DECISION: the tree lists
+   * are deliberately NOT hidden on the mobile rail, unlike the
+   * desktop collapsed rail above. The mobile rail is permanent —
+   * it can never expand — and tapping a tree header only toggles
+   * its native <details> open/closed: there is no flyout or
+   * panel for a top-level tree header (flyouts exist only for
+   * .tree-node rows WITHIN a list, app.ts openFlyout), so a
+   * hidden list would have no way back in. Hiding the lists
+   * here would remove tree access entirely on mobile. The
+   * lists stay visible (centred icons, as before); only the
+   * logged-in user chip above is hidden. */
+}
+
+/* ---- top bar (slim) ---- */
+/* §11 (v3.2): page content must not scroll OVER the top bar. Two
+ * separate causes, both fixed here with plain CSS — NO backdrop blur
+ * (forbidden here for speed):
+ *   1. the bar used to stick at `top: 16px`, leaving a 16px strip at
+ *      the top of the viewport that scrolling content was visible in,
+ *      ABOVE the bar. It now sticks flush at `top: 0`.
+ *   2. on the glass themes `--surface` is translucent rgba, so
+ *      content showed THROUGH the bar (and the glass rule above used
+ *      to blur it, which is also forbidden here). The overrides below
+ *      give the top bar a solid, opaque background and no blur in
+ *      both glass themes; the other eight themes already have a solid
+ *      `--surface`. The solid colours are the glass surfaces' opaque
+ *      bases (glass-dark's gradient base #10153d, glass-light's white).
+ * z-index 40 puts the bar above the main content and above the
+ * sidebar (z-index 20, set on .sidebar above) — nothing on the page
+ * paints over the top bar. The subtle shadow marks the seam when it
+ * is stuck. (Dialogs live in the browser's top layer, above
+ * everything; the #results dropdown at z-index 20 and the fixed
+ * toasts at 100 are unaffected.) */
+.topbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .45rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); position: sticky; top: 0; z-index: 40; box-shadow: var(--shadow); }
+[data-theme="glass-dark"] .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; background: #10153d; }
+[data-theme="glass-light"] .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; }
+/* v3.8 §2: the sticky modal footer gets the same treatment as the
+ * top bar, for the same reason. Its background was var(--surface),
+ * which in the glass themes is rgba(..., .55) — translucent — so
+ * the content scrolling underneath showed through the footer, and
+ * you could read text behind the Save/Cancel buttons. The footer
+ * must be opaque in every theme, like the top bar. The other 8
+ * themes already have a solid --surface, so only glass needs the
+ * override. */
+[data-theme="glass-dark"] dialog .actions { backdrop-filter: none; -webkit-backdrop-filter: none; background: #10153d; }
+[data-theme="glass-light"] dialog .actions { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; }
+.brand { font-weight: 700; white-space: nowrap; display: flex; align-items: center; gap: .45rem; }
+/* v0.0.19: site favicon also supplies the header brand mark. Keep a fixed box so uploaded aspect ratios never change navbar geometry. */
+.brand-icon { display: block; flex: none; width: 20px; height: 20px; object-fit: contain; object-position: center; }
+/* v0.0.6 §2 — TOPBAR GAP: the brand→toggle box gap was already
+ * exactly the .6rem flex gap at every width (measured 1440/1024/
+ * 1800/2560, and Lock's screenshot matches once scaled by bar
+ * height) — what read as "unusual space" was the 40px borderless
+ * icon button: a 20px glyph centred in a 40px box puts 10px of
+ * invisible box on each side, so the brand text sat ~19px from
+ * the toggle glyph, nearly double the bar's rhythm. The top-bar
+ * toggle is now 32px (6px each side), so the glyph sits ~16px
+ * from the brand text — the sidebar toggle keeps its 40px, where
+ * it matches the collapse chevron. */
+.topbar #nav-toggle { width: 32px; height: 32px; }
+/* v0.0.10 §2 — ACTIVE-PAGE HIGHLIGHT, ONE BLUE PILL EVERYWHERE:
+ * Lock's photos: on the CopyPasta page the active top-nav item is
+ * a solid BLUE pill (accent background, white text) and it reads
+ * instantly as "you are here" — while the sidebar brand on Home
+ * got only the pale hover tint (v0.0.8 §1) and the sidebar app
+ * links a tint + thin left bar (v0.0.6 §8), so the left side's
+ * highlight "didn't match a highlighted element". Now EVERY
+ * active nav element uses the same pill as the top-nav app link
+ * in that photo: solid --accent background, --accent-text
+ * foreground (icon included, full opacity — a `.nav-hidden`
+ * muted icon loses its dimming while its page is active), no
+ * underline, no inset bar. One rule, both modes: the brand (top
+ * bar + sidebar), the top-nav app links, the sidebar app links
+ * and the Manage link all take it, so the highlight can never
+ * drift apart between navs again. The pill shape needs no new
+ * geometry: .topnav-app / .side-link / .btn already carry
+ * padding + 6px radius, and the two brands get theirs below
+ * (.topbar .brand, .side-head .side-home). */
+.topnav-app.active, .brand.active, .side-link.active, .topbar a.btn.small.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); box-shadow: none; text-decoration: none; }
+.topnav-app.active .ic, .brand.active .ic, .side-link.active .ic { color: var(--accent-text); opacity: 1; }
+/* The top-bar brand's pill: padding + radius, with a negative
+ * left margin so the TEXT stays exactly where it always sat
+ * (the pill reaches into the bar's own padding instead of
+ * pushing the brand — and everything after it — right). */
+.topbar .brand { padding: .3rem .6rem; border-radius: 6px; margin-left: -.6rem; }
+/* v0.0.6 §10 — the sidebar's auto-expanded System / Admin lists.
+   <details open> gives the collapse for free (native); the summary
+   is the header row (bookmark icon + label + chevron at the right,
+   which rotates when collapsed), and the list is indented one step
+   under it. The rows inside are the same .tree-row menu_item rows
+   the dropdown used, so their flyouts, hover and pin rules are
+   unchanged — only the container changed. The Admin section's own
+   header (with its ＋ Add button) keeps its own styling inside. */
+.side-bookmarks { margin: .25rem 0; }
+.side-bookmarks summary.side-bookmarks-head { display: flex; align-items: center; gap: .5rem; padding: .4rem .55rem; cursor: pointer; list-style: none; border-radius: 6px; font-weight: 600; }
+.side-bookmarks summary.side-bookmarks-head::-webkit-details-marker { display: none; }
+.side-bookmarks summary.side-bookmarks-head:hover { background: var(--hover); }
+.side-bookmarks summary.side-bookmarks-head .tree-toggle { margin-left: auto; display: flex; }
+.side-bookmarks summary.side-bookmarks-head .tree-toggle svg { transition: transform .15s ease; }
+.side-bookmarks:not([open]) summary.side-bookmarks-head .tree-toggle svg { transform: rotate(-90deg); }
+.side-bookmarks-list { list-style: none; margin: 0; padding: .125rem 0 .125rem .75rem; }
+/* v0.0.27 §12 — the two indent bugs, both specificity, both
+ * measured in the browser (see the mybookmarks-topnav harness):
+ * (a) the shared reset `ul.user-bookmarks-list { padding: 0 }`
+ * (line ~155, specificity 0,1,1) beats `.side-bookmarks-list`
+ * (0,1,0), so the My Bookmarks <ul> had NO left indent and every
+ * label sat 12px left of the Bookmarks rows'. This rule (0,2,1)
+ * restores the same .75rem the tree lists get.
+ * (b) the row's action buttons are 40px `.icon-btn`s — taller than
+ * the 34px tree rows, so they stretched every My Bookmarks row 6px
+ * taller even at opacity 0 (hidden buttons still take layout
+ * height). 28px fits inside the row, like the tree pencils. */
+ul.user-bookmarks-list.side-bookmarks-list { padding: .125rem 0 .125rem .75rem; }
+.user-bookmarks .tree-row .user-bookmark-actions button.icon-btn { width: 28px; height: 28px; }
+/* v0.0.27 §12 — My Bookmarks alignment: the bookmark rows are
+ * the same `.tree-row` rows inside the same `.side-bookmarks-list`
+ * (padding-left .75rem) as Bookmarks / Administrative, so the
+ * wrapper must add NO extra indent — the old .5rem here pushed
+ * every My Bookmarks row .5rem further right than the tree rows
+ * above it. Same rule in the topnav flyout below.
+ * The ＋ Add row sits between the summary and the list, padded
+ * like the summary (.55rem), so it never shifts the rows. */
+.side-bookmarks > .user-bookmarks { padding-left: 0; }
+.my-bookmarks-add { padding: .1rem .55rem .35rem; }
+/* v0.0.27 §11 — the tree-rename pencil inside a section header
+ * (summary.side-bookmarks-head): hidden until the header is
+ * hovered / focused, like the item pencils in .tree-row, and it
+ * takes the `margin-left: auto` slot so it sits at the right end
+ * with the chevron after it (the chevron loses its auto margin
+ * when a pencil is present). */
+.side-bookmarks-head:hover > .nav-edit,
+.side-bookmarks-head:focus-within > .nav-edit,
+.side-bookmarks-head > .nav-edit:focus { display: inline-flex; }
+.side-bookmarks-head > .nav-edit { margin-left: auto; }
+.side-bookmarks-head:has(> .nav-edit) > .tree-toggle { margin-left: 0; }
+.spacer { flex: 1; }
+/* v0.0.8 §2 — TOP-BAR SPACER: the flexible filler that pushes the
+ * search slot + Manage / Login to the right edge of the bar. It
+ * takes whatever free space the brand + nav leave, so the search
+ * never sits in the middle of the bar. */
+.topbar-spacer { flex: 1 1 auto; min-width: 0; }
+.topbar form { margin: 0; }
+.theme-picker { display: flex; align-items: center; gap: .35rem; flex: none; }
+select#theme-picker { width: auto; max-width: 11rem; padding: .3rem .4rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
+/* 40px round icon buttons (collapse, hamburger, …): same size everywhere. */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; color: var(--text); flex: none; }
+.icon-btn:hover { background: var(--hover); }
+/* User chip: 40px round first-letter avatar (coloured circle, NO photo —
+ * the xdcode2 repo this shell borrows from uses a real photo; we use the
+ * letter instead) + name; click opens the logout/menu dropdown. */
+.user-menu { position: relative; flex: none; }
+.user-chip { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none; border: 1px solid var(--border); border-radius: 999px; padding: .2rem .6rem .2rem .2rem; background: var(--surface); }
+.user-chip::-webkit-details-marker { display: none; }
+.user-chip:hover { background: var(--hover); }
+.user-chip .ic { color: var(--muted); }
+.avatar { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; flex: none; }
+.who { font-size: .92em; white-space: nowrap; }
+.user-menu-body { position: absolute; right: 0; top: calc(100% + .4rem); min-width: 15rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: .8rem; z-index: 50; }
+.user-menu-body p { margin: 0 0 .6rem; }
+.user-menu-body > p:first-of-type { padding-right: 1.9rem; }
+.user-menu-body p:last-child { margin-bottom: 0; }
+
+/* ---- top navigation (v0.0.2, nav-top mode) ---- */
+/* One bar: brand, the bookmark dropdowns + apps (nav.topnav), the
+ * search slot, Manage / AD / login. The dropdown triggers reuse the
+ * sidebar .tree-row rules (same 16px icons, same hover highlight);
+ * the chevron on a dropdown trigger points DOWN (not right, like the
+ * sidebar toggles) and rotates to point UP while its menu is open —
+ * the nested rows inside the menu keep the sidebar chevron, which
+ * rotates to point down when their (downward) submenu is open.
+ * Narrow windows: the top bar wraps (flex-wrap above) and the nav
+ * group scrolls horizontally instead of squeezing — .topnav has
+ * overflow-x: auto and min-width: 0, so it can shrink below its
+ * content and scroll rather than overlap the search slot (which
+ * also has min-width: 0). (.topnav-apps inside it does NOT scroll
+ * any more — v0.0.9 §3 on its rule below.) */
+.topnav { display: flex; align-items: center; gap: .35rem; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: thin; }
+/* v0.0.9 §3 — the apps strip no longer scrolls ITSELF. It used to
+ * be a nested scroll container (overflow-x: auto, scrollbar
+ * hidden): when the bar got squeezed (the 360px search slot, the
+ * Manage link + user chip) the strip silently shrank and the
+ * later apps — Message Board, Kanban in Lock's anonymous photo —
+ * were clipped inside an invisible scroll box: present in the
+ * DOM, unreachable-looking, no scrollbar to hint at them. Now
+ * the strip takes its full content width (flex: none, overflow
+ * visible), so any real overflow shows up in the OUTER
+ * nav.topnav's scrollWidth — which is exactly what app.ts
+ * `checkTopNavFit` measures to switch the bar to icon-only
+ * before anything is clipped. */
+.topnav-apps { display: flex; align-items: center; gap: .15rem; flex: none; overflow: visible; }
+/* v0.0.4 §3 — ICON NAV: every app link is icon + label (an
+ * inline-flex row with a fixed 16px icon, like the sidebar rows).
+ * The label lives in span.topnav-app-label so the ~1100px rule
+ * below can hide it, leaving the icon + the title tooltip. */
+.topnav-app, .topnav-link { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .6rem; border-radius: 6px; white-space: nowrap; }
+.topnav-app .ic { width: 16px; height: 16px; flex: none; }
+.topnav-app:hover, .topnav-link:hover { background: var(--hover); }
+/* v0.0.4 §3 — icon-ONLY below ~1100px: the app labels and the
+ * dropdown trigger labels hide, the icons stay, and the bar never
+ * grows vertically (it is flex-wrap: nowrap in nav-top mode, and
+ * the nav groups scroll internally instead of wrapping). The name
+ * is still one hover away: every app link carries title=<name> and
+ * every dropdown trigger carries its full-name tooltip. Scoped to
+ * 861–1100px: below 860px the whole topnav hides behind the Menu
+ * button, whose overlay panel must keep its labels. */
+@media (min-width: 861px) and (max-width: 1100px) {
+  body.nav-top .topnav-app .topnav-app-label,
+  body.nav-top .topnav-root .tree-label { display: none; }
+  body.nav-top .topnav-app { padding: .3rem .45rem; }
+  body.nav-top .topnav-app .ic { width: 18px; height: 18px; }
+  body.nav-top .topnav-root > .tree-row > .menu-btn { padding: .3rem .45rem; }
+}
+/* v0.0.7 §4 — FIT-BASED icon-only: the same selectors as the
+ * viewport rule above, but driven by app.ts `checkTopNavFit`
+ * measuring the real nav width instead of the viewport — the Manage
+ * page (more items: Manage link, user chip) overflows at widths
+ * where home still fits. Applies at any width above 860px; below
+ * that the Menu button owns the nav and the class is never added
+ * (app.ts removes it), so the overlay panel keeps its labels. */
+body.nav-top.topnav-fit-icons .topnav-app .topnav-app-label,
+body.nav-top.topnav-fit-icons .topnav-root .tree-label { display: none; }
+/* v0.0.24: the scope toggle joins the icon-only stage — at 90%
+   zoom every other top-bar item dropped its label but the toggle
+   kept "Bookmarks" (Lock). The funnel icon stays, like the apps. */
+body.nav-top.topnav-fit-icons #search-wrap.in-topbar .search-scope-text { display: none; }
+body.nav-top.topnav-fit-icons #search-wrap.in-topbar .search-scope-label { padding: .3rem .45rem; }
+body.nav-top.topnav-fit-icons .topnav-app { padding: .3rem .45rem; }
+body.nav-top.topnav-fit-icons .topnav-app .ic { width: 18px; height: 18px; }
+body.nav-top.topnav-fit-icons .topnav-root > .tree-row > .menu-btn { padding: .3rem .45rem; }
+/* v0.0.11 §2 — FIT STAGES before icon-only: the fit used to be
+ * all-or-nothing — one pixel of overflow and EVERY label in the
+ * bar vanished, which is why the logged-in bar (Admin dropdown,
+ * three more apps, Manage link, user chip ≈ +570px over the
+ * anonymous bar) flipped to icons at widths where the anonymous
+ * bar looked perfect, leaving the icons bunched at the left of
+ * a long empty bar. Now checkTopNavFit escalates: stage 1
+ * narrows the search slot (360px → 200px basis, pill 320px →
+ * 160px), stage 2 collapses the user chip to its avatar (the
+ * same treatment the sidebar rail gives it), and only if the
+ * bar STILL does not fit do the labels drop (the rules above).
+ * Each stage is re-measured before the next is added, so the
+ * bar gives up exactly as much room as it has to — no more. */
+body.nav-top.topnav-fit-search .topbar-search-slot { flex-basis: 200px; }
+body.nav-top.topnav-fit-search #search-wrap.in-topbar { width: min(160px, 100%); }
+body.nav-top.topnav-fit-chip .user-chip .who,
+body.nav-top.topnav-fit-chip .user-chip .ic { display: none; }
+body.nav-top.topnav-fit-chip .user-chip { padding: .2rem; }
+.topnav-root > .tree-row > .menu-btn { white-space: nowrap; }
+.topnav-root.flyout-open > .tree-row > .tree-toggle .ic { transform: rotate(180deg); }
+/* Admin Bookmarks inside its dropdown panel: the same section
+ * bookmarks.rs renders in the sidebar, with the same row layout
+ * (kanban.css carries these rules for the sidebar, but it only loads
+ * on /kanban — the dropdown must look right on every page, so the
+ * rules live here too, scoped to the panel). */
+/* v0.0.27 §12 — My Bookmarks inside a topnav flyout: the panel
+ * is a header row (label + ＋ Add) over the SAME flat
+ * `.tree-row` list the sidebar renders, so the flyout rules
+ * un-indent the list (no .5rem wrapper / margin, which would
+ * push every row right of the Bookmarks dropdown's rows) and
+ * style the header. The old `.user-bookmark` flex-row rules are
+ * gone with the old markup (bookmarks.rs now renders .tree-row
+ * rows only). */
+.tree-flyout .my-bookmarks-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .2rem .3rem; }
+.tree-flyout .my-bookmarks-title { font-weight: 600; }
+.tree-flyout .user-bookmarks { padding: 0; }
+.tree-flyout .user-bookmarks-list { list-style: none; margin: 0; padding: 0; }
+.tree-flyout .user-bookmark-pin { color: var(--accent); margin-right: .25rem; }
+.tree-flyout .user-bookmarks-note { font-size: .85em; color: var(--muted); padding: .2rem .3rem; }
+
+/* ---- footer (every page, bottom of the main column) ---- */
+.site-footer { width: 95%; max-width: 1600px; margin: 0 auto; padding: .5rem 1rem 1.5rem; color: var(--muted); font-size: .85em; text-align: center; }
+
+/* ---- cards (shared .card layer, like xdcode2's tiny semantic layer) ---- */
+/* .card is the single shared card layer; panels.css no longer redefines it. */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.5rem; box-shadow: var(--shadow); }
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
+.card-title { font-size: 1rem; font-weight: 600; margin: 0; }
+.card-body { }
+
+/* ---- buttons (shared) ---- */
+.btn { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .8rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.btn:hover { background: var(--hover); }
+.btn.small { padding: .2rem .55rem; font-size: .88em; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn.danger { color: var(--danger); }
+
+/* ---- hero search (v0.0.8) ---- */
+/* The hero is the left-mode search's home in <main>: a full-width
+ * strip at the top of the page content (above the panels), NOT a
+ * centred landing hero any more — the old `max-width: 680px;
+ * margin: 16vh auto 2rem` centred it with a huge top gap, which
+ * was right when the hero WAS the page, and wrong now that it is a
+ * search strip the sections below must sit directly under. Full
+ * main width (width: 100% of main.wide) so the input and its
+ * in-flow results are never squeezed, and a 1rem gap below so the
+ * first section does not touch the results list. The hero is
+ * hidden (display: none, app.ts placeSearchWrap) once the wrap
+ * leaves it for the top bar, and shown again on a switch back. */
+.hero { position: relative; width: 100%; max-width: none; margin: 0 0 1rem; }
+/* The search box itself lives in #search-wrap (not .hero): app.ts
+ * `placeSearchWrap` MOVES that one wrapper between its homes
+ * (v0.0.4 §1/§5, v0.0.8) — the hero (where the server renders it in
+ * LEFT mode, and where it lives at ANY width now) and the top-bar
+ * slot (TOP mode) — so the input styles are scoped to the wrapper
+ * and travel with it; scoping them to .hero would leave the moved
+ * box unstyled in the top bar. The sidebar search slot is gone
+ * (v0.0.8): the sidebar keeps only a button that focuses the hero
+ * input. #search-wrap is also position: relative, so the #results
+ * list anchors to the wrapper when it is absolute (in the top bar,
+ * v3.7); in the hero the list is in the flow and pushes the content
+ * below down instead of covering it. */
+#search-wrap { position: relative; }
+/* v0.0.14: the Administrative tree is red-tinted wherever it
+ * appears — the topnav dropdown trigger and the sidebar section
+ * header carry .admin-tree (layout.rs). Slightly red, per Lock:
+ * red text/icon + a faint red wash on hover/open, in both themes. */
+.topnav-root.admin-tree .topnav-trigger { color: #d43a2f; }
+.topnav-root.admin-tree .topnav-trigger:hover { background: color-mix(in srgb, #d43a2f 10%, transparent); }
+.side-bookmarks.admin-tree > summary.side-bookmarks-head { color: #d43a2f; }
+.side-bookmarks.admin-tree > summary.side-bookmarks-head:hover { background: color-mix(in srgb, #d43a2f 10%, transparent); }
+/* v0.0.14: the RED SEARCH — when the viewer's effective scope is
+ * the Administrative list only, the search box itself turns red
+ * (border + focus ring) and the scope label under it says which
+ * list is being searched. The Both scope gets the label without
+ * the red border. */
+#search-wrap.search-scope-admin input { border-color: #d43a2f; }
+#search-wrap.search-scope-admin input:focus { border-color: #d43a2f; box-shadow: 0 0 0 3px color-mix(in srgb, #d43a2f 32%, transparent), var(--shadow); }
+.search-scope-label { display: inline-flex; align-items: center; gap: .35rem; margin-top: .5rem; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
+.search-scope-label svg { width: 14px; height: 14px; }
+#search-wrap.search-scope-admin .search-scope-label { background: color-mix(in srgb, #d43a2f 14%, transparent); color: #d43a2f; }
+#search-wrap.in-topbar .search-scope-label { margin-top: .3rem; font-size: .72rem; }
+/* v0.0.15: in TOP mode the scope label sits to the LEFT of the
+ * search box (Lock's photo: under the box it crowds the bar's
+ * second row). Absolutely positioned off the wrap's left edge,
+ * vertically centred on the pill; #results keeps anchoring to
+ * the wrap (= the pill) untouched. Below 1100px the bar is too
+ * crowded for a side label, so it falls back to under the box. */
+@media (min-width: 1101px) {
+  /* Keep the scope pill above the search input. Placing it to the
+     left of #search-wrap made it overlap the separate magnifier
+     button in the topbar (the left-nav hero has no such button).
+     v0.0.24: this is ONLY for the static label (a <span>). The
+     scope TOGGLE's summary carries the same class, and the rule
+     was ripping it out of the flex row and floating it above the
+     bar (Lock: "the toggle still appears too far upwards") — the
+     toggle is a normal flex item of the wrap, centred like its
+     neighbours. */
+  #search-wrap.in-topbar span.search-scope-label {
+    position: absolute; right: 0; left: auto; top: auto;
+    bottom: calc(100% + .2rem); transform: none;
+    margin-top: 0; white-space: nowrap;
+  }
+}
+/* v0.0.15: the search-result pencil (admindash3 parity). The row
+ * is position:relative; the pencil is a span (the result is a
+ * link — no nested buttons), invisible until the row is hovered
+ * or focused, sitting on the right like admindash3's. */
+#results li { position: relative; }
+#results li.has-edit .res { padding-right: 2.4rem; }
+.res-edit { position: absolute; right: .45rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 6px; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s ease, background .12s ease, color .12s ease; z-index: 2; }
+.res-edit svg { width: 15px; height: 15px; }
+#results li:hover .res-edit, #results li:focus-within .res-edit { opacity: 1; }
+.res-edit:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+#search-wrap input { width: 100%; padding: 1rem 1.2rem; font-size: 1.25rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); outline: none; }
+#search-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow); }
+/* ---- search slot in the top bar (v0.0.4 §5 — EXPANDABLE) ----
+ * The slot is a FLEX item in the top bar. In TOP mode it IS the
+ * search box's home: layout.rs renders #search-wrap here (compact,
+ * at most 320px, hugging the Login button at the RIGHT end of the
+ * bar — v0.0.8 §2) on the home page, and app.ts `placeSearchWrap`
+ * moves it here on a live switch to top mode. A flexible
+ * .topbar-spacer sits between the nav and the slot and takes the
+ * free middle space, so the search never sits in the middle of the
+ * bar. In LEFT mode the slot lives inside the inert template (its
+ * #search-wrap arrives only when the bar is restored); the hero in
+ * <main> is the search's home there (v0.0.8 — the sidebar slot is
+ * gone). On every other page
+ * (search_index None) the slot is EMPTY — no button, no box
+ * (v0.0.7 §5) — and the `:empty` rule below gives it back its old
+ * flex share, so it is still an empty spacer that pushes the
+ * right-hand group to the right edge, together with the
+ * .topbar-spacer. Flex SHRINKS the slot (min-width: 0) as
+ * the viewport narrows, and the search box shrinks with it — flex
+ * items do not overlap, so it can never cover the Login button or
+ * the Manage link. The slot has no blur (the top bar must stay
+ * blur-free, v3.2 §11); the #results dropdown hangs below it, above
+ * the page (the top bar is z-index 40, #results is z-index 20
+ * inside it).
+ * EXPANDABLE (v0.0.4 §5, v0.0.7 §2): on the home page the slot
+ * starts OPEN (`.search-expanded` served by layout.rs) — the pill
+ * input is visible and a restored last query sits in it, ready to
+ * type. The magnifier button (#search-expand-btn) stays visible
+ * beside the pill as the collapse TOGGLE (it used to hide while
+ * expanded); clicking it collapses, clicking again expands AND
+ * focuses. `/` / Ctrl+K focus the input (app.ts expands first,
+ * capture-phase, before search.ts focuses it, when collapsed);
+ * Esc with an empty input, or blur with an empty input, collapses
+ * it back. The slot keeps its flex share while collapsed, so
+ * Manage / Login never shift — the layout stays stable either
+ * way. The button is display: none until app.ts adds
+ * `.search-expandable` to the slot, so no-JS still gets the plain
+ * always-visible input. */
+/* v0.0.6 §1 — NO SEARCH FLASH (v0.0.7 §2: the served state is now
+ * OPEN on home, not collapsed — the pill shows from the first
+ * paint because NO rule hides it while `.search-expanded`): the
+ * pill hides ONLY once JS has run
+ * AND the user collapsed it. The collapse rule is gated on
+ * `html.js` (set by the inline head script before first paint):
+ * without JS there is no `js` class, the rule never applies, and
+ * the pill stays visible as the plain input. The magnifier button
+ * is gated the same way: no-JS never sees a dead button next to a
+ * visible pill.
+ * Visibility flips INSTANTLY on expand (the `visibility 0s` in
+ * the base transition): `/` must be able to focus the input in
+ * the same task that expands it — a visibility transition would
+ * leave the input unfocusable until the first frame, which is why
+ * the first `/` used to expand without focusing and only the
+ * second one focused. On collapse the visibility waits out the
+ * .18s fade (`visibility 0s linear .18s` on the collapsed rule),
+ * so the pill still fades away instead of vanishing. */
+/* v0.0.8 §2 — the slot is a FIXED-WIDTH home (360px basis: the
+ * 320px pill + the 40px magnifier toggle), not a flex share, so it
+ * hugs the right end of the bar instead of stretching across the
+ * middle. While collapsed the pill is 0 wide and the slot shrinks
+ * to the magnifier alone. While EMPTY (no search on this page) the
+ * `:empty` rule gives it back its old flex share (v0.0.7 §5), so
+ * it still pushes Manage / Login to the right edge. `:empty` is
+ * load-bearing for the live mode switch too: app.ts `placeSearchWrap`
+ * moves the wrap into / out of the slot, and the rule follows the
+ * slot's contents with no JS — a server-rendered class would go
+ * stale when the bar is restored from the template. */
+.topbar-search-slot { flex: 0 1 360px; min-width: 0; display: flex; justify-content: center; align-items: center; }
+.topbar-search-slot:empty { flex: 1 1 auto; }
+#search-expand-btn { display: none; }
+html.js .topbar-search-slot.search-expandable #search-expand-btn { display: inline-flex; }
+html.js .topbar-search-slot.search-collapsed #search-wrap { width: 0; min-width: 0; opacity: 0; visibility: hidden; transition: width .18s ease, opacity .15s ease, visibility 0s linear .18s; }
+/* v0.0.6 §1 — RESTORED QUERY / EXPANDED SEARCH (v0.0.10 §1:
+ * the label-hiding half of this rule is GONE). While the pill
+ * was open the top-nav app labels used to collapse to icon-only
+ * (the two `html.js body.nav-top.search-expanded …` rules that
+ * lived here), on the theory that the expanded input needs the
+ * room. Lock's photo showed the cost: on a wide window the home
+ * page loaded with the apps iconized "because the search is
+ * open" even though everything fit — then navigating to an app
+ * (no search there) brought the labels back, and clicking the
+ * brand home iconized them again. Icon-only is a FIT decision,
+ * not a search state: it is now made only by the two mechanisms
+ * that measure something — the 861–1100px viewport rule and
+ * app.ts `checkTopNavFit` (`body.topnav-fit-icons`), which
+ * `setSearchExpanded` already re-runs on every expand /
+ * collapse, so a narrow window still drops the labels the
+ * moment the open pill actually squeezes the nav, and a wide
+ * one keeps them. The body `search-expanded` class itself
+ * stays (layout.rs serves it, app.ts owns it after load) — it
+ * just no longer hides anything. */
+/* At <=760px a docked search-wrap used to hide so the top bar never
+ * crowded on a phone — that rule only ever applied while the search
+ * could dock, which in v0.0.3 is never (TOP mode: the search has no
+ * other home, so hiding it would leave phones with no search at
+ * all; LEFT mode: it never docks). Scoped to nav-left as
+ * belt-and-braces for a search-wrap that somehow ends up docked
+ * there after a resize. */
+@media (max-width: 760px) { body.nav-left .topbar-search-slot #search-wrap { display: none; } }
+/* v0.0.2: the clock is gone (layout.rs renders no #clock, app.ts
+ * has no tickClock) — the "Server time" widget still shows the time
+ * on demand. The rule that hid the clock while the search was
+ * docked went with it; flex already prevents any overlap, so
+ * nothing replaces it. */
+/* Compact search while it lives in the top bar: same pill, smaller
+ * padding / text, and the dropdown sits just below the bar. The
+ * wrapper is at most 320px (v0.0.8 §2 — was 460px, which let the
+ * pill stretch across the middle of the bar) and shrinks with the
+ * slot (min-width: 0 lets it shrink below its content), so it never
+ * overflows the slot.
+ * The width / opacity transition is the expand/collapse animation
+ * (v0.0.4 §5): 180ms, so the pill grows out of the magnifier
+ * instead of snapping. */
+#search-wrap.in-topbar { width: min(400px, 100%); min-width: 0; transition: width .18s ease, opacity .15s ease, visibility 0s; }
+#search-wrap.in-topbar input { padding: .45rem .9rem; font-size: 1rem; }
+/* The results list is IN THE FLOW (v3.7), not an overlay: opening it
+ * pushes the panels below (the Message Board) down instead of
+ * covering them. The one exception is the top bar: when the search
+ * has moved up there, the bar cannot grow, so the list hangs below
+ * it as an overlay, anchored to the wrapper (position: relative
+ * above) — the same absolute positioning the list used to have
+ * everywhere. */
+#results { position: static; margin-top: .5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); max-height: 60vh; overflow: auto; z-index: 20; }
+#search-wrap.in-topbar #results { position: absolute; left: 0; right: 0; top: calc(100% + .5rem); margin-top: 0; }
+/* v0.0.16: in the top bar the results box EXPANDS — wider than
+   the pill (anchored on its right edge, growing left across the
+   bar) and taller — and never grows a horizontal scrollbar:
+   long titles/URLs/secrets wrap instead. */
+#search-wrap.in-topbar #results {
+  left: auto; right: 0;
+  width: min(30rem, calc(100vw - 1.5rem));
+  max-height: min(75vh, 42rem);
+  overflow-x: hidden;
+}
+#results .res-c, #results .secret { overflow-wrap: anywhere; }
+#results[hidden] { display: none; }
+/* "Previous searches" header (v3.7): the empty-query list is history,
+ * so it says so — a small muted label plus a Clear button. It is a
+ * plain <li>, not a selectable row (search.ts never puts it in
+ * `current`), so the keyboard ignores it. */
+.res-header { display: flex; justify-content: space-between; align-items: baseline; padding: .55rem 1rem .3rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.res-clear { background: none; border: none; padding: 0; font: inherit; text-transform: none; letter-spacing: normal; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.res-clear:hover { color: var(--danger); }
+.res { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; padding: .6rem 1rem; border-bottom: 1px solid var(--border); }
+.res.sel, .res:hover { background: var(--hover); }
+.res-t { font-weight: 600; }
+.res-p { color: var(--muted); font-size: .85em; }
+/* v3.16 §3: the URL subtitle, shown when the label did not match —
+ * same treatment as .res-c (own line, muted, ellipsised), so a long
+ * URL never pushes the row taller than one extra line. */
+.res-u { flex-basis: 100%; color: var(--muted); font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res-c { flex-basis: 100%; color: var(--muted); font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+mark { background: var(--mark); color: inherit; border-radius: 3px; }
+.chip { display: inline-block; padding: 0 .5rem; border-radius: 999px; background: var(--hover); color: var(--accent); font-size: .78em; }
+code.secret { background: #f5d36a33; border-radius: 4px; padding: 0 .35rem; font-size: .85em; }
+.skeleton, .muted { color: var(--muted); }
+.panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.panel { min-height: 4rem; min-width: 0; }
+/* ^ v3.5 §3 — the logged-in home was off-centre (root cause, measured
+ * in headless Chromium at 1280x800 and 1920x1080): the board panel
+ * overflowed the centred 900px column to the RIGHT when logged in
+ * (panel 1060px wide vs 868px anonymous; document scrollWidth 1384
+ * vs 1280, a horizontal scrollbar appeared). `main` itself was
+ * innocent — margins 56px/56px in both states, max-width 900px —
+ * and so were the shell grid (sidebar 220px both states) and every
+ * body class (`can-drag` only reveals drag handles that are not
+ * rendered anywhere; Manage mode is gone). The real driver was the
+ * single-line post <summary>: a `flex-wrap: nowrap` row whose
+ * min-content is the sum of its children — drag grip + title + meta
+ * + the preview span (its `white-space: nowrap` makes its
+ * min-content its full one-line text, 547px for the seed post) + the
+ * five 40px icon buttons (206px) — about 1010px logged in, but only
+ * about 780px anonymous (no grip, no icon row). That min-content
+ * propagated up through <details> → #board-list → section.panel
+ * into the .panels grid's single implicit `auto` column, which
+ * sized itself to it and overflowed the 868px column to the right;
+ * both panels share that one column, so the Links panel stretched
+ * to 1060px too. Capping the column at `minmax(0, 1fr)` and letting
+ * the panel shrink below its min-content (`min-width: 0`) pins the
+ * panels to the centred column in both states; the summary already
+ * has `overflow: hidden`, so a too-wide row clips inside itself
+ * instead of widening the page, and at 868px the row still fits
+ * (the preview flex-shrinks via its `min-width: 0`). */
+.banner { padding: .6rem .9rem; border-radius: 8px; margin: 1rem 0; }
+.banner.error { background: #d63b3b22; border: 1px solid var(--danger); }
+
+
+
+/* ---- In-place edit pencils (sidebar tree + cards, v3.5 §0) ---- */
+/* Pencils are only rendered for editors/admins (see layout.rs / links.rs)
+   and are shown when you hover (or keyboard-focus) the tree row,
+   Dioxus-style. There is no Manage mode any more: no toggle is needed
+   to see them — editors/admins always get them. */
+.nav-edit {
+  display: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: .1rem .3rem;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: .85em;
+  line-height: 1;
+  flex: none;
+  align-items: center;
+}
+.tree-row:hover > .nav-edit,
+.tree-row:focus-within > .nav-edit,
+.tree-row > .nav-edit:focus {
+  display: inline-flex;
+}
+.nav-edit:hover { background: var(--accent); color: var(--accent-text); }
+/* v0.0.27 §10 — the tiny "new" badge on a flagged item (nav
+ * rows in layout.rs, Manage tree rows in admin.rs): a small
+ * accent-tinted pill, lowercase, so it reads as a marker, not a
+ * second label. It is rendered only while the flag is live
+ * (`Node::is_new_active`), never for an expired flag. */
+.new-badge { display: inline-flex; align-items: center; flex: none; padding: 0 .35rem; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: .68em; font-weight: 700; text-transform: lowercase; line-height: 1.5; white-space: nowrap; }
+/* Muted "hidden from visitors" badge (v3.2 §3): editors still see a
+ * hidden section, with this badge — on the home link cards
+ * (panels/links.rs) only. The NAVBAR no longer renders it
+ * (v0.0.8 §3): nav items use the muted `.nav-hidden` treatment
+ * below instead, which costs no navbar width. */
+.hidden-badge { display: inline-flex; align-items: center; flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: .72em; font-weight: 400; letter-spacing: normal; text-transform: none; white-space: nowrap; }
+/* v0.0.8 §3 — HIDDEN FROM VISITORS, NO BADGE: a nav item (top-bar
+ * app link, sidebar app link, or widget row) that anonymous
+ * visitors never see renders in a lighter grey while a logged-in
+ * editor looks at it — muted text, dimmed icon — with "Hidden from
+ * visitors" in its title tooltip, so the meaning is not lost. It
+ * costs NO navbar width: no badge element, no extra glyph. The
+ * eye-off glyph was deliberately NOT added: swapping the item's
+ * own icon for eye-off would destroy the app's identity, and an
+ * extra glyph would cost the width the badge used to cost — the
+ * grey + tooltip carries the meaning. All colours are theme
+ * variables (--muted, and opacity on the icon), so it reads in
+ * both light and dark themes; nothing here is a hard-coded colour.
+ * The widget-button rule needs the extra specificity because
+ * `.menu-btn.widget-btn` sets `color: var(--accent)` (0,2,0),
+ * which would beat a bare `.nav-hidden` (0,1,0). */
+.nav-hidden { color: var(--muted); }
+.nav-hidden .ic, .nav-hidden .nav-icon-img { opacity: .55; }
+.menu-btn.widget-btn.nav-hidden { color: var(--muted); }
+
+/* ---- User Bookmarks icon row (v3.1 §6) ---- */
+/* The pin/clone/edit/delete buttons used to wrap onto a second line.
+ * The row stays single-line (ellipsis title) and the icon row is
+ * invisible until the row is hovered or keyboard-focused. These
+ * selectors are scoped under .sidebar so they beat the same rules in
+ * kanban.css (where the section's base styles live) regardless of
+ * load order. The System Bookmarks rows already behave the same way:
+ * the ✎ pencils only appear on hover/focus, and
+ * .tree-label is single-line with ellipsis. */
+.sidebar .user-bookmark { white-space: nowrap; }
+.sidebar .user-bookmark a { min-width: 0; flex: 1; }
+/* v0.0.27 §12: the action buttons are a flex row at the right end
+ * of the .tree-row (they used to get this from the old
+ * `.tree-flyout .user-bookmark-actions` rule, which is gone with
+ * the old markup) — flex + gap here, and the same show-on-hover
+ * behaviour as the tree pencils. */
+.user-bookmark-actions { display: flex; gap: .15rem; flex: none; }
+.sidebar .user-bookmark-actions { opacity: 0; transition: opacity .15s ease; }
+.sidebar .user-bookmark:hover .user-bookmark-actions,
+.sidebar .user-bookmark:focus-within .user-bookmark-actions { opacity: 1; }
+
+/* Widget-launch nav items: same look as a link, with a zap icon. */
+.menu-btn.widget-btn, button.lnk.widget-btn {
+  color: var(--accent);
+}
+button.lnk.widget-btn {
+  background: none; border: 0; cursor: pointer; padding: 0; font: inherit; text-align: left;
+}
+button.lnk.widget-btn:hover { text-decoration: underline; }
+
+/* ---- Panel drag handles ---- */
+.drag-handle {
+  display: none;
+  cursor: grab;
+  color: var(--muted);
+  padding: .1rem .4rem;
+  border-radius: 4px;
+  user-select: none;
+  touch-action: none;
+}
+/* Any logged-in user may drag panels (body.can-drag is set by
+ * app.ts from the session). */
+body.can-drag .drag-handle { display: inline-block; }
+.drag-handle:active { cursor: grabbing; }
+.panel.dragging { opacity: .5; }
+.panel.drag-over { outline: 2px dashed var(--accent); outline-offset: 4px; }
+
+/* ---- dialogs (login / widget / navjs / shortcuts / editor) ---- */
+/* Every dialog: resizable from the bottom-right corner (native grip),
+ * scrollable so resizing never hides content. Double-click the title
+ * to maximize (app.ts toggles dialog.maximized). */
+dialog {
+  resize: both;
+  overflow: auto;
+  min-width: 320px;
+  min-height: 160px;
+  max-width: 96vw;
+  max-height: 92vh;
+}
+dialog.maximized {
+  width: 96vw;
+  height: 92vh;
+  margin: 0;
+  left: 2vw;
+  top: 4vh;
+}
+/* The title is the drag handle: grab cursor, no text selection. */
+.modal-title { cursor: grab; user-select: none; touch-action: none; padding-right: 2.2rem; }
+.modal-title:active { cursor: grabbing; }
+/* v0.0.4 §2 — the shared resize grip (app.ts makeResizable): a
+ * 16px bottom-right corner handle, the JS twin of the native CSS
+ * `resize: both` grip above. It is the resize path for CopyPasta's
+ * div modals (which get it from Ad4Modal.makeResizable) and a
+ * second grip on shell dialogs (openDialog adds it; the native grip
+ * still works). Absolutely positioned, so it needs a positioned
+ * modal — makeResizable sets `relative` when the modal is static.
+ * Not focusable (aria-hidden div), so the dialog focus trap never
+ * sees it. */
+.ad4-resize-handle { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; z-index: 5; background: linear-gradient(135deg, transparent 50%, var(--muted) 50%, var(--muted) 62%, transparent 62%, transparent 74%, var(--muted) 74%, var(--muted) 86%, transparent 86%); opacity: .7; }
+.ad4-resize-handle:hover { opacity: 1; }
+/* Red ✕ in the top right of every dialog. */
+.modal-x {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid #b91c1c;
+  border-radius: 6px;
+  background: #dc2626;
+  color: #fff;
+  font-size: .95rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.modal-x:hover { background: #b91c1c; }
+dialog h2 { margin-top: 0; }
+/* Modal footer (v3.6): Clone/Delete on the left, Save/Cancel on the
+ * right — and STICKY at the bottom of the dialog, so on a long form
+ * (the node editor, the user form) the buttons stay visible while
+ * you scroll. The dialog itself is the scroll container
+ * (overflow: auto above), so `bottom: 0` pins the footer to the
+ * dialog's bottom edge; the solid surface + top border keep scrolled
+ * content from showing through underneath it.
+ * The LAYOUT part of the footer (v3.7 audit) is shared by EVERY
+ * `.actions` in the app, not just dialogs: inline forms (the board
+ * composer, the Site settings form, the AD page, the login page)
+ * get the same right-aligned Save/Cancel. Only the sticky
+ * positioning stays dialog-only — an inline form must not pin
+ * itself to the viewport. Every footer is two groups:
+ * `.actions-left` (Clone/Delete) and `.actions-right` (Save/Cancel,
+ * or a lone button) — a lone button goes in `.actions-right` so it
+ * still lands bottom-right. */
+.actions {
+  display: flex; gap: .5rem; margin-top: .8rem; flex-wrap: wrap;
+  justify-content: space-between; align-items: center;
+}
+.actions .actions-left,
+.actions .actions-right { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.actions .actions-right { margin-left: auto; }
+dialog .actions {
+  /* Full-bleed footer bar (v3.9 §2): a plain sticky footer does NOT
+   * sit flush with the dialog's bottom edge — `bottom: 0` aligns it
+   * with the dialog's CONTENT-box bottom, and the dialog's 1.2rem
+   * bottom padding leaves a strip below it where scrolled content
+   * stays visible (reproduced in a headless browser: the footer sat
+   * 20px above the dialog's bottom edge, with the icon picker and
+   * the muted paragraphs showing in the strip). The fix is the same
+   * idea as the top bar: the footer becomes a solid bar that covers
+   * the whole bottom of the dialog, edge to edge. A negative bottom
+   * offset + negative margins pull it flush to the dialog's border
+   * (bottom and both sides); the negative bottom margin keeps the
+   * footer's margin box inside its form — the sticky containing
+   * block — so it still sticks. The size comes from
+   * `--dialog-pad`, defined on `dialog` in panels.css, so the two
+   * can never drift apart. No shadow (v3.8's shadow is gone — it
+   * dimmed the text scrolling just above the footer); the solid
+   * background + the top border are the seam now. */
+  position: sticky; bottom: calc(-1 * var(--dialog-pad, 1.2rem));
+  margin: 0 calc(-1 * var(--dialog-pad, 1.2rem)) calc(-1 * var(--dialog-pad, 1.2rem));
+  padding: .6rem var(--dialog-pad, 1.2rem) var(--dialog-pad, 1.2rem);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+#widget-modal { width: min(1180px, 96vw); max-width: 96vw; }\n#navjs-modal { width: min(720px, 94vw); }
+#navjs-modal iframe { width: 100%; border: 1px dashed var(--border); border-radius: 8px; }
+#widget-modal iframe { width: 100%; border: 1px dashed var(--border); border-radius: 8px; }
+#login-modal { width: min(480px, 94vw); }
+/* Link dialog (v3.2 §5a): built dynamically by editor.ts, same size
+ * as the login / shortcuts dialogs. Its form uses .stack (panels.css)
+ * for the label layout, like every other modal form. */
+.link-dialog { width: min(480px, 94vw); }
+
+/* ---- ButtonBoard (v0.0.3 §1, MOVED here from pages.css) ---- */
+/* These rules used to live in pages.css — which home NEVER loads
+ * (layout.rs links pages.css only on /copypasta and /remoteshell),
+ * so the ButtonBoard rendered as unstyled plain-text links. app.css
+ * is inlined into EVERY page's <head>, so the board is styled on
+ * home with no extra request and no extra CSS file to fetch; that
+ * is why the rules moved instead of adding a pages.css link to
+ * home. pages.css no longer carries them (no duplication).
+ * admindash3 look: real button cards in a grid — title + tags,
+ * hover accent. A card is a plain <a target="_blank"> (keyboard
+ * focusable by nature, :focus-visible ring below); secrets render
+ * only for editors (buttonboard.rs gates them on can_edit).
+ * Long titles truncate with an ellipsis: the grid column is
+ * minmax(220px, 1fr) and the title is one line, so "Rust
+ * Programming111…" and "docs.rs-aaa…" stay inside their card and
+ * can never widen the grid (the old flex-wrap rule used
+ * overflow-wrap: anywhere, which broke the title across lines
+ * instead). The full title is the link's text — a truncated title
+ * still reads in full from the card's accessible name. */
+.buttonboard { margin-bottom: 1rem; }
+.buttonboard h2 { margin: 0 0 .5rem; }
+.bb-group { margin-bottom: 1rem; }
+.bb-group h3 { margin: 0 0 .4rem; font-size: 1rem; }
+.bb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem; align-items: stretch; }
+.bb-btn { display: flex; flex-direction: column; gap: .15rem; min-width: 0; padding: .5rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); text-decoration: none; }
+.bb-btn:hover { border-color: var(--accent); background: var(--hover); }
+.bb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bb-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bb-tags { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bb-tag { margin-right: .3rem; }
+.bb-secret { font-size: .8rem; overflow-wrap: anywhere; }
+hr.bb-divider { grid-column: 1 / -1; border: none; border-top: 1px solid var(--border); margin: .25rem 0; }
+
+/* ---- Radio inputs in .stack forms (v0.0.3 §8a, the root cause) ---- */
+/* panels.css (another worker's file) has
+ * `input:not([type=checkbox]) { width: 100% }` — every non-checkbox
+ * input stretches to full width. A radio is not a checkbox, so a
+ * radio inside a label filled the whole row and pushed the label
+ * text to the far right (the Manage "Navigation position" bug).
+ * This rule — higher specificity (two classes + attribute + element
+ * vs one pseudo-class + element), NOT !important — gives radios
+ * their natural size back. Checkboxes were already exempt. */
+form.stack label input[type="radio"] { width: auto; flex: none; }
+
+/* ---- Manage: navigation-position radio cards (v0.0.3 §8a) ---- */
+/* Two side-by-side cards; the radio + label sit together on the
+ * LEFT of each card (the old bare labels rendered at the far right
+ * — see the rule above for why), a short title + one-line
+ * description beside them. The selected card is highlighted with
+ * the accent border + hover background (:has(:checked) — every
+ * current browser supports it; without :has the radio itself still
+ * shows checked, only the card highlight is lost). At narrow widths
+ * the cards stack (one column). */
+.nav-position-label { display: block; font-size: .9em; color: var(--muted); margin-bottom: .35rem; }
+.nav-cards { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+@media (max-width: 640px) { .nav-cards { grid-template-columns: 1fr; } }
+.nav-card { display: flex; flex-direction: row; align-items: flex-start; gap: .6rem; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; color: var(--text); }
+.nav-card:hover { background: var(--hover); }
+.nav-card:has(input:checked) { border-color: var(--accent); background: var(--hover); box-shadow: 0 0 0 1px var(--accent); }
+.nav-card input[type="radio"] { margin-top: .15rem; }
+.nav-card-body { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.nav-card-body strong { font-size: 1rem; }
+.nav-card-body span { font-size: .88em; color: var(--muted); }
+
+/* ---- Responsive top nav (v0.0.3 §4) ---- */
+/* The bar must never grow vertically uncontrollably. Above 860px
+ * the bar may wrap (flex-wrap on .topbar) but the nav groups scroll
+ * horizontally inside themselves (.topnav / .topnav-apps have
+ * overflow-x: auto), so the bar stays one row in practice and two
+ * at most. Below 860px the bar is strictly ONE row (flex-wrap:
+ * nowrap): brand + nav-toggle + Menu button + search slot + Manage
+ * / login stay visible, and the whole nav.topnav (bookmark
+ * dropdowns + apps) hides behind the "Menu" button. Opening the
+ * menu does NOT grow the bar — the panel is absolutely positioned
+ * below it (the sticky .topbar is the positioning context), at
+ * most 70vh tall with its own scroll, so a long app list scrolls
+ * INSIDE the menu instead of pushing the page down. The bar height
+ * therefore stays ~57px (one row) at every width; the only thing
+ * that ever gets taller is the overlay menu, which is not the bar.
+ * Bar-height reasoning per width (CSS rules, not a browser
+ * measurement — no real browser was available for this round):
+ *   1440px: one row (~57px) — brand, toggle, dropdowns, apps,
+ *     search, Manage, login all fit; .topnav scrolls internally
+ *     only if the app list outgrows its flex share.
+ *   1024px: one row (~57px) — same, with the search slot shrinking
+ *     (flex min-width: 0) and .topnav scrolling horizontally.
+ *   768px:  one row (~57px) — Menu button replaces the nav; the
+ *     search slot keeps shrinking; the menu panel overlays below.
+ *   480px:  one row (~57px) — brand + toggle + Menu + a narrow
+ *     search pill + login; the menu panel is full-width overlay.
+ * The Menu button itself is display: none above 860px and in LEFT
+ * mode (the sidebar carries the nav there — see the rule near the
+ * top of this file). */
+.topnav-menu-btn { display: none; }
+/* v0.0.4 §3: the top bar NEVER wraps in nav-top mode, at any width
+ * (it used to be nowrap only below 860px): the nav groups scroll
+ * horizontally inside themselves, the search pill shrinks with its
+ * slot, and the bar stays one row — the icon-only rule above is
+ * what keeps it fitting at 861–1100px instead of wrapping. */
+body.nav-top .topbar { flex-wrap: nowrap; }
+@media (max-width: 860px) {
+  body.nav-top .topnav-menu-btn { display: inline-flex; }
+  body.nav-top .topnav { display: none; }
+  body.nav-top.topnav-menu-open .topnav {
+    display: flex; flex-direction: column; align-items: stretch; gap: .25rem;
+    position: absolute; top: calc(100% + .5rem); left: 0; right: 0;
+    max-height: min(70vh, 560px); overflow-y: auto; overflow-x: hidden;
+    padding: .5rem; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow); z-index: 45;
+  }
+  body.nav-top.topnav-menu-open .topnav-apps {
+    flex-direction: column; align-items: stretch; overflow: visible; gap: .1rem;
+  }
+  body.nav-top.topnav-menu-open .topnav-app { display: block; padding: .45rem .6rem; }
+  body.nav-top.topnav-menu-open .topnav-root > .tree-row > .menu-btn { white-space: normal; }
+}
+
+@media (max-width: 760px) {
+  .sidebar-resizer { display: none; }
+}
+body.nav-left.sidebar-collapsed .sidebar-resizer { display: none; }
+
+body.sidebar-resizing { cursor: ew-resize; user-select: none; }
+body.sidebar-resizing * { cursor: ew-resize !important; }
+
+/* Manage: show unsaved field edits before the floating Save is pressed. */
+#manage-page .manage-dirty-field,
+form[data-manage-dirty] .manage-dirty-field {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 5%, var(--panel));
+}
+
+
+
+/* ---- navbar theme control: ONE block, further below (v0.0.23 consolidation; the v0.0.20 copy that stood here fought it rule-by-rule and lost Lock's collapsed-rail fixes) ---- */
+
+.search-scope-toggle {
+  position: relative; display: inline-flex; align-items: center; flex: none;
+  margin-right: .25rem;
+}
+.search-scope-toggle > summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .2rem;
+  font-size: .75rem; color: var(--muted); padding: .2rem .45rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); white-space: nowrap; user-select: none;
+}
+.search-scope-toggle > summary::-webkit-details-marker { display: none; }
+.search-scope-toggle > summary:hover, .search-scope-toggle[open] > summary {
+  color: var(--text); border-color: var(--accent);
+}
+.search-scope-toggle .ic { width: 14px; height: 14px; }
+.search-scope-menu {
+  position: absolute; left: 0; top: calc(100% + .3rem); min-width: 11.5rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow); padding: .25rem; z-index: 60;
+}
+.search-scope-option {
+  display: block; width: 100%; text-align: left; padding: .4rem .65rem;
+  border: none; border-radius: 6px; background: none; color: var(--text);
+  font: inherit; font-size: .85rem; cursor: pointer;
+}
+.search-scope-option:hover { background: var(--hover); }
+.search-scope-option[aria-current="true"] { font-weight: 600; color: var(--accent); }
+/* Place the chip inside the search row, before the input */
+#search-wrap { display: flex; align-items: center; gap: .35rem; flex-wrap: nowrap; min-width: 0; }
+/* v0.0.24: the wrap being a flex row turned the in-flow #results
+   list into a flex ITEM in the hero (left mode) — it rendered
+   BESIDE the input instead of below it (Lock's photo). Outside
+   the top bar the wrap wraps, and the list takes a full row of
+   its own under the chip + input row, back in the flow like
+   v3.7 designed it. The top bar keeps its absolute overlay. */
+#search-wrap:not(.in-topbar) { flex-wrap: wrap; }
+#search-wrap:not(.in-topbar) #results { flex: 1 1 100%; min-width: 0; }
+#search-wrap form[role="search"] { flex: 1; min-width: 0; display: flex; }
+#search-wrap #q { width: 100%; min-width: 0; }
+#search-wrap .search-scope-toggle { order: -1; }
+/* Topbar: keep search + chip compact so Theme/Manage stay on the right */
+.topbar #search-wrap { max-width: min(28rem, 42vw); }
+@media (max-width: 900px) {
+  .search-scope-text { display: none; }
+  .topbar #search-wrap { max-width: min(16rem, 36vw); }
+}
+.topbar .nav-theme { flex: none; }
+
+/* ---- navbar theme control (v0.0.21, consolidated v0.0.23) ---- */
+.nav-theme { position: relative; display: inline-flex; align-items: center; flex: none; }
+.nav-theme > summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem;
+  padding: .3rem .45rem; border-radius: 6px; border: 1px solid transparent;
+  color: var(--text); font: inherit; font-size: .85rem; user-select: none;
+}
+.nav-theme > summary::-webkit-details-marker { display: none; }
+.nav-theme > summary:hover, .nav-theme[open] > summary {
+  background: var(--hover); border-color: var(--border);
+}
+.nav-theme .ic { width: 18px; height: 18px; flex: none; }
+.nav-theme-menu {
+  position: absolute; right: 0; top: calc(100% + .3rem); min-width: 9.5rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow); padding: .25rem; z-index: 70; max-height: 16rem; overflow-y: auto;
+}
+body.nav-left .side-foot .nav-theme-menu {
+  left: 0; right: auto; top: auto; bottom: calc(100% + .3rem);
+}
+/* v0.0.23 — COLLAPSED RAIL: the menu becomes a fixed flyout next
+ * to the rail. Inside the 64px rail it was clipped twice over:
+ * the sidebar is overflow:hidden, and the foot's flex-wrap (the
+ * .side-foot rule below) pushed the control onto a second line
+ * inside a 48px-high foot — Lock's "theme selector is pushed
+ * off screen / cut off a bit". So in the rail: the foot holds
+ * ONLY the theme icon (version + © spans hide, no wrapping),
+ * centred like every other rail icon, and its menu escapes the
+ * sidebar entirely. */
+@media (min-width: 861px) {
+  body.nav-left.sidebar-collapsed .side-foot { flex-wrap: nowrap; justify-content: center; }
+  body.nav-left.sidebar-collapsed .side-foot > span { display: none; }
+  body.nav-left.sidebar-collapsed .side-foot .nav-theme-menu {
+    position: fixed; left: 76px; right: auto; top: auto; bottom: 16px;
+    max-height: min(16rem, calc(100dvh - 2rem));
+  }
+}
+.nav-theme-option {
+  display: block; width: 100%; text-align: left; padding: .35rem .55rem;
+  border: none; border-radius: 6px; background: none; color: var(--text);
+  font: inherit; font-size: .82rem; cursor: pointer;
+}
+.nav-theme-option:hover { background: var(--hover); }
+.nav-theme-option[aria-current="true"] { font-weight: 600; color: var(--accent); }
+/* Side footer: theme sits between version and © */
+.side-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem;
+}
+.side-foot .nav-theme { margin: 0; }
+/* Collapse "Theme" label when the sidebar is tight or topbar is crowded */
+@media (max-width: 1100px) {
+  .topbar .nav-theme-label { display: none; }
+}
+body.nav-left .sidebar:not(.sidebar-wide) .nav-theme-label,
+body.nav-left .sidebar.collapsed .nav-theme-label { display: none; }
+/* Prefer icon-only in the side foot always if site title is long */
+.side-foot .nav-theme-label { max-width: 4.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) {
+  .side-foot .nav-theme-label { display: none; }
+}
+
+/* ---- unified app page header (v0.0.21, sizes v0.0.23) ---- */
+/* v0.0.23: ONE page-title size — the Message Board's. Its title
+ * is an h2 in .panel-head (panels.css: 1.15rem, margin 0); the
+ * Kanban h1 used the global h1 (1.5rem) and the Button Board
+ * used 1.25rem/650, both visibly "a bit thicker or bigger" next
+ * to the board in Lock's photo. Every app page header now uses
+ * the board's exact box. */
+.panel-head h1, .panel-head h2, .bb-page h1 {
+  font-size: 1.15rem; font-weight: 700; margin: 0;
+}
+.bb-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .75rem; flex-wrap: wrap; margin-bottom: .35rem;
+}
+.bb-autosort {
+  display: inline-flex; align-items: center; gap: .35rem; cursor: pointer;
+  font-size: .85rem; color: var(--muted); user-select: none;
+}
+/* v0.0.23: Button Board drag grips + drop feedback */
+.bb-btn-wrap { position: relative; }
+.bb-drag {
+  position: absolute; top: .3rem; left: .3rem; z-index: 2;
+  color: var(--muted); cursor: grab; padding: .1rem; border-radius: 4px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+.bb-drag:active { cursor: grabbing; }
+.bb-modal-row .bb-drag { position: static; background: none; flex: none; align-self: center; }
+[data-bb-tile].bb-dragging { opacity: .45; }
+[data-bb-tile].bb-drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
+[data-bb-tile].bb-drop-after { box-shadow: 0 3px 0 0 var(--accent); }
+[data-bb-tile].bb-drop-into { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 8px; }
+/* v0.0.23: Tag Editor rows */
+.bb-tag-row {
+  display: flex; align-items: center; gap: .5rem; padding: .3rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.bb-tag-row .bb-tag-name { font-weight: 600; min-width: 7rem; }
+.bb-tag-row input { flex: 1; min-width: 0; }
+.bb-tag-add { display: flex; gap: .5rem; margin-top: .75rem; }
+.bb-tag-add input { flex: 1; }
+/* v0.0.23: Manage Pages & sections row grip */
+.app-drag { color: var(--muted); cursor: grab; padding: 0 .2rem; }
+.app-drag:active { cursor: grabbing; }
+/* v0.0.24: the whole row is the drag surface (see manage.ts). */
+#manage-apps-form tr[data-app-row] { cursor: grab; }
+#manage-apps-form tr[data-app-row] input, #manage-apps-form tr[data-app-row] label { cursor: pointer; }
+#manage-apps-form tr.dragging { opacity: .45; }
+.bb-page > .muted { margin: 0 0 1rem; }
+.bb-section h2 {
+  margin: 0 0 .55rem; font-size: 1rem; font-weight: 600;
+  display: flex; align-items: center; gap: .4rem;
+}
+.bb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: .65rem;
+  align-items: stretch;
+}
+.bb-btn-wrap { position: relative; display: flex; min-height: 5.25rem; }
+.bb-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .35rem; min-height: 5.25rem; padding: .75rem .55rem; text-align: center;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  color: var(--text); text-decoration: none; font: inherit; font-size: .9rem; cursor: pointer;
+  box-shadow: var(--shadow); transition: border-color .15s, background .15s;
+}
+.bb-btn:hover { border-color: var(--accent); background: var(--hover); }
+.bb-btn .ic { width: 22px; height: 22px; flex: none; }
+.bb-btn-label {
+  overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  line-height: 1.25; font-weight: 550;
+}
+.bb-btn-meta { font-size: .72rem; color: var(--muted); }
+.bb-edit {
+  position: absolute; top: .3rem; right: .3rem; opacity: 0; transition: opacity .15s;
+  border: 1px solid var(--border); background: var(--surface); border-radius: 6px;
+  padding: .2rem; cursor: pointer; color: var(--muted); line-height: 0;
+}
+.bb-btn-wrap:hover .bb-edit, .bb-edit:focus { opacity: 1; }
+.bb-edit .ic { width: 14px; height: 14px; }
+
+/* Button Board modal — readable in both themes, draggable header */
+#bb-modal {
+  border: 1px solid var(--border); border-radius: 12px; padding: 0;
+  background: var(--surface); color: var(--text); max-width: min(28rem, 92vw);
+  box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+#bb-modal::backdrop { background: rgba(0,0,0,.4); }
+.bb-modal-head {
+  display: flex; align-items: center; gap: .5rem; padding: .7rem .9rem;
+  border-bottom: 1px solid var(--border); cursor: move; user-select: none;
+}
+.bb-modal-head h2 { margin: 0; font-size: 1rem; flex: 1; min-width: 0; }
+.bb-modal-body { padding: .65rem .9rem 1rem; max-height: min(60vh, 24rem); overflow-y: auto; }
+.bb-modal-list { display: flex; flex-direction: column; gap: .35rem; }
+.bb-modal-row {
+  display: flex; align-items: center; gap: .4rem;
+  padding: .35rem .45rem; border-radius: 8px; border: 1px solid transparent;
+  background: transparent;
+}
+.bb-modal-row:hover { background: var(--hover); border-color: var(--border); }
+.bb-modal-row a, .bb-modal-row .bb-row-btn {
+  flex: 1; min-width: 0; text-align: left; color: var(--text); text-decoration: none;
+  background: none; border: none; font: inherit; cursor: pointer; padding: .25rem .2rem;
+}
+.bb-modal-row a:hover, .bb-modal-row .bb-row-btn:hover { color: var(--accent); }
+.bb-back {
+  display: inline-flex; align-items: center; gap: .35rem; margin-bottom: .55rem;
+  padding: .3rem .55rem; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: .85rem; cursor: pointer;
+}
+.bb-back:hover { background: var(--hover); }
+
+/* Manage favicon grid: force multi-column like the tree editor picker */
+#site-favicon-grid.icon-picker-grid,
+#site-favicon-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: .3rem;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .5rem;
+  margin-top: .35rem;
+}
+#site-favicon-grid .icon-picker-item {
+  display: flex; flex-direction: column; align-items: center; gap: .2rem;
+  min-width: 0; padding: .45rem .2rem; border: 1px solid transparent;
+  border-radius: 8px; background: none; cursor: pointer; font-size: .68em; color: var(--muted);
+}
+#site-favicon-grid .icon-picker-item img { width: 20px; height: 20px; object-fit: contain; }
+#site-favicon-grid .icon-picker-item.selected { border-color: var(--accent); color: var(--text); }
+#site-favicon-grid .icon-picker-item:hover { background: var(--hover); color: var(--text); }
+.site-favicon-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .4rem; }
+#site-favicon-preview { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
+
+/* Manage search icon in subnav — stay aligned on resize */
+.manage-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
+#manage-search-toggle { flex: none; }
+#manage-search-wrap { min-width: 0; }
+
+
+
+/* v0.0.22 polish */
+/* v0.0.23: the page renders in main.wide now (like /board), so
+ * .bb-page no longer narrows itself a second time. */
+.bb-page { padding: .25rem 0 1rem; }
+
+/* Search scope: icon-only on the home page until hover/open; always
+   compact in the topbar so Theme/Manage stay aligned. */
+.search-scope-toggle > summary {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2rem; min-height: 2rem; padding: .25rem .4rem;
+  vertical-align: middle;
+}
+/* v0.0.23: in the top bar the scope chip rides at exactly the
+ * height of the search input and the neighbouring icon buttons
+ * (2rem, border-box) — Lock's photo had the chip floating high
+ * because its height came from content-box padding while the
+ * input's came from the global input rule. */
+.topbar .search-scope-toggle { align-self: center; }
+.topbar .search-scope-toggle > summary {
+  box-sizing: border-box; height: 2rem; min-height: 2rem;
+}
+.topbar #search-wrap #q { box-sizing: border-box; height: 2rem; }
+.topbar .search-scope-text,
+body.nav-left main .search-scope-text {
+  /* show text only when open or on wide screens */
+}
+@media (max-width: 1200px) {
+  .search-scope-text { display: none !important; }
+}
+.search-scope-toggle[open] .search-scope-text { display: inline !important; }
+
+/* Theme control looks like Manage button in topbar */
+.topbar .nav-theme > summary {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: .3rem .55rem;
+  min-height: 2rem;
+}
+.topbar .nav-theme > summary:hover {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+/* Favicon grid: invert near-black SVGs in dark themes so they stay visible */
+[data-theme="dark"] #site-favicon-grid img,
+[data-theme="ocean"] #site-favicon-grid img,
+[data-theme="forest"] #site-favicon-grid img,
+[data-theme="mono"] #site-favicon-grid img,
+[data-theme="glass-dark"] #site-favicon-grid img,
+[data-theme="solar"] #site-favicon-grid img,
+html:not([data-theme]) #site-favicon-grid img {
+  /* system dark handled below */
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]),
+  html[data-theme="system"] {
+    /* marker for JS-less case */
+  }
+}
+[data-theme="dark"] #site-favicon-grid .icon-picker-item img,
+[data-theme="ocean"] #site-favicon-grid .icon-picker-item img,
+[data-theme="forest"] #site-favicon-grid .icon-picker-item img,
+[data-theme="mono"] #site-favicon-grid .icon-picker-item img,
+[data-theme="glass-dark"] #site-favicon-grid .icon-picker-item img,
+[data-theme="solar"] #site-favicon-grid .icon-picker-item img {
+  filter: invert(1) hue-rotate(180deg);
+  opacity: .92;
+}
+html[data-theme="system"] #site-favicon-grid .icon-picker-item img {
+  filter: none;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="system"] #site-favicon-grid .icon-picker-item img,
+  html:not([data-theme]) #site-favicon-grid .icon-picker-item img {
+    filter: invert(1) hue-rotate(180deg);
+    opacity: .92;
+  }
+}
+#site-favicon-grid .icon-picker-item img {
+  background: transparent;
+}
+
+/* Button Board modal: no horizontal scroll, ellipsis names, align back with X */
+#bb-modal { overflow-x: hidden; }
+.bb-modal-head { align-items: center; }
+.bb-modal-head h2 {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.bb-modal-row a, .bb-modal-row .bb-row-btn {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: center; gap: .4rem;
+}
+.bb-back { flex: none; }
+
+
+

@@ -1,0 +1,878 @@
+{
+  "schema_version": 11,
+  "site": {
+    "site_title": "admindash4",
+    "search_placeholder": "Search…",
+    "search_history_limit": 10,
+    "panels": [
+      {
+        "id": "board",
+        "enabled": true
+      },
+      {
+        "id": "links",
+        "enabled": true
+      }
+    ],
+    "autosort": true,
+    "navbar_position_user": "",
+    "search_scope_anon": "bookmarks",
+    "search_scope_user": "bookmarks"
+  },
+  "tree": {
+    "nodes": [
+      {
+        "id": "virt0001",
+        "title": "Virtualization",
+        "icon": "server",
+        "children": [
+          {
+            "id": "pve00001",
+            "title": "Proxmox",
+            "url": "https://pve.lab.local:8006",
+            "icon": "server",
+            "keywords": [
+              "pve",
+              "hypervisor",
+              "vm"
+            ],
+            "tags": [
+              "virtualization",
+              "example"
+            ],
+            "new_window": true,
+            "children": [
+              {
+                "id": "node0001",
+                "title": "node01",
+                "url": "https://node01.lab.local:8006",
+                "icon": "server",
+                "keywords": [
+                  "pve",
+                  "node"
+                ],
+                "new_window": true,
+                "tags": [
+                  "example"
+                ]
+              },
+              {
+                "id": "node0002",
+                "title": "node02",
+                "url": "https://node02.lab.local:8006",
+                "icon": "server",
+                "keywords": [
+                  "pve",
+                  "node"
+                ],
+                "new_window": true,
+                "tags": [
+                  "example"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "pbs00001",
+            "title": "Proxmox Backup Server",
+            "url": "https://pbs.lab.local:8007",
+            "keywords": [
+              "pbs",
+              "backup"
+            ],
+            "tags": [
+              "backup",
+              "example"
+            ],
+            "new_window": true
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "stor0001",
+        "title": "Storage",
+        "icon": "database",
+        "children": [
+          {
+            "id": "ceph0001",
+            "title": "Ceph Dashboard",
+            "url": "https://ceph.lab.local:8443",
+            "keywords": [
+              "rados",
+              "rbd",
+              "cephfs"
+            ],
+            "tags": [
+              "storage",
+              "example"
+            ],
+            "new_window": true
+          },
+          {
+            "id": "tnas0001",
+            "title": "TrueNAS",
+            "url": "https://truenas.lab.local",
+            "keywords": [
+              "nas",
+              "zfs"
+            ],
+            "tags": [
+              "storage",
+              "example"
+            ],
+            "secret": "admin / change-me",
+            "new_window": true
+          },
+          {
+            "id": "ntap0001",
+            "title": "NetApp ONTAP",
+            "url": "https://netapp.lab.local",
+            "keywords": [
+              "nas",
+              "filer",
+              "ontap"
+            ],
+            "tags": [
+              "storage",
+              "example"
+            ],
+            "new_window": true
+          },
+          {
+            "id": "mon00001",
+            "title": "Monitoring",
+            "icon": "activity",
+            "in_navbar": true,
+            "children": [
+              {
+                "id": "graf0001",
+                "title": "Grafana",
+                "icon": "gauge",
+                "url": "https://grafana.lab.local",
+                "keywords": [
+                  "dashboards",
+                  "metrics"
+                ],
+                "new_window": true,
+                "tags": [
+                  "example"
+                ]
+              },
+              {
+                "id": "prom0001",
+                "title": "Prometheus",
+                "icon": "activity",
+                "url": "https://prometheus.lab.local:9090",
+                "keywords": [
+                  "metrics",
+                  "alerts"
+                ],
+                "new_window": true,
+                "tags": [
+                  "example"
+                ]
+              }
+            ],
+            "tags": [
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "docs0001",
+        "title": "Docs",
+        "icon": "folder",
+        "children": [
+          {
+            "id": "rust0001",
+            "title": "The Rust Book",
+            "url": "https://doc.rust-lang.org/book/",
+            "tags": [
+              "rust",
+              "docs",
+              "example"
+            ],
+            "new_window": true
+          },
+          {
+            "id": "div00001",
+            "title": "DIVIDER1",
+            "kind": "divider"
+          },
+          {
+            "id": "htmx0001",
+            "title": "htmx docs",
+            "url": "https://htmx.org/docs/",
+            "tags": [
+              "docs",
+              "example"
+            ],
+            "new_window": true
+          },
+          {
+            "id": "guid0001",
+            "title": "Guides",
+            "icon": "book-open",
+            "children": [
+              {
+                "id": "setup001",
+                "title": "Setup",
+                "icon": "wrench",
+                "url": "https://wiki.lab.local/guides/setup",
+                "keywords": [
+                  "install",
+                  "setup"
+                ],
+                "new_window": true,
+                "tags": [
+                  "example"
+                ]
+              },
+              {
+                "id": "bkup0001",
+                "title": "Backup",
+                "icon": "hard-drive",
+                "url": "https://wiki.lab.local/guides/backup",
+                "keywords": [
+                  "backup",
+                  "restore"
+                ],
+                "new_window": true,
+                "tags": [
+                  "example"
+                ]
+              }
+            ],
+            "tags": [
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "long0001",
+        "title": "A very long menu title for testing ellipsis in the sidebar!!",
+        "icon": "file-text",
+        "url": "https://example.com/long-title-test",
+        "in_cards": false,
+        "new_window": true,
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "wiki0001",
+        "title": "wiki/",
+        "icon": "globe",
+        "url": "http://wiki/",
+        "in_cards": false,
+        "new_window": true,
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "demo0001",
+        "title": "Server time",
+        "icon": "clock",
+        "widget_id": "clock001",
+        "in_cards": false,
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "demojs01",
+        "title": "JS demo",
+        "icon": "zap",
+        "kind": "js",
+        "in_cards": false,
+        "html": "<button id=\"go\">Ask the server</button> <span id=\"spin\" hidden></span> <pre id=\"out\">press the button</pre>",
+        "css": "button{padding:.4rem .8rem;border-radius:6px;cursor:pointer}#spin{display:inline-block;width:14px;height:14px;border:2px solid #888;border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:middle}@keyframes s{to{transform:rotate(360deg)}}",
+        "js": "const go=document.getElementById('go'),spin=document.getElementById('spin'),out=document.getElementById('out');go.onclick=async()=>{spin.hidden=false;out.textContent='...';try{const r=await fetch('/api/widget/time');const d=await r.json();console.log('server time:',d.time);alert('hello the time is '+new Date(d.time).toLocaleTimeString());out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='error: '+e}finally{spin.hidden=true}};",
+        "tags": [
+          "example"
+        ]
+      }
+    ]
+  },
+  "posts": {
+    "posts": [
+      {
+        "id": "welcome1",
+        "author": "admin",
+        "title": "Welcome!",
+        "html": "<p>This is the <strong>message board</strong>. Log in and press <em>New post</em>: you can format text and paste screenshots straight into the editor.</p>",
+        "created": "2026-01-01T00:00:00Z",
+        "tags": [
+          "example"
+        ]
+      }
+    ]
+  },
+  "widgets": {
+    "widgets": [
+      {
+        "id": "clock001",
+        "title": "Server time (calls /api/widget/time)",
+        "owner": "admin",
+        "height": 130,
+        "html": "<button id=\"go\">Ask the server</button> <span id=\"spin\" hidden></span> <pre id=\"out\">press the button</pre>",
+        "css": "button{padding:.4rem .8rem;border-radius:6px;cursor:pointer;background:#2e7d32;color:#fff;border:0}button.busy{background:#c62828}button:disabled{opacity:.8;cursor:wait}#spin{display:inline-block;width:14px;height:14px;border:2px solid #888;border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:middle}#spin[hidden]{display:none}@keyframes s{to{transform:rotate(360deg)}}",
+        "js": "const go=document.getElementById('go'),spin=document.getElementById('spin'),out=document.getElementById('out');go.addEventListener('click',async()=>{go.disabled=true;go.classList.add('busy');spin.hidden=false;out.textContent='asking the server...';try{const r=await fetch('/api/widget/time');if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();console.log('server time:',d.time);out.textContent='server time: '+new Date(d.time).toLocaleTimeString()+'\\n'+JSON.stringify(d,null,2)}catch(e){console.error('server time failed:',e);out.textContent='error: '+e}finally{spin.hidden=true;go.classList.remove('busy');go.disabled=false}});",
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "alert001",
+        "title": "Plain JavaScript button",
+        "owner": "admin",
+        "height": 80,
+        "html": "<button data-n=\"1\">Say hello 1</button> <button data-n=\"2\">Say hello 2</button> <button data-n=\"3\">Say hello 3</button>",
+        "css": "",
+        "js": "document.querySelectorAll(\"button\").forEach(function (b) { b.addEventListener(\"click\", function () { var m = \"hello\" + b.dataset.n; console.log(m); alert(m); }); });",
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "async001",
+        "title": "Async button (red while a POST + sleep runs)",
+        "owner": "admin",
+        "height": 130,
+        "html": "<button id=\"go\">Run the slow POST</button> <span id=\"spin\" hidden></span> <pre id=\"out\">press the button — it turns red and unclickable until the POST returns</pre>",
+        "css": "button{padding:.4rem .8rem;border-radius:6px;cursor:pointer;background:#2e7d32;color:#fff;border:0}button.busy{background:#c62828}button:disabled{opacity:.8;cursor:wait}#spin{display:inline-block;width:14px;height:14px;border:2px solid #888;border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:middle}#spin[hidden]{display:none}@keyframes s{to{transform:rotate(360deg)}}",
+        "js": "const go=document.getElementById('go'),spin=document.getElementById('spin'),out=document.getElementById('out');const sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};go.addEventListener('click',async()=>{go.disabled=true;go.classList.add('busy');spin.hidden=false;const t0=Date.now();out.textContent='working... (sleeping 2s, then POSTing to /api/widget/echo)';try{await sleep(2000);const r=await fetch('/api/widget/echo',{method:'POST',body:'hello from the async widget'});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();console.log('echo reply:',d);out.textContent='done in '+((Date.now()-t0)/1000).toFixed(1)+'s — the server echoed: '+JSON.stringify(d)}catch(e){console.error('async demo failed:',e);out.textContent='error: '+e}finally{spin.hidden=true;go.classList.remove('busy');go.disabled=false}});",
+        "tags": [
+          "example"
+        ]
+      }
+    ]
+  },
+  "kanban": {
+    "columns": [
+      {
+        "cards": [
+          {
+            "assignee": "",
+            "due": null,
+            "id": "kb-welcome",
+            "tags": [
+              "kanban",
+              "example"
+            ],
+            "title": "Welcome to the Kanban board",
+            "contents": "Drag this card to another column, or click it to edit it."
+          },
+          {
+            "assignee": "",
+            "due": null,
+            "id": "kb-docs",
+            "tags": [
+              "docs",
+              "example"
+            ],
+            "title": "Read the dashboard notes",
+            "contents": "REHAUL-NOTES.md explains the new layout, themes and shortcuts."
+          }
+        ],
+        "id": "todo",
+        "title": "To do"
+      },
+      {
+        "cards": [
+          {
+            "assignee": "",
+            "due": null,
+            "id": "kb-theme",
+            "tags": [
+              "themes",
+              "example"
+            ],
+            "title": "Try a theme",
+            "contents": "Pick one of the eight themes from the top bar."
+          }
+        ],
+        "id": "doing",
+        "title": "Doing"
+      },
+      {
+        "cards": [
+          {
+            "assignee": "",
+            "due": null,
+            "id": "kb-board",
+            "tags": [
+              "board",
+              "example"
+            ],
+            "title": "Message board redesign",
+            "contents": "Single-line board with pin, clone, edit, protect and delete."
+          }
+        ],
+        "id": "done",
+        "title": "Done"
+      }
+    ]
+  },
+  "admin_bookmarks": {
+    "bookmarks": [
+      {
+        "id": "ad3-001",
+        "username": "admin",
+        "title": "Admindash3",
+        "url": "/",
+        "desc": "",
+        "tags": [],
+        "pinned": false,
+        "updated_at": "",
+        "icon": null,
+        "custom_icon": null
+      },
+      {
+        "id": "ad3-002",
+        "username": "admin",
+        "title": "cp/",
+        "url": "http://cp/",
+        "desc": "",
+        "tags": [],
+        "pinned": false,
+        "updated_at": "",
+        "icon": null,
+        "custom_icon": null
+      }
+    ]
+  },
+  "users": {
+    "users": [
+      {
+        "username": "admin",
+        "password": "admin",
+        "role": "admin"
+      },
+      {
+        "username": "editor",
+        "password": "editor",
+        "role": "editor"
+      },
+      {
+        "username": "sas",
+        "password": "operator",
+        "role": "user"
+      }
+    ]
+  },
+  "domain_users": {
+    "domain_users": [
+      {
+        "username": "bob",
+        "display_name": "Bob"
+      }
+    ]
+  },
+  "user_prefs": {
+    "prefs": []
+  },
+  "ad": {
+    "domain": "",
+    "enabled": false,
+    "password": "",
+    "username": "",
+    "ad_tools_enabled": false
+  },
+  "apps": [
+    {
+      "id": "copypasta",
+      "name": "CopyPasta",
+      "route": "/copypasta",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": true,
+        "navbar_logged_in": true
+      },
+      "order": 1
+    },
+    {
+      "id": "remoteshell",
+      "name": "RemoteShell",
+      "route": "/remoteshell",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": false,
+        "navbar_logged_in": true
+      },
+      "order": 2
+    },
+    {
+      "id": "board",
+      "name": "Message Board",
+      "route": "/board",
+      "visibility": {
+        "homepage": true,
+        "navbar_anon": true,
+        "navbar_logged_in": true
+      },
+      "order": 3
+    },
+    {
+      "id": "widgets",
+      "name": "Widgets",
+      "route": "/widgets",
+      "visibility": {
+        "homepage": true,
+        "navbar_anon": false,
+        "navbar_logged_in": true
+      },
+      "order": 4
+    },
+    {
+      "id": "kanban",
+      "name": "Kanban",
+      "route": "/kanban",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": true,
+        "navbar_logged_in": true
+      },
+      "order": 5
+    },
+    {
+      "id": "links",
+      "name": "Links",
+      "route": "/links",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": false,
+        "navbar_logged_in": true
+      },
+      "order": 6
+    },
+    {
+      "id": "buttonboard",
+      "name": "Button Board",
+      "route": "/buttonboard",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": false,
+        "navbar_logged_in": true
+      },
+      "order": 7
+    },
+    {
+      "id": "dns-dhcp-cleaner",
+      "name": "DNS/DHCP Cleaner",
+      "route": "/dns-dhcp-cleaner",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": false,
+        "navbar_logged_in": false
+      },
+      "order": 8
+    }
+  ],
+  "tags": [
+    "#dioxus",
+    "#docs",
+    "#rust",
+    "#tests",
+    "#ubuntu",
+    "#example"
+  ],
+  "copypasta": {
+    "items": []
+  },
+  "remoteshell": {
+    "groups": [
+      {
+        "name": "Example Linux",
+        "commands": [
+          {
+            "label": "hostname",
+            "target": "localhost",
+            "method": "bash",
+            "username": "",
+            "command": "hostname"
+          },
+          {
+            "label": "ls",
+            "target": "linux-svr01",
+            "method": "ssh-key",
+            "username": "operator",
+            "command": "ls"
+          },
+          {
+            "label": "uptime",
+            "target": "linux-svr01",
+            "method": "ssh-key",
+            "username": "operator",
+            "command": "uptime"
+          },
+          {
+            "label": "hostname",
+            "target": "linux-svr02",
+            "method": "ssh-key",
+            "username": "operator",
+            "command": "hostname"
+          },
+          {
+            "label": "df -h",
+            "target": "linux-svr01",
+            "method": "ssh-key",
+            "username": "operator",
+            "command": "df -h"
+          },
+          {
+            "label": "whoami",
+            "target": "linux-svr02",
+            "method": "ssh-key",
+            "username": "operator",
+            "command": "whoami"
+          }
+        ]
+      },
+      {
+        "name": "Example Windows",
+        "commands": [
+          {
+            "label": "hostname",
+            "target": "windows-svr01",
+            "method": "powershell-winrm",
+            "username": "operator",
+            "command": "hostname"
+          },
+          {
+            "label": "hostname",
+            "target": "windows-svr02",
+            "method": "powershell-winrm",
+            "username": "operator",
+            "command": "hostname"
+          }
+        ]
+      }
+    ],
+    "jobs": [],
+    "ssh_key_path": null
+  },
+  "admin_tree": {
+    "nodes": [
+      {
+        "id": "bb81e3c29b621792",
+        "title": "Dioxus Framework",
+        "children": [
+          {
+            "id": "30877432d1026706",
+            "title": "Dioxus Docs: Breaking out with web-sys",
+            "url": "https://dioxuslabs.com/learn/0.7/essentials/advanced/breaking_out/",
+            "tags": [
+              "dioxus",
+              "docs",
+              "rust",
+              "example"
+            ]
+          },
+          {
+            "id": "d7e805da846a32c3",
+            "title": "Dioxus Drag&Drop Library",
+            "url": "https://github.com/Blarx/dioxus-dnd-kit",
+            "secret": "aministrator password1234",
+            "tags": [
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "e48478dcb74f2134",
+        "title": "Ubuntu Stuff",
+        "children": [
+          {
+            "id": "73c8eb5bb682575e",
+            "title": "Ubuntu Homepage",
+            "url": "http://ubuntu.com",
+            "tags": [
+              "ubuntu",
+              "example"
+            ],
+            "comments": "This is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingy"
+          },
+          {
+            "id": "c87a171ac826a6fc",
+            "title": "Ubuntu homepage without http: wont work due to browser default sec",
+            "url": "ubuntu.com",
+            "tags": [
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "cbee3772a0770217",
+        "title": "Rust Programming1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+        "children": [
+          {
+            "id": "5d2cce8038a39d5e",
+            "title": "The Rust Book 🚨",
+            "url": "https://doc.rust-lang.org/book/",
+            "tags": [
+              "docs",
+              "rust",
+              "example"
+            ]
+          },
+          {
+            "id": "0853964b50af03b9",
+            "title": "Query.rs Search Engine",
+            "url": "https://query.rs/",
+            "tags": [
+              "rust",
+              "example"
+            ],
+            "secret": "admin password123"
+          },
+          {
+            "id": "71722f244f58d669",
+            "title": "docs.rs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "url": "http://docs.rs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "tags": [
+              "rust",
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "12da86a78c49ea20",
+        "title": "button1",
+        "children": [
+          {
+            "id": "21a278f64f7fd633",
+            "title": "url01 of button1",
+            "url": "http://url01",
+            "tags": [
+              "tests",
+              "example"
+            ],
+            "secret": "admin password12345"
+          },
+          {
+            "id": "dbdde131ca3766e4",
+            "title": "url02",
+            "url": "http://url02",
+            "tags": [
+              "tests",
+              "example"
+            ]
+          },
+          {
+            "id": "d58e72e310275dff",
+            "title": "DIVIDER1",
+            "kind": "divider"
+          },
+          {
+            "id": "6c15c0c8e9df4696",
+            "title": "url03",
+            "url": "http://url03",
+            "tags": [
+              "tests",
+              "example"
+            ]
+          },
+          {
+            "id": "11a11f5125227c37",
+            "title": "url04",
+            "url": "http://url04",
+            "tags": [
+              "tests",
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "d810a485ed03241b",
+        "title": "BUtton2",
+        "children": [
+          {
+            "id": "e32684b27b95e909",
+            "title": "url01",
+            "url": "http://url01",
+            "tags": [
+              "tests",
+              "example"
+            ]
+          },
+          {
+            "id": "348334896a68f812",
+            "title": "url02",
+            "url": "http://url02",
+            "tags": [
+              "tests",
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "5d05ad7853c1f76e",
+        "title": "button3",
+        "children": [
+          {
+            "id": "4d419b1b673bd475",
+            "title": "but3row",
+            "url": "but3rowurl01",
+            "tags": [
+              "tests",
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      },
+      {
+        "id": "85813dbad3c681d0",
+        "title": "NaviButton",
+        "children": [
+          {
+            "id": "b97706ca828bca03",
+            "title": "MS Flight Simulator VideoGame!!!",
+            "url": "https://www.flightsimulator.com/",
+            "tags": [
+              "example"
+            ]
+          }
+        ],
+        "tags": [
+          "example"
+        ]
+      }
+    ]
+  }
+}

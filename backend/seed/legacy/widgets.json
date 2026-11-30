@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "widgets": [
+    {
+      "id": "clock001",
+      "title": "Server time (calls /api/widget/time)",
+      "owner": "admin",
+      "height": 130,
+      "html": "<button id=\"go\">Ask the server</button> <span id=\"spin\" hidden></span> <pre id=\"out\">press the button</pre>",
+      "css": "button{padding:.4rem .8rem;border-radius:6px;cursor:pointer}#spin{display:inline-block;width:14px;height:14px;border:2px solid #888;border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:middle}@keyframes s{to{transform:rotate(360deg)}}",
+      "js": "const go=document.getElementById('go'),spin=document.getElementById('spin'),out=document.getElementById('out');go.onclick=async()=>{spin.hidden=false;out.textContent='...';try{const r=await fetch('/api/widget/time');out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='error: '+e}finally{spin.hidden=true}};"
+    },
+    {
+      "id": "alert001",
+      "title": "Plain JavaScript button",
+      "owner": "admin",
+      "height": 80,
+      "html": "<button onclick=\"alert('Hello from a sandboxed widget!')\">Say hello</button>",
+      "css": "",
+      "js": ""
+    }
+  ]
+}
+
+
+
+

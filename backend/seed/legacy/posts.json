@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "posts": [
+    {
+      "id": "welcome1",
+      "author": "admin",
+      "title": "Welcome!",
+      "html": "<p>This is the <strong>message board</strong>. Log in and press <em>New post</em>: you can format text and paste screenshots straight into the editor.</p>",
+      "created": "2026-01-01T00:00:00Z"
+    }
+  ]
+}
+
+
+
+

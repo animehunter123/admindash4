@@ -1,0 +1,524 @@
+/* Kanban board page (/kanban, SPEC §8). Own build entry (frontend/build.mjs,
+   wired by the coordinator); uses only the theme custom properties from
+   app.css, so all 8 themes restyle it for free. No inline styles.
+   NOTE (v0.0.3 §7): this file used to lift the 900px cap for /kanban
+   alone (`main.wide { max-width: none }`). The width rule is now
+   standardised in app.css (`main.wide` = 95%, max 1600px, centred,
+   on every page), so the local override is gone — the kanban page
+   keeps the new standard width like every other page. */
+
+/* The board below uses the standard `main.wide` width from app.css
+   (95%, max 1600px) — no local width rule needed. */
+
+.kanban-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.kanban-column {
+  /* Sized to the available width (grow to fill it, shrink to a
+     floor) — horizontal scroll only when the columns overflow. */
+  flex: 1 1 280px;
+  min-width: 260px;
+  max-width: 360px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  /* v0.0.30: a coloured column paints its top edge in its own
+     colour (the variable comes from the section's style, set by
+     the server from the stored colour; without one it falls back
+     to the plain border, exactly as before). */
+  border-top: 3px solid var(--kanban-column-color, var(--border));
+  border-radius: 12px;
+  padding: 0.75rem;
+}
+
+.kanban-column.kanban-dragging {
+  opacity: 0.4;
+}
+
+/* Drop position for a dragged column: a 3px accent bar on the side
+   the column will land on. */
+.kanban-column.kanban-drop-before {
+  box-shadow: -3px 0 0 var(--accent);
+}
+
+.kanban-column.kanban-drop-after {
+  box-shadow: 3px 0 0 var(--accent);
+}
+
+.kanban-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  /* The header is the column drag handle (except its buttons). */
+  cursor: grab;
+}
+
+.kanban-column-head:active {
+  cursor: grabbing;
+}
+
+.kanban-column-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-column-grip {
+  flex: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.kanban-column-grip:active {
+  cursor: grabbing;
+}
+
+.kanban-count {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: normal;
+}
+
+.kanban-column-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex: none;
+}
+
+.kanban-cards {
+  min-height: 4rem;
+  border-radius: 8px;
+  padding: 0.25rem;
+}
+
+.kanban-cards.kanban-drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  background: var(--hover);
+}
+
+.kanban-empty {
+  margin: 0.5rem 0.25rem;
+  font-size: 0.9em;
+}
+
+.kanban-card {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  /* v0.0.30: a coloured card paints its left edge in its own
+     colour (see the [style] rule below for the tint). */
+  border-left: 3px solid var(--kanban-card-color, var(--border));
+  border-radius: 8px;
+  padding: 0.6rem 0.6rem 0.6rem 1.4rem;
+  margin-bottom: 0.5rem;
+  box-shadow: var(--shadow);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+/* v0.0.30: only cards with a stored colour carry the variable
+   in their style attribute, so this rule only matches coloured
+   cards. color-mix blends the accent into the panel colour, so
+   the tint reads in every theme (light and dark alike); a
+   browser without color-mix just keeps the plain panel. */
+.kanban-card[style*="--kanban-card-color"] {
+  background: color-mix(in srgb, var(--kanban-card-color) 10%, var(--panel));
+}
+
+/* Hover lift: the card rises slightly so you can see which one
+   you are on (and that it is the one you would drag). */
+.kanban-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+/* v0.0.30: the whole card is the drag handle when logged in —
+   the grab cursor (and the grabbing cursor while the mouse is
+   down) says so before you even start dragging. Anonymous
+   visitors get no .kanban-draggable class, so their cards keep
+   the default cursor. */
+.kanban-card.kanban-draggable {
+  cursor: grab;
+}
+
+.kanban-card.kanban-draggable:active {
+  cursor: grabbing;
+}
+
+.kanban-card.kanban-dragging {
+  opacity: 0.4;
+  /* The card being dragged lifts further, so it reads as "in
+     your hand" rather than just faded. */
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  transform: translateY(-2px) scale(1.01);
+}
+
+.kanban-grip {
+  position: absolute;
+  left: 0.35rem;
+  top: 0.55rem;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.kanban-grip:active {
+  cursor: grabbing;
+}
+
+.kanban-card-body.editable {
+  cursor: pointer;
+}
+
+.kanban-card-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+/* v0.0.30: rich-text Contents (was the plain-text .kanban-card-desc).
+   The HTML is sanitised server-side; the margins keep Tiptap's
+   paragraphs/lists/quote/code looking like the board's posts. */
+.kanban-card-contents {
+  margin: 0 0 0.35rem;
+  font-size: 0.9em;
+  overflow-wrap: break-word;
+}
+
+.kanban-card-contents p {
+  margin: 0 0 0.35rem;
+}
+
+.kanban-card-contents p:last-child {
+  margin-bottom: 0;
+}
+
+.kanban-card-contents ul,
+.kanban-card-contents ol {
+  margin: 0 0 0.35rem;
+  padding-left: 1.2rem;
+}
+
+.kanban-card-contents blockquote {
+  margin: 0 0 0.35rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.kanban-card-contents pre {
+  margin: 0 0 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: var(--hover);
+  overflow-x: auto;
+  font-size: 0.85em;
+}
+
+.kanban-card-contents img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.kanban-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.kanban-tag {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--accent);
+  font-size: 0.78em;
+}
+
+.kanban-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+.kanban-card-actions {
+  position: absolute;
+  right: 0.35rem;
+  top: 0.35rem;
+}
+
+.kanban-add-column {
+  flex: 0 0 280px;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Card attachments (SPEC §8g): image thumbnails and file links on
+   the card, and the editor rows in the card form. */
+.kanban-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.kanban-thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 140px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.kanban-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.kanban-file svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.kanban-attachments-edit {
+  margin-bottom: 0.75rem;
+}
+
+.kanban-attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.kanban-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-attachment-row .icon-btn {
+  margin-left: auto;
+  flex: none;
+}
+
+.kanban-add-column input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Card / bookmark forms shown in #modal (labels stack, like form.stack). */
+.kanban-form label,
+.bookmark-form label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+/* v0.0.31 §3 — these are DIRECT-child selectors on purpose. As
+   descendant selectors (`.kanban-form label input`) this rule also
+   matched the Tiptap toolbar's inputs nested inside the Contents
+   label (label > div.editor > div.tt-bar > input): `display: block`
+   there beat the UA stylesheet's `[hidden] { display: none }`, so
+   the editor's two hidden file pickers (Img / Attach, editor.ts)
+   rendered as two full-width "Choose File" rows above the toolbar,
+   and the text-colour swatch stretched to full width too. Every
+   real field of both forms IS a direct child of its label (Title,
+   Tags, Due date, Assignee, Attachments; bookmark Title/URL/
+   Comments/Hashtags), so `>` keeps them styled and stops the rule
+   at the editor boundary. The toolbar pickers get a second layer
+   in panels.css (`.tt-bar input[hidden]`), which protects every
+   editor instance — including the board composer, which this rule
+   never reached. */
+.kanban-form label > input,
+.kanban-form label > textarea,
+.bookmark-form label > input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+/* User Bookmarks sidebar section (rendered by bookmarks.rs,
+   placed in the sidebar by layout.rs). */
+.user-bookmarks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.user-bookmarks-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.user-bookmarks-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.user-bookmark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.user-bookmark a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-bookmark-pin {
+  color: var(--accent);
+  margin-right: 0.25rem;
+}
+
+.user-bookmark-pin svg,
+.user-bookmark-actions svg,
+.user-bookmarks-head svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+
+.user-bookmark-actions {
+  display: flex;
+  gap: 0.15rem;
+  flex: none;
+}
+
+.user-bookmarks-note {
+  font-size: 0.85em;
+}
+
+
+
+
+
+/* v0.0.30 — colour picker (card + column forms). One hidden
+   input holds the value; the palette swatches and the native
+   picker are just the controls that set it (kanban.ts keeps
+   them in sync). The swatch dots use the same hex values as
+   KANBAN_COLORS in kanban/mod.rs — keep the three in sync. */
+.kanban-color-field {
+  margin-bottom: 0.75rem;
+}
+
+.kanban-color-label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.kanban-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.kanban-swatch {
+  cursor: pointer;
+  line-height: 0;
+}
+
+.kanban-swatch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kanban-swatch-dot,
+.kanban-swatch-none {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-sizing: border-box;
+}
+
+.kanban-swatch-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: var(--border);
+  color: var(--muted);
+  font-size: 0.8em;
+  line-height: 1;
+}
+
+.kanban-swatch input:checked + .kanban-swatch-dot,
+.kanban-swatch input:checked + .kanban-swatch-none {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
+}
+
+.kanban-swatch-red { background: #e5484d; }
+.kanban-swatch-orange { background: #f76b15; }
+.kanban-swatch-yellow { background: #eab308; }
+.kanban-swatch-green { background: #46a758; }
+.kanban-swatch-blue { background: #3e63dd; }
+.kanban-swatch-purple { background: #8e4ec6; }
+.kanban-swatch-pink { background: #d6409f; }
+
+.kanban-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9em;
+}
+
+.kanban-custom input[type="color"] {
+  width: 2.2rem;
+  height: 1.8rem;
+  padding: 0.1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+/* v0.0.30 — the Tiptap editor inside the kanban card modal. The
+   island's own toolbar/content styles come from the board's
+   editor CSS (loaded with editor.js's bundle styles); these
+   rules only size the host inside #modal so it reads like the
+   other form fields. */
+.kanban-form .editor[data-editor] {
+  margin-top: 0.25rem;
+}
+
+.kanban-form .editor[data-editor] .tt-content {
+  min-height: 7rem;
+}

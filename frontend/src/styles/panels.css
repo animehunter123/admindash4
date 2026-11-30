@@ -1,0 +1,705 @@
+/* Loaded after first paint (non-blocking on the home page). Panels, forms, admin editor. */
+h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
+h2 { font-size: 1.15rem; margin: 0; }
+h3 { font-size: 1rem; margin: 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; flex-wrap: wrap; }
+/* NOTE (v3.8 §3): this file used to define `.actions { display:
+ * inline-flex; ... }` — a leftover from before the v3.7 footer
+ * audit. It loaded AFTER app.css with equal specificity, so it
+ * silently overrode the footer layout: an inline-flex box
+ * shrink-wraps to its content, so `justify-content: space-between`
+ * and the right group's `margin-left: auto` had no free space to
+ * work with and every Save/Cancel pair sat at the LEFT instead of
+ * the bottom right (including the Discard modal's Discard / Keep
+ * editing). app.css owns `.actions` now; this file must not
+ * redefine it. */
+.error { color: var(--danger); }
+
+/* link cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; align-items: start; }
+/* .card is defined once in app.css (shared layer); this rule only adds
+ * the same look to .post/.widget, which are not .card elements. */
+.post, .widget { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.5rem; box-shadow: var(--shadow); }
+.card h3 { margin-bottom: .5rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+.links li { padding: .15rem 0; }
+.links .lnk { color: var(--accent); }
+.links .lnk:hover { text-decoration: underline; }
+.links ul.links { margin-left: .9rem; border-left: 1px solid var(--border); padding-left: .6rem; }
+.links li.sep { margin: .35rem 0; display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .8em; text-transform: uppercase; }
+.links li.sep::before, .links li.sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.links li.sep:not(:has(span))::after { display: none; }
+details > summary { cursor: pointer; }
+.chip.off { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+
+/* board */
+.post { margin-bottom: .8rem; }
+.post header { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.post .meta { color: var(--muted); font-size: .8em; flex: 1; white-space: nowrap; }
+.md-hint { font-size: .85em; }
+.md-hint code { background: var(--hover); border-radius: 4px; padding: 0 .3rem; }
+.post-body img, .tt-content img { max-width: 100%; height: auto; border-radius: 6px; }
+/* Content links (v3.8 §4): the global `a { color: inherit;
+ * text-decoration: none; }` in app.css is right for nav and chrome,
+ * but it made links inside posts and inside the editor look like
+ * plain black text. Content links opt back into normal browser
+ * behaviour: the theme's accent (link) colour, underlined. */
+.post-body a:not(.attachment-link), .tt-content a:not(.attachment-link) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Attachment chips (v3.2 §5b): an upload link in a saved post is
+ * not a plain link — it is a chip with a paperclip, a BOLD filename
+ * in the accent (link) colour, underlined. board.rs marks upload
+ * links with class="attachment-link" and prepends the paperclip
+ * <svg> when rendering stored HTML. */
+.post-body a.attachment-link,
+/* v3.8 §4: the same chip INSIDE the editor, while you are editing.
+ * Tiptap parses the editor HTML into its own document, so a class
+ * put on the link at insert time would not survive a reload — the
+ * selector keys off the href instead, which every upload link has
+ * (`/uploads/…`, see uploads.rs). The paperclip here is a CSS mask
+ * (below), not an <svg>, because the editor cannot hold one. */
+.tt-content a[href^="/uploads/"] {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 6px;
+  padding: .1rem .45rem;
+  margin: .1rem 0;
+}
+.post-body a.attachment-link:hover, .tt-content a[href^="/uploads/"]:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.post-body a.attachment-link .ic, .tt-content a[href^="/uploads/"]::before { width: 1em; height: 1em; flex: none; }
+/* The editor chip's paperclip (v3.8 §4): a CSS mask of the same
+ * Lucide paperclip path the sprite uses, filled with `currentColor`
+ * — so the icon always matches the chip's text colour in every
+ * theme, with no extra element in the document. */
+.tt-content a[href^="/uploads/"]::before {
+  content: "";
+  background: currentColor;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m16%206-8.414%208.586a2%202%200%200%200%202.829%202.829l8.414-8.586a4%204%200%201%200-5.657-5.657l-8.379%208.551a6%206%200%201%200%208.485%208.485l8.379-8.551'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m16%206-8.414%208.586a2%202%200%200%200%202.829%202.829l8.414-8.586a4%204%200%201%200-5.657-5.657l-8.379%208.551a6%206%200%201%200%208.485%208.485l8.379-8.551'/%3E%3C/svg%3E");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+.post-body pre, .tt-content pre { background: var(--bg); padding: .6rem; border-radius: 6px; overflow: auto; }
+.post-body blockquote, .tt-content blockquote { margin: .5rem 0; padding-left: .8rem; border-left: 3px solid var(--border); color: var(--muted); }
+/* Content lists keep their markers (v3.1 §10): the old global
+ * `ul { list-style: none }` in app.css hid every bullet, so a
+ * `- blah` list in a post showed no dot — in the editor
+ * (.tt-content, where StarterKit builds the list) and in saved
+ * posts (.post-body). Before: `ul { list-style: none; margin: 0;
+ * padding: 0; }` for every <ul> on the page. After: the reset is
+ * scoped to navigation lists only (see app.css), and these rules
+ * render content lists with real markers. */
+.post-body ul, .tt-content ul { list-style: disc; padding-left: 1.5em; margin: .4rem 0; }
+.post-body ol, .tt-content ol { list-style: decimal; padding-left: 1.5em; margin: .4rem 0; }
+.post-body ul ul, .tt-content ul ul { list-style: circle; }
+.post-body li, .tt-content li { margin: .15rem 0; }
+.more { text-align: center; margin: 1rem 0; }
+
+/* forms */
+.stack { display: flex; flex-direction: column; gap: .7rem; }
+.stack label { display: flex; flex-direction: column; gap: .2rem; font-size: .9em; color: var(--muted); }
+.stack label.inline { flex-direction: row; align-items: center; gap: .4rem; }
+.checks { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+input:not([type=checkbox]), select, textarea { padding: .45rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); width: 100%; }
+input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; }
+.composer { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: .9rem; margin-bottom: 1rem; display: flex; flex-direction: column; gap: .6rem; }
+
+/* tiptap */
+.tt-bar { display: flex; flex-wrap: wrap; gap: .25rem; padding: .35rem; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--bg); }
+.tt-bar button { border: 1px solid var(--border); background: var(--panel); border-radius: 5px; padding: .15rem .5rem; cursor: pointer; min-width: 2rem; }
+.tt-bar button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+/* v0.0.31 §3 — the toolbar's hidden file pickers must really stay
+   hidden. editor.ts creates them with `hidden = true` and the Img /
+   Attach buttons click them, but any author rule that sets
+   `display` beats the UA stylesheet's `[hidden] { display: none }`
+   — the kanban form rule did exactly that (see kanban.css), so the
+   two pickers rendered as "Choose File" rows. This scoped rule
+   follows the pages.css `[hidden]` precedent (RemoteShell wraps):
+   it outranks form-field display rules and protects EVERY editor
+   instance, board composer included. The colour swatch below is
+   the same story on width: the form rule `input:not([type=
+   checkbox]) { width: 100% }` stretched the kanban text-colour
+   input to a full-width strip in the toolbar; a toolbar colour
+   input is a swatch, so it gets the same 2.2rem size as the card
+   colour picker (.kanban-custom input[type="color"]). */
+.tt-bar input[hidden] { display: none; }
+.tt-bar input[type="color"] { flex: none; width: 2.2rem; height: 1.8rem; padding: 0.1rem; }
+.tt-area { border: 1px solid var(--border); border-radius: 0 0 8px 8px; background: var(--panel); }
+.tt-content { min-height: 9rem; padding: .7rem; outline: none; }
+.tt-content p { margin: .4rem 0; }
+
+/* v3.11 §4: the board composer body is required — an empty body
+   gets a red outline on the editor so the missing field is visible
+   (the toast alone is easy to miss). app.ts adds .editor-error on
+   the .editor wrapper and removes it the moment the user types. */
+.editor-error .tt-content { outline: 2px solid var(--danger); outline-offset: 2px; border-radius: 6px; }
+
+/* widgets — the LIST (v3.11 §2). One row per widget, like the
+   message board: name + a one-line JavaScript preview + a button
+   per command (or a single Launch). No iframes on the page, so the
+   home page stays light; the widget only runs when launched. */
+.widget-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.widget-row { display: flex; align-items: center; gap: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem 1rem; box-shadow: var(--shadow); }
+.widget-main { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
+.widget-name { font-size: 1rem; }
+.widget-preview { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.widget-row .actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+
+/* widget form: the command rows (v3.11 §2). One row = a button
+   label + a JavaScript textarea + a remove button. */
+.widget-commands { border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem; margin: .5rem 0; }
+.widget-commands legend { font-weight: 600; padding: 0 .4rem; }
+.command-row { display: grid; grid-template-columns: 12rem 1fr auto; gap: .6rem; align-items: start; margin-bottom: .6rem; }
+.command-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); }
+.command-row textarea { min-height: 4rem; }
+
+/* widget workbench modal (v3.11 §2): the code, the preview and the
+   console, stacked. The dialog's own footer (Close) is the shell's;
+   Run / Save live in the toolbar at the top, so they are visible
+   the moment the modal opens. */
+.widget-workbench { display: flex; flex-direction: column; gap: 1rem; }
+.workbench-toolbar { display: flex; align-items: end; gap: .8rem; flex-wrap: wrap; }
+.workbench-toolbar label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); }
+.workbench-toolbar input { width: 7rem; }
+.workbench-title input { width: 16rem; }
+.code-editors { display: flex; flex-direction: column; gap: .8rem; }
+.code-field { display: flex; flex-direction: column; gap: .3rem; }
+.code-label { font-weight: 600; font-size: .9rem; }
+
+/* The overlay code editor (v3.11 §2/§4): a <pre> shows the
+   highlighted code and a <textarea> sits on top with transparent
+   text — you see the colours, you type in the textarea, the caret
+   stays visible. Both share one font, padding and line-height, so
+   the highlight never drifts from the text. The <pre> is
+   pointer-events: none (clicks fall through to the textarea) and
+   overflow: hidden (it scrolls with the textarea, via JS). */
+.code-editor { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; height: 11rem; }
+.code-editor[data-lang="js"] { height: 15rem; }
+.code-highlight, .code-input {
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 2; padding: .6rem; margin: 0; white-space: pre; overflow-wrap: normal;
+  box-sizing: border-box;
+}
+.code-highlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.code-highlight code { font: inherit; }
+.code-input { position: relative; display: block; width: 100%; height: 100%; border: 0; outline: none; resize: none; background: transparent; color: transparent; caret-color: var(--text); overflow: auto; }
+
+/* Token colours (highlight.ts). One Light hues — saturated enough
+   to read on a white surface and on a dark one, so no per-theme
+   override is needed. */
+.tok-kw { color: #a626a4; }
+.tok-str { color: #50a14f; }
+.tok-num { color: #b76b01; }
+.tok-com { color: #7f848e; font-style: italic; }
+.tok-tag { color: #e45649; }
+.tok-attr { color: #b76b01; }
+.tok-sel { color: #4078f2; }
+.tok-prop { color: #0184bc; }
+.tok-val { color: #50a14f; }
+.tok-fn { color: #4078f2; }
+
+.widget-preview-head { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
+.widget-frame { width: 100%; border: 1px dashed var(--border); border-radius: 8px; background: #fff; color-scheme: light dark; }
+.widget-console-head { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
+.widget-console-head button { margin-left: auto; }
+.widget-console-log { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: .6rem; margin: 0; min-height: 4rem; max-height: 12rem; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.console-line { margin: .1rem 0; }
+.console-info { color: var(--accent); }
+.console-warn { color: #b76b01; }
+.console-error { color: var(--bad); }
+
+/* admin tree editor */
+.tree { margin-left: 0; }
+.tree .tree { margin-left: 1.4rem; border-left: 1px solid var(--border); padding-left: .6rem; }
+/* v3.12 §3 — a solid line under every tree row (table rules), so a
+ * long tree is easy to scan and you can always tell which row you
+ * are on; the existing :hover background still marks the row under
+ * the pointer. The line is var(--border), the same hairline the
+ * section dividers and cards use. */
+.tree .row { display: flex; align-items: center; gap: .6rem; padding: .3rem .5rem; border-radius: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.tree .row:hover { background: var(--hover); }
+
+/* v0.0.7 §6b — THE ONE 5-SECOND CHANGE FLASH (replaces the v3.13
+ * §2 `.tree .row.flash` / `tree-flash`, which was 2.5s, tree-only,
+ * and a second, different flash from this one). Any changed row or
+ * section gets `.row-changed` from the shared flashChanged() helper
+ * (app.ts, exposed as window.Ad4FlashChanged; manage.ts calls it
+ * for every Manage save): the row/section starts at the hover blue
+ * deepened with accent — color-mix(accent 30%, var(--hover)) — so
+ * it reads as the SAME blue as the hover highlight above, only
+ * stronger, and fades to transparent over 5s. Both halves are
+ * theme tokens, so it is visible in light, dark and every other
+ * theme (light: a pale blue deepening to #eaf0fe's family; dark:
+ * the #202638 hover lifted by the #5b8cff accent). The duration
+ * comes from --ad4-flash-ms (default 5s): a flash restored after a
+ * reload sets it to the REMAINING time, so the total is still 5s
+ * from the save. The animation runs on the row AND its cells (same
+ * border-collapse reason as the hover rule above — a <tr>
+ * background alone is unreliable); `forwards` keeps the final
+ * (transparent) frame after the animation ends, and the helper's
+ * timer removes the class so it can fire again on the next save. */
+.row-changed { animation: row-changed-flash 5s ease-out forwards; animation-duration: var(--ad4-flash-ms, 5s); }
+table.history tr.row-changed > td { animation: row-changed-flash 5s ease-out forwards; animation-duration: var(--ad4-flash-ms, 5s); }
+@keyframes row-changed-flash {
+  0% { background: color-mix(in srgb, var(--accent) 30%, var(--hover)); }
+  100% { background: transparent; }
+}
+.tree .title { font-weight: 600; }
+.tree .meta { color: var(--muted); font-size: .85em; flex: 1; display: inline-flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.mini { border: 1px solid var(--border); background: var(--panel); border-radius: 5px; padding: .1rem .45rem; cursor: pointer; }
+.mini:hover { background: var(--accent); color: var(--accent-text); }
+.subtree > summary { color: var(--muted); font-size: .8em; margin-left: .5rem; }
+dialog { --dialog-pad: 1.2rem; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); padding: var(--dialog-pad); width: min(560px, 94vw); box-shadow: var(--shadow); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+table.history { width: 100%; border-collapse: collapse; }
+table.history td { padding: .35rem .5rem; border-bottom: 1px solid var(--border); }
+/* v0.0.7 §6a — MANAGE TABLES HOVER, EVERYWHERE: every table on the
+ * Manage page (Pages & sections, Users, Shortcuts, the Backup /
+ * History tables — they are all `table.history` in admin.rs) is
+ * plain <tr>s, and NO rule ever highlighted them: the hover rules
+ * that exist are scoped to sidebar rows (.tree-row in app.css) and
+ * to Link-tree rows (.tree .row:hover below) — that scoping, not
+ * any per-table difference, is why the Users rows never lit up.
+ * One shared rule here, next to the table itself, instead of a
+ * copy per table. The colour is var(--hover) — literally the same
+ * token the Link tree hovers with, so it IS the blue Lock sees
+ * there: light #eaf0fe (pale blue), dark #202638 (dark slate-blue),
+ * and the matching token in the other eight themes. The background
+ * goes on the <td>s, not the <tr>: with border-collapse: collapse
+ * a <tr> background paints in Chromium but is unreliable elsewhere,
+ * while <td> backgrounds always paint. The header row has only
+ * <th>s, so it never matches this rule and never highlights. */
+table.history tbody tr:hover td { background: var(--hover); }
+
+/* toasts (v3.15 §2) — ONE container for every toast in the app
+ * (app.ts, kanban.ts, editor.ts all append here), fixed to the
+ * TOP-RIGHT corner. Top-right is the standard toast spot: it is
+ * near where the eye already is (the top bar), it never covers the
+ * footer or the bottom of a modal, and it does not fight the page
+ * content. It used to be bottom: 1rem, and app.ts appended its
+ * toasts to document.body instead of this container, so those
+ * toasts rendered as plain blocks at the bottom of the page.
+ * New toasts stack downward (flex-direction: column + appendChild).
+ * The fade: .toast starts transparent and slightly up, and the
+ * "show" class app.ts adds 10ms later brings it in — the class
+ * used to be a no-op (no rule for it), so toasts popped in and
+ * out with no transition. The 400ms removal delay in the toast
+ * functions gives the fade-out time to play. */
+#toasts { position: fixed; right: 1rem; top: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 100; max-width: min(420px, 92vw); pointer-events: none; }
+.toast { padding: .7rem .9rem; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); white-space: pre-wrap; opacity: 0; transform: translateY(-4px); transition: opacity .2s ease, transform .2s ease; }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.error { border-color: var(--danger); }
+.htmx-request .skeleton, .htmx-request.btn { opacity: .6; }
+
+
+
+/* ---- message board: single-line view + pagination ---- */
+/* Single-line posts are <details>: the summary is the one line
+   (title — author · date + preview), the full post is inside. */
+details.post.single-line { margin-bottom: .5rem; }
+/* A single-line row is ONE line, always: no wrapping anywhere.
+ * The title ellipsises, the meta is small and never shrinks away,
+ * the preview takes the remaining space and ellipsises, and the
+ * icon row is fixed width (flex: none) so it can never push the
+ * row onto a second line. */
+details.post.single-line > summary {
+  display: flex; align-items: baseline; gap: .5rem; flex-wrap: nowrap;
+  cursor: pointer; list-style: none; overflow: hidden;
+}
+details.post.single-line > summary strong.post-title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0; flex: none; max-width: 45%;
+}
+details.post.single-line > summary .meta { font-size: .8em; flex: none; white-space: nowrap; }
+details.post.single-line > summary .preview { min-width: 0; }
+details.post.single-line > summary .post-icons { flex: none; }
+details.post.single-line > summary .post-drag { flex: none; }
+details.post.single-line > summary::-webkit-details-marker { display: none; }
+details.post.single-line > summary::before { content: "▸"; color: var(--muted); }
+details.post.single-line[open] > summary::before { content: "▾"; }
+details.post.single-line .preview {
+  color: var(--muted); font-size: .9em; flex: 1 1 12rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+details.post.single-line .post-body { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.pager { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: 1rem 0; }
+.pager .muted { margin-left: auto; }
+.board-size { display: inline-flex; align-items: center; gap: .3rem; font-size: .9em; color: var(--muted); }
+
+/* ---- per-post icons + dragging (logged-in users only) ---- */
+/* Pinned posts stick out: a thicker accent border. */
+.post:has(.pin-badge) { border-color: var(--accent); border-width: 2px; }
+.post.dragging { opacity: .5; }
+.post.drop-target { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.post-icons { display: inline-flex; gap: .1rem; margin-left: auto; vertical-align: middle; }
+.icon-btn {
+  border: none; background: transparent; color: var(--muted);
+  cursor: pointer; font-size: .95rem; line-height: 1;
+  padding: .2rem .3rem; border-radius: 5px;
+}
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn.danger:hover { color: #dc2626; }
+.icon-btn[aria-pressed="true"] { color: var(--accent); }
+/* Lucide icons (inline SVG sprite): 1em tall, aligned with the text. */
+.ic { width: 1em; height: 1em; vertical-align: -0.12em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.post-drag .ic, .pin-badge .ic, .attach-badge .ic { width: 1.1em; height: 1.1em; }
+/* Single-line attachment marker (v3.2 §5b): the paperclip next to
+ * a post's title, same size/colour treatment as the pin badge. */
+.attach-badge { color: var(--accent); display: inline-flex; vertical-align: -0.15em; }
+.btn .ic { margin-right: .15rem; }
+.post-drag { cursor: grab; color: var(--muted); touch-action: none; padding: 0 .2rem; }
+/* v0.0.23: a drop released on another post's grip never
+ * reordered (Lock) — the grip's SVG is the one hit target on the
+ * row that could swallow the drop. The icon never takes events
+ * (the mousedown that arms the drag targets the span), and while
+ * a drag is live NO grip takes events, so every drop lands on
+ * the row itself. */
+.post-drag .ic { pointer-events: none; }
+#board-list.drag-active .post-drag { pointer-events: none; }
+/* v0.0.23: widget list drag (the board's pattern, /widgets) */
+.widget-drag { cursor: grab; color: var(--muted); touch-action: none; padding: 0 .2rem; flex: none; align-self: center; }
+.widget-drag:active { cursor: grabbing; }
+.widget-drag .ic { pointer-events: none; width: 1.1em; height: 1.1em; }
+#widget-list.drag-active .widget-drag { pointer-events: none; }
+.widget-row.dragging { opacity: .45; }
+.widget-row.drop-target { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 6px; }
+.post-drag:active { cursor: grabbing; }
+.board-size select { width: auto; padding: .2rem .4rem; }
+/* Board search filter row (v0.0.13 \u00a72): under the panel head,
+   shown by the Search toggle (or rendered open with a query). */
+.board-search-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: .6rem 0; }
+.board-search-row[hidden] { display: none; }
+.board-search { display: inline-flex; align-items: center; gap: .4rem; flex: 1 1 260px; max-width: 480px; }
+.board-search .ic { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.board-search input { flex: 1; }
+
+/* ---- Link-card pencils (v3.5 §0) ---- */
+/* Pencils are only rendered for editors/admins (see links.rs) and
+   are shown on hover / keyboard-focus of the card row — no toggle
+   any more: Manage mode is gone, so there is no `body.manage` to
+   gate on (the old rule below used to carry that prefix, which
+   meant the pencils never appeared at all once Manage mode was
+   removed). Same treatment as the sidebar pencils in app.css. */
+.card h3:hover .nav-edit,
+.links li:hover > .nav-edit,
+.links li:focus-within > .nav-edit,
+details > summary:hover .nav-edit { display: inline-block; }
+
+/* ---- toasts: the "ok" kind app.ts already sends ---- */
+.toast.ok { border-color: var(--accent); }
+
+/* v0.0.30 §undo-delete — the Undo toast (see app.ts Ad4Undo):
+ *  the message, an Undo button, a dismiss ×, and a countdown bar
+ *  that drains over the 20 s window (the bar's width transition is
+ *  set inline from JS, so a re-show after a reload starts
+ *  part-drained). The toast is position:relative so the bar can
+ *  sit on its bottom edge; the buttons use the app's own accent /
+ *  muted colours, so both themes read the same. */
+.toast.undo { position: relative; display: flex; align-items: center; gap: .6rem; padding-bottom: .9rem; overflow: hidden; pointer-events: none; }
+.toast.undo .undo-btn, .toast.undo .undo-dismiss { pointer-events: auto; }
+.toast.undo .undo-msg { flex: 1; min-width: 0; }
+.toast.undo .undo-btn { flex: none; padding: .3rem .8rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+.toast.undo .undo-btn:disabled { opacity: .6; cursor: default; }
+.toast.undo .undo-dismiss { flex: none; padding: .1rem .45rem; border: none; background: transparent; color: var(--muted); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.toast.undo .undo-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); }
+
+
+
+
+
+/* ---- Manage page: in-page navigation (v3.11 §3) ---- */
+/* The docs-site pattern for a long settings page: a sticky "On this
+   page" nav that jumps to each section, instead of scrolling through
+   all of them. The nav sticks below the sticky top bar (top: 4rem —
+   the top bar is ~3.5rem tall, so there is a small gap, not an
+   overlap). Each section gets scroll-margin-top so an anchor jump
+   lands the heading below the top bar + nav instead of under them
+   (the classic sticky-header anchor gotcha). Nothing is hidden or
+   collapsed — the sections are all still fully on the page. */
+.manage-nav { position: sticky; top: 4.5rem; /* 72px: clears the ~65px sticky top bar with a small gap */ z-index: 30; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .45rem .8rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
+/* v0.0.6 §16 — LEFT MODE: there is no live top bar, so the
+   "On this page" nav must stick at the top of the viewport (8px,
+   the same small gap placeSubnav uses for the app subnavs), not
+   72px down with a dead gap above it. */
+body.nav-left .manage-nav { top: .5rem; }
+/* v3.14 §7 — the nav is sticky, and in the glass themes --surface
+ * is translucent (rgba .55), so scrolled content shows through it
+ * — the same see-through problem the top bar had (v3.2 §11). Give
+ * it the same solid background the top bar gets in glass themes
+ * (opaque --surface: #10153d dark, #fff light), and no blur. In the
+ * other 8 themes --surface is already solid, so nothing changes. */
+[data-theme="glass-dark"] .manage-nav { backdrop-filter: none; -webkit-backdrop-filter: none; background: #10153d; }
+[data-theme="glass-light"] .manage-nav { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; }
+.manage-nav-label { color: var(--muted); font-size: .85rem; margin-right: .2rem; }
+/* ---- Manage search (v0.0.5 §9) ---- */
+/* Same pill as the main search box (#search-wrap input): full-width
+ * row above the "On this page" nav. A section that does not match
+ * the query hides entirely (manage.js toggles the class); matches
+ * are wrapped in <mark> by the same script. */
+.manage-search { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+.manage-search input { flex: 1 1 auto; min-width: 0; padding: .7rem 1.1rem; font-size: 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); outline: none; }
+.manage-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow); }
+.manage-search-hint { flex: none; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.manage-search-hidden { display: none !important; }
+mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--text); border-radius: 2px; }
+/* v0.0.6 §13 — Manage search as an ICON at the far right of the
+   "On this page" subnav (the old standalone .manage-search box
+   above is dead markup now — its rules stay only because
+   .manage-search-hint / -hidden / -mark are still used by the
+   icon version). Collapsed the wrap is just the magnifier; expanded
+   the input slides open, same expandable pattern as the top-bar
+   search. The hint ("Esc clears") shows only while expanded. */
+.manage-search-wrap { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; flex: none; }
+.manage-search-toggle { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: none; background: transparent; border-radius: 6px; cursor: pointer; color: var(--text); padding: 0; }
+.manage-search-toggle:hover { background: var(--hover); }
+.manage-search-wrap input#manage-search { width: 13rem; min-width: 0; padding: .45rem .8rem; font-size: .95rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); outline: none; transition: width .18s ease, opacity .15s ease, padding .18s ease; }
+.manage-search-wrap input#manage-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.manage-search-wrap.manage-search-collapsed input#manage-search { width: 0; padding: 0; border: 0; opacity: 0; visibility: hidden; }
+.manage-search-wrap.manage-search-collapsed .manage-search-hint { display: none; }
+/* v0.0.6 §14 — inline form errors: red text under the field
+   (a <p> in the section forms, a <span> in shortcut edit rows;
+   both are `hidden` until manage.ts shows them with a message)
+   and a red outline on the field that failed (the Add-shortcut
+   Key input). A toast names the problem too — the error is never
+   silent, and the page never navigates away on failure. */
+.manage-form-error { color: var(--danger); font-size: .9rem; margin: .4rem 0 0; }
+.field-error { border-color: var(--danger) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
+/* v0.0.6 §15 — the floating Save / Revert bar: fixed bottom-right,
+   shown only while a dirty-tracked Manage form has unsaved changes
+   (manage.ts toggles the `hidden` attribute — the [hidden] rule
+   below is load-bearing, because the display:flex above would
+   otherwise override the browser's built-in [hidden] hiding). */
+.manage-floating-bar { position: fixed; right: 1rem; bottom: 1rem; z-index: 60; display: flex; gap: .5rem; padding: .5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.manage-floating-bar[hidden] { display: none; }
+.manage-nav a { padding: .25rem .6rem; border-radius: 999px; text-decoration: none; color: var(--text); font-size: .9rem; }
+.manage-nav a:hover { background: var(--hover); }
+.manage-nav a.active { background: var(--accent); color: var(--accent-text); }
+
+/* ---- Manage page: disk usage (v3.16 §1) ---- */
+/* Small horizontal bars, no library: the outer track is the muted
+ * hover colour, the fill is the accent, and the width is the used
+ * percentage (partition) or the share of the largest ./data entry
+ * (the list). The list rows are a 3-column grid — name, bar, size —
+ * so the bars line up even when names differ in length. */
+.disk-bar { height: .7rem; border-radius: 999px; background: var(--hover); overflow: hidden; margin: .35rem 0 .8rem; }
+.disk-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+.disk-bar.small { margin: 0; }
+.disk-list { list-style: none; margin: .5rem 0; padding: 0; }
+.disk-list li { display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 5.5rem; gap: .6rem; align-items: center; padding: .3rem 0; border-bottom: 1px solid var(--border); }
+.disk-list li:last-child { border-bottom: none; }
+.disk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-size { text-align: right; color: var(--muted); font-size: .85em; white-space: nowrap; }
+.manage-section { scroll-margin-top: 8rem; }
+/* ---- DNS/DHCP Cleaner (v0.0.29): mini-navbar targets + required
+ * fields + prerequisite lines. The mini-nav reuses .manage-nav
+ * above (same sticky bar, same scroll-spy); these rules are only
+ * the cleaner-specific parts. */
+/* Anchor jumps must land below the sticky top bar + mini-nav,
+ * like .manage-section above. */
+#ddc-connect, #ddc-fetch, #ddc-steps, #ddc-history-panel, #ddc-settings-panel { scroll-margin-top: 8rem; }
+/* Required-field marker: red, like a form that will not let you
+ * proceed. Lives next to the label text (dnsdhcp.ts
+ * requiredLabel), and the empty/invalid field itself gets the
+ * Manage red outline (.field-error above). */
+.ddc-required-mark { color: var(--danger); font-weight: 700; font-size: .85em; }
+/* Per-step prerequisite line under the step description: muted
+ * when ready ("Ready ✓"), red while it is the thing blocking
+ * the Run button — the disabled button + this line together are
+ * the enforcement, not a hint. */
+.ddc-prereq { font-size: .9rem; color: var(--muted); margin: .2rem 0 .5rem; }
+.ddc-prereq-blocked { color: var(--danger); }
+/* Fetch status next to each Fetch button: counts + timestamp. */
+.ddc-fetch-status { color: var(--muted); font-size: .9rem; align-self: center; }
+/* v0.0.30 — the persistent cleaner error banner (dnsdhcp.ts
+ * showCleanerError): it stays until dismissed, so a failure is
+ * still readable after the button text / toast is long gone.
+ * Flex row so the × sits at the right end; the banner itself
+ * reuses .banner.error for the red treatment. */
+.ddc-error-banner { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
+.ddc-error-banner span { flex: 1; }
+.ddc-error-close { flex-shrink: 0; }
+/* v0.0.32 — step spinners: the ring on a step row while that step
+ * runs (dnsdhcp.ts setSpinner toggles the `hidden` attribute).
+ * The [hidden] rule must beat the display rule — a class-only
+ * `#spin{display:inline-block}` once overrode `hidden` and the
+ * spinner never hid (model.rs §v3.12), so the hidden selector
+ * carries the class too.
+ * v0.0.33 — the spinner is a CSS RING now, not the "⟳" text glyph
+ * it used to be: the glyph is nearly rotationally symmetric, so
+ * even when it rotated it barely looked like it was moving (and
+ * Lock reported exactly that). A bordered circle with ONE accent
+ * arc is unmistakable when it turns. Under reduced motion the ring
+ * does not rotate — it PULSES (opacity only, nothing moves), and
+ * the status text next to it ("running — ping batch 3 of 8…")
+ * carries the progress in words. The old rule said
+ * `animation: none` under reduced motion, which left a frozen
+ * glyph that read as "stuck" — the third feature that behaved
+ * differently for Lock because of that setting (after the copy
+ * flash). */
+.ddc-spinner { display: inline-block; width: 1rem; height: 1rem; flex-shrink: 0; vertical-align: -0.15rem; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: ddc-spin 0.9s linear infinite; }
+.ddc-spinner[hidden] { display: none; }
+@keyframes ddc-spin { to { transform: rotate(360deg); } }
+@keyframes ddc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .ddc-spinner { animation: ddc-pulse 1.2s ease-in-out infinite; }
+  .ddc-progress-bar { transition: none; }
+}
+/* v0.0.33 — run-all progress bar: the determinate progress that
+ * is unmistakable even when a spinner is not. The bar fills as
+ * batch steps finish (each of the 9 is 1/9, with the job's
+ * progress/total as the fraction inside steps 1–2); the line
+ * under it says "Batch step N of 9 running — …". The bar still
+ * fills under reduced motion (filling is a state change, not
+ * decoration) — only its width transition is removed above. */
+.ddc-progress-track { height: 0.6rem; background: var(--border); border-radius: 999px; overflow: hidden; margin: 0.5rem 0 0.25rem; }
+.ddc-progress-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; transition: width 0.3s linear; }
+#ddc-runall-progress[hidden] { display: none; }
+/* v0.0.33 — Excel backup attention (item 4a): a pulsing amber
+ * glow on the "Download Excel backup (.xlsx)" button once it is
+ * the next thing to do (both tests passed + settings saved +
+ * baseline fetched). Amber, not accent: it must read as "do this
+ * first" in both themes, and the accent is already the colour of
+ * every primary button. The badge next to it says the same thing
+ * in words ("★ Save this first"), so the emphasis survives
+ * reduced motion, where the pulse becomes the static glow in the
+ * media query above. */
+.ddc-excel-attention { animation: ddc-excel-pulse 1.6s ease-in-out infinite; border-color: #d97706; }
+.ddc-excel-badge { font-weight: 700; color: var(--accent); white-space: nowrap; }
+.ddc-excel-badge[hidden] { display: none; }
+#ddc-suggestions-download[hidden] { display: none; }
+@keyframes ddc-excel-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.35), 0 0 6px rgba(217, 119, 6, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.55), 0 0 18px rgba(217, 119, 6, 0.65); }
+}
+/* Reduced motion: the pulse becomes a STATIC amber glow (this
+ * rule must come AFTER the .ddc-excel-attention rule above —
+ * same specificity, so source order decides, and a media query
+ * placed before the base rule loses to it). The badge next to
+ * the button carries the message in words either way. */
+@media (prefers-reduced-motion: reduce) {
+  .ddc-excel-attention { animation: none; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.5); }
+}
+/* Step 0 live checklist: done items plain, missing required
+ * items red, the two "recommended" test-connection items muted
+ * until they pass. */
+.ddc-checklist { list-style: none; margin: .5rem 0; padding: 0; }
+.ddc-checklist li { padding: .15rem 0; }
+.ddc-check-missing { color: var(--danger); }
+.ddc-check-optional { color: var(--muted); }
+/* v3.12 §2 — a solid line between Manage sections, so you can see
+ * where one ends and the next begins while scrolling. Only sections
+ * after the first get one (the first sits right under the nav);
+ * `~` (not `+`) so a banner or note between sections cannot break it.
+ * v3.13 §1: the v3.12 line was 1px var(--border) — the same thin
+ * grey hairline as the table row lines, so it read as just another
+ * table rule. A section divider is a MAJOR division, so it is now
+ * a thick line in the theme accent colour: 3px, unmistakably
+ * different from any 1px table line on the page. */
+.manage-section ~ .manage-section { border-top: 3px solid var(--accent); margin-top: 2rem; padding-top: 1.5rem; }
+
+/* v0.0.14: the Manage tree switcher — two tabs above the tree
+   editor (Bookmarks / Administrative). The active tab is filled;
+   the Administrative tab is red-tinted like its navbar list. */
+.tree-switch { display: flex; gap: .5rem; margin: .5rem 0 .25rem; }
+.tree-switch-tab { padding: .35rem .9rem; border: 1px solid var(--border); border-radius: 999px; color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
+.tree-switch-tab:hover { background: var(--hover); }
+.tree-switch-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tree-switch-tab.admin { color: #d43a2f; }
+.tree-switch-tab.admin.active { background: #d43a2f; border-color: #d43a2f; color: #fff; }
+
+
+/* Widget login-only checkbox: keep the control and its long explanatory
+   label on one aligned baseline rather than inheriting stacked form labels. */
+.stack label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: .55rem;
+  line-height: 1.45;
+}
+.stack label.check input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: .18rem 0 0;
+}
+
+/* The workbench is a code workspace; give HTML/CSS/JS enough room to
+   inspect longer lines without making the modal exceed the viewport. */
+
+/* v0.0.18 — persistent widget activity history on /widgets. */
+.widget-history { margin-top: 1rem; border: 1px solid var(--border); border-radius: 10px; padding: .75rem 1rem; }
+.widget-history > summary { cursor: pointer; font-weight: 650; }
+.widget-history table.history { margin-top: .75rem; }
+.widget-history td { vertical-align: top; }
+.widget-history td code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.widget-history .widget-log-error td:last-child { color: var(--bad); }
+.widget-history .widget-log-warn td:last-child { color: var(--warn, #a66b00); }
+
+
+
+
+
+/* ---- Button Board modal metadata + resize (v0.0.27 §8) ---------- */
+/* These rules live here (not app.css) so the modal's own styles stay
+ * with the board. panels.css loads AFTER the inlined app.css, so on
+ * equal specificity these win — that is what lets the rows below
+ * override app.css's single-line `.bb-modal-row a` rule.
+ *
+ * 1. Wider resize cap: app.css caps #bb-modal at
+ *    `max-width: min(28rem, 92vw)` — its own default width — so a
+ *    horizontal resize drag could never grow it visibly. The cap
+ *    here (56rem) lets the dialog actually get wider; the default
+ *    width is unchanged (no `width` is set — it stays content-sized
+ *    up to the old 28rem until someone drags it).
+ * 2. Metadata rows: each modal row is icon + a two-line text block
+ *    (title, then a wrapping meta line: url · comments · secret/key
+ *    · "N items" for folders). The title still ellipses on one
+ *    line; the meta line wraps and breaks long URLs anywhere, so a
+ *    100-char docs.rs URL cannot force horizontal scroll.
+ *    The secret is plain text (logged in — the server blanks it for
+ *    visitors, see pages.rs); the logged-out key is just the 🔑
+ *    glyph, dimmed, with its meaning in the title tooltip. */
+#bb-modal { max-width: min(56rem, 94vw); }
+.bb-modal-row a, .bb-modal-row .bb-row-btn {
+  align-items: flex-start;
+  white-space: normal;
+}
+.bb-modal-row .ic { flex: none; margin-top: .15rem; }
+.bb-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; }
+.bb-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bb-row-meta { display: flex; flex-wrap: wrap; gap: .1rem .6rem; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.bb-row-url { overflow-wrap: anywhere; }
+.bb-row-comments { overflow-wrap: anywhere; font-style: italic; }
+.bb-row-secret { color: var(--text); overflow-wrap: anywhere; }
+.bb-row-key { opacity: .7; }
+
+/* The shared resize grip, sized for THIS dialog (v0.0.27 §8).
+ * Measured in real Chromium: a <dialog> with CSS `resize: both`
+ * (app.css) renders the browser's OWN native grip in the
+ * bottom-right ~16px, and that native grip owns hit-testing there —
+ * `elementFromPoint` on the shared 16px `.ad4-resize-handle` returns
+ * the <dialog> itself, so the JS grip never receives the drag and
+ * the release click lands on the dialog (which the delegated
+ * backdrop-close in app.ts then closes). Enlarging this dialog's
+ * grip to 28px leaves its outer part outside the native grip's
+ * triangle: that part hit-tests to the grip, a drag from it resizes
+ * through the shared Ad4Modal path, and the release click targets
+ * the grip — so the dialog stays open. The native grip still works
+ * too (it resizes, then the release closes the dialog — the
+ * pre-existing app.ts interaction, see the fragment for the patch);
+ * the visible handle is the JS one. */
+#bb-modal .ad4-resize-handle { width: 28px; height: 28px; right: 0; bottom: 0; }

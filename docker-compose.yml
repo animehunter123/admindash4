@@ -1,0 +1,45 @@
+services:
+  app:
+    build: .
+    image: admindash4:latest
+    container_name: admindash4
+    ports:
+      - "8080:8080"          # change the left side (e.g. "80:8080") to publish on another port
+    volumes:
+      - ./data:/data         # admindash4.json (the whole dataset), history/, backups/, uploads/, copypasta/files/
+    environment:
+      # v0.0.30: backend log level — debug by default (same default
+      # as dev.sh). Override per deploy with RUST_LOG=info (or any
+      # EnvFilter directive, e.g. admindash4=info); the server also
+      # accepts LOG_LEVEL as an alias. See backend/src/config.rs.
+      RUST_LOG: debug
+      ADMIN_USERNAME: admin          # optional: overrides/adds an admin login (same names as the old Dioxus app)
+      ADMIN_PASSWORD: admin
+      # --- optional SSO / Windows auto-login: a reverse proxy doing Kerberos/SPNEGO sets this header ---
+      # TRUST_REMOTE_USER_HEADER: X-Remote-User
+      # A listed user in data/admindash4.json (domain_users) is then logged in automatically as a plain
+      # 'user' (theme + own prefs only, never editor/admin). Unlisted users get nothing.
+      # Only set this when the app is reachable solely via that proxy - the header is trusted blindly.
+      # REMOTE_ADMINS / REMOTE_DEFAULT_ROLE only apply when domain_users is empty (old fallback).
+    restart: unless-stopped
+
+  # nginx reverse proxy — short hostnames for the apps (see nginx/nginx.conf):
+  #   http://cp/          -> CopyPasta (rewrites / to /copypasta/)
+  #   http://remoteshell/ -> RemoteShell (rewrites / to /remoteshell/)
+  #   anything else       -> the app as-is (ButtonBoard home on /).
+  # Point the CNAMEs at this host. ./dev.sh does NOT use nginx — local
+  # development talks to the app directly on http://localhost:9999.
+  nginx:
+    image: nginx:alpine
+    container_name: admindash4-nginx
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+
+
+

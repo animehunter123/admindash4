@@ -1,0 +1,207 @@
+# Lucide icons (MIT, https://lucide.dev) for the v3.4 icon picker.
+# One name per line; scripts/download-assets.sh downloads each one
+# into frontend/static/icons/<name>.svg and assembles the
+# frontend/static/icons.svg sprite. All are currentColor SVG strokes,
+# so they inherit the theme's text colour in all 10 themes.
+# Group headers are comments; frontend/src/icons.ts carries the same
+# grouping for the picker UI — keep the two in sync when adding icons.
+# General
+home
+search
+settings
+star
+heart
+bell
+calendar
+clock
+check
+x
+plus
+pencil
+trash-2
+copy
+eye
+eye-off
+lock
+lock-open
+key
+zap
+sparkles
+info
+circle-question-mark
+bookmark
+pin
+flag
+tag
+layers
+layout-dashboard
+kanban
+menu
+filter
+list
+sliders-horizontal
+wrench
+lightbulb
+gift
+trophy
+target
+compass
+# Devices & hardware
+server
+cpu
+hard-drive
+monitor
+laptop
+smartphone
+tablet
+printer
+camera
+keyboard
+mouse
+headphones
+speaker
+tv
+watch
+router
+plug
+battery
+power
+fan
+webcam
+gamepad-2
+projector
+# Network
+globe
+wifi
+wifi-off
+network
+radio
+signal
+cable
+cloud
+cloud-off
+cloud-upload
+cloud-download
+shield
+shield-check
+refresh-cw
+link
+external-link
+share-2
+rss
+bluetooth
+satellite
+database
+# Media
+play
+pause
+audio-lines
+video
+film
+image
+mic
+volume-2
+volume-x
+mic-vocal
+clapperboard
+disc
+aperture
+# Files & folders
+folder
+folder-open
+file
+file-text
+file-image
+archive
+box
+package
+save
+download
+upload
+paperclip
+scissors
+clipboard
+clipboard-list
+notebook
+book
+book-open
+library
+inbox
+# People
+user
+users
+user-plus
+user-check
+heart-handshake
+crown
+briefcase
+graduation-cap
+# Arrows & navigation
+arrow-right
+arrow-left
+arrow-up
+arrow-down
+arrow-up-right
+chevron-right
+chevron-down
+chevron-left
+chevron-up
+chevrons-right
+undo-2
+redo-2
+rotate-cw
+maximize
+minimize
+move
+log-out
+log-in
+navigation
+map-pin
+map
+# Development & tools
+code
+terminal
+git-branch
+bug
+beaker
+flask-conical
+rocket
+gauge
+activity
+trending-up
+hammer
+paintbrush
+puzzle
+bot
+brain
+binary
+# Home & nature
+sun
+moon
+cloud-sun
+snowflake
+flame
+leaf
+sprout
+thermometer
+droplets
+wind
+paw-print
+coffee
+utensils
+car
+plane
+train-front
+ship
+bike
+# UI state icons (v3.5 §2): used by the Rust code, not offered in the
+# icon picker (a drag handle and an "unpinned" state are not node
+# icons) — but they MUST be in the sprite, so they live here.
+grip-vertical
+pin-off
+layout-grid
+message-square
+layout-template
+columns-3
+
+

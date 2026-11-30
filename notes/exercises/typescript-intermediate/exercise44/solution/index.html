@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exercise 44 — a modal</title>
+<style>body{font-family:sans-serif;max-width:640px;margin:2rem auto} button{padding:.4rem .8rem;margin:.2rem} input{padding:.4rem} .card{border:1px solid #888;border-radius:8px;padding:1rem;margin:1rem 0}</style>
+</head>
+<body>
+<h1>Modal demo</h1>
+        <button id="open-btn">Open the modal</button>
+        <div id="modal" class="hidden">
+          <div class="backdrop"></div>
+          <div class="box"><h2>A modal</h2><p>This is a dialog.</p><button id="close-btn">Close</button></div>
+        </div>
+        <style>.hidden{display:none}.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5)}.box{position:fixed;top:20%;left:50%;transform:translateX(-50%);background:#fff;padding:1rem;border-radius:8px;min-width:280px}</style>
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# admindash4 .dockerignore — the image only needs the two built
+# artifacts (see the Dockerfile header): the release binary and the
+# built frontend. Everything else is excluded so the build context
+# stays small and no live data, dependency cache, or VCS history is
+# ever sent to the Docker daemon.
+.git/
+data/
+notes/
+frontend/node_modules/
+# backend/target is huge (GBs); keep only the release binary.
+# Docker cannot re-include a file whose parent directory is
+# excluded, so exclude the *contents* level by level instead of the
+# directory itself: the children of target/ are out, release/ is
+# back in, the children of release/ are out, and the binary is back
+# in. (Last matching pattern wins.)
+backend/target/*
+!backend/target/release
+backend/target/release/*
+!backend/target/release/admindash4
+
+
+
+

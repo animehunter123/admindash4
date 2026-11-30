@@ -1,0 +1,53 @@
+[package]
+name = "admindash4"
+version = "0.0.33"
+edition = "2024"
+rust-version = "1.85"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["fs", "compression-gzip", "compression-br", "cors", "set-header"] }
+serde = { version = "1", features = ["derive"] }
+# v0.0.30: real backend logging — `tracing` macros everywhere, one
+# `tracing-subscriber` fmt layer in main.rs, level from RUST_LOG /
+# LOG_LEVEL (see config.rs `log_level`). The `env-filter` feature
+# is what lets RUST_LOG=debug (or admindash4=info, …) work.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# preserve_order keeps JSON object key order (so hand-edited files keep their layout)
+serde_json = { version = "1", features = ["preserve_order"] }
+maud = { version = "0.27", features = ["axum"] }
+ammonia = "4"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
+ssh2 = "0.9"
+winrm-rs = "1.4"
+# Excel export of the message board (v0.0.13): writes real .xlsx
+# (embedded images included) without a runtime dependency.
+rust_xlsxwriter = "0.79"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+# v0.0.29 item 4: the standalone schema migrator — takes an old
+# admindash4.json and migrates it to the current schema version
+# with the app's own steps (see src/bin/admindash4-migrate.rs).
+# `cargo run --bin admindash4-migrate -- --help` for the interface.
+[[bin]]
+name = "admindash4-migrate"
+path = "src/bin/admindash4-migrate.rs"
+
+[dev-dependencies]
+# Only for the HTTP-level shortcut test (admin.rs): driving the
+# real router with tower's oneshot.
+tower = { version = "0.5", features = ["util"] }
+
+
+
+

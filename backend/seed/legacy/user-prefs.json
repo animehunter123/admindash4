@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "note": "Per-user preferences, created server-side on first login (including first domain auto-login). Users can change theme, message-board view and panel order from the page; anonymous visitors keep the same settings in localStorage instead. Themes (10, v3.1 §1): dark, light, ocean, forest, sunset, lavender, solar, mono, glass-dark, glass-light. The T shortcut cycles dark <-> light only; the other eight are picked from the theme picker (scroll over the picker to cycle).",
+  "prefs": []
+}
+
+
+
+

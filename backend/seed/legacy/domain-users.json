@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "note": "Windows / domain users who may auto-login WITHOUT a password, when the reverse proxy proves who they are (see README: SSO). Plain text is fine for a eudashboard, but keep this file on the server only - never commit real usernames to a public repo. Every user here gets the plain 'user' role only (dark/light theme + their own board/panel prefs); editors and admins must still log in with a password in users.json.",
+  "domain_users": [
+    { "username": "alice", "display_name": "Alice" },
+    { "username": "bob", "display_name": "Bob" }
+  ]
+}
+
+
+
+

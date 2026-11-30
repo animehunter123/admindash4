@@ -1,0 +1,94 @@
+use axum::{Router, Form, extract::State, routing::{get, post}};
+use maud::{DOCTYPE, Markup, html};
+use serde::Deserialize;
+use std::sync::{Arc, Mutex};
+use tower_http::services::ServeDir;
+
+#[derive(Clone)]
+struct Post { author: String, title: String, body: String }
+
+type Board = Arc<Mutex<Vec<Post>>>;
+
+fn shell(current: &str, title: &str, content: Markup) -> Markup {
+    html! {
+        (DOCTYPE)
+        html {
+            head {
+                title { (title) }
+                script src="/static/htmx.min.js" {}
+                style { "body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; } nav a.active { font-weight: bold; }" }
+            }
+            body {
+                nav {
+                    a href="/" class=(if current == "/" { "active" } else { "" }) { "Home" } " | "
+                    a href="/board" class=(if current == "/board" { "active" } else { "" }) { "Board" } " | "
+                    a href="/widgets" class=(if current == "/widgets" { "active" } else { "" }) { "Widgets" }
+                }
+                main { (content) }
+                footer { "mini admindash4 — v0.1" }
+            }
+        }
+    }
+}
+
+fn posts_fragment(posts: &[Post]) -> Markup {
+    html! {
+        @for post in posts {
+            article {
+                h3 { (post.title) }
+                p { "by " (post.author) }
+                p { (post.body) }
+            }
+        }
+    }
+}
+
+async fn home() -> Markup {
+    shell("/", "Home", html! { h1 { "Home" } p { "The board lives at /board." } })
+}
+
+async fn board(State(board): State<Board>) -> Markup {
+    let posts = board.lock().unwrap();
+    shell("/board", "Board", html! {
+        h1 { "Message Board" }
+        div id="posts" { (posts_fragment(&posts)) }
+        form hx-post="/board/add" hx-target="#posts" {
+            input name="author" placeholder="author";
+            input name="title" placeholder="title";
+            input name="body" placeholder="message";
+            button { "Post" }
+        }
+    })
+}
+
+#[derive(Deserialize)]
+struct NewPost { author: String, title: String, body: String }
+
+async fn add_post(State(board): State<Board>, Form(data): Form<NewPost>) -> Markup {
+    let mut guard = board.lock().unwrap();
+    guard.push(Post { author: data.author, title: data.title, body: data.body });
+    posts_fragment(&guard)
+}
+
+async fn widgets() -> Markup {
+    shell("/widgets", "Widgets", html! { h1 { "Widgets" } p { "coming in exercise 28" } })
+}
+
+#[tokio::main]
+async fn main() {
+    let board_state: Board = Arc::new(Mutex::new(vec![Post {
+        author: "admin".to_string(), title: "Welcome!".to_string(),
+        body: "This is the message board.".to_string(),
+    }]));
+    let app = Router::new()
+        .route("/", get(home))
+        .route("/board", get(board))
+        .route("/board/add", post(add_post))
+        .route("/widgets", get(widgets))
+        .nest_service("/static", ServeDir::new("static"))
+        .with_state(board_state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3018")
+        .await.unwrap();
+    println!("listening on http://127.0.0.1:3018");
+    axum::serve(listener, app).await.unwrap();
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "site_title": "eudashboard",
+  "search_placeholder": "Search everything… press / to search",
+  "search_history_limit": 10,
+  "panels": [
+    {
+      "id": "board",
+      "enabled": true
+    },
+    {
+      "id": "links",
+      "enabled": true
+    }
+  ],
+  "links_hidden": false,
+  "board_hidden": false,
+  "kanban_hidden": false,
+  "widgets_hidden": false
+}
+
+

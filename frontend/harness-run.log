@@ -1,0 +1,1087 @@
+harness run started 2026-11-28T03:00:18Z
+=== tests/board-drag-browser.test.mjs ===
+creates: First post:200 Second post:200 Third post:200
+initial order: Third post | Second post | First post | Welcome!
+after 2 clones: Third post (copy) | Third post (copy) | Third post | Second post | First post | Welcome!
+PASS  clones landed
+after drag 1: Third post (copy) | Third post (copy) | First post | Third post | Second post | Welcome!
+PASS  drag 1 reorders (First lands immediately before Third) — Third post (copy) | Third post (copy) | First post | Third post | Second post | Welcome!
+after drag 2: Third post (copy) | Third post (copy) | Second post | First post | Third post | Welcome!
+PASS  drag 2 reorders (Second lands immediately before First) — Third post (copy) | Third post (copy) | Second post | First post | Third post | Welcome!
+after drag 3: Third post (copy) | Third post (copy) | Third post | Second post | First post | Welcome!
+PASS  drag 3 reorders (Third lands immediately before Second) — Third post (copy) | Third post (copy) | Third post | Second post | First post | Welcome!
+pinned order: First post | Third post (copy) | Third post (copy) | Third post | Second post | Welcome!
+PASS  pinned post sorts to the top — First post | Third post (copy) | Third post (copy) | Third post | Second post | Welcome!
+after cross-boundary drag: First post | Third post (copy) | Third post (copy) | Third post | Second post | Welcome!
+PASS  cross-boundary drag leaves the order alone — First post | Third post (copy) | Third post (copy) | Third post | Second post | Welcome!
+PASS  cross-boundary drag toasts the reason — Pinned posts always stay at the top — drag within the pinned group or within the unpinned group.
+board-drag-browser: all passed
+PASS tests/board-drag-browser.test.mjs
+=== tests/board-drag-multi.test.mjs ===
+board initial: Drag Echo | Drag Delta | Drag Charlie | Drag Bravo | Drag Alpha | Welcome!
+PASS  board has the 5 probe posts — Drag Echo | Drag Delta | Drag Charlie | Drag Bravo | Drag Alpha | Welcome!
+  moves: [{"url":"/panels/board/posts/d9864d43/move","body":"{\"before\":\"5eece2bc\"}"}]
+board after drag 1: Drag Delta | Drag Charlie | Drag Bravo | Drag Echo | Drag Alpha | Welcome!
+PASS  drag 1 (slow, bottom -> above top) reorders — Drag Delta | Drag Charlie | Drag Bravo | Drag Echo | Drag Alpha | Welcome!
+  moves: [{"url":"/panels/board/posts/d13855ee/move","body":"{\"before\":null}"}]
+board after drag 2: Drag Charlie | Drag Bravo | Drag Echo | Drag Alpha | Welcome! | Drag Delta
+PASS  drag 2 (fast, top -> below last) reorders — Drag Charlie | Drag Bravo | Drag Echo | Drag Alpha | Welcome! | Drag Delta
+  moves: [{"url":"/panels/board/posts/d13855ee/move","body":"{\"before\":\"78359351\"}"}]
+board after drag 3: Drag Charlie | Drag Delta | Drag Bravo | Drag Echo | Drag Alpha | Welcome!
+PASS  drag 3 (onto title text) reorders — Drag Charlie | Drag Delta | Drag Bravo | Drag Echo | Drag Alpha | Welcome!
+  landing line on Drag Bravo mid-drag: "0 3px 0 0 var(--accent)"
+PASS  drag 4 landing line shows below the target (after) — 0 3px 0 0 var(--accent)
+  moves: [{"url":"/panels/board/posts/f49ab4a1/move","body":"{\"before\":\"d9864d43\"}"}]
+board after drag 4: Drag Delta | Drag Bravo | Drag Charlie | Drag Echo | Drag Alpha | Welcome!
+PASS  drag 4 (down onto target grip) lands after it — Drag Delta | Drag Bravo | Drag Charlie | Drag Echo | Drag Alpha | Welcome!
+  landing line on Drag Bravo mid-drag: "0 -3px 0 0 var(--accent)"
+PASS  drag 4b landing line shows above the target (before) — 0 -3px 0 0 var(--accent)
+  moves: [{"url":"/panels/board/posts/welcome1/move","body":"{\"before\":\"78359351\"}"}]
+board after drag 4b: Drag Delta | Welcome! | Drag Bravo | Drag Charlie | Drag Echo | Drag Alpha
+PASS  drag 4b (up onto target grip) lands before it — Drag Delta | Welcome! | Drag Bravo | Drag Charlie | Drag Echo | Drag Alpha
+  moves: [{"url":"/panels/board/posts/5eece2bc/move","body":"{\"before\":\"78359351\"}"}]
+board after drag 5: Drag Delta | Welcome! | Drag Alpha | Drag Bravo | Drag Charlie | Drag Echo
+PASS  drag 5 (gap release) reorders above the post below — Drag Delta | Welcome! | Drag Alpha | Drag Bravo | Drag Charlie | Drag Echo
+  moves: [{"url":"/panels/board/posts/5eece2bc/move","body":"{\"before\":\"welcome1\"}"}]
+board after drag 6: Drag Delta | Drag Alpha | Welcome! | Drag Bravo | Drag Charlie | Drag Echo
+PASS  drag 6 (sequential, below first) reorders — Drag Delta | Drag Alpha | Welcome! | Drag Bravo | Drag Charlie | Drag Echo
+board after drag 7: Drag Delta | Drag Alpha | Welcome! | Drag Bravo | Drag Charlie | Drag Echo
+PASS  drag 7 (cross-boundary) leaves the order alone — Drag Delta | Drag Alpha | Welcome! | Drag Bravo | Drag Charlie | Drag Echo
+PASS  drag 7 toasts the reason — Pinned posts always stay at the top — drag within the pinned group or within the unpinned group.
+widgets initial: Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One | Drag Widget Two
+PASS  widget list has 5 rows — Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One | Drag Widget Two
+  moves: [{"url":"/panels/widgets/4506901b/move","body":"{\"before\":\"clock001\"}"}]
+widgets after drag 1: Drag Widget Two | Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One
+PASS  widget drag 1 (slow, last -> above first) reorders — Drag Widget Two | Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One
+  moves: [{"url":"/panels/widgets/4506901b/move","body":"{\"before\":null}"}]
+widgets after drag 2: Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One | Drag Widget Two
+PASS  widget drag 2 (fast, first -> below last) reorders — Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One | Drag Widget Two
+widget gap: above bottom=345.734375 below top=353.734375 gapY=349.734375
+  moves: [{"url":"/panels/widgets/4506901b/move","body":"{\"before\":\"async001\"}"}]
+  drag events: ["dragstart:widget-row:prevented=false","dragenter:widget-row dragging:prevented=false","dragover:widget-row dragging:prevented=false","dragenter:widget-list:prevented=false","dragleave:widget-row dragging:prevented=false","dragenter:muted:prevented=false","dragleave:widget-list:prevented=false","dragenter:widget-name:prevented=false","dragleave:muted:prevented=false","dragover:widget-name:prevented=false","dragenter:widget-list:prevented=false","dragleave:widget-name:prevented=false","dragenter:muted:prevented=false","dragleave:widget-list:prevented=false","dragenter:widget-preview:prevented=false","dragleave:muted:prevented=false","dragenter:widget-name:prevented=false","dragleave:widget-preview:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-name:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-row:prevented=false","dragenter:muted:prevented=false","dragleave:widget-row:prevented=false","dragenter:widget-preview:prevented=false","dragleave:muted:prevented=false","dragenter:widget-name:prevented=false","dragleave:widget-preview:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-name:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-row:prevented=false","dragenter:muted:prevented=false","dragleave:widget-row:prevented=false","dragenter:widget-preview:prevented=false","dragleave:muted:prevented=false","dragenter:widget-name:prevented=false","dragleave:widget-preview:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-name:prevented=false","drop:widget-row:prevented=false","dragend:widget-row dragging:prevented=false","dragstart:widget-row:prevented=false","dragenter:widget-preview:prevented=false","dragover:widget-preview:prevented=false","dragenter:widget-name:prevented=false","dragleave:widget-preview:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-name:prevented=false","dragover:widget-row:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-row:prevented=false","drop:widget-row:prevented=false","dragend:widget-row dragging:prevented=false","dragstart:widget-row:prevented=false","dragenter:widget-row dragging:prevented=false","dragover:widget-row dragging:prevented=false","dragenter:widget-name:prevented=false","dragleave:widget-row dragging:prevented=false","dragenter:widget-row dragging:prevented=false","dragleave:widget-name:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-row dragging:prevented=false","dragover:widget-row:prevented=false","dragenter:muted:prevented=false","dragleave:widget-row:prevented=false","dragover:muted:prevented=false","dragenter:widget-name:prevented=false","dragleave:muted:prevented=false","dragover:widget-name:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-name:prevented=false","dragenter:widget-list:prevented=false","dragleave:widget-row:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-list:prevented=false","dragenter:muted:prevented=false","dragleave:widget-row:prevented=false","dragover:muted:prevented=false","dragenter:widget-preview:prevented=false","dragleave:muted:prevented=false","dragover:widget-preview:prevented=false","dragenter:widget-name:prevented=false","dragleave:widget-preview:prevented=false","dragover:widget-name:prevented=false","dragenter:widget-row:prevented=false","dragleave:widget-name:prevented=false","dragenter:widget-list:prevented=false","dragleave:widget-row:prevented=false","drop:widget-list:prevented=false","dragend:widget-row dragging:prevented=false"]
+widgets after drag 3: Server time (calls /api/widget/time) | Plain JavaScript button | Drag Widget Two | Async button (red while a POST + sleep runs) | Drag Widget One
+PASS  widget drag 3 (gap release) reorders above the row below — Server time (calls /api/widget/time) | Plain JavaScript button | Drag Widget Two | Async button (red while a POST + sleep runs) | Drag Widget One
+  moves: [{"url":"/panels/widgets/4506901b/move","body":"{\"before\":\"clock001\"}"}]
+widgets after drag 4: Drag Widget Two | Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One
+PASS  widget drag 4 (sequential) reorders — Drag Widget Two | Server time (calls /api/widget/time) | Plain JavaScript button | Async button (red while a POST + sleep runs) | Drag Widget One
+kanban initial: [{"title":"To do (2) Add card","cards":["Welcome to the Kanban board","Read the dashboard notes"]},{"title":"Doing (1) Add card","cards":["Try a theme"]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+  moves: [{"url":"/kanban/cards/kb-docs/move","body":"{\"column_id\":\"todo\",\"before\":\"kb-welcome\"}"}]
+  drag events: ["dragstart:kanban-card-kb-docs:prevented=false","dragenter:[object SVGAnimatedString]:prevented=false","dragover:[object SVGAnimatedString]:prevented=false","dragenter:kanban-card-kb-docs:prevented=false","dragleave:[object SVGAnimatedString]:prevented=false","dragenter:kanban-cards kanban-drag-over:prevented=false","dragleave:kanban-card-kb-docs:prevented=false","dragenter:kanban-card-kb-welcome:prevented=false","dragleave:kanban-cards kanban-drag-over:prevented=false","dragover:kanban-card-kb-welcome:prevented=false","dragenter:kanban-tag:prevented=false","dragleave:kanban-card-kb-welcome:prevented=false","dragover:kanban-tag:prevented=false","dragenter:kanban-card-body editable:prevented=false","dragleave:kanban-tag:prevented=false","dragenter:kanban-card-desc:prevented=false","dragleave:kanban-card-body editable:prevented=false","dragover:kanban-card-desc:prevented=false","dragover:kanban-card-desc:prevented=false","dragover:kanban-card-desc:prevented=false","dragover:kanban-card-desc:prevented=false","dragenter:kanban-card-title:prevented=false","dragleave:kanban-card-desc:prevented=false","dragover:kanban-card-title:prevented=false","dragover:kanban-card-title:prevented=false","dragover:kanban-card-title:prevented=false","dragover:kanban-card-title:prevented=false","dragover:kanban-card-title:prevented=false","dragenter:kanban-card-kb-welcome:prevented=false","dragleave:kanban-card-title:prevented=false","drop:kanban-card-kb-welcome:prevented=false","dragend:kanban-card-kb-docs:prevented=false"]
+kanban after drag 1: [{"title":"To do (2) Add card","cards":["Read the dashboard notes","Welcome to the Kanban board"]},{"title":"Doing (1) Add card","cards":["Try a theme"]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+PASS  kanban drag 1 (card within column) reorders — [{"title":"To do (2) Add card","cards":["Read the dashboard notes","Welcome to the Kanban board"]},{"title":"Doing (1) Add card","cards":["Try a theme"]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+  moves: [{"url":"/kanban/cards/kb-theme/move","body":"{\"column_id\":\"todo\",\"before\":null}"}]
+  drag events: ["dragstart:kanban-card-kb-theme:prevented=false","dragenter:kanban-card-kb-theme:prevented=false","dragover:kanban-card-kb-theme:prevented=false","dragenter:kanban-cards kanban-drag-over:prevented=false","dragleave:kanban-card-kb-theme:prevented=false","dragenter:kanban-column:prevented=false","dragleave:kanban-cards kanban-drag-over:prevented=false","dragenter:kanban-board:prevented=false","dragleave:kanban-column:prevented=false","dragover:kanban-board:prevented=false","dragenter:kanban-column:prevented=false","dragleave:kanban-board:prevented=false","dragenter:kanban-cards kanban-drag-over:prevented=false","dragleave:kanban-column:prevented=false","dragenter:kanban-card-kb-docs:prevented=false","dragleave:kanban-cards kanban-drag-over:prevented=false","dragover:kanban-card-kb-docs:prevented=false","dragenter:kanban-card-kb-welcome:prevented=false","dragleave:kanban-card-kb-docs:prevented=false","dragenter:icon-btn danger:prevented=false","dragleave:kanban-card-kb-welcome:prevented=false","dragover:icon-btn danger:prevented=false","dragenter:kanban-card-title:prevented=false","dragleave:icon-btn danger:prevented=false","dragenter:kanban-card-body editable:prevented=false","dragleave:kanban-card-title:prevented=false","dragenter:kanban-card-desc:prevented=false","dragleave:kanban-card-body editable:prevented=false","dragover:kanban-card-desc:prevented=false","dragenter:kanban-card-body editable:prevented=false","dragleave:kanban-card-desc:prevented=false","dragenter:kanban-tag:prevented=false","dragleave:kanban-card-body editable:prevented=false","dragenter:kanban-card-kb-welcome:prevented=false","dragleave:kanban-tag:prevented=false","dragenter:kanban-cards kanban-drag-over:prevented=false","dragleave:kanban-card-kb-welcome:prevented=false","drop:kanban-cards kanban-drag-over:prevented=false","dragend:kanban-card-kb-theme:prevented=false"]
+kanban after drag 2: [{"title":"To do (3) Add card","cards":["Read the dashboard notes","Welcome to the Kanban board","Try a theme"]},{"title":"Doing (0) Add card","cards":[]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+PASS  kanban drag 2 (card across columns, zone bottom) moves — [{"title":"To do (3) Add card","cards":["Read the dashboard notes","Welcome to the Kanban board","Try a theme"]},{"title":"Doing (0) Add card","cards":[]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+kanban after drag 3: [{"title":"To do (3) Add card","cards":["Read the dashboard notes","Try a theme","Welcome to the Kanban board"]},{"title":"Doing (0) Add card","cards":[]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+PASS  kanban drag 3 (fast, below a card) reorders — [{"title":"To do (3) Add card","cards":["Read the dashboard notes","Try a theme","Welcome to the Kanban board"]},{"title":"Doing (0) Add card","cards":[]},{"title":"Done (1) Add card","cards":["Message board redesign"]}]
+kanban after drag 4: [{"title":"To do (3) Add card","cards":["Read the dashboard notes","Try a theme","Welcome to the Kanban board"]},{"title":"Done (1) Add card","cards":["Message board redesign"]},{"title":"Doing (0) Add card","cards":[]}]
+PASS  kanban drag 4 (column by header) reorders — [{"title":"To do (3) Add card","cards":["Read the dashboard notes","Try a theme","Welcome to the Kanban board"]},{"title":"Done (1) Add card","cards":["Message board redesign"]},{"title":"Doing (0) Add card","cards":[]}]
+board-drag-multi: all passed
+PASS tests/board-drag-multi.test.mjs
+=== tests/board-drag.test.mjs ===
+PASS  cross-boundary drop posts NO move — moves=0
+PASS  cross-boundary drop leaves the order alone — order=p1,p2,p3
+PASS  cross-boundary drop toasts the reason — toasts=Pinned posts always stay at the top — drag within the pinned group or within the unpinned group.
+PASS  drag 2 moves the post (server order) — order=p1,p3,p2
+PASS  drag 2 updates the list visually (DOM order) — dom=p1,p3,p2
+PASS  drag 2 issued exactly one move — moves=1
+PASS  drag 3 moves the post — order=p1,p2,p3
+PASS  drag 3 issued a second move — moves=2
+PASS  drag 4 moves the post — order=p1,p3,p2
+PASS  drag 4 issued a third move — moves=3
+PASS  dragenter on the gap is canceled — defaultPrevented=true
+PASS  dragover on the gap is canceled — defaultPrevented=true
+PASS  gap drop issues a move — moves=4
+PASS  gap drop moves p2 before p3 — {"id":"p2","before":"p3"}
+PASS  gap drop reorders the server order — order=p1,p2,p3
+board-drag: all passed
+PASS tests/board-drag.test.mjs
+=== tests/board-keys.test.mjs ===
+PASS  editor.ts sets toolbar buttons tabindex=-1
+PASS  editor.ts documents the Alt+T / roving-toolbar rule
+PASS  n opens the New Post composer — clicks=1
+PASS  n while typing does nothing — clicks=1
+PASS  Ctrl+n does nothing — clicks=1
+PASS  n on the CopyPasta page does nothing — clicks=0
+PASS  Ctrl+Enter in Author submits the form — submits=1
+PASS  Ctrl+Enter in Title submits the form — submits=1
+PASS  Ctrl+Enter in message submits the form — submits=1
+PASS  plain Enter in Title does not submit — submits=0
+PASS  tab order is Author, Title, message, Save, Cancel (no toolbar buttons) — order=["author","title","tt-content","save","btn"]
+PASS  only the toolbar buttons are tabindex=-1 — count=3
+PASS  Alt+T focuses the first toolbar button — active=B
+PASS  Alt+T makes that button tabbable — tabIndex=0
+board-keys: all passed
+PASS tests/board-keys.test.mjs
+=== tests/browser-left-hero-search.test.mjs ===
+PASS  left home: exactly one #search-wrap — {"wraps":1,"wrapInHero":true,"wrapInMain":true,"liveTopbar":false,"sidebarSlot":false,"sidebarInput":false,"sidebarBtn":false,"heroVisible":true,"inputWidth":1081.390625,"mainWidth":1113.390625,"inputRatio":0.971,"docOverflow":0}
+PASS  left home: wrap lives in the hero in <main> — {"wraps":1,"wrapInHero":true,"wrapInMain":true,"liveTopbar":false,"sidebarSlot":false,"sidebarInput":false,"sidebarBtn":false,"heroVisible":true,"inputWidth":1081.390625,"mainWidth":1113.390625,"inputRatio":0.971,"docOverflow":0}
+PASS  left home: no live topbar
+PASS  left home: no sidebar search slot — {"wraps":1,"wrapInHero":true,"wrapInMain":true,"liveTopbar":false,"sidebarSlot":false,"sidebarInput":false,"sidebarBtn":false,"heroVisible":true,"inputWidth":1081.390625,"mainWidth":1113.390625,"inputRatio":0.971,"docOverflow":0}
+PASS  left home: no input in the sidebar
+PASS  left home: no sidebar Search button (v0.0.12 §2)
+PASS  left home: hero is visible
+PASS  left home: input is near full main width (>=90%) — ratio=0.971 input=1081 main=1113
+PASS  left home: no horizontal overflow — overflow=0px
+PASS  typing: results are shown — {"hidden":false,"rows":4,"hasProxmox":true,"resultsInMain":true,"resultsInHero":true,"resultsWidth":1081.390625,"mainWidth":1113.390625,"resultsRatio":0.971,"resultsLeft":297.296875,"mainLeft":281.296875,"resultsRight":1378.6875,"mainRight":1394.6875,"panelsTop":377.84375,"docOverflow":0}
+PASS  typing: Proxmox results found — rows=4
+PASS  typing: results live in the hero in <main>
+PASS  typing: results are near full main width (>=90%) — ratio=0.971 results=1081 main=1113
+PASS  typing: results stay inside the main column — results [297, 1379] main [281, 1395]
+PASS  typing: results push the panels down — before=119 after=378
+PASS  typing: no horizontal overflow with results open — overflow=0px
+PASS  left home: / focuses the hero #q
+PASS  autofocus: home load focuses #q — {"focused":true,"inputs":1}
+PASS  autofocus: still exactly one #q
+PASS  F5: query is restored into the hero input — value=proxmox
+PASS  F5: results are rendered (hero open) — {"value":"proxmox","selStart":0,"selEnd":7,"focused":true,"hidden":false,"rows":4,"wrapInHero":true,"navLeft":true}
+PASS  F5: restored search is still in the hero
+PASS  F5: restored query is focused — {"value":"proxmox","selStart":0,"selEnd":7,"focused":true,"hidden":false,"rows":4,"wrapInHero":true,"navLeft":true}
+PASS  F5: restored query is fully selected — sel=0..7
+PASS  left @800: wrap is still in the hero — {"wrapInHero":true,"ratio":0.952,"heroOverflow":0,"inputOverflow":0}
+PASS  left @800: input is near full main width (>=90%) — ratio=0.952
+PASS  left @800: the hero itself does not overflow — heroOverflow=0px
+PASS  left @800: the hero input does not overflow — inputOverflow=0px
+PASS  top home: wrap is in the top-bar slot (unchanged) — {"wrapInTopbar":true,"hero":false,"expanded":true,"value":"proxmox"}
+PASS  top home: no hero rendered
+PASS  top home: search still starts expanded
+PASS  left /board: no sidebar Search button — {"btn":false,"wrap":false,"hero":false,"nextAfterNav":"side-user"}
+PASS  left /board: no search-wrap
+PASS  left /board: no hero
+PASS  left /board: Login follows the nav directly (no gap) — next=side-user
+
+browser-left-hero-search: all passed
+PASS tests/browser-left-hero-search.test.mjs
+=== tests/browser-v006.test.mjs ===
+PASS  top mode 1440px: brand->toggle box gap is the .6rem flex gap (10px) — {"boxGap":10,"toggleSize":32,"glyphGap":16}
+PASS  top mode 1440px: toggle is 32px (v0.0.6 fix, was 40px) — {"boxGap":10,"toggleSize":32,"glyphGap":16}
+PASS  top mode 1024px: brand->toggle box gap is the .6rem flex gap (10px) — {"boxGap":10,"toggleSize":32,"glyphGap":16}
+PASS  top mode 1024px: toggle is 32px (v0.0.6 fix, was 40px) — {"boxGap":10,"toggleSize":32,"glyphGap":16}
+PASS  cold load: search pill visible, magnifier visible (no flash) — {"qVisible":true,"magnifierVisible":true}
+PASS  one '/' focuses #q on a cold page — activeElement=q
+PASS  one '/' expands the search
+PASS  restored query starts expanded with the query in the input — {"value":"kanban","bodyExpanded":true,"labelVisible":false,"fitEngaged":false,"clipped":false}
+PASS  restored query: a fit stage engages and nothing is clipped — {"value":"kanban","bodyExpanded":true,"labelVisible":false,"fitEngaged":false,"clipped":false}
+PASS  clearing the query + Esc brings the app labels back — labelVisible=true
+PASS  top mode: Manage subnav sits under the top bar (top ~72px) — {"manage":"72px"}
+PASS  top mode: CopyPasta subnav sits directly under the top bar (top = bar height + 8) — {"barH":65,"top":73}
+PASS  left mode: Manage subnav sits at the top (top 8px) — top=8px
+PASS  left mode: CopyPasta subnav sits at the top (top 8px) — top=8px
+PASS  left mode /board: no search slot element — {"slot":false,"loginTop":766}
+PASS  left mode home: no sidebar slot, hero search in <main>, no sidebar search button (removed in v0.0.12) — {"slot":false,"heroSearch":true,"sidebarBtn":false}
+PASS  nav toggle is silent (no toast) — toasts=""
+
+ALL BROWSER CHECKS PASSED
+PASS tests/browser-v006.test.mjs
+=== tests/browser-v007.test.mjs ===
+PASS  home top: search slot expanded on load — {"expanded":true,"collapsed":false,"visible":true,"value":"kanban","placeholder":"Search…","magnifierVisible":true}
+PASS  home top: search input visible
+PASS  home top: restored query populated — value=kanban
+PASS  home top: placeholder is Search… — placeholder=Search…
+PASS  home top: magnifier toggle visible while expanded
+PASS  home top: / focuses #q
+PASS  left: brand text is full admindash4 — text=admindash4
+PASS  left: brand label not truncated — {"headHeight":103,"brandText":"admindash4","labelTruncated":false,"toggleVisible":true,"toggleAboveBrand":false,"toggleClipped":false}
+PASS  left: toggle visible beside the brand, not clipped — {"headHeight":103,"brandText":"admindash4","labelTruncated":false,"toggleVisible":true,"toggleAboveBrand":false,"toggleClipped":false}
+PASS  left: head is two rows tall — height=103
+PASS  manage @1440: no top search-expand button — {"expandBtn":false,"slotChildren":0,"manageSearch":true,"barHeight":64.75,"barScrollW":1406,"barClientW":1406,"fitIcons":true}
+PASS  manage @1440: top search slot empty — children=0
+PASS  manage @1440: Manage subnav search present
+PASS  manage @1440: top bar one row (<=72px) — height=64.75
+PASS  manage @1440: bar does not overflow — scroll=1406 client=1406
+PASS  manage @1024: no top search-expand button — {"expandBtn":false,"slotChildren":0,"manageSearch":true,"barHeight":64.75,"barScrollW":990,"barClientW":990,"fitIcons":false}
+PASS  manage @1024: top search slot empty — children=0
+PASS  manage @1024: Manage subnav search present
+PASS  manage @1024: top bar one row (<=72px) — height=64.75
+PASS  manage @1024: bar does not overflow — scroll=990 client=990
+PASS  manage @860: no top search-expand button — {"expandBtn":false,"slotChildren":0,"manageSearch":true,"barHeight":64.75,"barScrollW":826,"barClientW":826,"fitIcons":false}
+PASS  manage @860: top search slot empty — children=0
+PASS  manage @860: Manage subnav search present
+PASS  manage @860: top bar one row (<=72px) — height=64.75
+PASS  manage @860: bar does not overflow — scroll=826 client=826
+PASS  left home: no live topbar
+PASS  left home: hero search present in <main>, no sidebar slot — {"liveTopbar":false,"heroSearch":true,"sidebarSlot":false,"sidebarBtn":false}
+
+browser-v007: all passed
+PASS tests/browser-v007.test.mjs
+=== tests/browser-v008.test.mjs ===
+PASS  brand: active on home — {"brandActive":true,"brandTextDecoration":"none","brandBoxShadow":"none","brandBg":"rgb(47, 111, 237)","slotRight":1248.859375,"slotWidth":360,"loginLeft":1354.453125,"loginRight":1408.609375,"barRight":1424,"barHeight":56.375,"gapSlotToLogin":105.59375,"gapSlotToNext":9.59375,"gapLoginToBarEdge":15.390625}
+PASS  brand: no text-decoration underline — decoration=none
+PASS  brand: no accent box-shadow underline — shadow=none
+PASS  brand: keeps soft tint background — bg=rgb(47, 111, 237)
+PASS  search: slot hugs the next control (gap <= 20px) — gap=9.6 slotW=360.0
+PASS  search: slot fixed width (<= 380px) — slotW=360.0
+PASS  search: Login at bar right edge (gap <= 20px) — gap=15.4
+PASS  top bar: one row (<= 72px) — height=56.375
+PASS  left brand: active, no underline, no shadow, tinted — {"active":true,"decoration":"none","shadow":"none","bg":"rgb(47, 111, 237)"}
+PASS  hidden: no hidden-badge in nav HTML (dark, top) — {"navHasHiddenBadge":false,"navHasHiddenText":false,"rsPresent":true,"rsNavHidden":true,"rsTitle":"RemoteShell — Hidden from visitors","rsColor":"rgb(139, 147, 163)","rsIconOpacity":"0.55","mutedVar":"#8b93a3","rsTopnav":true,"rsSidebar":true}
+PASS  hidden: RemoteShell link present + .nav-hidden (dark, top) — {"navHasHiddenBadge":false,"navHasHiddenText":false,"rsPresent":true,"rsNavHidden":true,"rsTitle":"RemoteShell — Hidden from visitors","rsColor":"rgb(139, 147, 163)","rsIconOpacity":"0.55","mutedVar":"#8b93a3","rsTopnav":true,"rsSidebar":true}
+PASS  hidden: title says Hidden from visitors (dark) — title=RemoteShell — Hidden from visitors
+PASS  hidden: link colour is the muted variable (dark) — color=rgb(139, 147, 163) --muted=#8b93a3
+PASS  hidden: icon dimmed to 0.55 (dark) — opacity=0.55
+PASS  hidden: no hidden-badge in nav HTML (light, top) — {"navHasHiddenBadge":false,"navHasHiddenText":false,"rsPresent":true,"rsNavHidden":true,"rsTitle":"RemoteShell — Hidden from visitors","rsColor":"rgb(106, 114, 128)","rsIconOpacity":"0.55","mutedVar":"#6a7280","rsTopnav":true,"rsSidebar":true}
+PASS  hidden: link colour is the muted variable (light) — color=rgb(106, 114, 128) --muted=#6a7280
+PASS  hidden: icon dimmed to 0.55 (light) — opacity=0.55
+PASS  hidden: sidebar RemoteShell .nav-hidden + title (left) — {"navHasHiddenBadge":false,"navHasHiddenText":false,"rsPresent":true,"rsNavHidden":true,"rsTitle":"RemoteShell — Hidden from visitors","rsColor":"rgb(139, 147, 163)","rsIconOpacity":"0.55","mutedVar":"#8b93a3","rsTopnav":false,"rsSidebar":true}
+PASS  hidden: no hidden-badge in nav HTML (left) — {"navHasHiddenBadge":false,"navHasHiddenText":false,"rsPresent":true,"rsNavHidden":true,"rsTitle":"RemoteShell — Hidden from visitors","rsColor":"rgb(139, 147, 163)","rsIconOpacity":"0.55","mutedVar":"#8b93a3","rsTopnav":false,"rsSidebar":true}
+PASS  manage: search slot :empty — {"slotEmpty":true,"slotChildren":0,"slotWidth":343.171875,"barHeight":64.75,"gapChipToBarEdge":15.390625}
+PASS  manage: user chip at bar right edge (gap <= 20px) — gap=15.4
+PASS  manage: bar one row (<= 72px) — height=64.75
+PASS  live switch: topbar restored, wrap moved into slot — {"liveTopbar":true,"slotEmpty":false,"slotWidth":200,"gapSlotToNext":9.59375,"hasWrap":true}
+PASS  live switch: slot fixed width (<= 380px), hugs next control — slotW=200.0 gap=9.6
+PASS  anon: no RemoteShell link, no hidden badge/text in topbar — {"rsTopnav":false,"navHasHiddenBadge":false,"navHasHiddenText":false}
+
+browser-v008: all passed
+PASS tests/browser-v008.test.mjs
+=== tests/buttonboard-modal.test.mjs ===
+PASS  logged out: no search box on /buttonboard
+PASS  logged out: no search-index script on /buttonboard
+PASS  anon modal: TrueNAS row shows its URL — "Ceph Dashboard\nhttps://ceph.lab.local:8443\nMonitoring\n2 items\nNetApp ONTAP\nhttps://netapp.lab.local\nTrueNAS\nhttps://truenas.lab.local\n🔑"
+PASS  anon modal: TrueNAS row shows a key for its secret — "Ceph Dashboard\nhttps://ceph.lab.local:8443\nMonitoring\n2 items\nNetApp ONTAP\nhttps://netapp.lab.local\nTrueNAS\nhttps://truenas.lab.local\n🔑"
+PASS  anon modal: secret text never leaks — "Ceph Dashboard\nhttps://ceph.lab.local:8443\nMonitoring\n2 items\nNetApp ONTAP\nhttps://netapp.lab.local\nTrueNAS\nhttps://truenas.lab.local\n🔑"
+PASS  anon nested: Grafana row shows its URL — "Grafana\nhttps://grafana.lab.local\nPrometheus\nhttps://prometheus.lab.local:9090"
+PASS  anon nested: Back returns to the Storage list
+PASS  logged in top: search box in the top-bar slot
+PASS  logged in top: search-index script present
+PASS  admin modal: Ubuntu Homepage row shows its URL — "Ubuntu Homepage\nhttp://ubuntu.com\nThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis i"
+PASS  admin modal: Ubuntu Homepage row shows its comments — "Ubuntu Homepage\nhttp://ubuntu.com\nThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis is some notes about thie thingyThis i"
+PASS  admin modal: secret text shown when logged in — "Dioxus Docs: Breaking out with web-sys\nhttps://dioxuslabs.com/learn/0.7/essentials/advanced/breaking_out/\nDioxus Drag&Drop Library\nhttps://github.com/Blarx/dioxus-dnd-kit\naministrator password1234"
+PASS  modal drag: title-bar drag moves the dialog — before={"left":440,"top":279.515625,"width":560,"height":340.953125} after={"left":560,"top":339.515625}
+PASS  modal resize: shared resize grip is wired
+PASS  modal resize: horizontal drag grows the width — before w=560 after w=710
+PASS  modal resize: vertical drag grows the height — before h=341 after h=431
+PASS  logged in left: search box in the hero
+PASS  logged in left: no live top bar
+PASS  Manage: no search box (v0.0.7 rule holds)
+PASS  Manage: Open-full checkbox present and checked by default
+PASS  home open-full ON: Extra H (15th tile) is visible — ["Virtualization","Storage","Docs","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Extra A","Extra B","Extra C","Extra D","Extra E","Extra F","Extra G","Extra H"]
+PASS  home open-full OFF: Extra H is hidden — ["Virtualization","Storage","Docs","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Extra A","Extra B","Extra C","Extra D","Extra E"]
+PASS  home open-full OFF: extras sit in a closed Show-all control
+PASS  home open-full OFF: the control names the hidden count
+PASS  home open-full back ON: Extra H is visible again — ["Virtualization","Storage","Docs","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Extra A","Extra B","Extra C","Extra D","Extra E","Extra F","Extra G","Extra H"]
+
+25 passed, 0 failed
+PASS tests/buttonboard-modal.test.mjs
+=== tests/copypasta-icons.test.mjs ===
+PASS  frontend maps content_copy to local copy
+PASS  sprite contains copy
+PASS  frontend maps delete_forever to local trash-2
+PASS  sprite contains trash-2
+PASS  frontend maps grid_view to local layout-grid
+PASS  sprite contains layout-grid
+PASS  frontend maps help to local circle-question-mark
+PASS  sprite contains circle-question-mark
+PASS  frontend maps edit_note to local file-text
+PASS  sprite contains file-text
+PASS  frontend maps upload_file to local upload
+PASS  sprite contains upload
+PASS  frontend maps verified to local shield-check
+PASS  sprite contains shield-check
+PASS  frontend maps open_in_new to local external-link
+PASS  sprite contains external-link
+PASS  dynamic icon updates write SVG markup rather than ligature text
+PASS  live-built cards retain the same icon wrapper as server-rendered cards
+PASS  server-rendered icons use the local layout sprite
+PASS  CopyPasta no longer depends on the Material Symbols stylesheet
+
+20 passed, 0 failed
+PASS tests/copypasta-icons.test.mjs
+=== tests/copypasta-keys.test.mjs ===
+ok   resolver: no selection -> most recent text note
+ok   resolver: selection wins over recency
+ok   resolver: no text notes -> toast path
+ok   resolver: empty list -> toast path
+ok   handler: fresh 'c' fetches the most recent NOTE (not the newer file)
+ok   handler: fresh 'c' writes that note's content to the clipboard
+ok   handler: 'c' with no text notes fetches no content
+ok   handler: 'c' with no text notes toasts 'No text card found'
+ok   handler: 'c' with a selection copies the selected card
+ok   handler: ArrowDown moves the selection to the third card
+ok   handler: j at the last card stays on the last card
+ok   handler: ArrowUp moves the selection back
+ok   handler: '?' opens the help modal
+ok   handler: '?' stops propagation (global shortcuts modal never sees it)
+ok   handler: Esc closes the topmost modal
+ok   handler: 'n' opens the New Item modal
+ok   handler: Esc closes the New Item modal
+ok   editor: __cpEditor is exposed by the bundle
+ok   editor: duplicate line down copies the line below
+ok   editor: duplicate line up copies the line above
+ok   editor: move line down swaps with the next line
+ok   editor: move line up at the top edge is a no-op
+ok   editor: move line down at the bottom edge is a no-op
+ok   editor: delete line removes the middle line, cursor at the next line
+ok   editor: delete the only line leaves an empty box
+ok   editor: toggle comment (rust) prefixes // after the indent
+ok   editor: toggle comment again uncomments back
+ok   editor: toggle comment (python) uses #
+ok   editor: toggle comment (html) wraps each line in <!-- -->
+ok   editor: comment markers — powershell #, sql --, plaintext none, js //
+ok   editor: Tab indents the selected lines by two spaces
+ok   editor: Shift+Tab outdents the selected lines
+ok   editor: Tab with no selection inserts two spaces at the cursor
+ok   highlight: a saved `fn main` Rust note renders highlighted spans
+ok   highlight: user HTML is escaped first, never rendered
+ok   paste: a file in .items is found, and the same file in .files is deduped
+ok   paste: text-only clipboard yields no files (normal paste proceeds)
+ok   paste: empty clipboard yields no files
+
+38 passed, 0 failed
+PASS tests/copypasta-keys.test.mjs
+=== tests/copypasta-paste-focus.test.mjs ===
+ok   setup: 'n' opens the New Item modal
+ok   paste-focus: pasting an image opens the upload pane with the file attached
+ok   paste-focus: focus lands on the Save/Done button after paste
+ok   paste-focus: focus does NOT land on the Upload button/area
+ok   paste-focus: the focused button reads Upload before the file is on the server
+ok   setup: 'n' opens the New Item modal
+ok   flow: Ctrl+Enter on a pasted image starts the upload with no prior Upload click
+ok   flow: no reload before the upload finishes
+ok   flow: upload reaches 100% + Ready
+ok   flow: modal closes (reloads) once the upload is Ready
+ok   flow: pasted image uploaded exactly once
+ok   setup: 'n' opens the New Item modal
+ok   in-flight: first Ctrl+Enter starts the upload
+ok   in-flight: second Ctrl+Enter toasts that the save is queued
+ok   in-flight: second Ctrl+Enter starts no second upload
+ok   in-flight: second Ctrl+Enter does not close the modal early
+ok   in-flight: card is still created once the upload completes
+ok   in-flight: exactly one upload for the whole flow
+ok   setup: 'n' opens the New Item modal
+ok   manual: clicking Upload starts exactly one upload
+ok   manual: clicked upload reaches Ready with NO reload (waits for Done)
+ok   manual: button now reads Done
+ok   manual: clicking Done closes the modal
+ok   manual: Done click uploads nothing again
+ok   setup: 'n' opens the New Item modal
+ok   paste-focus: pasting a PDF also focuses the Save/Done button
+ok   paste-focus: pasted PDF uploads once and auto-closes on Ready
+ok   setup: 'n' opens the New Item modal
+ok   fail: HTTP 500 toasts an error and the modal stays open
+ok   fail: HTTP 500 re-enables Save for a retry
+ok   fail: retry after failure starts a fresh XHR
+ok   fail: retry succeeds and the queued save closes the modal
+ok   setup: modal is closed before the page-level paste
+ok   paste-focus: page-level paste opens the New modal with the file attached
+ok   paste-focus: page-level paste also focuses the Save/Done button
+
+35 passed, 0 failed
+PASS tests/copypasta-paste-focus.test.mjs
+=== tests/copypasta-preview.test.mjs ===
+ok   1 fresh storage: New modal opens with the preview hidden
+ok   1 fresh storage: toggle reads 'Show preview' / aria-expanded=false
+ok   2 stored show: New modal opens with the preview visible
+ok   2 stored show: toggle reads 'Hide preview' / aria-expanded=true
+ok   3 toggle on: preview becomes visible + label flips
+ok   3 toggle on: the choice is persisted as cp_preview=show
+ok   3 toggle on: Esc closes the New modal
+ok   3 toggle on: reopening New still shows the preview (persisted)
+ok   4 toggle off: preview hides again + label flips back
+ok   4 toggle off: the choice is persisted as cp_preview=hide
+ok   4 toggle off: reopening New still hides the preview (persisted)
+ok   5 stale pref: storage set to show after load -> reopening New shows the preview
+ok   6 stale pref: storage set to hide after load -> reopening New hides the preview
+ok   7 file edit: the Edit modal opens
+ok   7 file edit: preview visibility matches the stored pref (not forced hidden)
+ok   7 file edit: toggle label + aria-expanded agree with the preview state
+ok   8 edit note (show): editor opens with the preview visible
+ok   8 edit note (show): editor loaded the note content
+ok   8 edit note (fresh): editor opens with the preview hidden
+ok   9b paste: pasting a file opens the New modal
+ok   9b paste: the pasted file is attached and the preview follows the stored pref
+ok   10a css: .cp-item .cp-head never wraps (flex-wrap: nowrap)
+ok   10a css: .cp-item .cp-actions never wraps and cannot shrink (flex:none, nowrap)
+ok   10a css: card title ellipsises instead of wrapping (.cp-name)
+ok   10a css: card buttons cannot shrink (.cp-card-btn flex:none, still 30px)
+ok   10b css: grid image is full-width, fixed 16:10, cover
+ok   10b css: list image is a fixed 120px thumb, same 16:10, cover
+ok   10b markup: card <img> keeps the ?inline=1 src and has a class (no inline style)
+ok   10b markup: the duplicate span.cp-filename is gone from the .cp-file block (filename lives in the header only)
+ok   10b markup: the PNG/type badge (.cp-filetype) is kept
+ok   10c css: grid cards are flex columns with the foot pinned (margin-top:auto)
+
+31 passed, 0 failed
+PASS tests/copypasta-preview.test.mjs
+=== tests/copypasta-sse.test.mjs ===
+ok   live: exactly one EventSource opened to /api/copypasta/events
+ok   live: open flips the badge to 'Live updates on'
+ok   live: created note appears as a card in the list
+ok   live: created note carries kind/created/title for `c` ordering
+ok   live: created note sorts before the older cards (newest first)
+ok   live: created note's preview is fetched once from the content endpoint
+ok   live: created note toasts 'New card: Live note'
+ok   live: no reload for a live create
+ok   live: `c` after the update copies the live note (newest text card)
+ok   live: created file appears as a file card
+ok   live: created file sorts first (newest)
+ok   live: created file fetches no note content
+ok   live: updated card keeps its id in the list
+ok   live: updated card is a new element with the new title (replaced in place)
+ok   live: updated card does not duplicate the list
+ok   live: deleted card leaves the list
+ok   live: other cards survive a delete
+ok   live: favorite event adds favorite-card to the card
+ok   live: favorite event fills the star button
+ok   live: favorite event adds the FAVORITE line
+ok   live: unfavorite event removes favorite-card + the FAVORITE line
+ok   live: own favourite echo is deduped (card stays unfavourited)
+ok   live: protect event adds protected-card + filled lock
+ok   live: unprotect event removes protected-card
+ok   live: own created echo adds no card
+ok   live: own created echo toasts nothing
+ok   live: malformed message is ignored silently
+ok   live: update for an unknown card re-fetches the list once
+ok   live: deleted-all re-fetches the list and swaps it in
+ok   live: stream error flips the badge off silently (no toast)
+ok   live: reconnect (second open) re-fetches the list once to resync
+ok   live: reconnect flips the badge back on
+ok   subnav: no live top bar → subnav top is 8px on load
+ok   subnav: live top bar → subnav sits under it (bar + 8px)
+ok   subnav: non-class body mutation leaves the inline top alone
+ok   subnav: live switch to left clears the stale inline top back to 8px
+ok   subnav: a MutationObserver watches the body class for mode switches
+
+37 passed, 0 failed
+PASS tests/copypasta-sse.test.mjs
+=== tests/copypasta-upload.test.mjs ===
+ok   setup: 'n' opens the New Item modal
+ok   upload: upload pane shows after Alt-free tab click
+ok   upload: Save enabled once a file is chosen
+ok   upload: Save starts exactly one XHR to /api/copypasta/files
+ok   upload: progress row appears at 0%
+ok   upload: progress event updates the bar to 87%
+ok   upload: label still Uploading… mid-flight
+ok   upload: Ctrl+Enter while uploading toasts 'Still uploading…'
+ok   upload: Ctrl+Enter while uploading does not reload
+ok   upload: Ctrl+Enter while uploading starts no second XHR
+ok   upload: upload.onload sets the bar to 100% with no 100% progress event
+ok   upload: onload 200 shows Ready at 100%
+ok   upload: Save becomes Done once Ready (no re-upload on click)
+ok   upload: queued Ctrl+Enter save reloads on completion (no second Ctrl+Enter needed)
+ok   upload: queued save uploads exactly once
+ok   setup: 'n' opens the New Item modal
+ok   upload: manual click starts exactly one upload
+ok   upload: manual click reaches Ready with NO reload (waits for Done)
+ok   upload: Ctrl+Enter once Ready reloads the page
+ok   upload: Ctrl+Enter once Ready starts no second XHR
+ok   setup: 'n' opens the New Item modal
+ok   upload: small file starts an upload with no progress events yet
+ok   upload: small file reaches 100% + Ready with no progress events at all
+ok   upload: Esc after Ready closes the modal outright (no discard prompt)
+ok   setup: 'n' opens the New Item modal
+ok   upload: HTTP 500 toasts an error and resets the bar
+ok   upload: HTTP 500 re-enables Save for a retry
+ok   upload: retry after failure starts a fresh XHR
+ok   upload: retry succeeds to Ready
+ok   setup: 'n' opens the New Item modal
+ok   upload: pasting an image opens the upload pane with the file attached
+ok   upload: Ctrl+Enter on a pasted image starts the upload
+ok   upload: Ctrl+Enter on a pasted image does not reload before the upload finishes
+ok   upload: pasted image reaches Ready
+ok   upload: pasted image auto-closes (reloads) once Ready — no second Ctrl+Enter needed
+ok   upload: pasted image uploaded exactly once
+ok   setup: 'n' opens the New Item modal
+ok   upload: Ctrl+Enter in the editor saves the note exactly once
+ok   upload: Ctrl+Enter in the editor reloads after save
+ok   setup: 'n' opens the New Item modal
+ok   upload: Alt+2 switches to the Upload tab
+ok   upload: Alt+1 switches back to the Text Note tab
+ok   setup: 'n' opens the New Item modal
+ok   upload: Esc while uploading keeps the modal open
+ok   upload: Esc while uploading toasts to wait
+
+45 passed, 0 failed
+PASS tests/copypasta-upload.test.mjs
+=== tests/copypasta-whitespace.test.mjs ===
+ok   save: exactly one POST to /copypasta/notes
+ok   save: posted content is byte-identical to what was typed (leading spaces, tab, triple spaces, trailing spaces kept)
+ok   save: title still derives from the first non-blank line
+ok   save: success toasts and reloads
+ok   copy: 'c' fetches the note's content endpoint
+ok   copy: 'c' writes byte-identical text to the clipboard
+ok   copy: card Copy button fetches the content endpoint
+ok   copy: card Copy button writes byte-identical text to the clipboard
+ok   fav: star changes state immediately (is-favorite + filled star + gold card class)
+ok   fav: the FAVORITE line appears immediately
+ok   fav: the toggle POSTs, then toasts success (no reload)
+ok   fav: second click unfavourites immediately (star_border, gold class gone)
+ok   fav: no reload on either toggle
+ok   fav: on POST failure the star reverts and an error toasts
+ok   lightbox: double-click on an image card opens the lightbox
+ok   lightbox: the image src is the ?inline=1 URL
+ok   lightbox: the title is the filename and Download/Open-in-new point at the file
+ok   lightbox: Esc closes it again
+ok   lightbox: double-click on a non-image file opens the download in a new tab (no lightbox)
+ok   edit: double-click on a text card opens the editor with the raw content
+ok   edit: exactly one POST to /copypasta/ws-note
+ok   edit: posted content is byte-identical to the original
+ok   save: a whitespace-only note posts nothing
+ok   preview: highlight keeps leading spaces, the tab and the triple spaces verbatim
+ok   preview: user HTML is escaped, never rendered
+ok   preview: built pages.css gives .cp-preview white-space: pre-wrap (no collapsing)
+ok   fav css: built pages.css has the gold favorite-card rule (light #d6a72c) and the dark override (#c7a34b)
+ok   fav css: built pages.css has the protected-card rule and the filled-star rule
+ok   lightbox css: built pages.css sizes the lightbox modal and caps its image
+
+29 passed, 0 failed
+PASS tests/copypasta-whitespace.test.mjs
+=== tests/flyout-pencil.test.mjs ===
+PASS  pencil button gets a direct propagation guard
+PASS  guard is installed after initial htmx processing and after swaps
+PASS  restored top bar is htmx-processed before pencil guards are attached
+PASS  guard does not prevent the button's own htmx listener
+PASS  document flyout click handler independently ignores pencil clicks
+PASS  edit button is still a button with hx-get
+
+6 passed, 0 failed
+PASS tests/flyout-pencil.test.mjs
+=== tests/flyout-pin.test.mjs ===
+PASS  [top] pin Virt: Virtualization opens pinned — got true, want true
+PASS  [top] pin Virt: System pins with it (ancestor chain) — got true, want true
+PASS  [top] pin Docs: Virtualization closes — got false, want false
+PASS  [top] pin Docs: Virtualization unpins — got false, want false
+PASS  [top] pin Docs: System closes too — got false, want false
+PASS  [top] pin Docs: Docs opens pinned — got true, want true
+PASS  [top] pin Docs: Docs survives the hover-close (still pinned) — got true, want true
+PASS  [top] click-pin chain: all three open + pinned — got true, want true
+PASS  [top] hover Docs: chain stays open (hover keeps pins) — got true, want true
+PASS  [top] hover Docs: Docs opens unpinned — got true, want true
+PASS  [top] click-pin Docs: level-3 closes — got false, want false
+PASS  [top] click-pin Docs: level-2 closes — got false, want false
+PASS  [top] click-pin Docs: root closes — got false, want false
+PASS  [top] click-pin Docs: old chain unpins — got true, want true
+PASS  [top] click-pin Docs: Docs stays open + pinned — got true, want true
+PASS  [top] click-pin Docs: Docs survives the hover-close — got true, want true
+PASS  [top] re-pin: level-3 closes — got false, want false
+PASS  [top] re-pin: level-2 closes — got false, want false
+PASS  [top] re-pin: old root closes — got false, want false
+PASS  [top] re-pin: only the new chain stays pinned — got true, want true
+PASS  [top] unpin level-3: Proxmox closes — got false, want false
+PASS  [top] unpin level-3: Proxmox unpins — got false, want false
+PASS  [top] unpin level-3: level-2 stays open — got true, want true
+PASS  [top] unpin level-3: root stays open — got true, want true
+PASS  [top] unpin level-3: level-2 stays pinned — got true, want true
+PASS  [top] unpin level-3: root stays pinned — got true, want true
+PASS  [top] Esc: topmost (level-3) closes — got false, want false
+PASS  [top] Esc: level-2 stays open — got true, want true
+PASS  [top] Esc: root stays open — got true, want true
+PASS  [top] Esc again: level-2 closes — got false, want false
+PASS  [top] Esc again: root stays open — got true, want true
+PASS  [top] hover: pinned chain stays open — got true, want true
+PASS  [top] hover: pinned chain survives the hover-close — got true, want true
+PASS  [top] hover: hover-opened Docs closes (unpinned) — got false, want false
+PASS  [left] pin Virt: Virtualization opens pinned — got true, want true
+PASS  [left] pin Virt: System pins with it (ancestor chain) — got true, want true
+PASS  [left] pin Docs: Virtualization closes — got false, want false
+PASS  [left] pin Docs: Virtualization unpins — got false, want false
+PASS  [left] pin Docs: System closes too — got false, want false
+PASS  [left] pin Docs: Docs opens pinned — got true, want true
+PASS  [left] pin Docs: Docs survives the hover-close (still pinned) — got true, want true
+PASS  [left] click-pin chain: all three open + pinned — got true, want true
+PASS  [left] hover Docs: chain stays open (hover keeps pins) — got true, want true
+PASS  [left] hover Docs: Docs opens unpinned — got true, want true
+PASS  [left] click-pin Docs: level-3 closes — got false, want false
+PASS  [left] click-pin Docs: level-2 closes — got false, want false
+PASS  [left] click-pin Docs: root closes — got false, want false
+PASS  [left] click-pin Docs: old chain unpins — got true, want true
+PASS  [left] click-pin Docs: Docs stays open + pinned — got true, want true
+PASS  [left] click-pin Docs: Docs survives the hover-close — got true, want true
+PASS  [left] re-pin: level-3 closes — got false, want false
+PASS  [left] re-pin: level-2 closes — got false, want false
+PASS  [left] re-pin: old root closes — got false, want false
+PASS  [left] re-pin: only the new chain stays pinned — got true, want true
+PASS  [left] unpin level-3: Proxmox closes — got false, want false
+PASS  [left] unpin level-3: Proxmox unpins — got false, want false
+PASS  [left] unpin level-3: level-2 stays open — got true, want true
+PASS  [left] unpin level-3: root stays open — got true, want true
+PASS  [left] unpin level-3: level-2 stays pinned — got true, want true
+PASS  [left] unpin level-3: root stays pinned — got true, want true
+PASS  [left] Esc: topmost (level-3) closes — got false, want false
+PASS  [left] Esc: level-2 stays open — got true, want true
+PASS  [left] Esc: root stays open — got true, want true
+PASS  [left] Esc again: level-2 closes — got false, want false
+PASS  [left] Esc again: root stays open — got true, want true
+PASS  [left] hover: pinned chain stays open — got true, want true
+PASS  [left] hover: pinned chain survives the hover-close — got true, want true
+PASS  [left] hover: hover-opened Docs closes (unpinned) — got false, want false
+PASS  close delay: no attribute anywhere defaults to 600 ms — got 600, want 600
+PASS  close delay: <html> data attribute is used — got 1200, want 1200
+PASS  close delay: #q data attribute is the fallback — got 250, want 250
+PASS  close delay: <html> wins over #q — got 900, want 900
+PASS  close delay: above 2000 ms clamps to 2000 — got 2000, want 2000
+PASS  close delay: below 0 clamps to 0 — got 0, want 0
+PASS  close delay: 0 ms is kept (close at once) — got 0, want 0
+PASS  close delay: a non-number falls back to 600 — got 600, want 600
+PASS  close delay: an empty attribute falls back to 600 — got 600, want 600
+PASS  pinFlyoutChain closes non-ancestor pinned flyouts — got true, want true
+PASS  pinFlyoutChain keeps the new pin's ancestors — got true, want true
+PASS  scheduleHoverClose uses the configured delay, not a literal — got true, want true
+PASS  scheduleHoverClose has no hardcoded 200 ms delay — got true, want true
+PASS  flyoutCloseDelayMs reads the <html> data attribute — got true, want true
+PASS  flyoutCloseDelayMs falls back to #q — got true, want true
+PASS  flyoutCloseDelayMs clamps to 0..=2000 ms — got true, want true
+PASS  flyoutCloseDelayMs defaults to 600 ms — got true, want true
+PASS  hover-open delay is still 150 ms — got true, want true
+PASS  no literal 200 ms delay remains in the flyout code — got true, want true
+
+87 passed, 0 failed
+PASS tests/flyout-pin.test.mjs
+=== tests/flyout-unpinned.test.mjs ===
+PASS  [top] unpinned hover: level-2 flyout stays open — got true, want true
+PASS  [top] unpinned hover: root flyout stays open — got true, want true
+PASS  [top] unpinned hover: level-2 flyout stays open — got true, want true
+PASS  [top] unpinned hover: level-3 flyout opens — got true, want true
+PASS  [top] unpinned hover: level-3 flyout is NOT downward — got undefined, want undefined
+PASS  [top] unpinned hover: level-3 lands right of the Proxmox row — got "626px", want "626px"
+PASS  [top] unpinned hover: level-3 aligns with the Proxmox row top — got "70px", want "70px"
+PASS  [top] unpinned hover: level-3 is not at (8,8) — got false, want false
+PASS  [top] unpinned hover: level-2 lands right of the Virtualization row — got "358px", want "358px"
+PASS  [top] pinned chain: root flyout stays open — got true, want true
+PASS  [top] pinned chain: level-2 flyout stays open — got true, want true
+PASS  [top] pinned chain: level-3 flyout opens — got true, want true
+PASS  [top] pinned chain: level-3 lands right of the Proxmox row — got "626px", want "626px"
+PASS  [top] pinned chain: level-3 aligns with the Proxmox row top — got "70px", want "70px"
+PASS  [top] pin-root + hover: root flyout stays open — got true, want true
+PASS  [top] pin-root + hover: level-2 flyout stays open — got true, want true
+PASS  [top] pin-root + hover: level-3 flyout opens — got true, want true
+PASS  [top] pin-root + hover: level-3 lands right of the Proxmox row — got "626px", want "626px"
+PASS  [top] pin-root + hover: level-3 aligns with the Proxmox row top — got "70px", want "70px"
+PASS  [top] close root: all three open before closing — got true, want true
+PASS  [top] close root: level-2 closes too — got false, want false
+PASS  [top] close root: level-3 closes too — got false, want false
+PASS  [left] unpinned hover: level-2 flyout stays open — got true, want true
+PASS  [left] unpinned hover: root flyout stays open — got true, want true
+PASS  [left] unpinned hover: level-2 flyout stays open — got true, want true
+PASS  [left] unpinned hover: level-3 flyout opens — got true, want true
+PASS  [left] unpinned hover: level-3 flyout is NOT downward — got undefined, want undefined
+PASS  [left] unpinned hover: level-3 lands right of the Proxmox row — got "724px", want "724px"
+PASS  [left] unpinned hover: level-3 aligns with the Proxmox row top — got "100px", want "100px"
+PASS  [left] unpinned hover: level-3 is not at (8,8) — got false, want false
+PASS  [left] unpinned hover: level-2 lands right of the Virtualization row — got "466px", want "466px"
+PASS  [left] pinned chain: root flyout stays open — got true, want true
+PASS  [left] pinned chain: level-2 flyout stays open — got true, want true
+PASS  [left] pinned chain: level-3 flyout opens — got true, want true
+PASS  [left] pinned chain: level-3 lands right of the Proxmox row — got "724px", want "724px"
+PASS  [left] pinned chain: level-3 aligns with the Proxmox row top — got "100px", want "100px"
+PASS  [left] pin-root + hover: root flyout stays open — got true, want true
+PASS  [left] pin-root + hover: level-2 flyout stays open — got true, want true
+PASS  [left] pin-root + hover: level-3 flyout opens — got true, want true
+PASS  [left] pin-root + hover: level-3 lands right of the Proxmox row — got "724px", want "724px"
+PASS  [left] pin-root + hover: level-3 aligns with the Proxmox row top — got "100px", want "100px"
+PASS  [left] close root: all three open before closing — got true, want true
+PASS  [left] close root: level-2 closes too — got false, want false
+PASS  [left] close root: level-3 closes too — got false, want false
+PASS  openFlyout measures the row before the close loop — got true, want true
+PASS  openFlyout decides downward before the close loop — got true, want true
+PASS  openFlyout passes the pre-measured rect to positionFlyout — got true, want true
+PASS  closeFlyout finds descendants via the recorded chain, not only contains() — got true, want true
+
+48 passed, 0 failed
+PASS tests/flyout-unpinned.test.mjs
+=== tests/flyout.test.mjs ===
+decision extracted from app.ts: const downward =!!row.closest(".topnav")
+PASS  root dropdown in TOP mode drops downward — got true, want true
+PASS  nested submenu in TOP mode opens rightward (not downward) — got false, want false
+PASS  nested submenu in LEFT mode opens rightward — got false, want false
+PASS  sidebar root row in LEFT mode opens rightward — got false, want false
+PASS  positionFlyout measures the row's own rect — got true, want true
+PASS  positionFlyout never reads a parent panel's rect — got false, want false
+PASS  nested flyout sits right of its row — got 308, want 308
+PASS  nested flyout aligns with its row top — got 100, want 100
+PASS  no room on the right flips the flyout left — got 732, want 732
+
+9 passed, 0 failed
+PASS tests/flyout.test.mjs
+=== tests/left-hero-search.test.mjs ===
+PASS  no #sidebar-search-slot anywhere in layout.rs
+PASS  no .side-search slot rule in layout.rs
+PASS  sidebar carries no search slot
+PASS  no sidebar Search button anywhere (v0.0.12 §2)
+PASS  placeSearchWrap has no sidebar slot
+PASS  placeSearchWrap has no width branch for left mode
+PASS  placeSearchWrap sends left mode to the hero
+PASS  pages.rs renders the hero in left mode only, before the panels
+PASS  hero is full main width (app.css) — .hero { position: relative; width: 100%; max-width: none; margin: 0 0 1rem; }
+PASS  hero has no 16vh top margin (app.css)
+PASS  no .side-search slot rule left (app.css)
+PASS  no sidebar Search button rules left (app.css, v0.0.12 §2)
+PASS  hero results are in-flow, not an overlay (app.css)
+PASS  left wide: wrap is in the hero in <main> — {"wrapInMain":true,"wrapInHero":true,"heroVisible":true,"heroBeforePanels":true,"resultsInMain":true,"resultsInWrap":true,"oneWrap":true,"oneInput":true,"noSidebarInput":true}
+PASS  left wide: hero is visible
+PASS  left wide: hero sits before the panels
+PASS  left wide: exactly one #search-wrap / #q — {"wrapInMain":true,"wrapInHero":true,"heroVisible":true,"heroBeforePanels":true,"resultsInMain":true,"resultsInWrap":true,"oneWrap":true,"oneInput":true,"noSidebarInput":true}
+PASS  left wide: no input in the sidebar
+PASS  left wide: results list lives in <main> — {"wrapInMain":true,"wrapInHero":true,"heroVisible":true,"heroBeforePanels":true,"resultsInMain":true,"resultsInWrap":true,"oneWrap":true,"oneInput":true,"noSidebarInput":true}
+PASS  left narrow: wrap is in the hero in <main> — {"wrapInMain":true,"wrapInHero":true,"heroVisible":true,"heroBeforePanels":true,"resultsInMain":true,"resultsInWrap":true,"oneWrap":true,"oneInput":true,"noSidebarInput":true}
+PASS  left narrow: hero is visible
+PASS  typing renders results (not hidden) — hidden=false
+PASS  typing finds the Proxmox result — rows=1
+PASS  results stay inside <main> while open
+PASS  results are before the panels in the DOM (in-flow push-down)
+PASS  one / focuses the hero input — activeElement=q
+PASS  one / focuses the hero input after a top->left switch
+PASS  no sidebar Search button on home (v0.0.12 §2)
+PASS  autofocus: left-mode home load focuses the hero input — activeElement=q
+PASS  autofocus adds no second input
+PASS  autofocus: top-mode home load focuses the topbar input
+PASS  autofocus: non-home pages are never autofocused
+PASS  F5: query is restored into the hero input — value="kanban"
+PASS  F5: results are rendered (hero open) — hidden=false rows=1
+PASS  F5: restored results live in the hero in <main>
+PASS  F5: restored query is focused
+PASS  F5: restored query is fully selected — sel=0..6 of 6
+PASS  switch setup: top-rendered home has no hero
+PASS  top->left: hero is created in <main> — {"wrapInMain":true,"wrapInHero":true,"heroVisible":true,"heroBeforePanels":true,"resultsInMain":true,"resultsInWrap":true,"oneWrap":true,"oneInput":true,"noSidebarInput":true}
+PASS  top->left: created hero sits before the panels
+PASS  top->left: still exactly one #search-wrap
+PASS  left->top: wrap moves back to the top-bar slot
+PASS  left->top: wrap is .in-topbar again
+PASS  left->top: hero is hidden once the wrap leaves it — display=none
+PASS  left->top: still exactly one #search-wrap
+PASS  non-home left: no sidebar Search button
+PASS  non-home left: no search-wrap
+PASS  non-home left: no hero
+PASS  non-home left: no search-index script
+PASS  non-home left: placeSearchWrap is a no-op, no crash
+PASS  non-home left: nothing sits between the nav and Login — next=side-user
+left-hero-search: all passed
+PASS tests/left-hero-search.test.mjs
+=== tests/leftnav-persist.test.mjs ===
+initial: {"leftMode":true,"collapsed":false,"bookmarks":true,"administrative":true,"myBookmarks":false,"storedCollapsed":null,"storedOpen":null}
+PASS  left mode is active — leftMode=true
+PASS  Bookmarks starts open (server default) — bookmarks=true
+PASS  Administrative starts open (server default) — administrative=true
+before reload (a): {"leftMode":true,"collapsed":true,"bookmarks":false,"administrative":true,"myBookmarks":false,"storedCollapsed":"1","storedOpen":"[\"Administrative\"]"}
+PASS  a sidebar collapsed before reload
+PASS  a Bookmarks collapsed before reload
+PASS  a Administrative still open before reload
+after reload (a): {"leftMode":true,"collapsed":true,"bookmarks":false,"administrative":true,"myBookmarks":false,"storedCollapsed":"1","storedOpen":"[\"Administrative\"]"}
+PASS  a sidebar collapse restored after reload — collapsed=true stored=1
+PASS  a Bookmarks stays collapsed after reload — bookmarks=false storedOpen=["Administrative"]
+PASS  a Administrative stays open after reload — administrative=true
+PASS  b sidebar expanded before reload
+PASS  b Bookmarks open before reload
+after reload (b): {"leftMode":true,"collapsed":false,"bookmarks":true,"administrative":true,"myBookmarks":false,"storedCollapsed":"0","storedOpen":"[\"Bookmarks\",\"Administrative\"]"}
+PASS  b sidebar expansion restored after reload — collapsed=false
+PASS  b Bookmarks stays open after reload — bookmarks=true
+leftnav-persist: all passed
+PASS tests/leftnav-persist.test.mjs
+=== tests/manage-flash.test.mjs ===
+36 passed, 0 failed
+PASS tests/manage-flash.test.mjs
+=== tests/manage-save.test.mjs ===
+57 passed, 0 failed
+PASS tests/manage-save.test.mjs
+=== tests/manage-search.test.mjs ===
+37 passed, 0 failed
+PASS tests/manage-search.test.mjs
+=== tests/modal-drag.test.mjs ===
+PASS  window.Ad4Modal exposes makeDraggable — got "function", want "function"
+PASS  window.Ad4Modal exposes makeResizable — got "function", want "function"
+PASS  static modal: drag switches it to position:fixed — got "fixed", want "fixed"
+PASS  static modal: drag starts at its rect left — got "200px", want "200px"
+PASS  static modal: drag starts at its rect top — got "120px", want "120px"
+PASS  static modal: drag follows the pointer (+100/+50) — got "300px", want "300px"
+PASS  static modal: drag follows the pointer vertically — got "170px", want "170px"
+PASS  dialog: drag follows the pointer (-50/-20) — got "150px", want "150px"
+PASS  dialog: drag follows the pointer vertically — got "100px", want "100px"
+PASS  drag from a header button leaves position alone — got undefined, want undefined
+PASS  drag from a header button leaves left alone — got undefined, want undefined
+PASS  clamp: never off the left edge — got "0px", want "0px"
+PASS  clamp: never off the top edge — got "0px", want "0px"
+PASS  clamp: never past the right edge — got "1200px", want "1200px"
+PASS  clamp: never past the bottom edge — got "760px", want "760px"
+PASS  dialog: double-click maximises (.maximized) — got true, want true
+PASS  dialog: second double-click restores — got false, want false
+PASS  div modal: double-click maximises (96vw) — got "96vw", want "96vw"
+PASS  div modal: double-click maximises (92vh) — got "92vh", want "92vh"
+PASS  div modal: second double-click restores left — got "200px", want "200px"
+PASS  div modal: second double-click restores top — got "120px", want "120px"
+PASS  makeResizable adds a grip — got true, want true
+PASS  grip drag widens the modal (+100) — got "820px", want "820px"
+PASS  grip drag lengthens the modal (+50) — got "530px", want "530px"
+PASS  grip drag respects the 240px minimum width — got "240px", want "240px"
+PASS  grip drag respects the 160px minimum height — got "160px", want "160px"
+PASS  resize:none modal (cp-modal-small) gets no grip — got 1, want 1
+PASS  makeDraggable twice still binds one pointerdown — got 1, want 1
+PASS  makeDraggable twice still binds one dblclick — got 1, want 1
+
+29 passed, 0 failed
+PASS tests/modal-drag.test.mjs
+=== tests/mybookmarks-topnav.test.mjs ===
+PASS  left: My Bookmarks rows include the 2 added — {"n":4,"titles":["Admindash3","cp/","Harness One","Harness Two"]}
+PASS  left: My Bookmarks rows same height as Bookmarks rows (<= 1px) — {"my":{"n":4,"min":34,"max":34},"bm":{"n":7,"min":34,"max":34}}
+PASS  left: My Bookmarks rows same height as Administrative rows (<= 1px) — {"my":{"n":4,"min":34,"max":34},"admin":{"n":7,"min":34,"max":34}}
+PASS  left: no row is taller than the others (no gap blow-out) — {"n":4,"min":34,"max":34}
+PASS  left: My Bookmarks labels align with Bookmarks labels (same x) — spread=0.0 my=[72.1875,72.1875,72.1875,72.1875] bm=[72.1875,72.1875,72.1875,72.1875,72.1875,72.1875,72.1875]
+PASS  top: 'Mine' dropdown present
+PASS  top: Mine dropdown lists the added bookmarks — [{"h":33.75,"label":"Admindash3"},{"h":33.75,"label":"cp/"},{"h":33.75,"label":"Harness One"},{"h":33.75,"label":"Harness Two"}]
+PASS  top: Mine dropdown has a header row with + Add — {"head":"My Bookmarks Add","add":true}
+PASS  top: Mine rows same height as Bookmarks dropdown rows (<= 1px) — mine=[33.75,33.75,33.75,33.75] bm=[33.75,33.75,33.75,33.75,33.75,33.75,33.75]
+PASS  anon: no 'Mine' dropdown, no bookmark titles leak — {"mineDropdown":false,"leaksTitle":false}
+
+mybookmarks-topnav: all passed
+PASS tests/mybookmarks-topnav.test.mjs
+=== tests/new-flag.test.mjs ===
+PASS  edit UI: 'Mark as new!' starts unticked — checked=false
+PASS  nav: 'new' badge on the flagged item after save — {"count":1,"mine":1,"text":"new","titleAttr":"New until 01 Dec 2026 03:03 UTC"}
+PASS  nav: badge title shows the expiry — title=New until 01 Dec 2026 03:03 UTC
+PASS  manage: 'new' badge on the flagged item in the tree list — before-reload=false after=true
+PASS  edit UI: shows 'New until <date>' while live — Mark as new!for 72 hours1 week2 weeksNew until 01 Dec 2026 03:03 UTC
+PASS  edit UI: checkbox ticked while flag is live
+PASS  nav: badge gone after explicitly unticking + saving — {"count":0,"mine":0,"text":null,"titleAttr":null}
+PASS  nav: badge survives a plain edit+save (no side-effect set/clear) — {"count":1,"mine":1,"text":"new","titleAttr":"New until 01 Dec 2026 03:03 UTC"}
+PENDING  board: 'new' badge on the flagged item (ButtonBoard) — needs the pages.rs follow-up (node_btn + folder-modal rows) — not asserted here
+PASS  nav: badge gone after expiry (backdated 4d, 72h flag) — {"count":0,"mine":0,"text":null,"titleAttr":null}
+PASS  edit UI: checkbox unticked after expiry — checked=false
+PASS  edit UI: expired flag explains itself ('has expired') — Mark as new!for 72 hours1 week2 weeksThe previous “new” flag has expired — tick the box to flag it again.
+PASS  store: expired flag cleared from the file after edit-UI load — is_new=undefined (absent = skipped when false)
+
+new-flag: all passed
+PASS tests/new-flag.test.mjs
+=== tests/search-backnav.test.mjs ===
+A before Enter: {"value":"backnav","boxHidden":false,"activeIsInput":true,"selStart":7,"selEnd":7,"selText":"Backnav NewTabBookmarks","rows":["Backnav NewTabBookmarks","Backnav SameTabBookmarks"],"probe":[]}
+PASS  A listbox open before Enter
+PASS  A selection is the new-tab row — Backnav NewTabBookmarks
+A new tab URL: http://127.0.0.1:10736/kanban
+PASS  A Enter opened the result in a new tab — http://127.0.0.1:10736/kanban
+A after return: {"value":"backnav","boxHidden":false,"activeIsInput":true,"selStart":0,"selEnd":7,"selText":"Backnav NewTabBookmarks","rows":["Backnav NewTabBookmarks","Backnav SameTabBookmarks"],"probe":["visibility hidden=true","window focus","visibility hidden=false"]}
+PASS  A listbox re-opens on return to the tab — boxHidden=false
+PASS  A same selection after return — sel=Backnav NewTabBookmarks was Backnav NewTabBookmarks
+PASS  A input focused after return — activeIsInput=true
+PASS  A restored text fully selected after return — sel 0..7 of 7
+B before navigation: {"value":"backnav","boxHidden":false,"activeIsInput":true,"selStart":7,"selEnd":7,"selText":"Backnav SameTabBookmarks","rows":["Backnav NewTabBookmarks","Backnav SameTabBookmarks"],"probe":["visibility hidden=true","window focus","visibility hidden=false"]}
+PASS  B listbox open before navigation
+PASS  B selection is the same-tab row — Backnav SameTabBookmarks
+B navigated to: http://127.0.0.1:10736/board
+PASS  B synthetic navigation reached /board — http://127.0.0.1:10736/board
+B after Back: {"value":"backnav","boxHidden":false,"activeIsInput":true,"selStart":0,"selEnd":7,"selText":"Backnav SameTabBookmarks","rows":["Backnav NewTabBookmarks","Backnav SameTabBookmarks"],"probe":["visibility hidden=true","window focus","visibility hidden=false","visibility hidden=true","visibility hidden=false","pageshow persisted=true"]}
+PASS  B query restored after Back — value=backnav
+PASS  B listbox re-opens after Back — boxHidden=false
+PASS  B same selection after Back — sel=Backnav SameTabBookmarks was Backnav SameTabBookmarks
+PASS  B input focused after Back — activeIsInput=true
+PASS  B restored text fully selected after Back — sel 0..7 of 7
+search-backnav: all passed
+PASS tests/search-backnav.test.mjs
+=== tests/search-expand.test.mjs ===
+PASS  served slot starts expanded on home (layout.rs)
+PASS  served body carries search-expanded on home (layout.rs)
+PASS  magnifier rendered only inside the has_search guard (layout.rs)
+PASS  collapse rule gated on html.js (app.css)
+PASS  search-expanded does NOT hide app labels (app.css, v0.0.10 §1: fit decides icon-only)
+PASS  magnifier stays visible while expanded (app.css)
+PASS  fit rule hides topnav app labels (app.css)
+PASS  inline head script adds the js class (layout.rs)
+PASS  cold home load starts expanded
+PASS  cold home load is not collapsed
+PASS  cold home load keeps the icon-only body class — body classes=nav-top search-expanded
+PASS  one / focuses the input — activeElement=q
+PASS  one Ctrl+K focuses the input
+PASS  restored query is populated in the input — value="proxmox"
+PASS  restored query starts expanded
+PASS  restored query adds the search-expanded body class — body classes=nav-top search-expanded
+PASS  CSS does not hide topnav app labels while search-expanded (v0.0.10 §1)
+PASS  Esc with empty input collapses
+PASS  collapse removes the icon-only body class
+PASS  collapse stands through a later sync
+PASS  magnifier click collapses when expanded
+PASS  magnifier click re-expands when collapsed
+PASS  magnifier re-expand focuses the input — activeElement=q
+PASS  Manage page has no magnifier button
+PASS  Manage page has no search box
+PASS  Manage page has no search-index script
+PASS  Manage page slot is empty
+PASS  fit setup: search collapsed
+PASS  overflowing nav adds the fit class — body classes=nav-top topnav-fit-search topnav-fit-chip topnav-fit-icons
+PASS  fitting nav removes the fit class
+PASS  below 860px the fit class is never added
+PASS  seed search_placeholder is Search… — placeholder="Search…"
+search-expand: all passed
+PASS tests/search-expand.test.mjs
+=== tests/shortcuts.test.mjs ===
+ok - app.js exposes the shortcuts test hook
+ok - the good row survives
+ok - the reserved-key row is dropped
+ok - the unknown-action row is dropped
+ok - the duplicate-key row is dropped
+ok - a disabled row is kept, not dropped
+ok - a blank label is filled from the action
+ok - each dropped row warned once
+ok - missing default focus-search is filled back in
+ok - missing default open-help is filled back in
+ok - missing default toggle-theme is filled back in
+ok - missing default open-login is filled back in
+ok - "ctrl+k" canonicalises to "Ctrl+K"
+ok - "shift+ctrl+k" is the same key and is dropped as a duplicate
+ok - the CopyPasta page key "c" is allowed now (v0.0.8)
+ok - an empty stored list yields the four defaults
+ok - the defaults are /, ?, T, \
+ok - a stored row that took a default's key keeps it, and the default is not duplicated
+ok - a keydown listener was registered
+ok - bare "d" off CopyPasta navigates to /copypasta
+ok - bare "g" navigates to /board
+ok - bare "C" navigates to /links
+ok - bare "?" off CopyPasta navigates to /help
+ok - a "d" typed in a field navigates nowhere
+ok - on the CopyPasta page "d" does NOT navigate (page-local wins)
+ok - on the CopyPasta page "?" does NOT navigate (page-local wins)
+ok - on the CopyPasta page Shift+D ("D") does NOT navigate
+ok - on the CopyPasta page "C" does NOT navigate (case-insensitive guard)
+ok - on the CopyPasta page "g" still navigates to /board (not a page key)
+all shortcut dispatch tests passed
+PASS tests/shortcuts.test.mjs
+=== tests/tree-drag-move.test.mjs ===
+PASS  grips injected on every row — grips=5
+PASS  1 landing line shows above Alpha — shadow=0 -3px 0 0 var(--accent)
+PASS  1 confirm asks about moving Gamma above Alpha — [{"title":"Move item?","message":"Are you sure you want to move “Gamma” above “Alpha”?","okLabel":"Move"}]
+PASS  1 place posts parent='' index=0 (keeps ?tree=admin) — [{"verb":"place","id":"gamma","parent":null,"index":0,"query":"?tree=admin"}]
+PASS  1 new order is Gamma first — dom=gamma,alpha,beta,beta1,beta2
+PASS  1 moved row is flashed — class=row row-changed
+PASS  2 landing line shows below Beta — shadow=0 3px 0 0 var(--accent)
+PASS  2 confirm was asked — confirms=1
+PASS  2 cancel posts nothing — fetches=0
+PASS  2 order unchanged after cancel — dom=alpha,beta,beta1,beta2,gamma
+PASS  3 folder row is outlined (into) — outline=2px solid var(--accent)
+PASS  3 confirm names the folder — [{"title":"Move item?","message":"Are you sure you want to move “Gamma” into “Beta”?","okLabel":"Move"}]
+PASS  3 place posts parent=beta (append) — [{"verb":"place","id":"gamma","parent":"beta","index":999999,"query":"?tree=admin"}]
+PASS  3 Gamma is now Beta's child — dom=alpha,beta,beta1,beta2,gamma
+PASS  3 Beta's folder is opened so the move is visible — open=true
+PASS  3 Gamma's parent in the DOM is Beta — parent=beta
+PASS  4 down-by-one posts /down, not /place — [{"verb":"down","id":"alpha","query":"?tree=admin"}]
+PASS  4 order is Beta (+children), Alpha, Gamma — dom=beta,beta1,beta2,alpha,gamma
+PASS  5 no landing indicator on a descendant drop — an indicator was drawn
+PASS  5 no confirm for a descendant drop — confirms=0
+PASS  5 no fetch for a descendant drop — fetches=0
+PASS  5 order unchanged — dom=alpha,beta,beta1,beta2,gamma
+PASS  6 gap shows the line above Beta — shadow=0 -3px 0 0 var(--accent)
+PASS  6 gap drop lands Gamma before Beta — dom=alpha,gamma,beta,beta1,beta2
+tree-drag-move: all passed
+PASS tests/tree-drag-move.test.mjs
+=== tests/tree-rename-clone.test.mjs ===
+PASS  manage: starts with Bookmarks + Administrative + My Bookmarks tabs — ["Bookmarks tree","Administrative tree","My Bookmarks tree"]
+PASS  clone: redirect lands on the new tree's tab — http://127.0.0.1:9999/admin/tree?tree=clone:c509470f#manage-tree
+PASS  manage: 'Bookmarks2' tab appears after clone — ["Bookmarks tree","Administrative tree","Bookmarks2 tree","My Bookmarks tree"]
+PASS  nav (top): 'Bookmarks2' dropdown appears after clone — ["Bookmarks","Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Administrative","Dioxus Framework","Dioxus Docs: Breaking out with web-sys","Dioxus Drag&Drop Library","Ubuntu Stuff","Ubuntu Homepage","Ubuntu homepage without http: wont work due to browser default sec","Rust Programming1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111","The Rust Book 🚨","Query.rs Search Engine","docs.rs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","button1","url01 of button1","url02","url03","url04","BUtton2","url01","url02","button3","but3row","NaviButton","MS Flight Simulator VideoGame!!!","Bookmarks2","Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Mine","Admindash3","cp/"]
+PASS  clone: dropdown items match the source tree — clone=["Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo"] source=["Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo"]
+PASS  rename modal: opens pre-filled with the current name — value=Bookmarks
+PASS  nav (left): sidebar header now says 'Links' — ["Links","Administrative","Bookmarks2"]
+PASS  rename: clone keeps its own name ('Bookmarks2') — ["Links","Administrative","Bookmarks2"]
+PASS  nav (top): trigger now says 'Links' — ["Links","Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Administrative","Dioxus Framework","Dioxus Docs: Breaking out with web-sys","Dioxus Drag&Drop Library","Ubuntu Stuff","Ubuntu Homepage","Ubuntu homepage without http: wont work due to browser default sec","Rust Programming1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111","The Rust Book 🚨","Query.rs Search Engine","docs.rs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","button1","url01 of button1","url02","url03","url04","BUtton2","url01","url02","button3","but3row","NaviButton","MS Flight Simulator VideoGame!!!","Bookmarks2","Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Mine","Admindash3","cp/"]
+PASS  manage: no Delete tree button on a built-in tree
+PASS  manage: Delete tree button present on the clone tab
+PASS  delete: confirm modal asks 'Are you sure'-style — Delete the “Bookmarks2” tree and all of its items? This cannot be undone (the whole-file history on /admin/history still has the data).
+PASS  manage: 'Bookmarks2' tab gone after delete — ["Links tree","Administrative tree","My Bookmarks tree"]
+PASS  nav (top): 'Bookmarks2' dropdown gone after delete — ["Links","Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Administrative","Dioxus Framework","Dioxus Docs: Breaking out with web-sys","Dioxus Drag&Drop Library","Ubuntu Stuff","Ubuntu Homepage","Ubuntu homepage without http: wont work due to browser default sec","Rust Programming1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111","The Rust Book 🚨","Query.rs Search Engine","docs.rs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","button1","url01 of button1","url02","url03","url04","BUtton2","url01","url02","button3","but3row","NaviButton","MS Flight Simulator VideoGame!!!","Mine","Admindash3","cp/"]
+PASS  nav: 'Links' (renamed built-in) survives the clone delete — ["Links","Virtualization","Proxmox","node01","node02","Proxmox Backup Server","Storage","Ceph Dashboard","TrueNAS","NetApp ONTAP","Monitoring","Grafana","Prometheus","Docs","The Rust Book","htmx docs","Guides","Setup","Backup","A very long menu title for testing ellipsis in the sidebar!!","wiki/","Server time","JS demo","Administrative","Dioxus Framework","Dioxus Docs: Breaking out with web-sys","Dioxus Drag&Drop Library","Ubuntu Stuff","Ubuntu Homepage","Ubuntu homepage without http: wont work due to browser default sec","Rust Programming1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111","The Rust Book 🚨","Query.rs Search Engine","docs.rs-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","button1","url01 of button1","url02","url03","url04","BUtton2","url01","url02","button3","but3row","NaviButton","MS Flight Simulator VideoGame!!!","Mine","Admindash3","cp/"]
+
+tree-rename-clone: all passed
+PASS tests/tree-rename-clone.test.mjs
+=== tests/v015-backslash.test.mjs ===
+ok - a keydown listener was registered
+ok - \ with nothing focused opens the login modal
+ok - \ as a field's first character (caret 0) opens the login modal
+ok - \ mid-text (C:\…) does NOT toggle — it types
+ok - \ with a selection does NOT toggle from the global handler (search.ts owns that case)
+ok - other shortcuts still do not fire from fields
+v015-backslash: all passed
+PASS tests/v015-backslash.test.mjs
+=== tests/v015-editor.test.mjs ===
+ok - submit during an in-flight upload is held by the gate
+ok - the held submit never reached the form's listeners
+ok - gate re-fires the submit once the upload settles
+ok - the re-fired submit is not held
+ok - the posted html contains the pasted image
+ok - a >50MB file is never fetched
+ok - the refusal toast names the 50 MB limit
+v015-editor: all passed
+PASS tests/v015-editor.test.mjs
+=== tests/v015-search.test.mjs ===
+ok - result renders
+ok - pencil present for an editor on a tree entry
+ok - pencil click opens the editor for n1 in the admin tree
+ok - list closes after the pencil click
+ok - no pencil for a non-editor viewer
+ok - no pencil on a user bookmark (no node id)
+ok - #dioxus finds the tagged entry
+ok - ##dioxus also finds it (all leading # stripped)
+ok - #proxm finds Proxmox by title (admindash3 searched the word everywhere)
+ok - results open while typing
+ok - click outside closes the list
+ok - refocus re-runs the search in Administrative scope
+ok - v0.0.16: refocus re-opens in Bookmarks scope too (all scopes now)
+v015-search: all passed
+PASS tests/v015-search.test.mjs
+=== tests/v016-usermenu.test.mjs ===
+ok - a keydown listener was registered
+ok - top mode: topbar account menu opens
+ok - top mode: sidebar menu stays closed
+ok - top mode: the topbar Log out button is focused (Enter logs out)
+ok - top mode: the login dialog did NOT open (already logged in)
+ok - left mode: sidebar account menu opens
+ok - left mode: topbar menu stays closed
+ok - left mode: the sidebar Log out button is focused
+v016-usermenu: all passed
+PASS tests/v016-usermenu.test.mjs
+=== tests/v017-regressions.test.mjs ===
+PASS Escape closes the account details menu
+PASS widget launch no longer opens an intermediate confirmation
+PASS widget list uses the new launcher label
+PASS workbench Run explicitly names the sandbox
+PASS widget enable/disable is admin-only
+PASS disabled search results are labelled
+PASS the account panel is rendered in both nav modes from the shared shell
+PASS topbar search scope label no longer occupies the magnifier's left side
+PASS pencil clicks are excluded from flyout pinning
+
+9 passed, 0 failed
+PASS tests/v017-regressions.test.mjs
+=== tests/v018-features.test.mjs ===
+PASS  My Bookmarks is rendered closed by default in left-nav mode
+PASS  widgets page includes the admin history panel
+PASS  history panel is admin-only
+PASS  widget workbench GET records a launch
+PASS  Run button records a run event
+PASS  console lines are persisted from the message listener
+PASS  history is bounded and persisted atomically
+PASS  history refreshes after an in-app restore changes its file
+PASS  system administrator guide exists
+
+9 passed, 0 failed
+PASS tests/v018-features.test.mjs
+=== tests/v019-features.test.mjs ===
+PASS  SiteConfig has a backward-compatible default favicon
+PASS  Manage offers built-in static SVG icons
+PASS  Manage offers a fixed-size preview and upload picker
+PASS  Favicon upload is stored separately and requires admin
+PASS  Favicon URL validation rejects external URLs
+PASS  Both browser favicon and header brand use the configured image
+PASS  Header icon dimensions are fixed regardless of source image
+PASS  Manage picker uploads through the admin favicon upload route
+PASS  Homepage renders the same admin widget activity history
+PASS  CopyPasta toolbar spacing and type are reduced
+PASS  Offline toolchain copies npm dependency packages
+PASS  Offline toolchain provides Bash and Fish startup integration
+PASS  Offline toolchain checks Node shared-library resolution
+
+13 passed, 0 failed
+PASS tests/v019-features.test.mjs
+=== tests/widget-modal-gating.test.mjs ===
+PASS  logged-out launcher found
+logged-out modal: {"sections":["widget-preview","widget-console"],"runLabel":null,"hasSave":false,"textareas":[],"hasFrame":true}
+PASS  logged-out shows ONLY preview + console — sections=["widget-preview","widget-console"]
+PASS  logged-out preview is first, console second
+PASS  logged-out has a preview frame
+PASS  logged-out has NO Render button — runLabel=null
+PASS  logged-out has NO Save button
+PASS  logged-out has NO code editors — textareas=[]
+PASS  logged-in launcher found
+logged-in modal: {"sections":["widget-preview","widget-console","workbench-toolbar","code-editors"],"runLabel":"Render view in sandbox iframe…","hasSave":true,"textareas":["html","css","js"],"hasFrame":true}
+PASS  logged-in shows all sections in the same top order — sections=["widget-preview","widget-console","workbench-toolbar","code-editors"]
+PASS  logged-in preview is first, console second
+PASS  logged-in Render button has the new label — runLabel="Render view in sandbox iframe…"
+PASS  logged-in has a Save button
+PASS  logged-in has all three code editors — textareas=["html","css","js"]
+widget-modal-gating: all passed
+PASS tests/widget-modal-gating.test.mjs
+harness run finished 2026-11-28T03:04:34Z

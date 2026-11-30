@@ -1,0 +1,472 @@
+/* ButtonBoard (home) + CopyPasta + RemoteShell page styles.
+   These reuse the dashboard's own variables from app.css, so the
+   pages follow the current theme exactly like the panels do.
+   NOTE (v0.0.3 §1): the .bb-* ButtonBoard rules used to live here,
+   but home never loads pages.css — so the board rendered unstyled.
+   They moved to app.css (inlined on every page); do not add them
+   back here. */
+
+/* CopyPasta */
+.cp-item { border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem; margin-bottom: .6rem; background: var(--surface); }
+.cp-item.cp-selected { outline: 2px solid var(--accent); }
+/* Copy glow (v0.0.30 accent flash, strengthened v0.0.31, rebuilt
+   v0.0.32 as a GREEN glow, shortened v0.0.33 to 1 SECOND): a green outer glow + gentle green tint
+   on the card that was copied (`c` key or copy button), fading out
+   over 1s, alongside the toast. v0.0.30 shipped a 14% accent tint
+   fading ease-out over 2.5s and Lock reported seeing only the
+   toast; v0.0.31 strengthened it to a 32% accent mix + 2px accent
+   outline ring, linear, 2.5s — and Lock STILL reported toast-only
+   on his third report ("I created a copypasta note, then pressed
+   c, and i see a toast, but the note that i just created i expected
+   it to have a green glow for 5 seconds"). Reproduced on v0.0.31
+   (see notes/CHANGELOG-v0.0.32-fragment-copypasta.md): the class
+   DID land on the just-created card and the tint WAS measurable
+   (~77 RGB units @150ms, ~45 @1s, ~9 @2s in the dark theme) — but
+   the blue accent tint reads as a selection highlight, not as
+   "copied", and by ~2s it has faded to nearly nothing, i.e. by the
+   time Lock looks away from the toast and at the card it is gone;
+   and under prefers-reduced-motion the JS returned early and added
+   NO class at all — literally toast-only. So v0.0.32 does what Lock
+   asked for, overriding the earlier reasoning in this comment
+   (green "read as an error state", "green on gold fought the
+   favourite card"): the glow is GREEN (#22c55e, a fixed green so it
+   reads as green in every theme — var(--good) is lime/teal/olive
+   in some themes), lasts 1 SECOND (v0.0.33: Lock asked for 1 second
+   instead of the v0.0.32 5 seconds — "the green glow is good, make
+   it 1 second"), and shows under reduced motion
+   too. The glow is a box-shadow OUTSIDE the card (a tight 2px ring
+   + a soft halo), so it never touches the card's border or tint,
+   and it never fights the gold favourite border (border-color is
+   not animated); the selected card's accent outline is untouched
+   for the same reason — the glow uses box-shadow, not outline.
+   Reduced motion: the glow lives on the class's STATIC styles and
+   the animation only fades colours (background + box-shadow alpha
+   and blur — nothing moves, nothing slides or shakes), so under
+   `prefers-reduced-motion: reduce` the animation is `none` and the
+   static green glow simply shows at full strength until the JS
+   timer removes the class at 1000ms. The `to` keyframe is the
+   unflashed card, so if the timer is a frame late nothing sticks.
+   Caveat, stated plainly: the favourite card's 3px inset gold bar
+   is itself a box-shadow, so while the glow ANIMATION runs it is
+   covered (the gold border stays); the combined rule below keeps
+   bar + glow together on the static (reduced-motion) path, and the
+   bar returns the moment the class is removed. */
+.cp-item.cp-copy-flash {
+  background: color-mix(in srgb, #22c55e 24%, var(--surface));
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.95), 0 0 22px 5px rgba(34, 197, 94, 0.55);
+  animation: cp-copy-flash 1s linear forwards;
+}
+@keyframes cp-copy-flash {
+  from { background: color-mix(in srgb, #22c55e 24%, var(--surface)); box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.95), 0 0 22px 5px rgba(34, 197, 94, 0.55); }
+  to { background: var(--surface); box-shadow: 0 0 0 2px rgba(34, 197, 94, 0), 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-item.cp-copy-flash { animation: none; }
+}
+/* Favourite + glow together (static path only — the animation
+   above overrides box-shadow while it runs). Same specificity
+   problem as the favourite rule below: .cp-item.favorite-card
+   comes later in this file at equal specificity, so without the
+   extra class the inset gold bar would swallow the glow's
+   box-shadow on a favourited card under reduced motion. */
+.cp-item.favorite-card.cp-copy-flash {
+  box-shadow: inset 3px 0 0 #d6a72c, 0 0 0 2px rgba(34, 197, 94, 0.95), 0 0 22px 5px rgba(34, 197, 94, 0.55);
+}
+[data-theme="dark"] .cp-item.favorite-card.cp-copy-flash {
+  box-shadow: inset 3px 0 0 #c7a34b, 0 0 0 2px rgba(34, 197, 94, 0.95), 0 0 22px 5px rgba(34, 197, 94, 0.55);
+}
+.cp-head { display: flex; flex-wrap: nowrap; gap: .5rem; align-items: center; }
+.cp-star { color: gold; }
+.cp-lock { font-size: .85rem; }
+.cp-content { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0; font-size: .9rem; }
+.cp-actions { display: flex; flex: none; flex-wrap: nowrap; white-space: nowrap; gap: .4rem; margin-top: .4rem; }
+.cp-actions form { display: inline; }
+
+/* ---- CopyPasta v0.0.2: Meteor rebuild (subnav, cards, modals) ---- */
+/* Legacy Material Symbols wrapper spans now contain Lucide SVGs.
+   The SVG sprite is local and is already copied into /static. */
+.cp-subnav .material-symbols-rounded, .cp-item .material-symbols-rounded,
+.cp-modal .material-symbols-rounded, .cp-toast .material-symbols-rounded { font-size: 20px; }
+.cp-item .cp-foot .material-symbols-rounded, .cp-item .cp-fav-line .material-symbols-rounded { font-size: 16px; }
+.cp-subnav > *, .cp-item .ic, .cp-modal .ic, .cp-toast .ic { flex: none; }
+.cp-subnav .ic, .cp-item .ic, .cp-modal .ic, .cp-toast .ic { width: 20px; height: 20px; }
+.cp-item .cp-foot .ic, .cp-item .cp-fav-line .ic { width: 16px; height: 16px; }
+
+/* Sticky subnavbar directly under the sticky top bar (z 40). The
+   `top` is corrected at runtime from the real .topbar height
+   (copypasta.ts placeSubnav); 52px is only the first-paint guess.
+   v0.0.20: denser ~90% sizing so the toolbar does not wrap at 100% zoom. */
+.cp-subnav { position: sticky; top: 52px; z-index: 30; display: flex; flex-wrap: wrap; gap: .3rem .55rem; align-items: center; justify-content: space-between; padding: .35rem .65rem; margin-bottom: .85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.cp-nav-group { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: center; min-width: 0; }
+.cp-title { margin: 0; font-size: 1.05rem; cursor: pointer; white-space: nowrap; }
+.cp-title:hover { color: var(--accent); }
+.cp-badge { font-size: .72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .45rem; white-space: nowrap; }
+.cp-btn, .cp-icon-btn, .cp-filter-btn, .cp-tab { display: inline-flex; align-items: center; gap: .28rem; padding: .32rem .55rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .88rem; text-decoration: none; }
+.cp-btn:hover, .cp-icon-btn:hover, .cp-filter-btn:hover, .cp-tab:hover { background: var(--hover); }
+.cp-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cp-btn.cp-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.cp-btn.cp-primary:hover { filter: brightness(1.1); background: var(--accent); }
+.cp-btn.cp-danger, .cp-icon-btn.cp-danger { color: var(--bad); }
+.cp-icon-btn { padding: .32rem .42rem; }
+.cp-icon-btn.cp-danger:hover { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.cp-subnav .ic, .cp-subnav .material-symbols-rounded { width: 18px; height: 18px; font-size: 18px; }
+
+/* Filter dropdown (All / Files / Notes, with counts). */
+.cp-filter { position: relative; }
+.cp-filter-menu { position: absolute; left: 0; top: calc(100% + .35rem); min-width: 11rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: .25rem; z-index: 35; }
+.cp-filter-menu[hidden] { display: none; }
+.cp-filter-option { display: block; width: 100%; text-align: left; padding: .45rem .7rem; border: none; border-radius: 6px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.cp-filter-option:hover, .cp-filter-option.active { background: var(--hover); }
+.cp-filter-option.active { font-weight: 600; }
+
+/* Cards: list view is one column; grid view is a responsive grid.
+   The view is persisted as cp_view in localStorage. */
+#cp-list.cp-list-view { display: block; }
+#cp-list.cp-grid-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: .75rem; }
+#cp-list.cp-grid-view .cp-item { margin-bottom: 0; }
+/* ---- CopyPasta v0.0.5: card image treatment + pinned foot ----
+   In grid view the card is a flex column with the foot pinned to
+   the bottom, so the meta line sits in one place on every card
+   regardless of content length (grid rows stretch cards to equal
+   height; margin-top:auto absorbs the slack, and padding-top
+   keeps the .4rem gap when there is no slack). The image itself
+   has ONE treatment per view, both a fixed 16:10 aspect ratio
+   with object-fit:cover — so the image block is a deterministic
+   height and can no longer push the foot around. */
+#cp-list.cp-grid-view .cp-item { display: flex; flex-direction: column; }
+#cp-list.cp-grid-view .cp-item .cp-foot { margin-top: auto; padding-top: .4rem; }
+.cp-item.cp-expiring { border-color: var(--bad); }
+.cp-item .cp-head { display: flex; flex-wrap: nowrap; gap: .4rem .6rem; align-items: center; justify-content: space-between; }
+.cp-type { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; flex: 1 1 auto; min-width: 0; }
+.cp-type .material-symbols-rounded { flex: none; }
+.cp-item .cp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-item .cp-actions { display: inline-flex; flex: none; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: .15rem; margin-top: 0; }
+.cp-card-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; text-decoration: none; }
+.cp-card-btn:hover { background: var(--hover); color: var(--text); }
+/* ---- CopyPasta v0.0.4: favourite / protected look + per-action
+   colours (old copypasta2 emulation) ----
+   Read first: old/copypasta2/app/client/main.css ~3040 (the
+   .content-card.favorite-card block + .favorite-toggle +
+   .favorite-protection) and imports/ui/App.jsx ~585 (the
+   Meteor toggle — server-persisted, toast on failure; the
+   reactivity re-rendered the card, which is why the old app
+   needed no optimistic toggle) and ~1072 (the card classes).
+   The gold is copied verbatim (light #d6a72c, dark #c7a34b);
+   the per-action colours follow the v0.0.4 mapping (copy blue,
+   edit green, download purple, delete red, duplicate teal,
+   open-in-new accent) — note the old app itself used copy green
+   (#34d399) and edit orange (#f97316); the mapping here is the
+   one this round specified, the old app's hue-per-action idea is
+   what is emulated. Every colour was checked against BOTH
+   themes (light values on white #fff, dark values on #181b22):
+   all pairs are >= 4.5:1 except the old app's verbatim hover
+   pair (#9a6b00 on #fff4cf, 4.26:1) — a hover-only state, still
+   above the 3:1 bar for icons, and the hover also adds the gold
+   background + border as a second cue. Worst pair overall is
+   that hover at 4.26:1; the next-lowest is the light accent at
+   4.55:1. A card that is BOTH favourite and protected keeps
+   the gold bar (the favourite rule comes last); protection is
+   still shown by the lock button + the "🔒 protected" foot. */
+.cp-item.protected-card { border-color: #374151; box-shadow: inset 3px 0 0 #374151; }
+.cp-item.favorite-card { border-color: #d6a72c; box-shadow: inset 3px 0 0 #d6a72c; }
+[data-theme="dark"] .cp-item.protected-card { border-color: #9ca3af; box-shadow: inset 3px 0 0 #9ca3af; }
+[data-theme="dark"] .cp-item.favorite-card { border-color: #c7a34b; box-shadow: inset 3px 0 0 #c7a34b; }
+/* A protected card's border is dark slate in the light theme; in
+   the dark theme a dark border would be invisible on the dark
+   surface, so the same "slate, not gold" signal is a light grey
+   (#9ca3af) there. */
+/* Per-action icon colours, via one --cp-action variable per
+   button: the colour rule and the hover rule are shared, so a new
+   action only needs its own --cp-action line. The hover keeps the
+   action's colour (the generic .cp-card-btn:hover above would
+   reset it to var(--text)) and tints the background with the
+   action's own colour. The file-download link is an <a download>
+   (not a data-cp-download button — that attribute would make the
+   click delegation run downloadNote on it, which fails for
+   files), so it is selected by a[download]. */
+.cp-card-btn[data-cp-copy] { --cp-action: #1d4ed8; }
+.cp-card-btn[data-cp-edit] { --cp-action: #15803d; }
+.cp-card-btn[data-cp-download], a.cp-card-btn[download] { --cp-action: #7e22ce; }
+.cp-card-btn[data-cp-delete] { --cp-action: #dc2626; }
+.cp-card-btn[data-cp-duplicate] { --cp-action: #0f766e; }
+.cp-card-btn[data-cp-open], .cp-card-btn[data-cp-link] { --cp-action: var(--accent); }
+.cp-card-btn[data-cp-copy], .cp-card-btn[data-cp-edit], .cp-card-btn[data-cp-download],
+a.cp-card-btn[download], .cp-card-btn[data-cp-delete], .cp-card-btn[data-cp-duplicate],
+.cp-card-btn[data-cp-open], .cp-card-btn[data-cp-link] { color: var(--cp-action); }
+.cp-card-btn[data-cp-copy]:hover, .cp-card-btn[data-cp-edit]:hover, .cp-card-btn[data-cp-download]:hover,
+a.cp-card-btn[download]:hover, .cp-card-btn[data-cp-delete]:hover, .cp-card-btn[data-cp-duplicate]:hover,
+.cp-card-btn[data-cp-open]:hover, .cp-card-btn[data-cp-link]:hover {
+  color: var(--cp-action);
+  background: color-mix(in srgb, var(--cp-action) 14%, transparent);
+}
+[data-theme="dark"] .cp-card-btn[data-cp-copy] { --cp-action: #60a5fa; }
+[data-theme="dark"] .cp-card-btn[data-cp-edit] { --cp-action: #4ade80; }
+[data-theme="dark"] .cp-card-btn[data-cp-download], [data-theme="dark"] a.cp-card-btn[download] { --cp-action: #c084fc; }
+[data-theme="dark"] .cp-card-btn[data-cp-delete] { --cp-action: #f87171; }
+[data-theme="dark"] .cp-card-btn[data-cp-duplicate] { --cp-action: #2dd4bf; }
+/* Star toggle (old app's .favorite-toggle, verbatim colours):
+   muted at rest, gold on hover, filled gold pill when favourited;
+   the filled star is font-variation-settings 'FILL' 1 on the
+   glyph (the ligature text swaps star_border ↔ star in JS).
+   v0.0.6: the favourited star is now the card gold itself
+   (#d6a72c light / #c7a34b dark — the same gold as the
+   favourite-card border/bar and the FAVORITE foot line), not the
+   old darker #8b6200 / #ffdc82. The audit that prompted this
+   found the old rule DID colour the button (it was never
+   border-only), but in a darker brown-gold that read as "dim",
+   not "gold". Contrast note, stated plainly: #d6a72c on the
+   #fff0b8 pill is ~1.9:1, below the 3:1 bar for icons — the gold
+   is carried by four cues together (filled glyph + gold pill +
+   gold card bar + FAVORITE line), never by the glyph colour
+   alone. The inset gold ring below is the second cue on the
+   button itself. */
+.cp-card-btn[data-cp-fav] { color: var(--muted); }
+.cp-card-btn[data-cp-fav]:hover { color: #9a6b00; background: #fff4cf; }
+.cp-card-btn[data-cp-fav].is-favorite { color: #d6a72c; background: #fff0b8; box-shadow: inset 0 0 0 1px #d6a72c; }
+.cp-card-btn[data-cp-fav].is-favorite > .ic, .cp-card-btn[data-cp-fav].is-favorite .material-symbols-rounded > .ic { fill: currentColor; }
+[data-theme="dark"] .cp-card-btn[data-cp-fav] { color: #d0d7e0; }
+[data-theme="dark"] .cp-card-btn[data-cp-fav]:hover { color: #ffdc82; background: #44391f; }
+[data-theme="dark"] .cp-card-btn[data-cp-fav].is-favorite { color: #c7a34b; background: #44391f; box-shadow: inset 0 0 0 1px #c7a34b; }
+/* Lock toggle: dark slate in the light theme, light grey in the
+   dark theme (a dark icon would vanish on the dark surface); a
+   protected item's lock is filled, like the favourited star.
+   v0.0.6: the protected state also gets a slate pill background
+   (light #e5e7eb / dark #374151) — before, only the glyph colour
+   changed (#1f2937 → #111827), which was nearly invisible. */
+.cp-card-btn[data-cp-protect] { color: #1f2937; }
+.cp-card-btn[data-cp-protect].is-protected { color: #111827; background: #e5e7eb; box-shadow: inset 0 0 0 1px #374151; }
+.cp-card-btn[data-cp-protect].is-protected > .ic, .cp-card-btn[data-cp-protect].is-protected .material-symbols-rounded > .ic { fill: currentColor; }
+[data-theme="dark"] .cp-card-btn[data-cp-protect] { color: #d1d5db; }
+[data-theme="dark"] .cp-card-btn[data-cp-protect].is-protected { color: #f9fafb; background: #374151; box-shadow: inset 0 0 0 1px #9ca3af; }
+/* FAVORITE line: the old app's gold pill (.favorite-protection),
+   verbatim colours — not the v0.0.3 green text. */
+.cp-fav-line { display: flex; align-items: center; gap: .45rem; width: fit-content; max-width: 100%; margin: .35rem 0 0; padding: .35rem .65rem; border: 1px solid #e3c45e; border-radius: 999px; background: #fff7d6; color: #6e5200; font-size: .75rem; font-weight: 700; }
+.cp-fav-line .material-symbols-rounded { font-size: 1rem; }
+[data-theme="dark"] .cp-fav-line { color: #ffe6a1; background: #3b321f; border-color: #8e7437; }
+/* Image lightbox (v0.0.4 §image): wider than the other modals so
+   a photo has room; the image itself is centred and capped at
+   65vh so head + foot still fit inside the 86vh modal. */
+.cp-modal.cp-lightbox { width: min(960px, 94vw); }
+.cp-lightbox .cp-modal-body { display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.cp-lightbox img { max-width: 100%; max-height: 65vh; object-fit: contain; display: block; border-radius: 6px; }
+.cp-preview { white-space: pre-wrap; overflow-wrap: anywhere; margin: .45rem 0; font-size: .9rem; font-family: ui-monospace, "Fira Code", monospace; max-height: 12rem; overflow: auto; }
+.cp-file { margin: .45rem 0; }
+.cp-file img { display: block; object-fit: cover; }
+/* Grid view: the image is a full-width top area — the whole
+   content width, fixed 16:10, cover, rounded top corners (the
+   type badge sits below it). */
+#cp-list.cp-grid-view .cp-file { display: block; }
+#cp-list.cp-grid-view .cp-file img { width: 100%; aspect-ratio: 16 / 10; border-radius: 6px 6px 0 0; }
+#cp-list.cp-grid-view .cp-file .cp-filetype { display: inline-block; margin-top: .4rem; }
+/* List view: a fixed 120px-wide thumb on the left (same 16:10,
+   cover), the type badge as text to its right. */
+#cp-list.cp-list-view .cp-file { display: flex; align-items: flex-start; gap: .6rem; }
+#cp-list.cp-list-view .cp-file img { flex: none; width: 120px; aspect-ratio: 16 / 10; border-radius: 6px; }
+.cp-filetype { font-size: .8rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 .4rem; }
+.cp-foot { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin-top: .4rem; font-size: .85rem; color: var(--muted); }
+.cp-info { display: inline-flex; align-items: center; gap: .3rem; }
+.cp-expiring-text { color: var(--bad); font-weight: 600; }
+
+/* Toasts (bottom-right, Meteor showToast timing).
+   v0.0.4 §3: UNUSED now — CopyPasta toasts go through the ONE
+   shared helper (window.Ad4Toast, app.ts) into the #toasts
+   container top-right, like every other toast in the app. These
+   rules stay until the #cp-toasts element itself is removed from
+   copypasta.rs (backend, not this round), so a stale reference
+   cannot render unstyled. */
+.cp-toasts { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 300; }
+.cp-toast { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); opacity: 1; transition: opacity .3s; }
+.cp-toast.removing { opacity: 0; }
+.cp-toast.error { border-color: var(--bad); }
+.cp-toast.success .material-symbols-rounded { color: var(--good); }
+.cp-toast.error .material-symbols-rounded { color: var(--bad); }
+
+/* Modals: fixed overlay + a dialog that drags by its title bar and
+   resizes from the bottom-right (CSS resize: both).
+   v0.0.4 §2: the drag/resize is now the ONE shared helper in app.ts
+   (window.Ad4Modal) — copypasta.ts wires each .cp-modal to
+   makeDraggable(modal, ".cp-modal-head") + makeResizable(modal).
+   The old local handler is deleted: it wrote left/top onto a
+   STATIC flex item, so the modal never moved. The shared helper
+   switches the modal to position:fixed at its current rect before
+   moving it, and resets the geometry in closeModal so a reopened
+   modal is centred again. .cp-modal-small keeps resize:none and
+   gets no JS grip either (makeResizable honours it); it still
+   drags. The grip itself (.ad4-resize-handle) is styled in app.css,
+   which is inlined on this page too. */
+.cp-overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .5); z-index: 200; padding: 1rem; }
+.cp-overlay[hidden] { display: none; }
+.cp-modal { display: flex; flex-direction: column; width: min(720px, 94vw); max-height: 86vh; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); resize: both; overflow: auto; }
+.cp-modal-small { width: min(480px, 94vw); resize: none; }
+.cp-modal-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .7rem .9rem; border-bottom: 1px solid var(--border); cursor: grab; user-select: none; flex: none; }
+.cp-modal-head:active { cursor: grabbing; }
+.cp-modal-head h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: .4rem; }
+.cp-modal-body { padding: .9rem; overflow: auto; flex: 1 1 auto; min-height: 0; }
+.cp-modal-foot { display: flex; align-items: center; gap: .5rem; padding: .7rem .9rem; border-top: 1px solid var(--border); flex: none; }
+.cp-foot-spacer { flex: 1; }
+.cp-tabs { display: flex; gap: .5rem; padding: .7rem .9rem 0; flex: none; }
+.cp-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.cp-field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .7rem; }
+.cp-field label { font-size: .85rem; color: var(--muted); }
+.cp-field input, .cp-field select, .cp-modal textarea { width: 100%; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg, var(--surface)); color: var(--text); font: inherit; box-sizing: border-box; }
+.cp-field-row { display: flex; flex-wrap: wrap; gap: .7rem; }
+.cp-field-row .cp-field { flex: 1 1 12rem; }
+.cp-modal textarea { font-family: ui-monospace, "Fira Code", monospace; font-size: .9rem; resize: vertical; min-height: 10rem; }
+.cp-live-preview { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, "Fira Code", monospace; font-size: .85rem; border: 1px solid var(--border); border-radius: 6px; padding: .6rem; margin: .6rem 0 0; max-height: 12rem; overflow: auto; background: var(--bg, transparent); }
+.cp-live-preview:empty { display: none; }
+.cp-hint { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); margin: .6rem 0 0; }
+.cp-hint .material-symbols-rounded { font-size: 16px; }
+.cp-upload-area { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 2rem 1rem; border: 2px dashed var(--border); border-radius: 8px; cursor: pointer; text-align: center; }
+.cp-upload-area:hover { border-color: var(--accent); }
+.cp-upload-area .material-symbols-rounded { font-size: 36px; color: var(--muted); }
+.cp-upload-text { display: flex; flex-direction: column; gap: .2rem; }
+.cp-upload-main { font-weight: 600; }
+.cp-upload-sub { font-size: .85rem; color: var(--muted); }
+.cp-file-info { display: flex; align-items: center; gap: .5rem; padding: .6rem; border: 1px solid var(--border); border-radius: 6px; margin-top: .6rem; }
+.cp-upload-progress { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+.cp-upload-progress progress { width: 8rem; }
+.cp-delete-content { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; border: 1px solid var(--border); border-radius: 6px; padding: .6rem; max-height: 16rem; overflow: auto; }
+.cp-help-section { margin-bottom: 1rem; }
+.cp-help-section h3 { margin: 0 0 .4rem; }
+.cp-help-section ul { margin: 0; padding-left: 1.2rem; }
+.cp-help-section li { margin: .25rem 0; }
+.cp-help-section kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 .35rem; background: var(--hover); font: inherit; font-size: .85em; }
+
+/* RemoteShell */
+.rs-group { margin-bottom: 1rem; }
+.rs-grid { display: flex; flex-wrap: wrap; gap: .5rem; }
+#rs-output { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 8px; padding: .8rem; background: var(--surface); min-height: 4rem; }
+
+/* RemoteShell v0.0.4 — beginner redesign (guided flow panels +
+   highlighted script input). Only this section is v0.0.4; the
+   CopyPasta rules above are untouched. */
+/* The two manage panels: a head row (heading + visible add
+   button) and hashtag filter chips. Chips are plain buttons;
+   the active one is the accent colour, like CopyPasta's active
+   filter option. */
+.rs-panel { margin-bottom: 1.25rem; }
+.rs-panel-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+.rs-panel-head h2 { margin: 0; }
+.rs-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+.rs-chip { padding: .2rem .6rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; }
+.rs-chip:hover { background: var(--hover); color: var(--text); }
+.rs-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+/* The highlighted script/command editor: the same overlay trick
+   as the widget workbench (.code-editor / .code-highlight /
+   .code-input in panels.css) — a highlighted <pre> under a
+   transparent <textarea>, one shared font/padding/line-height,
+   so the colours never drift from the text. The <pre> is
+   pointer-events: none (clicks fall through) and overflow:
+   hidden (it scrolls with the textarea, via JS in
+   remoteshell.ts). Token colours are the shared .tok-* classes
+   from panels.css, so bash comments/strings/commands use the
+   same palette as the workbench. */
+.rs-code-wrap { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; height: 11rem; }
+/* v0.0.30 §2 — the [hidden] command/script wraps must really
+   hide. `.stack label { display: flex }` in panels.css beats the
+   UA stylesheet's `[hidden] { display: none }`, so the script wrap
+   rendered (and stayed tabbable/typeable) with the box off.
+   Scoped to these two wraps: an id + attribute selector outranks
+   the class rule, and nothing else on the page puts [hidden] on a
+   label. The `disabled` toggle in remoteshell.ts is the second
+   layer — Tab skips a disabled field even if it were visible. */
+#rs-command-wrap[hidden], #rs-script-wrap[hidden] { display: none; }
+.rs-code-pre, .rs-code-input {
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 2; padding: .6rem; margin: 0; white-space: pre; overflow-wrap: normal;
+  box-sizing: border-box;
+}
+.rs-code-pre { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.rs-code-pre code { font: inherit; }
+.rs-code-input { position: relative; display: block; width: 100%; height: 100%; border: 0; outline: none; resize: none; background: transparent; color: transparent; caret-color: var(--text); overflow: auto; }
+
+/* RemoteShell v0.0.5 — wizard + collapsed sections + modals. */
+/* Sticky subnavbar directly under the sticky top bar (z 40). The
+   `top` is corrected at runtime from the real .topbar height
+   (remoteshell.ts placeSubnav); 52px is only the first-paint
+   guess. Same values as CopyPasta's .cp-subnav above. */
+/* v0.0.23: same box as .cp-subnav (Lock: RemoteShell's subnav
+ * wrapped to two rows where CopyPasta's stays on one) — tighter
+ * padding/gaps, and the inner groups no longer wrap (see the
+ * markup: rs-subnav-group is nowrap, the tag filter flexes). */
+.rs-subnav { position: sticky; top: 52px; z-index: 30; display: flex; flex-wrap: nowrap; gap: .3rem .55rem; align-items: center; justify-content: space-between; padding: .35rem .65rem; margin-bottom: .85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.rs-subnav-group { display: flex; flex-wrap: nowrap; gap: .5rem .75rem; align-items: center; min-width: 0; }
+.rs-subnav #rs-tag-filter { flex: 0 1 11rem; min-width: 6rem; }
+.rs-subnav h1 { margin: 0; font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+/* v0.0.6 §16 — LEFT MODE: no live top bar, so both app subnavs
+   stick 8px from the viewport top (the same value placeSubnav
+   writes inline when there is no .topbar — this rule is the
+   no-JS / before-JS fallback, and the inline style wins once JS
+   runs). Without it the subnavs floated 52px down in left mode
+   with a dead gap above them. */
+body.nav-left .cp-subnav, body.nav-left .rs-subnav { top: 8px; }
+/* The wizard: one bordered step per action (Where / What / Run),
+   stacked so the first screen is wizard + output only. */
+.rs-wizard { margin-bottom: 1rem; }
+.rs-step { border: 1px solid var(--border); border-radius: 8px; padding: .8rem 1rem; margin-bottom: 1rem; background: var(--surface); }
+.rs-step h2 { margin-top: 0; }
+.rs-run-big { font-size: 1.1rem; padding: .6rem 1.6rem; }
+/* Collapsed sections: <details>, not tabs (see remoteshell.rs) —
+   the summary is the whole affordance, so it reads as a heading. */
+.rs-details { border: 1px solid var(--border); border-radius: 8px; padding: .6rem .9rem; margin-bottom: 1rem; background: var(--surface); }
+.rs-details summary { cursor: pointer; font-size: 1.1rem; font-weight: 600; }
+.rs-details summary .muted { font-weight: 400; font-size: .9rem; }
+/* The manage modals: a native <dialog> is full-width by default
+   in some browsers, so pin it to the same width as the other
+   small dialogs (app.css sizes .link-dialog the same way). */
+dialog.rs-dialog { width: min(560px, 94vw); }
+
+/* Top apps navbar (layout.rs) */
+
+/* CopyPasta legacy icon slots now contain local Lucide SVGs, not font ligatures. */
+.material-symbols-rounded > svg.ic { width: 1em; height: 1em; vertical-align: -0.12em; }
+
+/* v0.0.19 — Manage site favicon picker */
+.site-favicon-setting { display: flex; flex-direction: column; gap: .4rem; }
+.site-favicon-row { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+#site-favicon-preview { width: 40px; height: 40px; object-fit: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 4px; }
+#site-favicon-choice { min-width: 14rem; max-width: 100%; }
+#site-favicon-upload { display: none; }
+#site-favicon-status { min-height: 1.2em; margin: 0; }
+
+
+
+/* v0.0.21: center Lucide icons cleanly in the denser CopyPasta toolbar */
+.cp-subnav .ic, .cp-subnav .material-symbols-rounded {
+  width: 18px; height: 18px; font-size: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1;
+}
+.cp-subnav .material-symbols-rounded svg,
+.cp-subnav .ic svg { width: 18px; height: 18px; display: block; }
+.cp-btn, .cp-icon-btn, .cp-filter-btn, .cp-tab {
+  line-height: 1.15;
+}
+.cp-card-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; padding: 0; border-radius: 6px;
+  border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--muted);
+}
+.cp-card-btn:hover { background: var(--hover); color: var(--text); }
+.cp-card-btn.is-favorite { color: #d6a72c; }
+.cp-card-btn .ic, .cp-card-btn .material-symbols-rounded {
+  width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+}
+
+
+/* v0.0.22: RemoteShell subnav matches CopyPasta density */
+.rs-subnav {
+  padding: .35rem .65rem !important;
+  gap: .35rem .5rem !important;
+  font-size: .9em;
+}
+.rs-subnav .btn, .rs-subnav button, .rs-subnav a.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: .3rem; line-height: 1.15; min-height: 2rem;
+}
+.rs-subnav .ic, .rs-subnav svg {
+  width: 16px; height: 16px; display: block;
+}
+
+
+

@@ -1,0 +1,37 @@
+/* Material Symbols Rounded — vendored by scripts/download-assets.sh
+   (single static instance: opsz 24, wght 400, FILL 0, GRAD 0).
+   Served as /static/fonts/fonts.css; the woff2 sits next to it.
+   The Meteor CopyPasta app used these exact ligature names, so the
+   icons on /copypasta match the original. */
+@font-face {
+  font-family: 'Material Symbols Rounded';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./MaterialSymbolsRounded.woff2') format('woff2');
+}
+
+.material-symbols-rounded {
+  font-family: 'Material Symbols Rounded';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
+
+
+
+

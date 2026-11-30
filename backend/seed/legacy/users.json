@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "users": [
+    { "username": "admin", "password": "admin", "role": "admin" },
+    { "username": "editor", "password": "editor", "role": "editor" },
+    { "username": "alice", "password": "alice", "role": "user" }
+  ]
+}
+
+
+
+

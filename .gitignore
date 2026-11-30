@@ -1,0 +1,12 @@
+/data/
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/tests-playwright/.auth/
+*.tmp
+data/
+
+
+
+
+

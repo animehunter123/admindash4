@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exercise 144 — Modal II: a form inside a modal</title>
+<style>body{font-family:sans-serif;max-width:640px;margin:2rem auto} button{padding:.4rem .8rem;margin:.2rem} input{padding:.4rem} .card{border:1px solid #888;border-radius:8px;padding:1rem;margin:1rem 0}</style>
+</head>
+<body>
+<h1>Notes</h1>
+<button id="open">Add note</button>
+<p id="status"></p>
+<ul id="list"></ul>
+<dialog id="dlg">
+<form id="form" method="dialog">
+<p><input id="title" placeholder="title"></p>
+<p><input id="body" placeholder="body"></p>
+<p id="error"></p>
+<p><button id="save" value="default">Save</button> <button id="cancel" type="button">Cancel</button></p>
+</form>
+</dialog>
+<script src="main.js"></script>
+</body>
+</html>

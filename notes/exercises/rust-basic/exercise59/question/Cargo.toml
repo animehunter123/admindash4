@@ -1,0 +1,4 @@
+[package]
+name = "ex59_error_propagation"
+version = "0.1.0"
+edition = "2021"

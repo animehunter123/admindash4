@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "nodes": [
+    {
+      "id": "virt0001",
+      "title": "Virtualization",
+      "icon": "server",
+      "children": [
+        {
+          "id": "pve00001",
+          "title": "Proxmox",
+          "url": "https://pve.lab.local:8006",
+          "icon": "server",
+          "keywords": [
+            "pve",
+            "hypervisor",
+            "vm"
+          ],
+          "tags": [
+            "virtualization"
+          ],
+          "new_window": true,
+          "children": [
+            {
+              "id": "node0001",
+              "title": "node01",
+              "url": "https://node01.lab.local:8006",
+              "icon": "server",
+              "keywords": [
+                "pve",
+                "node"
+              ],
+              "new_window": true
+            },
+            {
+              "id": "node0002",
+              "title": "node02",
+              "url": "https://node02.lab.local:8006",
+              "icon": "server",
+              "keywords": [
+                "pve",
+                "node"
+              ],
+              "new_window": true
+            }
+          ]
+        },
+        {
+          "id": "pbs00001",
+          "title": "Proxmox Backup Server",
+          "url": "https://pbs.lab.local:8007",
+          "keywords": [
+            "pbs",
+            "backup"
+          ],
+          "tags": [
+            "backup"
+          ],
+          "new_window": true
+        }
+      ]
+    },
+    {
+      "id": "stor0001",
+      "title": "Storage",
+      "icon": "database",
+      "children": [
+        {
+          "id": "ceph0001",
+          "title": "Ceph Dashboard",
+          "url": "https://ceph.lab.local:8443",
+          "keywords": [
+            "rados",
+            "rbd",
+            "cephfs"
+          ],
+          "tags": [
+            "storage"
+          ],
+          "new_window": true
+        },
+        {
+          "id": "tnas0001",
+          "title": "TrueNAS",
+          "url": "https://truenas.lab.local",
+          "keywords": [
+            "nas",
+            "zfs"
+          ],
+          "tags": [
+            "storage"
+          ],
+          "secret": "admin / change-me",
+          "new_window": true
+        },
+        {
+          "id": "ntap0001",
+          "title": "NetApp ONTAP",
+          "url": "https://netapp.lab.local",
+          "keywords": [
+            "nas",
+            "filer",
+            "ontap"
+          ],
+          "tags": [
+            "storage"
+          ],
+          "new_window": true
+        },
+        {
+          "id": "mon00001",
+          "title": "Monitoring",
+          "icon": "activity",
+          "in_navbar": true,
+          "children": [
+            {
+              "id": "graf0001",
+              "title": "Grafana",
+              "icon": "gauge",
+              "url": "https://grafana.lab.local",
+              "keywords": [
+                "dashboards",
+                "metrics"
+              ],
+              "new_window": true
+            },
+            {
+              "id": "prom0001",
+              "title": "Prometheus",
+              "icon": "activity",
+              "url": "https://prometheus.lab.local:9090",
+              "keywords": [
+                "metrics",
+                "alerts"
+              ],
+              "new_window": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "docs0001",
+      "title": "Docs",
+      "icon": "folder",
+      "children": [
+        {
+          "id": "rust0001",
+          "title": "The Rust Book",
+          "url": "https://doc.rust-lang.org/book/",
+          "tags": [
+            "rust",
+            "docs"
+          ],
+          "new_window": true
+        },
+        {
+          "id": "div00001",
+          "title": "DIVIDER1",
+          "kind": "divider"
+        },
+        {
+          "id": "htmx0001",
+          "title": "htmx docs",
+          "url": "https://htmx.org/docs/",
+          "tags": [
+            "docs"
+          ],
+          "new_window": true
+        },
+        {
+          "id": "guid0001",
+          "title": "Guides",
+          "icon": "book-open",
+          "children": [
+            {
+              "id": "setup001",
+              "title": "Setup",
+              "icon": "wrench",
+              "url": "https://wiki.lab.local/guides/setup",
+              "keywords": [
+                "install",
+                "setup"
+              ],
+              "new_window": true
+            },
+            {
+              "id": "bkup0001",
+              "title": "Backup",
+              "icon": "hard-drive",
+              "url": "https://wiki.lab.local/guides/backup",
+              "keywords": [
+                "backup",
+                "restore"
+              ],
+              "new_window": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "long0001",
+      "title": "A very long menu title for testing ellipsis in the sidebar!!",
+      "icon": "file-text",
+      "url": "https://example.com/long-title-test",
+      "in_cards": false,
+      "new_window": true
+    },
+    {
+      "id": "wiki0001",
+      "title": "wiki/",
+      "icon": "globe",
+      "url": "http://wiki/",
+      "in_cards": false,
+      "new_window": true
+    },
+    {
+      "id": "demo0001",
+      "title": "Server time",
+      "icon": "clock",
+      "widget_id": "clock001",
+      "in_cards": false
+    },
+    {
+      "id": "demojs01",
+      "title": "JS demo",
+      "icon": "zap",
+      "kind": "js",
+      "in_cards": false,
+      "html": "<button id=\"go\">Ask the server</button> <span id=\"spin\" hidden></span> <pre id=\"out\">press the button</pre>",
+      "css": "button{padding:.4rem .8rem;border-radius:6px;cursor:pointer}#spin{display:inline-block;width:14px;height:14px;border:2px solid #888;border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:middle}@keyframes s{to{transform:rotate(360deg)}}",
+      "js": "const go=document.getElementById('go'),spin=document.getElementById('spin'),out=document.getElementById('out');go.onclick=async()=>{spin.hidden=false;out.textContent='...';try{const r=await fetch('/api/widget/time');out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='error: '+e}finally{spin.hidden=true}};"
+    }
+  ]
+}
+
+
+
+
