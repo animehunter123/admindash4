@@ -15,7 +15,7 @@ different visibility, and different editors.
 | --- | --- | --- | --- |
 | **Bookmarks** | `tree` | Everyone (visitors included) | The public nav tree. Was called "System" before v0.0.14. 23 seed nodes. |
 | **Administrative** | `admin_tree` | Logged-in users only, red-tinted | The imported admindash3 groups as a tree. Was called "Admin" before v0.0.14. 23 seed nodes. Its data is the old ButtonBoard data, converted by schema step v8→v9. |
-| **Admin Bookmarks** | `admin_bookmarks` | Logged-in users (per-user plain-URL list) | 2 seed rows: `Admindash3` (`/`) and `cp/` (`http://cp/`). Shown in the nav as **My Bookmarks**. Since v0.0.27 it is a tree in Manage, with the same editor as the other trees. |
+| **Admin Bookmarks** | `admin_bookmarks` | Logged-in users (per-user plain-URL list) | Ships empty since v0.0.34 (the old seed rows `Admindash3` (`/`) and `cp/` (`http://cp/`) were removed; existing installs keep their own bookmarks). Shown in the nav as **My Bookmarks**. Since v0.0.27 it is a tree in Manage, with the same editor as the other trees. |
 | **User bookmarks** (`/bookmarks` routes) | `bookmarks` in `bookmarks.rs` | Logged-in users | The per-user bookmark CRUD (create/edit/pin/clone/delete) behind `/bookmarks*`. |
 
 A **node** in a tree is one of three kinds: `link` (title + URL),

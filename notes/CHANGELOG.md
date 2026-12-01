@@ -1,5 +1,1878 @@
 # Changelog — admindash4
 
+## v0.0.36 — 2026-12-01
+
+Built from the v0.0.35 tree. Ten items: the greyed cleaner
+checkbox now explains itself with a toast; `./dev.sh` and the
+Docker builds verify the assets and repair them only when the
+check fails; the `bike` download failure is answered and fixed
+at the source (Lucide renamed it); the CopyPasta status badges
+move out of the subnav into the instructions; the Bookmarks
+top-level pencil aligns right in left-navbar mode; ButtonBoard
+is first in Manage > Pages and sections by default; ButtonBoard
+secrets show in red; the home ButtonBoard is the full board in
+navbar order; every webapp-page toggle persists in localStorage
+for anonymous visitors; and the cleaner page really does require
+a login now, plus unknown URLs redirect home. Schema **v22
+(unchanged — no new step)**; seed ships v11 and migrates on
+boot. **264 cargo tests pass** (48 lib + 202 bin +
+7 migrator bin + 7 migrator-compat). Node harnesses: **107
+files, all pass** (was 98; 9 new). Playwright:
+**87 tests, all pass** (35 admin + 5 editor + 47 public;
+0 skipped). Home page 97,849 bytes logged in / 36,302 anon
+(fresh seed, raw HTML via curl — see the correction note below);
+app.js 88,116 (was 87,096 — the board restore, the Widgets
+search save, and the CopyPasta filter save); dnsdhcp.js 40,091
+(unchanged); editor.js 335,460 (unchanged).
+
+**Correction to the v0.0.35 changelog (honest, measured).**
+The v0.0.35 entry published home sizes of 155,100 / 93,553
+and claimed the coordinator's 97,849 / 36,302 "did not
+reproduce". That claim was wrong: a from-scratch build of the
+shipped v0.0.35 zip, run against a fresh seed with plain curl,
+measures **97,849 logged in / 36,302 anon** — exactly the
+coordinator's numbers, and exactly what v0.0.36 measures too.
+The 155,100 / 93,553 figures do not reproduce from a fresh seed
+by that method (how they were produced is not recorded — most
+likely the data dir measured then held extra content), so they
+are withdrawn here. There is no home-size regression in either
+round: the reproducible fresh-seed baseline is 97,849 / 36,302
+for both v0.0.35 and v0.0.36.
+
+### 1. The greyed cleaner checkbox now says why — a toast, not silence
+
+**What Lock reported.** "The 'Enable Active Directory / DNS
+tools' when it is checkmarked, but the user didnt click save and
+instead scrolled down and tried to checkmark to show the
+dns-dhcp-cleaner on login or navs, its grey but if they click i
+want a toast saying to save your checkmark of enable dns tools
+before you can click this checkbox."
+
+**Reproduced first (real headless Chromium).** Fresh seed,
+master off, a real mouse click on a greyed cleaner box: zero
+toasts, zero click events reaching the form. Same with the
+master ticked-but-unsaved.
+
+**Root cause: a disabled checkbox fires no click event of its
+own.** In Chrome the click is swallowed at the input itself —
+measured with `elementFromPoint` (it returns the `INPUT`) and a
+capture listener on the form (it logs nothing). It does not
+retarget to the label, so label-delegation alone cannot work.
+The fix is `pointer-events: none` on the disabled input, which
+takes it out of hit-testing so the click lands on its parent
+label and bubbles to the handler (`frontend/src/styles/app.css`
+— `#manage-apps-form label.master-gated >
+input[type="checkbox"]:disabled { pointer-events: none; }`;
+the three cleaner labels get `.master-gated` in
+`backend/src/admin.rs`, same condition as `disabled`).
+
+**The toast reads the live form, not the saved state.** The
+handler (`frontend/src/pages/manage.ts` §5, delegated on
+`#manage-apps-form`) looks at the master checkbox as it is
+*right now on the page*:
+- (a) master ticked but unsaved: `Save “Enable Active
+  Directory / DNS tools” first, then you can turn the cleaner
+  on.`
+- (b) master off entirely: `Turn on “Enable Active Directory /
+  DNS tools” in Site settings first, then you can turn the
+  cleaner on.`
+
+The toast is the only effect — the box stays disabled and
+unchecked, nothing is marked dirty. Once the master is saved,
+the boxes enable and the toast stops (the handler only fires
+for disabled boxes).
+
+**Audit: the same silent-dead-click problem nowhere else on
+Manage.** `disabled[` appears in `admin.rs` only for these
+three boxes, and the harness asserts the whole Manage page has
+exactly those three disabled controls. Other disabled controls
+live elsewhere and are gated by something else (widget
+workbench inputs when not editable, the ButtonBoard autosort
+switch for non-editors, cleaner-page Fetch/Run buttons gated by
+step prerequisites) — the pattern does not apply there, so
+nothing else changed.
+
+**How to test.** On Manage, tick the master box without saving,
+scroll to the cleaner row, click a greyed box — the "Save …
+first" toast appears. Untick the master, click again — the
+"Turn on … first" toast appears. Save the master, reload — the
+boxes work and clicking one shows no toast. New harness
+`frontend/tests/manage-greyed-toast.test.mjs` (10 checks).
+
+### 2. `./dev.sh` and the Docker builds verify the assets — and download only when the check fails
+
+**What Lock reported.** "when running ./dev.sh or
+Dockerfile_Build to make the container, it should really make
+sure the assets are correct, and if not should run
+./download-assets.sh if so. (I dont want it to download
+everytime), but sometimes b/c of git or something when i
+navigate to the Manage page, the icons are missing so then i ran
+./download-assets and then restart the webserver and now the
+icons are there."
+
+**Reproduced first.** With all 186 `icons/*.svg` deleted but
+the sprite intact, the old `check-icons.sh` PASSED (exit 0) —
+it only checked the sprite, never the files. So `dev.sh:14`
+and the Dockerfile script's check both passed while the icons
+were gone, and nothing repaired them. (Git is the usual cause:
+the downloaded icons are not tracked, so a checkout or a
+clean can remove them while the sprite — also untracked but
+harder to lose — survives.)
+
+**Fix: the check is now a real gate, and the download runs
+only on failure.** `scripts/check-icons.sh` — the single asset
+gate — now verifies every manifest name has a valid
+`frontend/static/icons/<name>.svg` file AND that `favicon.ico`
+(ICO magic `00 00 01 00`) and `favicon.png` (PNG magic) are
+valid. `dev.sh`, `Dockerfile_BuildContainer_from_cwd.sh` and
+`build-container.sh` (the quick Docker build) all do the same
+thing: `if ! bash ./scripts/check-icons.sh` → run
+`./scripts/download-assets.sh` once, then re-check; a
+still-failing check stops the script. When everything is fine
+the check is local and fast (no network, no re-download) —
+verified live: with icons present `dev.sh` mentions
+`download-assets` zero times and the icon mtimes are
+unchanged; with the icons deleted it prints `dev.sh: asset
+check failed — running scripts/download-assets.sh to repair`,
+downloads 186/186 with 0 failed, the check passes, and the
+server boots.
+
+**Pre-existing bug found and fixed along the way.**
+`check-icons.sh` and `download-assets.sh` are **not +x in the
+tree** (download-assets.sh's own comment says so), so the old
+bare `./scripts/check-icons.sh` calls in `dev.sh:14`, the
+Dockerfile script and `build-container.sh` died with
+`Permission denied` — which the new `if !` gate would have
+misread as "assets missing" and re-downloaded every time. All
+three call sites now invoke via `bash`, matching the convention
+already used inside `download-assets.sh`. This means v0.0.35's
+`dev.sh` could not have gotten past line 14 in this tree state.
+
+**How to test.** Delete `frontend/static/icons/*.svg` (keep
+the sprite), run `./dev.sh` — it repairs and boots. Run it
+again with everything present — no download, straight to the
+server. Same gate logic in the Dockerfile build (parse-checked
++ verbatim block dry-run; no Docker in this VM, so no real
+image build). Harness `frontend/tests/download-assets-bike.test.mjs`
+also covers the gate (icon files deleted with the sprite intact
+→ FAIL; favicon.png deleted → FAIL; sprite deleted → FAIL).
+
+### 3. The `bike` failure — yes, it was safe to ignore this time (and it is fixed now)
+
+**What Lock asked.** He pasted the `download-assets.sh`
+output — `FAILED bike (no usable file; icon will be missing
+from the sprite)`, `sprite: 185 symbols, 1 missing`, `sprite:
+KEPT the existing …/icons.svg (186 symbols) — the new assembly
+only had 185 (offline run with no icon files?); re-run when
+online.`, `downloaded: 185 kept: 0 failed: 1`, `WARNING: 1
+icon(s) failed and have no file — re-run when online.`,
+`check-icons: OK — 183 referenced names, 186 manifest entries,
+all present as 186 symbols in the sprite` — and asked "is it
+ok to ignore?"
+
+**Answer: yes, THIS time — and here is exactly why.** The old
+186-symbol sprite was kept (the new assembly only had 185),
+and that kept sprite still contains a `bike` symbol, so
+`check-icons` passed: 183 referenced names, 186 manifest
+entries, all present as 186 symbols. No page could have
+rendered a blank bike icon. BUT it was a time bomb, not a
+false alarm: "bike" **is** referenced — `frontend/src/icons.ts:82`
+lists it in the "Home & nature" icon picker group, which is why
+check-icons counts it among the 183 referenced names. No page
+currently calls `icon("bike")` and no saved item uses it, but
+any user could pick it in the picker — and the next sprite
+rebuild from scratch (no `bike.svg` file) would have dropped
+it, failing check-icons and shipping a blank icon.
+
+**Why the download failed — not transient, not offline.**
+`https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/bike.svg`
+returns a real **HTTP 404**, while `car.svg`, `house.svg`,
+`trash.svg` and `funnel.svg` on the same branch all return
+200. Lucide **renamed** it, it did not remove it: PR #5340,
+commit `4d3cd58` (2026-11-30, "added consistent `person-*`
+icon group") renamed `icons/bike.svg` →
+`icons/person-cycling.svg` on main. The fetched
+`person-cycling.svg` is the same bicycle glyph, redrawn (new
+path data, matching lucide-static v1.85.0's `bike.svg`, which
+still ships under the old name in the release). **No
+manifest/icon-list change was needed** — the manifest id stays
+`bike`, following the existing `home→house` / `trash-2→trash`
+/ `filter→funnel` pattern.
+
+**Why the script said "offline run with no icon files?" when
+it was not offline:** the kept-sprite message *guessed* a cause
+from the symptom (new assembly smaller than old). A single
+upstream 404 has the same symptom as an offline run. That guess
+is removed; the message reports facts only.
+
+**What the script does now (`scripts/download-assets.sh`).**
+- `upstream_name()`: `bike → person-cycling` (with the PR
+  #5340 comment).
+- Retry: `download_with_retry()` — 3 attempts, 1 s / 2 s
+  backoff, **only for transient failures** (no answer, HTTP 429
+  / 5xx). A 4xx fails immediately with a message saying the
+  icon was renamed/removed upstream and to update
+  `upstream_name()`. After 3 icons in a row fail transiently,
+  retries switch off (one attempt each) with a one-time note —
+  otherwise a fully offline run would sleep ~10 minutes
+  (measured 11.9 s for a full offline run: 186 kept, 0 failed,
+  exit 0).
+- The failure warning is now per-icon and says which icon
+  failed + why (HTTP code), **whether it is referenced** (new
+  `is_referenced()` — picker, `icon("…")`, `icons.svg#…`,
+  CopyPasta maps), and **whether the sprite in use contains
+  it**. The misleading "offline run" line is gone (0 occurrences
+  in output). The kept-sprite message now lists exactly which
+  names are missing from the new assembly.
+- The exit code is now honest: the final `check-icons` run fails
+  the script when an icon still has no file, even if the kept
+  sprite covers it.
+- `LUCIDE_BASE_URL` env override for the upstream base (default
+  unchanged; the harness uses it to simulate a missing/renamed
+  icon with no network).
+
+**Evidence.** A real upstream run after the fix: `downloaded:
+186 kept: 0 failed: 0`, sprite 186 symbols, exit 0; `bike.svg`
+now byte-identical to upstream `person-cycling.svg` (sprite
+41,164 bytes, was 41,042 — the redrawn glyph). Favicons deleted
+and re-run → regenerated (ICO 32,038 B, PNG 678 B, valid
+magic). Harness `frontend/tests/download-assets-bike.test.mjs`
+(23 checks): rename mapping, 404 failure (exactly 1 request,
+old sprite kept byte-identical, warning names bike + referenced
++ sprite-covers-it, no "offline run" text, exit 1), transient
+500×2 then 200 (retries, 3 requests, exit 0), and the
+check-icons gate cases.
+
+### 4. CopyPasta status badges move out of the subnav, into the instructions
+
+**What Lock reported.** "the copypasta subnav seems to have
+information, can these be moved to the h2 section instructions
+below instead of being on the subnavbar, for 'Total Size: 0 B /
+Disk: 346 GB available on /root / Live updates on'. This way it
+will fit nicely like the other subnavbars in the webapp pages."
+
+**Fix.** The three badges (`#cp-size-badge` "Total Size: …",
+`#cp-disk-badge` "Disk: … available on …", `#cp-live-badge`
+"Live updates on/off") moved out of `#cp-subnav` into the
+instructions paragraph below it (`p.muted #cp-instructions`,
+`backend/src/apps/copypasta/mod.rs:437-453`), keeping the same
+ids so `copypasta.ts` keeps updating them live — the values
+still update (Total Size grows as notes are added; Disk and
+Live update in place). The subnav is then one row at desktop
+width (43.4 px at 1440 px), shaped like the other webapp
+subnavs. (`frontend/src/styles/pages.css` gains the
+`#cp-instructions .cp-badge` spacing rule.)
+
+**Real bug the move exposed, fixed in the same change.**
+`disk_info` summed `i.size.unwrap_or(0)`, but notes store
+`size: None` — so the JavaScript live update overwrote the
+correct first-paint total with "Total Size: 0 B" on every load.
+It now uses the same `unwrap_or_else(|| content.len())`
+fallback as the page render, so the total is right at first
+paint AND after live updates.
+
+**How to test.** Open `/copypasta` — the subnav has no size /
+disk / live text; the instructions paragraph below it has all
+three with live values. New harness
+`frontend/tests/copypasta-subnav-info.test.mjs` (16 checks:
+strings out of the subnav, in `#cp-instructions`, live values
+— Total Size non-zero after notes, 31.0 B → 46.0 B after a third
+note + reload — subnav one row, search still works).
+
+### 5. Bookmarks top-level pencil aligns right in left-navbar mode — a flexbox lesson
+
+**What Lock reported.** "when i log in as admin, and look at
+the navbar on the left side, i can mouseover items to see the
+pencil, but when i mouseover the toplevel 'Bookmarks' the pencil
+item appears to be centered where everything else the pencil is
+on the right side, can this toplevel pencil be aligned to look
+the same in navbarleft mode? The administrative pencil looks to
+be in the right spot."
+
+**Reproduced first (real headless Chromium).** At the default
+220 px sidebar both header pencils coincidentally sat at x=146
+(the free space was only ~5 px, so the bug hid). Drag the
+sidebar wider to 320 px (`--sidebar-width`, the v0.0.17 drag
+variable) and hover: Bookmarks pencil x=199, Administrative
+x=212, chevron x=277 for both — Bookmarks visibly centred,
+Administrative closer to right only because its longer label
+left less free space. Both pencils' computed `margin-left` was
+~47 px / ~35 px **and** both chevrons' was the same — the free
+space was split in half.
+
+**The mechanism, for Lock (flexbox).** In a flex row, free
+space is shared *equally* between every `margin-left: auto` in
+that row. The pencil had one and the chevron had one, so each
+took half the gap — pencil in the middle, chevron at the right.
+The rule meant to prevent this (`.side-bookmarks-head:has(>
+.nav-edit) > .tree-toggle { margin-left: 0 }`) **lost on
+specificity**: it scores (0,3,0) — three classes — while the
+chevron's `margin-left: auto` rule (`.side-bookmarks
+summary.side-bookmarks-head .tree-toggle`) scores (0,3,1) —
+three classes *plus the `summary` element* — so `auto` won.
+Child rows never had this problem: their link is `flex: 1`, so
+the pencil is the only thing pushing right. The fix
+(`frontend/src/styles/app.css`) prefixes the zero-margin rule
+with the same `.side-bookmarks summary` path → (0,4,1), so it
+finally wins. The Administrative pencil was *not* moved as a
+target; it shifts slightly as a side effect (212→246 at 320 px)
+because it suffered the same split, just less visibly — both
+now sit at the same intended right-aligned spot.
+
+**Measured after (320 px sidebar).** Bookmarks pencil x=246
+right=269, Administrative identical (269), chevron x=277
+(exactly one 8 px flex gap after the pencil), chevron computed
+`margin-left: 0px`, pencil takes all free space (94.4 px /
+69.7 px). At 220 px both are 146/169, unchanged. Child-row
+pencil: right=283, toggle at 286, flush at row edge 308. Top
+mode unchanged (each trigger's pencil sits 2 px left of its
+toggle with the toggle flush at the row edge).
+
+**How to test.** Left navbar, drag the sidebar wide, hover
+Bookmarks and Administrative — both pencils sit at the same
+right spot. New harness
+`frontend/tests/navbar-pencil-align.test.mjs` (21 checks: 320 px
++ 220 px left mode, child row, top mode per-trigger).
+
+### 6. ButtonBoard first in Manage > Pages and sections, by default
+
+**What Lock reported.** "in Manage > Pages and sections, can we
+make button board at the top of the list by default?"
+
+**Decision: the order is stored, not derived.** `apps[].order`
+in the JSON; Manage sorts by it (`admin.rs:1041`), drag+Save
+rewrites it (`update_apps`), homepage/nav follow it
+(`layout.rs:857`). So the change is default-order only:
+- the seed (`backend/seed/admindash4.json`) is reordered +
+  renumbered: ButtonBoard 1, CopyPasta 2, RemoteShell 3,
+  Message Board 4, Widgets 5, Kanban 6, Links 7, DNS/DHCP
+  Cleaner 8 (visibilities untouched);
+- `default_apps()` in `backend/src/store.rs` (the fallback for
+  a file with no apps) gains the previously-missing ButtonBoard
+  row first (order 1, visibility matching the seed) and
+  renumbers the rest 2–8;
+- the two migration steps that re-add a *missing* ButtonBoard
+  row (v10→v11, v11→v12 in `backend/src/schema.rs`) now use
+  order **0** instead of 7: a re-added row has no saved order to
+  keep, and 0 sorts strictly first without tying with (or
+  touching) any other row's 1-based order.
+
+**Existing installs keep their saved order** — no step re-sorts
+a live file. Only a fresh boot (or a file with no apps row)
+shows ButtonBoard first.
+
+**How to test.** Fresh boot → the Pages and sections list
+reads `[buttonboard, copypasta, remoteshell, board, widgets,
+kanban, links, dns-dhcp-cleaner]`; drag it into a shuffled order
+and save → the shuffled order sticks exactly after reload, in
+both the table and the stored file. New harness
+`frontend/tests/pages-sections-order.test.mjs` (8 checks).
+
+### 7. ButtonBoard secrets show in red
+
+**What Lock reported.** "when you open a buttonboard the
+'secret' is shown when logged in nicely but can you make the
+text color of the secrets to show in red."
+
+**Fix.** One rule, `frontend/src/styles/panels.css:688`:
+`.bb-row-secret { color: var(--text) }` →
+`color: var(--bad)` — the theme's danger red, so it reads on
+both themes. That is the only ButtonBoard secret rendering
+(inline JS in `buttonboard/mod.rs:922`; there is no
+`frontend/src/apps/buttonboard.ts` — rendering is backend
+inline + the `app.ts` Tag Editor). Deliberately **not**
+changed: `code.secret` in search results and the Links page —
+different surfaces, not ButtonBoard. Anonymous visitors still
+see only the 🔑 key icon, never the secret.
+
+**Measured.** Before: secret colour `rgb(232,234,238)` dark /
+`rgb(27,31,39)` light (plain text). After: `rgb(255,107,107)`
+dark / `rgb(214,59,59)` light. New harness
+`frontend/tests/buttonboard-secret-red.test.mjs` (11 checks:
+anon leaks nothing; logged in, every visible secret red in
+both themes).
+
+### 8. Home ButtonBoard defaults to the full board, in navbar order
+
+**What Lock reported.** "if the buttonboard is enabled for the
+full screen, i want it to default to 'Open Full board', instead
+of having to click a icon to show it. Make sure the order of the
+buttons matches the same order shown in the navbar so it is
+easier to associate what to click. I dont want to click a button
+then navigate to the buttonboard page, but rather the behaviour
+of the buttonboard page to be when it is on the home screen."
+
+**What was actually wrong — the setting already existed.**
+`site.buttonboard_open_full_default` has existed since v0.0.27
+§7 and **already defaults ON** (`model.rs` uses
+`#[serde(default = "default_true")]`, and the seed ships
+without the field, so a fresh install loads ON). No default flip
+was needed. What was actually wrong with ON, reproduced in
+headless Chromium (seed + homepage enabled + 8 extra Bookmarks
++ 2 extra admin leaves): home showed a 12/6 main grid plus an
+*open* `<details>` ("Show all (6 more)") holding the rest — so
+a 13th Bookmark rendered **after** the Administrative tiles,
+not in navbar order; and the whole Administrative tree was
+missing, because every seed admin top-level node is a folder
+and `home_bb_tile(admin)` rendered no tile for folders (0 admin
+tiles from seed data).
+
+**Fix (`backend/src/apps/buttonboard/mod.rs`).**
+`home_bb_tile(admin)`: folders now render a tile linking to
+`/buttonboard` (same as Bookmarks folders) instead of nothing.
+`home_buttonboard_panel`: the lists are filtered to
+non-dividers with `in_navbar` (the navbar's own filter) in
+navbar order (Bookmarks → Administrative → clones, stored
+order). With the setting ON (default): one `.bb-grid` with
+every tile, no `<details>`, no click — the home board *is* the
+full board, in place. With it OFF: the unchanged subset (12/6
++ closed `details.bb-home-more` "Show all (N more)"), so the
+collapsed state stays reachable via the Manage checkbox. The
+"Open full board" link is kept and live — it navigates to
+`/buttonboard` (folder drilling + Tag Editor live there);
+nothing dead was left behind. The Manage label (`admin.rs:875`)
+and the `model.rs` doc comment were reworded to match (full
+board in navbar order; uncheck → subset view).
+
+**Known tension, decided.** With the seed's `autosort=true`,
+the `/buttonboard` **page** sorts tiles alphabetically, while
+the navbar and the home full board use stored tree order. The
+harness asserts navbar/stored order, as Lock specified ("must
+match the navbar's order, from the tree order"). OFF-mode
+expanded order is still the legacy split (main grid, then
+details grid), so it is not navbar order when expanded — the
+harness asserts the tile *set* there, exact order only for the
+ON default view. Anonymous has one edge: the "Server time"
+widget tile shows on the home board but the widget is hidden
+from the anonymous navbar (Widgets `navbar_anon=false`), so an
+anonymous exact-match comparison would differ by that one tile
+(the harness asserts exact order logged in only).
+
+**Measured.** ON, no click: home tiles == navbar top-level
+order == stored tree order exactly (23 tiles; early admin leaf
+at index 16, after all 15 Bookmarks); no `details.bb-home-more`.
+OFF (second boot): Extra F/G/H hidden, closed "Show all (5
+more)", expanding it reveals them. New harness
+`frontend/tests/buttonboard-fullscreen-default.test.mjs`
+(16 checks).
+
+### 9. Every webapp-page toggle now sticks in localStorage
+
+**What Lock reported.** "i noticed that for when you add the
+message board to the homescreen, then click the single line on,
+or change perpage from 20 to something else, and click refresh
+it gets lost, ALL these toggles need to be in localstorage so
+that a user if he changes a setting, the behaviour sticks on his
+browser. Check this FOR ALL THE WEBAPP PAGES so that if they are
+not logged in, at least the toggle."
+
+**Root cause of the reported case: the board view was written
+but never read.** `saveBoardPrefs` (`frontend/src/app.ts`) has
+written `eu_board_single` / `eu_board_size` / `eu_board_sort`
+to localStorage on every change since v3.2, but nothing ever
+READ them back: the server renders the panel from its own
+defaults for anonymous visitors (there are no server prefs
+without a login), so a refresh silently reset single-line /
+per-page / sort to the defaults. The fix is
+`restoreBoardViewPrefs()` (app.ts): on load, an anonymous
+visitor's saved view is applied to the controls first (so the
+page never flashes the old values — the toggle button's
+`aria-pressed` + `dataset.boardSingle` + label, the two selects,
+with a stale size falling back to the rendered one when the
+select does not offer it) and the list is re-fetched in that
+view. Logged-in users skip it entirely: the server renders
+THEIR saved prefs (`POST /prefs/board`), so the server wins for
+them and localStorage never fights it.
+
+**The full audit — every toggle/setting on every webapp page,
+and what its persistence is now.** Precedence rule for the
+whole table: **logged in → the server value wins** (server
+prefs, or a site setting rendered by the server);
+**anonymous → localStorage wins** (the browser remembers it).
+A `*` marks a control this round changed.
+
+| Page | Control | Persistence now |
+|---|---|---|
+| Message Board | Single-line toggle * | anon: `eu_board_single`, restored on load; logged in: server prefs (`/prefs/board`) |
+| Message Board | Per-page select (5–300, All) * | anon: `eu_board_size`, restored on load; logged in: server prefs |
+| Message Board | Sort select (newest/oldest/alphabetical/attachment) * | anon: `eu_board_sort`, restored on load; logged in: server prefs |
+| Message Board | Search filter open/text | NOT persisted, by design: closing the row clears the filter (v0.0.13) — a hidden filter that still filters would be a trap |
+| Widgets | Search text * | `ad4_widget_search`, restored + re-applied on load; Esc clears it and the saved value |
+| Kanban | Search text * | `ad4_kb_search`, restored + re-applied on load; Esc clears it and the saved value |
+| CopyPasta | Grid/list view | already `cp_view` (localStorage) — unchanged |
+| CopyPasta | Preview show/hide | already `cp_preview` (localStorage) — unchanged |
+| CopyPasta | All/Files/Notes filter * | `cp_filter`, restored on load (button label + active menu option + list) |
+| CopyPasta | Search text (popover) | NOT persisted, by design: Esc clears it, and a restored query would filter the list with the popover closed and no visible search box — confusing |
+| RemoteShell | Mode ssh/powershell | already `admindash4.remoteshell.mode` (localStorage) — unchanged |
+| RemoteShell | #tag filter text * | `ad4_rs_tag_filter`, restored on load (value + `input` event, so the collapsed sections open and the list filters) |
+| RemoteShell | Saved/host picker, script checkbox, wizard fields | NOT persisted: form inputs for a run, not view settings |
+| DNS/DHCP Cleaner | Per-step result filter text | NOT persisted: transient table filters, cleared on reload like any search box |
+| DNS/DHCP Cleaner | Reviewed checkboxes | already server-persisted (`mark_reviewed`) — unchanged |
+| DNS/DHCP Cleaner | Active site, connection settings | already server config — unchanged |
+| ButtonBoard | Autosort switch | already a server site setting (`site.autosort`) — unchanged, renders for everyone |
+| ButtonBoard | Full-board default | already a server site setting (`site.buttonboard_open_full_default`) — unchanged (§8) |
+| Links | — | no toggles on the page |
+| Global search | Query / frequency / recents | already `eu_last_query` + `eu_freq` + `eu_recent` (localStorage) — unchanged |
+| Home panels | Panel order | already server-side (drag, logged in) — anonymous visitors cannot reorder |
+| Nav / sidebar | Position, collapsed, width, scroll, open trees | already `ad4_nav_position`, `eu_sidebar_collapsed`, `eu_sidebar_width`, `eu_sidebar_scroll`, `eu_sidebar_open` (localStorage) — unchanged |
+| Theme | Theme picker | already `eu_theme` (cookie, then localStorage) — unchanged |
+
+**How to test.** Anonymous: on home, turn single-line off,
+set 50 per page, sort oldest, refresh — all three still
+applied. Logged in as admin: set single-line off + 10 per page,
+refresh — still applied via the server prefs. Same set →
+refresh check for the Widgets search, the Kanban search, the
+RemoteShell #tag filter, and the CopyPasta Files filter. New
+harness `frontend/tests/localstorage-toggles.test.mjs`
+(22 checks: board anon + logged in, widgets, kanban,
+remoteshell, copypasta filter — the CopyPasta part pre-seeds
+one file + one note, since the seed ships zero items).
+
+### 10. The cleaner page really requires a login now — and unknown URLs go home (Axum `fallback`, explained)
+
+**What Lock reported.** "i noticed that the
+http://webserver01:9999/dns-dhcp-cleaner did not redirect to a
+login, if the user navigates to this, it requires the same
+behaviour to go to login screen first with a toast like some
+other pages in the app. Also if they go to /somepagatdoesntexist
+it should redirect to just /, i couldnt remember how to do this
+in axum."
+
+**Reproduced first — and the hole was narrower than it looked.**
+On a fresh seed, anonymous `GET /dns-dhcp-cleaner` ALREADY
+303s to `/?denied=dns-dhcp-cleaner&reason=login&why=master`.
+With the master ON and the cleaner on for logged-in users it
+also 303s. The hole needed one more ingredient: an admin who
+ticked **Homepage** (or navbar_anon) for the cleaner. Then
+`page_gate` (`backend/src/apps/dnsdhcp/mod.rs`) only asked the
+visibility row — `reachable_for(anon)` came back true, every
+gate passed, and the page **served to an anonymous visitor**,
+with its step-3 writer, despite the doc comment on
+`dns_dhcp_cleaner_page` promising anonymous visitors "never
+the page". That is the state Lock hit.
+
+**Fix (a): an explicit login check in `page_gate`, after the
+master check and before the visibility checks.** Anonymous
+visitors now always get the 303 to the login flow
+(`/?denied=dns-dhcp-cleaner&reason=login`, toast "You tried to
+access DNS/DHCP Cleaner, but it requires a login" + login
+modal), no matter which boxes an admin ticked. The check keeps
+the `why` slug of the gate that would have fired (apps /
+ad-switch / own-switch, in the same order as the gate) — the
+home page still shows the generic login toast for
+reason=login, but the `why` rides along in the URL for
+diagnosis, and the contract the Playwright cleaner-gates spec
+pins ("anon always gets reason=login WITH the why of the gate
+that fired") is kept. Only when every gate would pass (the
+homepage-ticked hole itself) is there no `why` — the blocker
+then is the login, and nothing else. Logged-in + master-off
+still gets the hidden-app redirect with the why=master toast
+(regression-checked). The API gate already required login and
+is unchanged.
+
+**Fix (b): unknown routes redirect home — the Axum way, for
+Lock.** Axum's `Router` has a method called `.fallback()`: it
+registers ONE handler that runs only when NO route matched the
+path at all. It must be added to the router AFTER all the real
+routes — a fallback is a catch-all, so anything registered
+after it would never be reached; Axum matches routes in
+registration order and the fallback is the last resort. In
+`backend/src/main.rs` the new `unknown_route` handler answers
+303 to `/` for page URLs (a mistyped
+`/somepagatdoesntexist` lands on home instead of a dead 404
+page), but `/api/*` keeps a real 404 with a text body — a
+`fetch` client needs a status it can branch on, not a redirect
+to an HTML page. `/static/*` and `/uploads/*` never reach this
+handler at all: their `nest_service` matched the prefix first
+and ServeDir answers its own 404. (A path that matches a route
+with the wrong method — e.g. POST to a GET-only page — still
+gets Axum's 405, not the fallback; the fallback only fires when
+no route matches the path.)
+
+**A mistake caught by the tests, honestly.** The first version
+of the login check dropped the `why` for anonymous visitors
+entirely — and the Playwright suite caught it: 3 failures in
+`cleaner-gates.spec.ts` (anon + apps all off, AD switch off,
+own switch off all expect their `why`). The fix above
+preserves the `why`, and the suite is green again (87/87).
+
+**How to test.** Logged out, open `/dns-dhcp-cleaner` — home
+with the login toast + login modal. Logged out, open
+`/somepagatdoesntexist` — home, no toast, no modal. Logged in
+as admin with the master off, open `/dns-dhcp-cleaner` — home
+with the "turn on Active Directory / DNS tools" toast, no
+modal. `curl /api/nonexistent` → 404; `curl
+/static/nonexistent.svg` → 404. Rust test
+`cleaner_requires_login_even_when_homepage_ticked_and_unknown_routes_redirect_home`
+(drives the real router with tower oneshot) + new harness
+`frontend/tests/cleaner-login-redirect.test.mjs` (23 checks:
+fresh seed + the master-on/homepage-ticked hole state, fetch
+and browser landings).
+
+## Verification (v0.0.36, parent-measured)
+
+- `cargo test`: **264 pass** (48 lib + 202 bin + 7 migrator +
+  7 migrator-compat), 0 warnings. `cargo build --bins` clean.
+  (Bin is 202, not the 201 recorded for v0.0.35 — the +1 is the
+  new item-10 router test.)
+- Frontend: `npm install` + `npm run build` + `npm run
+  typecheck` clean. app.js 88,116; dnsdhcp.js 40,091;
+  editor.js 335,460.
+- Node harnesses: **107 files, all pass**. New: 10
+  manage-greyed-toast, 21 navbar-pencil-align, 8
+  pages-sections-order, 23 download-assets-bike, 16
+  copypasta-subnav-info, 11 buttonboard-secret-red, 16
+  buttonboard-fullscreen-default, 23 cleaner-login-redirect, 22
+  localstorage-toggles. (The parallel batch run showed 5
+  failures — browser-v008, buttonboard-modal,
+  cleaner-fetch-nulls, v015-search, v015-editor — all re-run
+  alone and green: fixed-port collisions from running 6 at a
+  time, plus two harnesses that must run from `frontend/`; the
+  cleaner-fetch-nulls failure was a parallel-load flake, green
+  alone twice.)
+- Playwright: **87/87** (35 admin + 5 editor + 47 public).
+- Dev server (PORT=9999, temp DATA_DIR, `AD4_CLEANER_FAKE_WINRM=1`):
+  `/` 200, `/board` `/widgets` `/links` `/kanban` `/help`
+  `/copypasta` `/buttonboard` `/admin/tree` `/api/search-index`
+  200 logged in; `/dns-dhcp-cleaner` 200 logged in with all four
+  gates on, 303 + toast logged out; `/somepagatdoesntexist` →
+  303 to `/`; fetch DNS 200 (8 A, 9 PTR), fetch DHCP 200
+  (6 reservations, 6 leases), step 1 200; suggestions Excel 200
+  (6,883 B), backup Excel 200 (9,303 B); live schema 22.
+- `dev.sh` asset gate verified live both ways: icons present →
+  0 mentions of download-assets, mtimes unchanged; icons
+  deleted → check fails, download runs (186/186, 0 failed),
+  check passes, server boots.
+- Migrator (built binary): seed v11 → v22 (11 steps), current
+  → no-op exit 0, malformed → exit 1 + untouched, newer → exit 2,
+  unknown field preserved.
+- Backup → restore byte-identical at v22 (sha256) after a real
+  mutation (site title changed, then restored from a fresh
+  backup). (One earlier attempt restored the wrong backup — an
+  older auto-backup, not the fresh one — and mismatched; that
+  was the test's mistake, not the restore's: the fresh-backup
+  round-trip matches exactly.)
+- `scripts/download-assets.sh` + `scripts/check-icons.sh` pass
+  (real upstream run: 186/186, exit 0). `docker-compose.yml`
+  parses OK and still defaults `RUST_LOG: debug`.
+- Zip: `admindash4-v0.0.36-full.zip`, `zip -T` OK; forbidden
+  greps 0 matches — the check covers the seven infrastructure
+  hostnames/domains from Lock's pasted logs plus the IP from his
+  v0.0.31 server log. (The strings themselves are deliberately
+  NOT printed in this changelog, or in any shipped file: listing
+  them here would put them in the zip and fail the check. They
+  live in the agent's memory, not in the shipped tree.)
+  Packaging catch, honestly: the first zip attempt leaked the
+  tree's own runtime `data/admindash4.json` (written by a
+  `dev.sh` verification run) — the exclusion `*/data/*` only
+  matches a `data/` below another directory, not the top-level
+  one. Fixed with an explicit `data/*` exclusion and the runtime
+  file removed; the shipped zip has 0 `data/` entries. 2,214
+  entries, ~4.1 MB; the only exclusions vs the tree are
+  `target/`, `node_modules/`, `dist/`, `data/`, `.git`,
+  `id_rsa`, `__pycache__`, the Playwright `.auth` states,
+  `test-results`, `server.pid`, and the 186 downloadable icon
+  SVGs (re-downloaded by `download-assets.sh`).
+  `data/`, `.git`, `id_rsa`, `__pycache__`, no smoke-test data
+  dirs, no `server.pid`, no `.auth` states, no `test-results`,
+  no stray log files.
+
+## Not verified in a real browser
+
+- The greyed-checkbox toast and the pencil positions by eye in
+  Lock's Brave at his own sidebar width/font settings (measured
+  in headless Chromium at 220 px and 320 px); keyboard-only users
+  cannot focus a disabled checkbox, so there is no keyboard path
+  to the toast (the note text beside the row already says the
+  same thing in words).
+- The toggles felt by hand (set → refresh → still applied) on
+  Lock's own browser, and the `dev.sh` repair path on his own
+  machine (verified here with the icons deleted and present).
+- The login redirect in his real browser (verified here in
+  headless Chromium + fetch, anon and logged in, master on and
+  off).
+- The bike glyph redraw seen by eye (old vs new path data differ
+  slightly; same bicycle). No Firefox in the VM. No Docker in
+  the VM — the Dockerfile asset gate is parse-checked + dry-run
+  only, no real image build.
+- The standing list from before (carried over): live-AD cleaner
+  steps on Lock's real servers, the 400-record runspace ping,
+  Excel files opened in real Excel/LibreOffice, the tab favicon
+  in his real Brave profile, a real JP Mac keyboard for ¥,
+  master-off `POST /admin/ad` save path (code inspection only),
+  editor same-context re-login quirk, physical mouse/keyboard
+  kanban drags, popup-blocker behaviour, physical `c`, editor at
+  narrow widths, users-table staleness after delete-from-edit-modal
+  (known, left alone), CopyPasta subnav at Lock's real widths,
+  RemoteShell tag toggle felt by hand, cleaner checkbox state on
+  Lock's own install (his saved value stays if he ever saved it
+  checked), two-computer SSE test, Docker build, nginx CNAMEs, AD
+  login.
+# Changelog — admindash4
+
+## v0.0.35 — 2026-12-01
+
+Built from the v0.0.34 tree. Three items: the CopyPasta
+subnav is one row again (the search is a popover, not a
+row); the RemoteShell #tag filter is a toggle filter, and
+Enter closes it and scrolls to the results; and the cleaner
+"Use the AD service account" box is unchecked by default.
+NOTE on the version number: Lock's message asked for a
+"v0.0.34-full" zip again, but v0.0.34 was already delivered
+— this round is **v0.0.35**, the next version. Schema **v22
+(unchanged — no new step)**; seed ships v11 and migrates on
+boot. **263 cargo tests pass** (48 lib + 201 bin +
+7 migrator bin + 7 migrator-compat). Node harnesses: **98
+files, all pass** (was 95; 3 new). Playwright:
+**87 tests, all pass** (35 admin + 5 editor + 47 public;
+0 skipped). Home page 155,100 bytes logged in / 93,553 anon
+(fresh seed, raw HTML via curl);
+app.js 87,096 (was 86,199 — the tag-filter options and the
+popover); dnsdhcp.js 40,091 (was 40,111); editor.js
+335,460 (unchanged).
+
+### 1. CopyPasta subnav is one row again — the search was a row even when "closed"
+
+**What Lock reported.** "Copypasta > the subnav has a
+search notes and files... can this just be a magnifying
+search icon next to the trash icon instead so that the
+subnav is only 1 row, its becoming 2 rows..."
+
+**Reproduced first (real headless Chromium).** On
+v0.0.34, `/copypasta`'s `#cp-subnav` measured 82.3 px tall
+with its children on TWO distinct rows at 1440 px — with
+the search CLOSED — and 117.3 px / 3 rows at 360 px with
+the search open.
+
+**Root cause: author CSS beats `[hidden]`.** v0.0.34 gave
+`#cp-search-wrap` `display: flex` with `flex: 1 1 100%`
+inside the subnav (`frontend/src/styles/app.css:1828`),
+and an author stylesheet's `display` beats the user-agent
+stylesheet's `[hidden] { display: none }` — so the wrap
+was ALWAYS a visible full-width second row even when
+"closed". (Same disease family as v0.0.31's Choose File
+rows: a CSS `display` rule silently defeating `[hidden]`.)
+
+**Fix: the search is a popover, not a row.** The
+magnifier now sits right after the trash icon
+(`#cp-delete-all-btn`, DOM order help, delete-all,
+**search**, view, Copy Recent, New Item), and
+`#cp-search-wrap` lives inside the button's
+`.cp-nav-group` (`position: relative`) as an
+absolutely-positioned panel (`top: calc(100% + 6px);
+right: 0; width: min(420px, calc(100vw - 16px))`) with
+surface background, border, radius and shadow, so it
+overlays the content below and never pushes or wraps the
+subnav; plus a `#cp-search-wrap[hidden] { display: none; }`
+reinforcement so hidden actually hides. Clicking outside
+the panel now closes it (document `mousedown`, like the
+filter dropdown). All v0.0.34 search behaviour is
+unchanged: typing filters in place (title + preview +
+filename, composed with the All/Files/Notes filter), count
+text, Enter jumps to the first match (scroll + select +
+2.5 s highlight), Esc clears + closes + refocuses the
+icon, no `/` shortcut. Measured after: **43.4 px, 1 row**
+at 1440 px with search closed AND open (the panel's top
+sits below the subnav and `#cp-list` does not move when it
+opens).
+
+**Integration catch: `.after()` broke the Node harnesses.**
+The first version placed the button with
+`deleteAllBtn.after(cpSearchBtn)` — fine in a real
+browser, but three CopyPasta harnesses
+(`copypasta-keys`, `copypasta-paste-focus`,
+`copypasta-upload`) eval the built bundle against a
+minimal fake DOM whose elements have no `.after`, so the
+whole bundle threw `TypeError: y.after is not a
+function` at load and all three failed. The fix uses the
+older `insertBefore` API instead
+(`deleteAllBtn.parentElement.insertBefore(cpSearchBtn,
+deleteAllBtn.nextSibling)`, with the old help-button
+fallback) — same placement in a real browser, and the
+fake DOM's `?.` chain just no-ops there. All three
+harnesses pass again (38/38, 35/35, 45/45).
+
+**Known limit (honest): at ~360 px the two button groups
+themselves still wrap.** The page is `nav-left` there
+with a 64 px rail, so the content column is only ~215 px
+wide while the two `.cp-nav-group` blocks need ~957 px —
+the page already scrolls horizontally there in v0.0.34.
+The search no longer adds a row (identical row count and
+height closed vs open: 78.4 px / 2 rows), but a literal
+one-row subnav at that width needs a separate narrow-width
+redesign (hiding badges/buttons or a horizontally
+scrolling subnav) — out of scope here, and it would
+change product behaviour Lock did not ask for. Same note
+is documented in the harness header. Related: at 360 px
+the right-anchored popover (344 px wide) extends past the
+viewport's right edge; it is reachable via the page's
+existing horizontal scroll, same as the overflowing
+subnav groups.
+
+**How to test.** Open `/copypasta` at 1440 px — the
+subnav is one row (43 px) with search closed and open,
+and the content below does not move when the panel opens.
+New harness
+`frontend/tests/copypasta-subnav-one-row.test.mjs`
+(20 checks); `copypasta-search.test.mjs` still green
+(9/9).
+
+### 2. RemoteShell #tag filter: toggle + Enter
+
+**What Lock reported.** "The remoteshell page has a
+filter by tags, make it so that when you press enter it
+closes and scrolls to the results that have the tags,
+make the filter click be a toggle so if you click once
+it added #windows but if you click windows again, it
+removes the filter of #windows for example."
+
+**Design.** Both behaviours are opt-in options on the
+ONE shared helper (`attachTagAutocomplete`, app.ts), so
+no other tag site changes:
+- `opts.toggle` — picking a tag that is already a token
+  in the input REMOVES it instead of adding it (then
+  dispatches `input`, so the filter re-runs at once).
+  Tags already on read as `active` +
+  `aria-pressed="true"` in the suggestion list, reusing
+  the existing active style, and a keyboard pick of a
+  highlighted active tag toggles it off too. Design
+  decision: the toggle-off removes the existing token
+  *and* the half-typed fragment under the caret, so the
+  tag is gone entirely instead of leaving a stale "win"
+  behind. Toggling the last tag off leaves an empty
+  value, which restores the full list.
+- `opts.onEnter` — Enter with no option highlighted
+  closes the suggestion box FIRST, then calls the
+  callback, whether the box was open or already closed.
+  Enter with a highlighted option still picks it first;
+  Tab and Esc are unchanged.
+
+Wired only to the RemoteShell filter:
+`{ format: "hash", separator: " ", getTags: rsTagPool,
+toggle: true, onEnter: scrollToFirstVisibleResult }`.
+The Enter handler opens the two collapsed `<details>`
+(`rs-details-hosts`, `rs-details-commands`) if closed,
+finds the first non-hidden `.rs-item`, and
+`scrollIntoView({ behavior: "smooth", block: "center" })`;
+if nothing is visible it does nothing, and focus stays
+in the filter input. The three RemoteShell entry fields
+(`rs-host-tags`, `rs-host-group-tags`, `rs-cmd-tags`)
+keep plain add behaviour — picking the same tag twice
+never removes it there — as do Kanban, Manage node, My
+Bookmarks and the ButtonBoard Tag Editor.
+
+**One note for the record:** after any pick, the
+dropdown re-opens showing all tags — that is pre-existing
+v0.0.34 behaviour (the dispatched `input` event
+re-renders it) at every site, not something this change
+introduced; the harness asserts around it rather than
+changing it.
+
+**How to test.** `node
+frontend/tests/remoteshell-tag-toggle.test.mjs`
+(19 checks) and `node
+frontend/tests/tag-autocomplete.test.mjs` (28 checks,
+unchanged); by hand, open `/remoteshell` logged in,
+type "win" in the filter, click `#Windows`, click it
+again, then type "win" and press Enter.
+
+### 3. Cleaner AD service account is now opt-in (unchecked by default)
+
+**What Lock reported.** "The dns-dhcp-cleaner, i want
+this NOT to be checkmarked by default 'Use the AD service
+account from /admin/ad (default)'."
+
+**The change.** `creds.use_ad_service_account` defaults
+to `false`: a fresh install (and any data file that never
+saved credentials) now uses the cleaner's own typed
+username/password, and the "Use the AD service account
+from /admin/ad" box starts unchecked in both places it
+is rendered (Step 0 · Connect and Settings — both read
+the same saved setting). Checking the box still reuses
+the AdFile username/password from `/admin/ad` exactly as
+before. The "(default)" in the label is dropped too —
+it is no longer the default.
+
+**Migration: no schema change, no new step, and no
+stored value is ever rewritten** — an install that
+explicitly saved `use_ad_service_account: true` keeps it
+checked; only the default for absent data changed. Two
+places carry the default, and both had to change or the
+fresh-boot result was unreachable: the `DnsDhcpCreds`
+serde/`Default` default (`backend/src/model.rs`) and the
+value the v16→v17 step inserts for a fresh cleaner
+section (`backend/src/schema.rs:1149`, via
+`or_insert_with` — it only ever fills a section that
+does not exist yet). Verified in real headless Chromium
+against the fake-WinRM executor: fresh boot → both boxes
+unchecked, API `false`; a v0.0.34-style data file with
+the `creds` key deleted → unchecked in both places;
+a v0.0.34-style data file with
+`creds.use_ad_service_account: true` explicitly saved →
+STAYS checked in both places, API still `true`. The
+save path needed no change: the frontend sends
+`use_ad_service_account` as an explicit boolean, so an
+unchecked box persists `false`.
+
+**The Test button still fails closed, both ways.**
+Unchecked + empty creds → 400 "Username is empty — enter
+it in Step 0 · Connect", never mentioning the service
+account, no crash, no silent fallback. Checked + a saved
+AD service account → OK (200, empty override fields —
+proof the service-account path was used).
+
+**How to test.** Fresh boot → both boxes unchecked;
+delete the `creds` key from `data/admindash4.json` and
+reboot → unchecked; set
+`creds.use_ad_service_account: true` and reboot → stays
+checked; Test with the box unchecked and empty creds →
+400; Test with the box checked and a saved AD service
+account → OK. New harness:
+`frontend/tests/cleaner-ad-account-default.test.mjs`
+(19 checks).
+
+### Verification (parent, independent of the builders)
+
+- **Cargo:** 263 pass, 0 fail, 0 warnings (48 lib + 201 bin
+  + 7 migrator bin + 7 migrator-compat). `cargo build
+  --bins` OK (migrator included).
+- **Frontend:** `npm install` + `npm run build` + `npm run
+  typecheck` clean. Bundles: app.js 87,096 (was 86,199),
+  dnsdhcp.js 40,091 (was 40,111), editor.js 335,460
+  (unchanged).
+- **Node harnesses: 98 files, all pass.** The first full
+  run showed 7 failures; all 7 were integration fallout,
+  not product regressions, and each is fixed with its
+  cause on the record: the three CopyPasta harnesses
+  (`copypasta-keys` 38/38, `copypasta-paste-focus` 35/35,
+  `copypasta-upload` 45/45) failed on the new
+  `.after()` call against their fake DOM — fixed by
+  `insertBefore` (§1 above); `dnsdhcp-cleaner-mininav`
+  (61 checks) failed 3 checks because Fetch now starts
+  disabled under the new AD default — the harness checks
+  the AD box first and asserts the disabled start state;
+  `manage-ad-checkbox` (15 checks) timed out waiting for
+  the old "(default)" label text — updated to the new
+  label; `cleaner-recursive-fetch` (54 checks) asserted
+  the Excel Summary app version "0.0.34" — updated to
+  "0.0.35"; `tree-rename-clone` passed alone (parallel
+  flakiness). A second full run misclassified 36 files
+  (the runner only recognised two success-line formats
+  and most harnesses print "X: all passed"); re-running
+  those 36 with FAIL-marker + exit-code classification
+  passed 36/36 except `board-drag-browser`, which failed
+  once on a `Failed to fetch` inside the page under
+  four-way parallel load and passes alone (7/7) — also
+  parallel flakiness. New harnesses: subnav 20/20, tag
+  toggle 19/19, AD default 19/19.
+- **Playwright: 87 passed, 0 failed** (35 admin + 5 editor
+  + 47 public, 0 skipped). The first run failed 2:
+  `cleaner-flow.spec.ts` "Fetch DNS unlocks step 1" and
+  "Fetch DHCP unlocks the step-3 dry-run" — the Fetch
+  buttons are disabled on a fresh install under the new AD
+  default, so the spec now checks `#ddc-c-use-ad` first
+  and asserts the disabled start state; full re-run 87/87.
+- **Dev-server smoke** (PORT=9999, temp DATA_DIR,
+  `RUST_LOG=debug`, fake WinRM, multi-zone fixture): `/`
+  200, `/board` `/widgets` `/links` `/kanban` `/help`
+  `/copypasta` (subnav one row) `/buttonboard`
+  `/admin/tree` `/api/search-index` 200;
+  `/dns-dhcp-cleaner` 200 logged in with all four gates
+  on; cleaner checkbox unchecked on a fresh boot; fetch
+  DNS 200 (13 A 8/3/2, 11 PTR), fetch DHCP 200 (7/7),
+  step 1 ping done findings=1; suggestions Excel 200
+  (6,882 B), backup Excel 200 (9,638 B); live schema 22.
+  Login POST 303. Home measured on the fresh seed via
+  curl (raw HTML): 155,100 bytes logged in / 93,553 anon
+  — the v0.0.34 header figures (154,797 / 93,250)
+  reproduce within a few hundred bytes, so there is no
+  home-page regression in v0.0.35. (An earlier draft of
+  this entry quoted 97,849 / 36,302; that measurement did
+  not reproduce — re-measured from the extracted zip with
+  a fresh seed (trees 23/23, schema 22), the figures are
+  155,100 / 93,553, byte-identical to the working-tree
+  build.)
+- **Migrator** (built binary): seed v11 → v22 (dry-run
+  lists steps; real run + `.bak-` backup); current v22 →
+  no-op exit 0; newer v99 → exit 2 refusal; malformed →
+  exit 1 + file untouched; unknown fields preserved;
+  backup→restore byte-identical at v22 (sha256
+  006e860bef392cdc before and after).
+- **Import scripts:** `import_admindash3.py` dry-run
+  against the canonical source: 0 groups added, 7 merged;
+  0 entries added, 15 updated, 1 unchanged; tags 6.
+  `import_eudashboard.py` canonical seed: tree 23,
+  admin_bookmarks 0, posts 1, widgets 2, kanban 3, users 4
+  (admin, editor, sas, bob), domain_users 1, tags 6,
+  apps 8.
+- **Scripts & hygiene:** `check-icons.sh` OK (183
+  referenced, 186 manifest); `download-assets.sh` exit 0
+  (185 downloaded, 1 kept, 0 failed);
+  `docker-compose.yml` parses, `RUST_LOG: debug`.
+- **Zip:** `admindash4-v0.0.35-full.zip`, 2,205 entries,
+  4,078,895 bytes, `zip -T` OK. Completeness diff vs the
+  tree: the only exclusion is the two Playwright `.auth`
+  session files (never ship session state); the 186
+  Lucide SVGs are excluded as in v0.0.34 (re-downloaded
+  by `download-assets.sh`) and the stale
+  `frontend/harness-run.log` is excluded. Zip greps:
+  **0 matches** for all seven forbidden live hostnames,
+  and 0 for the IP from Lock's pasted v0.0.31 log. Seed
+  counts in the extracted zip: schema v11, 16 keys, trees
+  23/23, admin_bookmarks 0, users admin/editor/sas,
+  domain_users 1 (bob), posts 1, widgets 3, apps 8, tags
+  6, kanban 3 cols/4 cards, copypasta 0, RemoteShell 2
+  groups/8 commands/0 jobs. "alice" appears only where
+  v0.0.33 already had it (migration code/tests, legacy
+  seed reference, `CORP\alice` doc examples, test
+  fixtures — never as a live user), identical footprint
+  to v0.0.34. Extracted-zip from-scratch build
+  (under `~/workspace`, not /tmp): cargo build 3m 00s,
+  cargo test 263, `cargo build --bins`, npm install +
+  build + typecheck clean.
+
+### Not verified in a real browser
+
+The CopyPasta subnav at Lock's real widths (the 360 px
+limit above is measured, not felt); the RemoteShell tag
+toggle felt by hand (click twice, Enter scroll); the
+checkbox state on Lock's own install (his data file
+already has a saved value — if he ever saved it checked,
+it stays checked, and only a fresh/never-saved install
+shows unchecked); real JP Mac keyboard for ¥; master-off
+POST /admin/ad save path (code inspection only); editor
+same-context re-login quirk; live AD steps for the
+cleaner Step 0 flow; physical mouse/keyboard kanban
+drags; popup-blocker behaviour; physical `c`; editor at
+narrow widths; users-table staleness after
+delete-from-edit-modal (known, left alone); plus the
+standing list (tab favicon in Lock's real Brave profile,
+Firefox, live-AD 400-record ping chunking, suggestions
+and backup Excel opened in real Excel/LibreOffice,
+amber glow/pulse and spinner ring felt by eye + whether
+his OS has reduced motion on, a physically
+download-blocked browser for the step-3 Excel gate, the
+1 s glow felt by eye, flyout hover/pin, nav-toggle,
+responsive breakpoints by eye, modal drag/resize,
+physical CopyPasta keys + real-clipboard paste,
+RemoteShell clicks, WinRM on a real Windows box, Docker
+build, nginx CNAMEs, AD login, two-computer SSE, 25 s
+heartbeat, upload progress, favourited star gold by eye,
+floating Save/Revert bar, card header at ~320 px, widget
+alert popup on a real click).
+
+## v0.0.34 — 2026-12-01
+
+Built from the v0.0.33 tree. Thirteen items: the favicon, still
+missing in Brave but fine in Firefox; the ping timeout at
+15 seconds on the second batch of 50; the two Excel buttons
+(Phase 1 before starting, Phase 2 after running) in the page
+and in the floating navbar; the suggestions workbook rebuilt
+as a coloured working list with full record context; the
+Manage AD checkbox on its own line; "VMware snapshot"
+wording that assumed VMware; CopyPasta new-note focus;
+`n` on the Widgets page; search on Kanban, Widgets and
+CopyPasta; tag autocomplete everywhere; the duplicated
+sentence on /links; My Bookmarks shipping with two defaults;
+and the Administrative tree opening by itself on login.
+Schema **v22 (one new step — the stored favicon URL moves
+to a new PNG URL)**; seed ships v11 and migrates on boot.
+**263 cargo tests pass** (was 253: 48 lib + 201 bin +
+7 migrator bin + 7 migrator-compat). Node harnesses: **95
+files, all pass** (was 82; 13 new). Playwright:
+**87 tests, all pass** (35 admin + 5 editor + 47 public;
+0 skipped). Home page 154,797 bytes logged in / 93,250 anon
+(was 156,804 / 91,851 — logged in is smaller because My
+Bookmarks ships empty; anon is bigger because app.js grew);
+app.js 86,199 (was 79,497 — tag autocomplete, the three
+searches, Widgets `n`); dnsdhcp.js 40,111 (was 38,800);
+editor.js 335,460 (unchanged).
+
+### 1. Favicon — the ICO was exonerated; Brave's profile cache was the suspect, and the fix sidesteps it
+
+**What Lock reported.** "Ok i did more testing, and I see the
+favicon just fine in firefox, but in brave I dont, i tried
+another website in brave and it does show a favicon in the
+tab... maybe our implementation of favicon in the frontend
+has a bug?"
+
+**The decisive experiment (real Brave, not a guess).**
+Reproduced in real **Brave 158.1.100.59** (installed in the
+sandbox from the official .deb) and stock Chromium 157,
+driving both with puppeteer and reading back the profile's
+**Favicons SQLite DB** — the store the tab icon actually
+renders from, which is stronger evidence than an `<img>`
+decode check:
+
+| Scenario | Result |
+|---|---|
+| Fresh profile, v0.0.33 server (Chromium + Brave, default Shields) | ICO requested twice (`/static/favicon.ico`, 200 `image/x-icon`, then 304); `<link rel="icon">` = `/static/favicon.ico`, no `type`/`sizes`; ICO decodes in `<img>` (naturalWidth 64); Favicons DB stores 16×16 + 32×32 bitmaps, **252/256 opaque** |
+| Upgrade profile (old home.svg visit → v0.0.33 server, browser restarted between) | Chromium **does** re-fetch the new URL and **remaps** the page to icon_id 2 with the new bitmaps |
+| 404-then-200 (ICO missing on first visit, restored later) | Recovers: revisit fetches 200 and stores the icon |
+| PNG entries as raw PNGs | All decode — the PNG data is fine |
+| BMP/DIB ICO control (hand-written encoder) | Stored bitmaps **byte-identical** (same sha) to the PNG-compressed ICO |
+
+**Conclusion: the v0.0.33 ICO is exonerated.** In every
+configuration that can be constructed in the sandbox, current
+Chromium/Brave handles it correctly. The cause lives in
+Lock's months-old Brave profile (or his Brave version) — a
+stale/poisoned favicon mapping the short simulations cannot
+reproduce. Lock's live server is unreachable from the sandbox
+(`zelda` resolves but returns empty replies), so his
+deployment state could not be inspected directly. The lesson
+from v0.0.33 stands but sharpens: the file and the route were
+never the problem in Brave either — the *identity* of the
+URL in a long-lived profile was.
+
+**Fix — stop depending on the old URL *and* on ICO decoding
+at all, both halves at once:**
+
+- The tab icon is now a plain **PNG at a NEW URL:
+  `/static/favicon.png`** (48×48, `type="image/png"`,
+  `sizes="48x48"`). PNG is decoded identically by every
+  browser's favicon path, and a new URL forces every browser
+  to treat it as a brand-new icon (fresh fetch, fresh icon_id,
+  fresh mapping), bypassing whatever stale mapping Lock's
+  profile holds for `/static/favicon.ico`.
+- The ICO was **regenerated BMP/DIB-encoded** (16/32/48/64,
+  no PNG-compressed entries) via a hand-written writer in
+  `scripts/make-favicon.py` — still served at `/favicon.ico`
+  (root route, unchanged) and `/static/favicon.ico` for
+  browsers requesting the default path.
+- `<link rel="icon">` now carries an explicit **`type`** (and
+  `sizes` for the PNG), derived from the URL extension by
+  helpers in `layout.rs` — so a picked SVG/ICO/upload gets its
+  correct type too.
+- Navbar brand unchanged in mechanism (same `favicon_url`,
+  v0.0.19 design) — now the PNG at 20×20;
+  apple-touch-icon untouched.
+- **Schema bump v21 → v22.** The stored value must change
+  for existing installs (a code default alone cannot reach
+  Lock's live file, same reason as v20→v21). New step
+  `ad4_v21_to_v22` rewrites exactly `"/static/favicon.ico"`
+  (or `""`) → `"/static/favicon.png"`; custom uploads and
+  deliberate picks are never touched. The ICO stays pickable
+  in Manage (new "ico" grid item; `validate_favicon_url`
+  accepts it as an explicit value, only `""` normalises to
+  the PNG) — same philosophy as the v20→v21 home.svg re-pick.
+
+**Evidence.** `frontend/tests/favicon.test.mjs` rewritten
+(41 checks, uses real Brave when installed, else puppeteer
+Chromium): fresh install (schema v22, PNG URL, link
+href/type/sizes, network capture, PNG decodes 252/256
+opaque, `/favicon.ico` = BMP ICO with no PNG entries,
+**Favicons DB maps home → PNG URL with opaque bitmap** via
+python3+sqlite3+PIL, brand 20×20, apple-touch-icon);
+migrations (v20 home.svg → v22 PNG; v20 custom/picked
+untouched; v21 ICO → v22 PNG; v21 custom untouched); and
+**Phase G: a profile that cached the old ICO revisits →
+requests the NEW PNG URL and the DB remaps to it, no cache
+clearing**. Fail-first verified: **16 FAILs against the
+v0.0.33 binary** (schema 21, ICO link, no type/sizes, DB
+still mapped to the ICO; Phase G errored because the old
+binary refuses a v22 seed file). Post-fix: **ALL CHECKS
+PASSED in real Brave**. Parent smoke: `/favicon.png` 200
+`image/png` 678 B, `/favicon.ico` 200 `image/x-icon`
+32,038 B, apple-touch-icon 200 `image/png`, home links
+`<link rel="icon" href="/static/favicon.png"
+type="image/png" sizes="48x48">`, live file schema 22 with
+`favicon_url: /static/favicon.png`.
+
+**Lock's test:** just open the dashboard in your everyday
+Brave — no cache clearing, no `/favicon.ico` visit. The new
+URL should make the tab icon appear on its own. If it still
+does not, report the Brave version (`brave://version`) and
+whether a private window shows it.
+
+### 2. Ping timeout — the batch was sequential, so the per-IP timeout was never the lever; now it is parallel, and a killed batch no longer loses finished work
+
+**What Lock reported.** "Then i started the ping test and
+it is doing 50 records at a time... A bar started, and it
+started the first batch of 50 ip addresses, but then after
+waiting it failed with this error: ping fetch failed (step 1
+ping batch 2 of 10 (50 IPs)): WinRM command took longer than
+15 seconds and was killed."
+
+**The ping set — why 10 batches.** The ping set is **every
+DNS A record with a non-empty IP, one entry per record — not
+one per distinct IP**. `fetch_dns_dhcp` dedups only the exact
+`(hostname, ip, zone)` triple, so two hostnames sharing one
+IP ping that IP twice. And since v0.0.32 the fetch enumerates
+**every** forward zone, so Lock's "about 400 records" is a
+floor. 10 batches of 50 = **451–500 pingable A records**.
+(Leases and PTRs are not pinged.)
+
+**Root cause.** The v0.0.33 script pinged
+**sequentially**: `foreach` + one `Test-Connection
+-TimeoutSeconds {t}` per IP, then an unbounded
+`Test-NetConnection -Port 3389` fallback for every host ICMP
+missed — against the shared 15 s WinRM kill
+(`remoteshell/mod.rs: TIMEOUT_SEC = 15`). Worst case per
+50-IP batch at default `t=2`: **50 × (2 + ~3) ≈ 250 s vs
+15 s** — the kill was certain whenever a batch had more than
+~3 dead hosts. Lock's suggestion alone (10 s per-IP timeout)
+makes the sequential design *worse*: 50 × (10 + 3) =
+**650 s**. The per-IP timeout is not the lever; parallelism
+is. Reproduced as arithmetic in Rust test
+`sequential_ping_worst_case_is_the_reported_timeout` (the
+fake WinRM answers instantly, so no end-to-end run can
+reproduce a wall-clock timeout — same caveat the v0.0.33
+harness notes for the command-line limit).
+
+**New design (worst-case arithmetic in the code comments,
+pinned by tests):**
+
+- **Parallel runspace pool** (PowerShell 5.1, in-process —
+  no per-IP `Start-Job` spawn): one runspace per IP, at most
+  `ping_concurrency` (default 20 — the setting finally does
+  something; it was clamped/stored in v0.0.33 but never
+  reached the script) running at once. Each runspace: ICMP via
+  `[System.Net.NetworkInformation.Ping]::Send(ip, t*1000)`,
+  and only if ICMP misses, a TCP connect to 3389 hard-bounded
+  by `Task.Wait(2000)`.
+- **Distinct IPs**: one probe per IP, mapped back onto every
+  record sharing it (`distinct_ping_ips`).
+- **Batch 50 → 25** (command line ~4,700 chars, still well
+  under 8,191).
+- **Worst case per batch** = `ceil(B/pool) × (t + 2) + 12`
+  overhead. Defaults: `ceil(25/20)=2 × (2+2) + 12 = 20 s`
+  against a **computed 25 s** WinRM budget. Worst the UI
+  allows (t=10, pool=1): 312 s → **315 s** budget. The
+  timeout is computed from the settings, never a fixed number
+  the arithmetic can outgrow. Pinned by
+  `ping_worst_case_fits_its_winrm_budget` for every (t, pool)
+  the UI allows.
+- **Partial results / resume**: a killed batch no longer
+  loses finished batches. Completed answers are saved
+  per-site in memory (`PartialPing`), a `"partial"` run is
+  recorded in history with `checked`/`batches_done`/
+  `failed_batch`, and the job error names the batch, the
+  counts, and the next step — e.g. *"Step 1 ping stopped at
+  step 1 ping batch 1 of 1 (7 IPs) — 0 of 8 records were
+  already checked and their results are saved (partial run
+  …). Re-run step 1 to ping only the remaining 7 IPs…"*. The
+  next run pings only the remainder and merges. Cancelling
+  also saves the partial. Caveat, stated honestly in the
+  message: the save is in-memory — a server restart loses it.
+
+**Per-step timeout audit (every step, not just the ping).**
+Lock asked for all of them to be judged, so here is the
+table — timeout, what it bounds, whether it can exceed at
+Lock's scale (~400 records, /24 scans), and the fix:
+
+| Step / call | Timeout | What it bounds | Can it exceed? | Fix |
+|---|---|---|---|---|
+| Fetch DNS A / PTR / reservations / leases (each) | **60 s** (was 15) | Per-zone `Get-DnsServerResourceRecord` / per-scope `Get-DhcpServerv4*`; record count lives in the answer, not the script | No — ~400 records ≈ seconds | Raised 15→60 |
+| Step 1 ping batch | **Computed 25–315 s** (was fixed 15) | `ceil(B/pool)×(t+2)+12` | No, by construction | Parallel runspaces + distinct IPs + 25/batch + computed budget |
+| Step 2 /24 scan chunk | **30 s** (was 15) | Spawn 254 `Test-Connection -AsJob` + `Wait-Job 12 s` + `Receive-Job` ≈ 20 s worst | No (10 s slack); old 15 s did not cover it | Raised 15→30; scan errors now name the /24 + next step |
+| Step 3 create (each) | 15 s, unchanged | One `Add-DhcpServerv4Reservation` per call | No — one cmdlet, one record; count only adds calls | None |
+| Step 3 failover replication | **60 s** (was 15) | `Invoke-DhcpServerv4FailoverReplication`, all scopes, one call | Possibly — unbounded by design | Raised 15→60 |
+| Steps 4–10 | — | Pure Rust over fetched data | No WinRM at all | None |
+| Test-connection | 15 s, unchanged | One count query | No | None |
+| RemoteShell execute / run-group / run-script, SSH/bash | 15 s, unchanged | One user-typed command | By design — documented cap | **Untouched**: cleaner timeouts go through new `run_winrm_with_timeout` / `run_winrm_many_with_timeout`; `run_winrm`/`run_winrm_many` still pass 15 s. The per-poll operation timeout now follows the command budget, so a long cleaner call isn't killed by a 15 s poll. |
+
+**Evidence.** New `frontend/tests/cleaner-ping-timeout.test.mjs`
+**19/19**: slow-dead fixture (100 A, 50 dead) step 1 done
+100/100, batch 4 of 4, exactly the 50 even `10.0.3.x`
+dead; step 2 done with 3 findings; ping-timeout fixture:
+first run fails naming batch 1 of 1 (7 IPs) + "Re-run step
+1 … remaining 7 IPs", a `partial` run recorded (checked 0,
+batches 0/1), re-run finishes done 8/8 with exactly
+10.0.1.12. Updated `cleaner-ping-chunked.test.mjs`
+(8→16 batches of 25 only — the design genuinely changed its
+expectations) **13/13**, incl. run-all 9 run_ids. Parent
+smoke: slow-dead fetch DNS 200 (100 A), step 1 done
+findings=50; big fixture fetch DNS 200 (400 A), step 1 done
+findings=1 (10.0.1.12). New fixtures: `slow-dead` (100 A,
+50 dead) + `ping-timeout` (first ping call fails once).
+**Not verified:** the runspace-pool script has not run
+against a real DC over WinRM yet — Lock should confirm step
+1 completes on his real estate and the per-batch time is in
+the expected ~seconds range; all timing proof so far is the
+arithmetic + the computed budget.
+
+### 3. Two Excel buttons — Phase 1 before starting, Phase 2 after running, in the page and in the floating navbar
+
+**What Lock asked.** "you now added the 'Download Excel
+backup (.xlsx)' before we run step 1! Cool! Lets make it
+have 2 buttons: 1. Phase 1: Before Starting, Download Excel
+backup (.xlsx). 2. Phase 2: After running, Download DNS/DHCP
+Reccomendations (.xlsx). And lets make these buttons also
+appear in the floating navbar you made of 'On this page:'.
+Make phase 2 not clickable until at least 1 OR ALL of the
+tests were ran. If the user runs only the step 1 2 4 for
+example then clicks the phase2 excel it will only show those
+reccomendations, if he clicks run-all it will show that
+version."
+
+**Design.** Both buttons exist in the page body (Fetch
+section) **and** in the floating "On this page:" navbar,
+wired to the same download functions so a nav download counts
+exactly like a body one (step-3 Excel gate, Phase 2
+downloaded-key).
+
+- Body: `Phase 1: Before starting — Download Excel backup
+  (.xlsx)` / `Phase 2: After running — Download DNS/DHCP
+  Recommendations (.xlsx)`.
+- Navbar: `Phase 1 · Excel backup` / `Phase 2 ·
+  Recommendations` (inside the existing `nav.manage-nav`;
+  scroll-spy only tracks `a[data-manage-nav]`, so the buttons
+  are invisible to it).
+- Phase 2 is **disabled** (not hidden, changed from v0.0.33)
+  until ≥1 step has run, with the reason in its status line.
+  Its status line names the covered steps (`Ready — Covers
+  steps 1, 2, 4. …`), the body button carries
+  `data-covers="1,2,4"`, and the nav button's `title` carries
+  the same text. The file is built at request time from
+  `pure::collect_suggestions` (latest run per step with
+  findings / latest step-3 dry-run), so it reflects exactly
+  the steps that ran in the current run.
+
+**State machine** (`frontend/src/apps/dnsdhcp.ts`):
+
+- Phase 1 highlight (unchanged v0.0.33 rule): pulses when
+  both test connections passed + settings saved + baseline
+  fetched + not yet downloaded; stops on download. The nav
+  Phase 1 button mirrors the `.ddc-excel-attention` class
+  (same amber pulse; static glow under reduced motion via
+  the existing CSS).
+- Phase 2 key: `phase2Key = "<covered steps>|<latest run id
+  per covered step>"`; `phase2DownloadedKey` = key the
+  downloaded file was built from (null = not downloaded this
+  load). Phase 2 pulses (`★ New results — …` label + same
+  attention class, body + nav) while `covered non-empty &&
+  phase2Key !== phase2DownloadedKey` — so re-running a step
+  re-arms the pulse even when the covered step list is
+  unchanged, and downloading clears it. A reload re-pulses
+  Phase 2 (file not downloaded this session). Both can pulse
+  at once only in the edge case where steps ran but the backup
+  was never downloaded — honest, since both are then pending.
+- The step-3 confirm dialog's Excel gate is untouched and
+  still works through the same `downloadExcel()` (sets
+  `excelDownloaded`).
+
+**Evidence.** New `frontend/tests/cleaner-excel-phases.test.mjs`
+**43/43**: Phase 2 disabled body+nav before any run; Phase 1
+pulses body+nav after tests+save+fetch and stops after a
+download **via the nav button**; steps 1, 2, 4 only →
+enabled, `Covers steps 1, 2, 4`, downloaded file has ONLY
+those 4 sheets (Summary + 3 step sheets, 6 rows); re-running
+step 1 from the UI re-pulses Phase 2 and the re-download
+still has only steps 1, 2, 4 with the dead host; run-all +
+step-3 dry-run → all 11 sheets, status covers all 10 steps;
+reduced-motion phase: both highlights animate `none` with
+non-none static glow + badge. Parent smoke: both buttons
+present in body + navbar; steps 1/2/4 → suggestions file has
+only Summary + Step 1 + Step 4 sheets. `cleaner-excel-highlight`
+updated (post-download label is now the Phase 1 label)
+**13/13**.
+
+### 4. Phase 2 Excel — a real working list, coloured, Ctrl-F-able
+
+**What Lock asked.** "The phase 2 excel should have nice
+highlighting and coloring for various things that are
+reccomended or diff. Make it easy to follow so a admin can
+just open the dns gui or dhcp gui and go fromm top to bottom
+and fix the broken data. Make sure the row for that has all
+the information for the record so they can just ctrl f in
+the excel and in the windows dns or windows dhcp gui."
+
+**Workbook design** (`build_suggestions_xlsx`, documented in
+the code comment; row values computed in `pure.rs`).
+Summary first, then one sheet per step with findings.
+
+- **Columns — Summary (13):** Step, Step name, Hostname, IP
+  address, MAC address, Record type, Zone (DNS), Scope
+  (DHCP), Current value, What is wrong, Suggested action,
+  Value to create / fix, Reviewed. Per-step sheets: the same
+  11 minus Step + Step name.
+- **Full context per row:** `record_type` (which GUI to
+  open), `current_value` (what the record says now),
+  `fix_value` (exact value to type — step-3 stub MAC, step-9
+  PTR target, step-2 IP — or the exact record to delete).
+  Every row is Ctrl-F-findable on hostname/IP/MAC in Excel
+  and in the Windows GUI; the Current-value/Fix-value cells
+  repeat those identifiers.
+- **Styling:** dark-blue bold headers (white on `0x2F5496`),
+  frozen header row + autofilter on every sheet, alternating
+  light-grey (`0xF2F2F2`) banding on odd data rows, column
+  widths set. Action cell coloured by kind via
+  `pure::suggestion_action_kind` (splits step 9 on the reason
+  exactly like `suggested_action`, so colour and words agree):
+  red `FFC7CE`/dark-red = delete, green `C6EFCE` = create,
+  blue `BDD7EE` = fix, amber `FFEB9C` = review manually.
+  Reviewed "yes" is bold green; "no" plain. Action colour
+  wins over banding.
+- Fail-closed 400 with no runs with findings is unchanged;
+  Reviewed column still live from the persisted flag.
+- Honest gap, documented: steps 5/6 findings carry no scope
+  (the pure step functions don't know it), so Scope is empty
+  there and the row is found by IP/MAC instead.
+
+**Backend change (suggestions domain only):**
+`pure.rs` `SuggestionRow` gained `record_type`,
+`current_value`, `fix_value`; new fns
+`suggestion_record_type`, `suggestion_action_kind`,
+`suggestion_current_value`, `suggestion_fix_value` — all
+derived from the finding's own fields, no new stored data.
+New Rust test
+`suggestion_rows_carry_full_record_context_and_fix_value`;
+`mod.rs` suggestions test extended with fix-value/record-type
+assertions.
+
+**Evidence.** New
+`frontend/tests/cleaner-suggestions-styled.test.mjs`
+**42/42**: parses values **and** styles (fills via
+`styles.xml` cellXfs→fills, freeze panes, autofilters,
+widths). Asserts exact 13/11-column headers, freeze +
+autofilter on all 11 sheets, header fill `FF2F5496`, banding
+(row 2 plain, row 3 `FFF2F2F2`), action colours (step 4/10
+red, step 3/5 green, step 1 amber, every action cell one of
+the four fills), and spot-checks: stub
+`host-b.example.local / 10.0.1.11 / AA-BB-CC-00-00-02 /
+scope 10.0.1.0` with fix value containing the stub MAC;
+stale `gone.example.local / 10.0.1.30 /
+AA-BB-CC-00-00-09`; blank lease `(no hostname) / 10.0.1.41 /
+AA-BB-CC-00-00-0B`; dead `host-c.example.local / 10.0.1.12 /
+example.local`; orphan `ghost.example.local / 10.0.1.99 /
+1.0.10.in-addr.arpa`. `cleaner-suggestions-excel.test.mjs`
+updated (Phase 2 `hidden` → `disabled` semantics, new status
+text, Summary column indexes updated) **40/40**. Parent
+smoke: parsed the downloaded file — Summary header is the
+13 columns, Step 4 row reads `gone.example.local /
+10.0.1.30 / AA-BB-CC-00-00-09 / DHCP reservation / scope
+10.0.1.0 / "Delete the DHCP reservation for 10.0.1.30
+(gone.example.local → 10.0.1.30, MAC AA-BB-CC-00-00-09)" /
+Reviewed no`.
+
+### 5. Manage AD checkbox — it was the label's flex direction, not the checkbox
+
+**What Lock reported.** The Manage page checkbox "Use the AD
+service account from /admin/ad (default)" sits on another
+line from its label, in two places.
+
+**Root cause.** `.stack label { display:flex;
+flex-direction:column }` (`panels.css:113`) stacked the
+checkbox under its text. **Fix at the source:** `labeled()`
+(`dnsdhcp.ts:1483`) now adds the existing `check` class
+(`.stack label.check` row pattern, already used by Widgets)
+when the control is a checkbox — one change fixes both AD
+rows (Connect and Settings) plus the "Enable cleaner" box.
+No CSS file touched.
+
+**Evidence.** New
+`frontend/tests/manage-ad-checkbox.test.mjs` **15/15**:
+both rows measured in the real browser — label is
+`flex/row`, box top within 2.9px of label top, box inside the
+label row, label row 19.6px tall (single line), box visible
+13×13, same label text in both places.
+
+### 6. "VMware snapshot" → "take a backup" — everywhere
+
+**What Lock reported.** The step-3 text says "TAKE A VMWARE
+SNAPSHOT OF ALL DOMAIN CONTROLLERS FIRST", but his homelab
+is not always VMware — also Proxmox and an old physical Dell
+server.
+
+**Fix.** New text: **"TAKE A BACKUP OF ALL DOMAIN
+CONTROLLERS FIRST — a snapshot where your platform has one
+(a VMware snapshot, a Proxmox snapshot, or a full backup on
+a physical server). This edits the directory directly — there
+is no undo without that backup/snapshot."** The safety
+meaning is unchanged. Whole-tree sweep (backend + frontend +
+notes, case-insensitive): the only remaining `vmware`
+occurrence in shipped code is that one sentence, where
+VMware is one named option among three; `grep -ri "vmware
+snapshot of|take a vmware"` → **0 matches** (the old
+assumption is gone). The two notes occurrences
+(`notes/DNS-DHCP-CLEANER.md`, `notes/TODO.md`) were reworded
+the same way. No other hypervisor-specific assumption was
+found ("snapshot" elsewhere is platform-generic).
+
+### 7. CopyPasta new note focuses the content field — an override of the v0.0.33 sweep, on purpose
+
+**What Lock asked.** CopyPasta → new note → should autofocus
+on `id="cp-new-content"`, so the user can type the note then
+press Ctrl+Enter.
+
+**Design decision.** This OVERRIDES the v0.0.33 autofocus
+sweep for this one modal (which set CopyPasta New Item →
+Title because `openNew` did `newTitle?.focus() ??
+newContent?.focus()` and `focus()` returns `undefined`, so
+`??` always ran the right side — that bug stays fixed, but
+the DELIBERATE target for a new NOTE is now the content
+field, not the title). Distinction, documented in the
+autofocus table below: new NOTE → Contents; file RENAME →
+Title; note EDIT → Contents.
+
+**Evidence.** New
+`frontend/tests/copypasta-new-note-focus.test.mjs` **5/5**
+(focus Contents; type + Ctrl+Enter saves; edit note →
+Contents; upload a file → rename focuses Title).
+`autofocus-sweep.test.mjs` updated (CopyPasta row now
+expects `#cp-new-content`).
+
+### 8. Widgets page `n` — same pattern as Kanban `n`
+
+Pressing `n` on the Widgets page opens the New Widget
+section/modal and focuses its first field, ready to type.
+New `initWidgetsPage` in `app.ts`, after the board `n`
+handler. Capture-phase + `stopImmediatePropagation`,
+Kanban pattern; guards: bare `n` only, not in a field, no
+dialog open, no modifiers. Gated strictly on `pathname ===
+"/widgets"` (home renders the same `#panel-widgets` panel,
+where `n` must stay the board's). Clicks
+`button[hx-get="/panels/widgets/new"]` so the form + Title
+focus come free; if the form is already open, `n` just
+focuses its Title (avoids discarding half-typed code).
+
+**Evidence.** New `frontend/tests/widgets-n-shortcut.test.mjs`
+**10/10** (`n` opens form + Title focused; second `n` after
+blur keeps typed Title; typing `n` in search does nothing;
+board `n` still opens composer; Kanban `n` still opens card
+modal; `n` with workbench open does nothing). Widgets logic
+lives in `app.ts` (there is no `widgets.ts`); ButtonBoard
+logic is an inline script in
+`backend/src/apps/buttonboard/mod.rs`.
+
+### 9. Search / filter — Kanban, Widgets, CopyPasta (three designs, one rule: `/` is not stolen)
+
+**What Lock asked.** Kanban needs a search filter to find a
+card; Widgets needs something similar; CopyPasta's navbar
+needs something similar but just a magnifying-glass or
+filter icon. The message board already has a search-button
+filter — use it as the pattern where it fits.
+
+**Key decision, documented in code.** The global search box
+`#q` exists on **every** page, so `/` is already the global
+search everywhere. **None of the three new page searches
+steals `/`**; all are click/Tab-reachable. Esc
+clears/restores in each.
+
+- **Kanban** (`frontend/src/apps/kanban.ts`): filter box
+  `#kb-search` inserted as a sibling BEFORE `#kanban-board`
+  (never inside it — `applyBoardHtml` rewrites board
+  innerHTML; it re-applies the filter after every swap).
+  Matches title + contents + tags, every word must match,
+  substring, case-insensitive. Non-matching cards hide;
+  empty columns hide; count reads "N of M cards" / "No cards
+  match …". Enter scrolls to first match, adds
+  `.ad4-search-hit` (2.5 s), clicks the card's editable body
+  to open its edit modal (anonymous: scroll + highlight
+  only). Harness **13/13**.
+- **Widgets** (`frontend/src/app.ts`, `/widgets` only): box
+  `#ad4-widget-search` on its own row under `.panel-head`
+  (buttons never move). Filters rows in place by title + JS
+  preview + owner text; count "N of M widgets". Enter scrolls
+  + highlights first match + clicks its
+  `[data-widget-launch]` (opens workbench). Re-applied after
+  every `#widget-list` swap. No box on home. Harness
+  **11/11**.
+- **CopyPasta** (`frontend/src/apps/copypasta.ts`):
+  magnifier button `#cp-search-btn` (Lucide search icon) in
+  the subnav toggles row `#cp-search-wrap` (own full-width
+  row, no button moves). Filters in place by title + visible
+  preview + filename, composed with the All/Files/Notes kind
+  filter. Enter scrolls to, selects, highlights first match.
+  Esc clears, restores, closes row. Documented limit: full
+  note body is NOT in the DOM (only a preview), so a word
+  past the preview's cut cannot match. SSE resync already
+  calls `applyFilter()`, so search survives live updates.
+  Harness **9/9**.
+- CSS for all three + autocomplete went into
+  `frontend/src/styles/app.css` (inlined into every first
+  response; `pages.css`/`kanban.css` load only on some
+  pages).
+
+### 10. Tag autocomplete everywhere — one shared helper, carefully
+
+**What Lock asked.** RemoteShell's "filter by tags" should
+autocomplete when clicked and as you type; then check other
+pages and modals EVERYWHERE for tag filtering and add the
+same autocomplete. "Do this CAREFULLY without breaking the
+app as it is working VERY NICELY so far."
+
+**Design.** ONE shared helper, reused everywhere — no
+hand-rolled variant per page:
+`window.Ad4TagAutocomplete = { attach, tags }` in
+`frontend/src/app.ts`, options `TagAutocompleteOptions`
+(exported): `getTags?`, `format` ("hash" writes `#tag`,
+"bare" writes `tag`), `separator`, `single`, `onPick?`.
+Behaviour everywhere: list on focus AND click (all known
+tags when token empty, max 10, prefix matches first then
+substring); ArrowDown/Up, Enter/Tab pick, Esc closes,
+mousedown pick (click would lose to blur); picking replaces
+only the token under the caret and dispatches `input` so
+filters re-run; no match hides the list — free text still
+allowed. Pool: DOM tags (`[data-rs-chip-tag]`,
+`.kanban-tag`, `.chip`, embedded `#search-index` `g`
+arrays) + cached `GET /api/search-index` (`g` arrays). Tags
+stored bare in the pool.
+
+**Sites wired (all harness-verified):** RemoteShell
+`#rs-tag-filter` (filter, hash/space), `#rs-host-tags`,
+`#rs-host-group-tags`, `#rs-cmd-tags` (hash/space) in
+`remoteshell.ts`; Kanban card form `input[name="tags"]` in
+`#modal-body` (bare, `", "`, pool = board's `.kanban-tag`)
+in `kanban.ts`; Manage node form + My Bookmarks form
+`input[name="tags"]` via `attachModalTagInputs` in `app.ts`
+(node form hash/space; bookmark form bare/`, `, detected by
+action containing `/bookmarks`); ButtonBoard Tag Editor
+`#bb-tag-new` + `.bb-tag-row input` (bare, single) via
+`initButtonBoardTagAutocomplete` in `app.ts`. Guard:
+`attachModalTagInputs` returns early on `/kanban` — Kanban
+owns its modal's Tags input, otherwise app.ts's
+earlier-registered afterSwap listener would lock the wrong
+format via the `dataset.ad4TagAc` guard.
+
+**NOT sites (verified, no tag field exists):** Widgets
+(tags hardcoded `vec![]`), CopyPasta (no tags on items),
+board composer (no tags field), Links (display-only chips).
+DNS/DHCP cleaner: zero tag references in `dnsdhcp.ts`/
+`dnsdhcp/mod.rs` — nothing to do.
+
+**Evidence.** New `frontend/tests/tag-autocomplete.test.mjs`
+**28/28** (RS filter, RS host/group/cmd tags, Kanban tags,
+Manage node tags, Bookmark tags, BB `#bb-tag-new`; per site:
+appears on focus/click, narrows on typing, pick applies;
+free-text no-match case). Regression: all existing node
+harnesses + Playwright stay green (see Verification).
+
+### 11. Links page — the sentence was rendered twice
+
+**What Lock reported.** Logged in as admin, the /links page
+shows the sentence, then the h1, then the sentence again.
+
+**Root cause.** The banner was rendered in TWO places —
+`backend/src/pages.rs:600` (`links_page`) AND
+`backend/src/apps/links/mod.rs:128` (`render_panel`) — both
+with the identical copy: "Links are not shown in the navbar
+to visitors right now — only logged-in users see the link.
+Change it from “Pages & sections” on /admin/tree."
+
+**Fix.** Removed the banner div in `pages.rs` (comment at
+~line 599 explains it); kept the identical copy inside
+`render_panel` under the "Links" heading. Copy unchanged;
+sentence now appears exactly once, after the h1. `vis` is
+still used for the gate above, so no unused-variable issue.
+
+**Evidence.** New `frontend/tests/links-banner-once.test.mjs`
+**4/4** (sentence once, copy unchanged, after heading; home
+has no Links panel — homepage flag is `false` in the seed).
+Parent smoke: logged-in `/links` 200, the sentence occurs
+exactly once.
+
+### 12. My Bookmarks seed — the two defaults are gone
+
+**What Lock asked.** The seeded My Bookmarks has admindash3
+and cp/ in it; remove these defaults and leave My Bookmarks
+empty by default.
+
+**Root cause / where the seed lives.** There is no top-level
+`my_bookmarks` key — the seed data lives in
+`backend/seed/admindash4.json` under
+`admin_bookmarks.bookmarks`. Both entries deleted
+(`ad3-001` "Admindash3" url `/`, `ad3-002` "cp/" url
+`http://cp/`); the section is now `{'bookmarks': []}`.
+Existing installs keep their own bookmarks (seed only
+applies on first boot). No schema change. Seed file now
+24,766 bytes (was 25,298).
+
+**Knock-on fixes (coordinator, at integration).** Three Rust
+assertions pinned the old count of 2 and were updated to 0:
+`backend/src/model.rs:3852`
+(`seeded_value_is_the_migrated_fresh_install_seed`),
+`backend/src/store.rs:1039` (`import_counts_from_seed` —
+presence assertions for Admindash3/cp/ deleted),
+`backend/src/admin.rs` (`reset_to_seed_restores_seed_sections_and_keeps_the_rest`).
+Harness `mybookmarks-topnav.test.mjs` updated (seed 2 →
+0, so 2 added makes 2 rows, not 4) **10/10**.
+
+**Incident worth knowing.** During the build the seed file
+was rewritten back to the 25,298-byte version twice by
+parallel workers (one restoring it from the v0.0.33 zip
+while the other was removing the defaults — the two workers
+were working at cross purposes on the same file). The
+coordinator re-verified the seed at packaging time: 24,766
+bytes, `admin_bookmarks: {'bookmarks': []}`, and a fresh
+boot shows an empty My Bookmarks. The zip's seed was
+checked the same way.
+
+**Evidence.** New
+`frontend/tests/my-bookmarks-empty-seed.test.mjs` **5/5**
+(seed file empty, no `ad3-001`/`ad3-002` anywhere in seed;
+fresh boot sidebar lists nothing; adding a bookmark still
+works). Parent smoke: fresh boot `admin_bookmarks:
+{'bookmarks': []}`.
+
+### 13. Administrative tree starts closed on login
+
+**What Lock asked.** When logged in as admin, the
+Administrative bookmarks tree in the navbar opens by
+default — keep this drawer closed.
+
+**Root cause.** The Administrative tree is server-rendered
+`<details open>` in `backend/src/layout.rs` — not a JS
+default. **Fix in two halves:** (a) app.ts
+`initSidebarMemory`: on every load,
+`details[data-tree-id="admin"]` is forced closed UNLESS
+`localStorage.eu_sidebar_admin_choice === "1"`. The flag is
+set only on a CLICK on the admin summary (not on the toggle
+event, which also fires for the programmatic close — that
+distinction is deliberate). The close fires a toggle event
+that persists the closed state. This JS fix covers fresh and
+returning browsers (stored open sets from before v0.0.34
+still listed "admin" because it was open by default, not by
+user choice). (b) Server half, by the coordinator: the
+`open` attribute removed from the admin-tree `<details>` in
+`layout.rs`. Bookmarks tree untouched — stays open by
+default (v0.0.6 §10).
+
+**Evidence.** New `frontend/tests/admin-tree-closed.test.mjs`
+**7/7** (admin closed by default, children hidden, Bookmarks
+still open; click expands; stays open on reload after user
+opened it; stays closed on reload after user closed it).
+`leftnav-persist.test.mjs` updated (it encoded the old
+default in 3 checks) + a new check that a user-opened
+Administrative tree stays open after reload **15 checks,
+all passed**. Parent smoke: logged-in home HTML shows
+`<details class="side-bookmarks admin-tree"
+data-tree-id="admin">` (no `open`) while the bookmarks tree
+still renders `open`.
+
+### Autofocus table — updated (v0.0.33 table, one row changed)
+
+| Modal | Focus target | Status in v0.0.34 |
+|---|---|---|
+| Widgets New widget / from template / edit | Title | CONFIRMED (v0.0.33 fix) |
+| Kanban New card / Edit card / Edit column | Title | CONFIRMED (v0.0.33 fix) |
+| Kanban Add column inline | none, deliberate | CONFIRMED |
+| Board New post | Title if Author prefilled else Author | CONFIRMED (v0.0.33 fix) |
+| Board Edit post | Title | CONFIRMED |
+| **CopyPasta New Item (new NOTE)** | **Contents (`#cp-new-content`)** | **CHANGED in v0.0.34** — deliberate override, §7 |
+| CopyPasta Edit note / rename file | Contents / Title | CONFIRMED, deliberate |
+| RemoteShell Save command / Add host / Add group | Label / Name / Name | CONFIRMED |
+| Manage node Add/Edit item | Title | CONFIRMED |
+| Manage Add/Edit/Clone user | Username | CONFIRMED |
+| My Bookmarks Add/Edit bookmark | Title | CONFIRMED |
+| Tree Rename / Clone modal | Name | CONFIRMED |
+| Manage tree Rename/Clone inline forms, Manage Add shortcut inline form | none, deliberate | CONFIRMED |
+| ButtonBoard new item, Links new/edit | Title | CONFIRMED, via node form |
+| Pages & sections | no modal exists | N/A |
+| Login | Username | CONFIRMED, untouched |
+| Confirm | Cancel | CONFIRMED, untouched |
+
+Rule for new pages (`notes/WEBAPP-AS-A-PAGE.md`): a new
+note is the exception that proves the rule — the first field
+is the default, but when the modal's whole point is typing
+free text (a note's body), focus the body. Tag autocomplete
+(`window.Ad4TagAutocomplete`, §10) and the page-search
+pattern (`#kb-search` / `#ad4-widget-search` /
+`#cp-search-btn`, §9) are the shared pieces new pages
+should reuse, not re-invent.
+
+### Verification (parent, independent of the builders)
+
+- **Cargo: 263 passed, 0 failed, 0 warnings** (48 lib +
+  201 bin + 7 migrator bin + 7 migrator-compat; was 253).
+  Full run re-done after the last edits (seed-assertion
+  fixes + version bump + dead-CSS removal).
+- **Frontend:** `npm install` + `npm run build` +
+  `npm run typecheck` clean. Bundles: app.js 86,199 (was
+  79,497); dnsdhcp.js 40,111 (was 38,800); editor.js 335,460
+  (unchanged).
+- **Node harnesses: 95 files, all pass.** Parallel loop
+  91/95; the 4 failures (`browser-v008`,
+  `buttonboard-modal`, `cleaner-fetch-nulls`,
+  `manage-ad-checkbox`) all passed on sequential re-run —
+  parallel-load flakes, not product bugs
+  (`cleaner-fetch-nulls` then passed twice more in a row).
+  New harnesses: favicon (41 checks, real Brave),
+  cleaner-ping-timeout (19), cleaner-excel-phases (43),
+  cleaner-suggestions-styled (42), manage-ad-checkbox (15),
+  copypasta-new-note-focus (5), widgets-n-shortcut (10),
+  kanban-search (13), widgets-search (11),
+  copypasta-search (9), tag-autocomplete (28),
+  links-banner-once (4), my-bookmarks-empty-seed (5),
+  admin-tree-closed (7).
+- **Playwright: 87 passed, 0 skipped, 0 failed** — 35 admin
+  + 5 editor + 47 public (parent's own run, 2.2m).
+- **Dev smoke** (PORT=9999, temp DATA_DIR, explicit `cargo
+  build` first, RUST_LOG=debug, fake WinRM; 4 boots):
+  multi-zone — `/favicon.png` 200 `image/png` 678 B,
+  `/favicon.ico` 200 `image/x-icon` 32,038 B,
+  apple-touch-icon 200 `image/png`, home links PNG with
+  type/sizes, footer v0.0.34, live schema 22,
+  `favicon_url: /static/favicon.png`, My Bookmarks empty,
+  admin tree closed / bookmarks open, `/links` banner once,
+  `/board /widgets /kanban /help /copypasta /buttonboard
+  /admin/tree /api/search-index` all 200; fetch DNS 200
+  (13 A 8/3/2, 11 PTR), fetch DHCP 200 (7/7), step 1 done
+  findings=1, step 2 done findings=0, backup Excel 200
+  (5 sheets), suggestions Excel 200 (Summary + Step 1 +
+  Step 4), Phase 1/2 buttons in body + navbar, backup
+  wording present; slow-dead — fetch DNS 200 (100 A),
+  step 1 done findings=50; big — fetch DNS 200 (400 A),
+  step 1 done findings=1. Home 154,797 logged in / 93,250
+  anon.
+- **Migrator** (built binary): seed v11 → v22 (all 11 steps
+  listed, `.bak-` backup); current v22 → no-op ("already at
+  schema v22", exit 0); newer v99 → exit 2 refusal;
+  malformed → exit 1 + file untouched; unknown fields
+  preserved (top-level + nested). Backup→restore
+  round-trip byte-identical at v22 (sha256). Re-imported
+  file (`import_eudashboard.py` with the canonical seed)
+  boots at v22: kanban 3 cols / 4 cards with `contents`
+  restored, 3 widgets, My Bookmarks empty.
+- **Scripts & hygiene:** `check-icons.sh` OK (183
+  referenced, 186 manifest); `download-assets.sh` exit 0;
+  `docker-compose.yml` parses, `RUST_LOG: debug`.
+  `import_admindash3.py` dry-run against the canonical
+  source: 0 groups added, 7 merged; 0 entries added, 15
+  updated, 1 unchanged; tags 6 (matches the doc).
+  `import_eudashboard.py` canonical seed: tree 23,
+  admin_bookmarks 0 (was 2 — the v0.0.34 seed change, doc
+  updated), posts 1, widgets 2, kanban 3, users 4 (admin,
+  editor, sas, bob), domain_users 1, tags 6, apps 8.
+  Zip greps: **0 matches** for all seven forbidden live
+  hostnames, and 0 for the IP from Lock's pasted v0.0.31
+  log. Seed counts in the extracted zip: schema v11,
+  16 keys, trees 23/23, admin_bookmarks 0, users
+  admin/editor/sas, domain_users 1 (bob), posts 1, widgets
+  3, apps 8, tags 6, kanban 3 cols/4 cards, copypasta 0,
+  RemoteShell 2 groups/8 commands/0 jobs. "alice" appears
+  only where v0.0.33 already had it (migration code/tests,
+  legacy seed reference, `CORP\alice` doc examples, test
+  fixtures — never as a live user).
+
+### Not verified in a real browser
+
+Tab favicon in Lock's real Brave profile (bypassed via the
+new URL and simulated with a cached-ICO profile in the
+harness — his aged profile itself is untestable here) +
+Firefox (no Firefox in this VM; PNG + explicit `type` is
+the most universally supported favicon form); live-AD
+400-record ping chunking + the runspace-pool script against
+his real DC over WinRM (fake-executor + arithmetic only);
+suggestions and backup Excel opened in real Excel/LibreOffice;
+amber glow/pulse and spinner ring felt by eye + whether his
+OS has reduced motion on; a physically download-blocked
+browser for the step-3 Excel gate; the tag autocomplete felt
+by hand; the three searches felt by hand; real JP Mac
+keyboard for ¥; master-off POST /admin/ad save path (code
+inspection only); editor same-context re-login quirk; live
+AD steps for the cleaner Step 0 flow; physical
+mouse/keyboard kanban drags; popup-blocker behaviour;
+physical `c`; editor at narrow widths; users-table staleness
+after delete-from-edit-modal (known, left alone); plus the
+standing list (flyout hover/pin, nav-toggle, responsive
+breakpoints by eye, modal drag/resize, physical CopyPasta
+keys + real-clipboard paste, RemoteShell clicks, WinRM on a
+real Windows box, Docker build, nginx CNAMEs, AD login,
+two-computer SSE, 25 s heartbeat, upload progress,
+favourited star gold by eye, floating Save/Revert bar, card
+header at ~320 px, widget alert popup on a real click).
+
 ## v0.0.33 — 2026-11-30
 
 Built from the v0.0.32 tree. Nine items: the missing tab favicon;

@@ -44,7 +44,12 @@
 //! so it runs in `tokio::task::spawn_blocking` with the session
 //! timeout set to 15 s and an outer tokio timeout of 20 s (the
 //! outer one only guards a wedged blocking thread; the inner one
-//! reports first). WinRM uses `run_powershell_with_timeout(15s)`.
+//! reports first). WinRM uses `run_powershell_with_timeout(15s)`
+//! for RemoteShell's own calls. The DNS/DHCP cleaner passes
+//! longer per-call budgets through `run_winrm_with_timeout` /
+//! `run_winrm_many_with_timeout` for its bulk work (see the
+//! timeout audit in dnsdhcp/mod.rs) — those never change the
+//! 15 s RemoteShell budget.
 //!
 //! Groups (`POST /api/remoteshell/run-group`) run every command in
 //! a group sequentially. Consecutive commands that share one
@@ -1008,7 +1013,13 @@ fn split_winrm_user(username: &str) -> (String, String) {
     }
 }
 
-fn winrm_client(username: &str, password: &str) -> Result<winrm_rs::WinrmClient, String> {
+/// `winrm_client` with an explicit per-command timeout (v0.0.34):
+/// the operation timeout bounds each Receive poll, so a command
+/// that legitimately produces no output for a while (a big
+/// export, a ping sweep) must not be killed by a 15 s poll
+/// budget — the poll budget follows the command budget. The
+/// RemoteShell's own calls still pass 15 s (see `run_winrm`).
+fn winrm_client_with_timeout(username: &str, password: &str, timeout: Duration) -> Result<winrm_rs::WinrmClient, String> {
     let (user, domain) = split_winrm_user(username.trim());
     // WinrmConfig::default() is HTTP on 5985 with NTLM — the Flask
     // Client(target, user, pass, ssl=False) equivalent. The
@@ -1016,7 +1027,7 @@ fn winrm_client(username: &str, password: &str) -> Result<winrm_rs::WinrmClient,
     // bound comes from run_powershell_with_timeout below.
     let mut cfg = winrm_rs::WinrmConfig::default();
     cfg.connect_timeout_secs = 10;
-    cfg.operation_timeout_secs = TIMEOUT_SEC;
+    cfg.operation_timeout_secs = timeout.as_secs();
     winrm_rs::WinrmClient::new(
         cfg,
         winrm_rs::WinrmCredentials::new(user, password, domain),
@@ -1034,8 +1045,20 @@ fn winrm_out(out: winrm_rs::CommandOutput) -> (String, String, i32, String) {
 }
 
 /// One PowerShell script on one Windows host over WinRM (HTTP 5985,
-/// NTLM). `password` is used for this call only.
+/// NTLM). `password` is used for this call only. The 15 s budget
+/// is the RemoteShell default: a user-typed command that runs
+/// longer is killed, exactly as before.
 pub(crate) async fn run_winrm(target: &str, username: &str, password: &str, script: &str) -> (String, String, i32, String) {
+    run_winrm_with_timeout(target, username, password, script, Duration::from_secs(TIMEOUT_SEC)).await
+}
+
+/// `run_winrm` with an explicit per-command timeout (v0.0.34 —
+/// the DNS/DHCP cleaner needs longer budgets for bulk work: a
+/// parallel ping batch, a /24 scan, a full export; see the
+/// timeout audit in dnsdhcp/mod.rs). RemoteShell's own callers
+/// keep passing 15 s via `run_winrm`, so raising a cleaner
+/// timeout can never silently change RemoteShell behaviour.
+pub(crate) async fn run_winrm_with_timeout(target: &str, username: &str, password: &str, script: &str, timeout: Duration) -> (String, String, i32, String) {
     if username.trim().is_empty() {
         return (String::new(), String::new(), -1, "username is required for powershell-winrm.".to_string());
     }
@@ -1048,13 +1071,13 @@ pub(crate) async fn run_winrm(target: &str, username: &str, password: &str, scri
     // The password is NEVER logged; the username is logged (it is
     // an account name, not a secret, and it names whose credential
     // a failed call used).
-    tracing::debug!("[remoteshell] winrm call target={target}:5985 user={} script={}", username.trim(), script.lines().next().unwrap_or(""));
-    let client = match winrm_client(username, password) {
+    tracing::debug!("[remoteshell] winrm call target={target}:5985 user={} script={} timeout={}s", username.trim(), script.lines().next().unwrap_or(""), timeout.as_secs());
+    let client = match winrm_client_with_timeout(username, password, timeout) {
         Ok(c) => c,
         Err(e) => return (String::new(), String::new(), -1, e),
     };
     let result = match client
-        .run_powershell_with_timeout(target, script, Duration::from_secs(TIMEOUT_SEC))
+        .run_powershell_with_timeout(target, script, timeout)
         .await
     {
         Ok(out) => winrm_out(out),
@@ -1080,11 +1103,28 @@ pub(crate) async fn run_winrm(target: &str, username: &str, password: &str, scri
 /// 15 s budget via `tokio::time::timeout`; on a timeout the shell
 /// is closed (which kills the runaway command server-side) and
 /// the remaining scripts fail with the shell-closed message.
+/// RemoteShell's own callers use this 15 s form; the cleaner
+/// uses `run_winrm_many_with_timeout` for its bulk exports.
 pub(crate) async fn run_winrm_many(
     target: &str,
     username: &str,
     password: &str,
     scripts: &[String],
+) -> Vec<(String, String, i32, String)> {
+    run_winrm_many_with_timeout(target, username, password, scripts, Duration::from_secs(TIMEOUT_SEC)).await
+}
+
+/// `run_winrm_many` with an explicit per-script timeout
+/// (v0.0.34 — the cleaner fetch exports; see the timeout audit
+/// in dnsdhcp/mod.rs). Each script gets the full `timeout`
+/// budget; the shell is still closed on a timeout, killing the
+/// runaway command server-side.
+pub(crate) async fn run_winrm_many_with_timeout(
+    target: &str,
+    username: &str,
+    password: &str,
+    scripts: &[String],
+    budget: Duration,
 ) -> Vec<(String, String, i32, String)> {
     let need = |msg: &str| {
         scripts
@@ -1098,7 +1138,7 @@ pub(crate) async fn run_winrm_many(
     if password.is_empty() {
         return need("password is required for powershell-winrm (per request — never stored).");
     }
-    let client = match winrm_client(username, password) {
+    let client = match winrm_client_with_timeout(username, password, budget) {
         Ok(c) => c,
         Err(e) => return need(&e),
     };
@@ -1126,7 +1166,7 @@ pub(crate) async fn run_winrm_many(
             continue;
         }
         let sh = shell.as_ref().unwrap();
-        match timeout(Duration::from_secs(TIMEOUT_SEC), sh.run_powershell(script)).await {
+        match timeout(budget, sh.run_powershell(script)).await {
             Ok(Ok(o)) => out.push(winrm_out(o)),
             Ok(Err(e)) => out.push((
                 String::new(),
@@ -1139,7 +1179,7 @@ pub(crate) async fn run_winrm_many(
                     String::new(),
                     String::new(),
                     -1,
-                    format!("WinRM command took longer than {TIMEOUT_SEC} seconds and was killed"),
+                    format!("WinRM command took longer than {} seconds and was killed", budget.as_secs()),
                 ));
                 // Closing the shell kills the runaway command
                 // server-side; the shell cannot be reused after.

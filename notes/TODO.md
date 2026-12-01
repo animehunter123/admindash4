@@ -1,7 +1,179 @@
-# TODO — admindash4 (v0.0.33)
+# TODO — admindash4 (v0.0.36)
 
 Concrete follow-ups. Check items off only when the work is done
 and verified as described — not when it merely looks done.
+
+## 0j. v0.0.36 — Lock's test list for this round
+
+- [ ] Greyed cleaner checkbox toast: on Manage, tick "Enable
+  Active Directory / DNS tools" but do NOT save — scroll down
+  to the cleaner row and click a greyed checkbox: the toast
+  says `Save “Enable Active Directory / DNS tools” first, then
+  you can turn the cleaner on.` Untick the master and click
+  again: the toast says `Turn on “Enable Active Directory /
+  DNS tools” in Site settings first, then you can turn the
+  cleaner on.` Save the master, reload — the boxes work and
+  clicking one shows no toast.
+- [ ] Assets repair: delete `frontend/static/icons/*.svg`, run
+  `./dev.sh` — it prints the "asset check failed — running
+  scripts/download-assets.sh to repair" line, downloads 186/186
+  with 0 failed, and the server boots with the icons back on
+  the Manage page. Run `./dev.sh` again with everything present
+  — no download, straight to the server. (The `bike` icon is
+  back: Lucide renamed it to `person-cycling` upstream — same
+  bicycle, redrawn. The old warning was safe to ignore because
+  the kept 186-symbol sprite still had it.)
+- [ ] CopyPasta subnav, one row: open /copypasta — the subnav
+  has no size/disk/live text; the instructions paragraph below
+  it shows "Total Size: …", "Disk: … available on …" and "Live
+  updates on", all live (add a note — Total Size grows). The
+  subnav is one row at desktop width.
+- [ ] Bookmarks pencil, left navbar: log in as admin, drag the
+  left sidebar wider, hover the top-level "Bookmarks" row — its
+  pencil sits at the same right spot as the "Administrative"
+  pencil and the child-item pencils. (At the default narrow
+  width they already coincided, so widen it to see the fix.)
+- [ ] Pages and sections order: on a FRESH install, Manage >
+  Pages and sections lists ButtonBoard first. On your own
+  install your saved order is untouched — drag it around and
+  save, and the new order sticks after reload.
+- [ ] ButtonBoard secrets red: open /buttonboard logged in —
+  every shown secret is red, in both light and dark themes.
+  Logged out you still see only the 🔑 key icon, never the
+  secret.
+- [ ] Home ButtonBoard full board: with "Open full board by
+  default" on (Manage → Site settings, on by default), the home
+  page shows the whole board at once — no click, no "Show all"
+  — and the buttons are in the same order as the navbar shows
+  them. Uncheck the setting — home goes back to the 12/6 subset
+  with the closed "Show all (N more)".
+- [ ] Toggles stick: logged OUT, on home turn single-line off,
+  set 50 per page, sort oldest, refresh — all three still
+  applied. Logged IN, set single-line off + 10 per page,
+  refresh — still applied (server prefs). Same set → refresh
+  check for the Widgets search, the Kanban search, the
+  RemoteShell #tag filter, and the CopyPasta Files filter.
+- [ ] Cleaner login redirect: logged OUT, open
+  `/dns-dhcp-cleaner` — home with the "requires a login" toast
+  and the login modal. Logged out, open
+  `/somepagatdoesntexist` — home, no toast, no modal. (Even
+  with the cleaner ticked for the homepage in Manage, an
+  anonymous visitor must never see the page.) `curl
+  /api/nonexistent` → 404; `curl /static/nonexistent.svg` →
+  404.
+
+## 0i. v0.0.35 — Lock's test list for this round
+
+NOTE: Lock's message asked for "v0.0.34-full" again, but
+v0.0.34 was already delivered — this round is v0.0.35.
+
+- [ ] CopyPasta subnav, one row: open /copypasta at a normal
+  desktop width — the subnav is a single row (title + filter
+  on the left; help, trash, magnifier, view, Copy Recent,
+  New Item on the right). Click the magnifier (right after
+  the trash icon) — a search panel drops down over the list
+  below (the list does not move) and the input is focused;
+  type a word from a note title — the list filters, the
+  count shows "N of M items". Press Enter — it jumps to the
+  first match. Press Esc — the panel closes, the list is
+  whole again. Click outside the panel — it closes too.
+- [ ] RemoteShell tag filter, toggle + Enter: open
+  /remoteshell, type "win" in "Filter by #tag…" — the
+  suggestion `#Windows` appears; click it once — the filter
+  shows `#Windows` and only windows-tagged items remain;
+  click `#Windows` in the suggestions again — the filter
+  clears and the full list returns. Type "win" again and
+  press Enter — the dropdown closes and the page scrolls to
+  the first matching result. Adding a tag to a saved command
+  (the dialog's Tags field) still ADDS on click — picking
+  the same tag twice there never removes it.
+- [ ] Cleaner AD box unchecked by default: on a FRESH
+  install (or a data file that never saved credentials),
+  open /dns-dhcp-cleaner Step 0 · Connect — "Use the AD
+  service account from /admin/ad" is UNCHECKED, and so is
+  the same box on Settings. NOTE: if your own
+  data/admindash4.json already saved the box checked, it
+  STAYS checked — the change is the default for new
+  installs only, never a rewrite of a saved choice. With
+  the box unchecked and no username/password typed, Test
+  DNS must say "Username is empty — enter it in
+  Step 0 · Connect", not fail silently. Check the box and
+  Test must use the AD service account from /admin/ad.
+
+## 0h. v0.0.34 — Lock's test list for this round
+
+- [ ] Favicon in Brave: open the dashboard in your everyday
+  Brave — no cache clearing, no `/favicon.ico` visit. The tab
+  should show the indigo dashboard icon (rounded square, two
+  panels + amber dot), the same mark as the navbar brand. If
+  it still does not, report the Brave version
+  (`brave://version`) and whether a private window shows it.
+  Check `data/admindash4.json`: `site.favicon_url` should read
+  `"/static/favicon.png"` and `schema_version` should be `22`;
+  the server log should show
+  `[migrate] schema v21 -> v22 (1 step(s) applied)` on first
+  boot.
+- [ ] Ping with ~400 DNS records + dead hosts: run step 1 — it
+  must complete (no 15-second kill), walking through batches
+  of 25 with progress, and the only findings the genuinely
+  dead hosts. If a batch ever fails, the error names the batch
+  and tells you to re-run step 1 for the remainder only.
+- [ ] Phase 1 / Phase 2 Excel: before any step, the Phase 1
+  button pulses amber ("★ Save this first") in the page AND
+  in the floating "On this page:" navbar — download it and
+  the pulse stops. Phase 2 is disabled (greyed, not hidden)
+  until a step has run. Run only steps 1, 2, 4 — Phase 2
+  enables and says "Covers steps 1, 2, 4"; download it and
+  open it in Excel/LibreOffice: Summary first, then only the
+  Step 1 + Step 2 + Step 4 sheets, each row with hostname,
+  IP, MAC, record type, zone/scope, current value, what is
+  wrong, the exact value to create/fix, and Reviewed. Re-run
+  step 1 — Phase 2 pulses again ("★ New results") and the
+  re-download reflects the new run. Run-all — Phase 2 covers
+  all 10 steps.
+- [ ] Suggestions Excel colours: in the downloaded file the
+  action cells are coloured — red = delete, green = create,
+  blue = fix, amber = review manually — headers dark blue,
+  rows banded, header frozen, filters on. Pick a row and
+  Ctrl-F its hostname or IP in the Windows DNS/DHCP GUI —
+  you should find the record straight away.
+- [ ] Manage AD checkbox: on the cleaner Settings page, "Use
+  the AD service account from /admin/ad" sits on
+  ONE line with its checkbox, in both places (Step 0 Connect
+  and Settings).
+- [ ] Backup wording: step 3's banner says "TAKE A BACKUP OF
+  ALL DOMAIN CONTROLLERS FIRST — a snapshot where your
+  platform has one (a VMware snapshot, a Proxmox snapshot,
+  or a full backup on a physical server)".
+- [ ] CopyPasta new note: open New note — the cursor is in
+  the Contents field (not Title); type a note, Ctrl+Enter
+  saves it. New file rename still focuses Title.
+- [ ] Widgets `n`: on `/widgets`, press `n` — the New Widget
+  form opens with Title focused. On the board page `n` still
+  opens a new post; on Kanban `n` still opens a new card.
+- [ ] Searches: on `/kanban`, type in the search box — only
+  matching cards show ("N of M cards"); Enter jumps to the
+  first match and opens it. On `/widgets`, the search box
+  filters the widget rows; Enter opens the first match's
+  workbench. On `/copypasta`, click the magnifier icon — a
+  search row appears; type, Enter jumps to the first match.
+  Esc clears each one. `/` still opens the global search
+  everywhere.
+- [ ] Tag autocomplete: on `/remoteshell`, click "filter by
+  tags" — the tag list appears; type and it narrows; pick one
+  and the filter applies. Same on a Kanban card's Tags field,
+  a Manage node form's Tags, a My Bookmarks Tags field, and
+  the ButtonBoard Tag Editor. Free text still works when
+  nothing matches.
+- [ ] Links: logged in as admin, open `/links` — the sentence
+  "Links are not shown in the navbar to visitors right now…"
+  appears exactly ONCE, after the "Links" heading.
+- [ ] My Bookmarks: fresh install, My Bookmarks is empty (no
+  admindash3, no cp/). Add a bookmark — it still works.
+- [ ] Admin tree: log in as admin, load home — the
+  Administrative tree in the navbar is CLOSED; Bookmarks is
+  still open. Click Administrative — it expands; reload — it
+  stays open (your choice is remembered).
 
 ## 0g. v0.0.33 — Lock's test list for this round
 
@@ -105,10 +277,12 @@ and tick them only when the check passes by hand.
 
 These run against the real Windows box; the VM has no Windows
 box, so only the fake-WinRM harness (`dnsdhcp-cleaner.test.mjs`
-32/32) ran here. **Snapshot first: take a VMware snapshot of
-every domain controller (and a DHCP export) before step 3 or
-step 11's re-import.** Steps 1, 2 and 4–10 only read, so they
-are safe to run any time.
+32/32) ran here. **Backup first: take a backup of every domain
+controller — a snapshot where your platform has one (a VMware
+snapshot, a Proxmox snapshot, or a full backup on a physical
+server) — (and a DHCP export) before step 3 or step 11's
+re-import.** Steps 1, 2 and 4–10 only read, so they are safe to
+run any time.
 
 - [ ] Settings: fill in the real domain, sites, DNS/DHCP
   servers, scopes and scan ranges (they ship as placeholders:

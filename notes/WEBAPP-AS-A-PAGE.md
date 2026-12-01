@@ -303,7 +303,7 @@ installs) is in `notes/CHANGELOG.md` §3.
 - Do not widen a gate to make testing easier and forget to put
   it back. Test the gate as a visitor.
 
-## Autofocus rule for new modals (v0.0.33)
+## Autofocus rule for new modals (v0.0.33, one override v0.0.34)
 
 Every "New …" modal must autofocus on its first sensible field
 when it opens — Title, Label, Name, Username, or the
@@ -327,6 +327,111 @@ forms (Manage tree Rename/Clone, Manage Add shortcut) focus
 nothing — focusing them would swallow the global shortcuts;
 Kanban "Add column" inline focuses nothing for the same
 reason; the Login modal focuses Username and the Confirm modal
-focuses Cancel. The full table of every modal and its focus
-target is in the v0.0.33 entry of [CHANGELOG.md](CHANGELOG.md)
-("Autofocus sweep — every 'New' modal").
+focuses Cancel. **v0.0.34 override:** a new CopyPasta NOTE
+focuses its Contents field (`#cp-new-content`), not Title —
+the modal's whole point is typing free text, so the body is
+the first field that matters (file rename still focuses
+Title). The full table of every modal and its focus target is
+in the v0.0.34 entry of [CHANGELOG.md](CHANGELOG.md)
+("Autofocus table — updated").
+
+## Search + tag autocomplete patterns for new pages (v0.0.34)
+
+- **Page search:** if your page lists things (cards, widgets,
+  notes), add a filter that matches title + contents + tags
+  and lets Enter jump to the first match (scroll + highlight
+  + open). See `#kb-search` (Kanban), `#ad4-widget-search`
+  (Widgets), `#cp-search-btn` + `#cp-search-wrap`
+  (CopyPasta). Do NOT steal `/` — the global search box
+  owns it on every page. Esc clears and restores.
+- **Tag fields:** do not hand-roll autocomplete. Reuse
+  `window.Ad4TagAutocomplete.attach` in
+  `frontend/src/app.ts` (`TagAutocompleteOptions`: `format`
+  "hash"/"bare", `separator`, `single`, `onPick?`). List on
+  focus AND click, narrow as you type, Enter/Tab picks,
+  free text still allowed on no match. Tag pool comes from
+  the DOM + cached `GET /api/search-index`.
+- **Page-local `n`:** if your page has a "New …" action,
+  `n` may open it (Kanban, Widgets) — capture phase +
+  `stopImmediatePropagation`, bare `n` only, guarded against
+  typing/modal/modifiers, gated on the page's pathname so it
+  never leaks onto the board's `n`.
+
+## One-row subnav pattern (v0.0.35)
+
+A subnav (`display: flex; flex-wrap: wrap`) must stay exactly
+one row at desktop width, with every panel closed AND open.
+Never put a toggled panel in the subnav flow as a full-width
+row (`flex: 1 1 100%`): it adds a second row even when closed,
+because author `display: flex` beats the UA stylesheet's
+`[hidden] { display: none }` — that was the CopyPasta bug in
+v0.0.34 (two rows at 1440px from first paint, three at 360px).
+Instead, make the panel a **popover over an overlay**:
+
+- The toggle button sits in the button group; the panel is a
+  child of that group (NOT of the subnav), so it is out of the
+  subnav flow entirely.
+- The group gets `position: relative`; the panel is
+  `position: absolute; top: calc(100% + 6px); right: 0;
+  width: min(420px, calc(100vw - 16px))` with surface
+  background, border, radius and shadow — it overlays the
+  content below and never pushes it or wraps the subnav.
+- Reinforce hidden: `#cp-search-wrap[hidden] { display: none; }`
+  (the v0.0.31 lesson — `[hidden]` loses to any author
+  `display` rule, so say it explicitly next to the rule).
+- Close on outside click with a `document` `mousedown`
+  handler (like the filter dropdown), Esc clears + closes +
+  refocuses the toggle button. Same pattern as
+  `.cp-filter-menu` — a popover, never a row.
+
+Reference: `#cp-search-btn` + `#cp-search-wrap` (CopyPasta,
+`frontend/src/apps/copypasta.ts`, `frontend/src/styles/app.css`),
+harness `frontend/tests/copypasta-subnav-one-row.test.mjs`.
+
+## LocalStorage toggle pattern (v0.0.36)
+
+Every view control on a webapp page — toggles, selects, view
+modes, per-page, sort, filters — must stick per browser, so an
+anonymous visitor's setting survives a refresh exactly like a
+logged-in user's server-persisted one does. The rule for the
+whole app: **logged in → the server value wins; anonymous →
+localStorage wins.** Never let localStorage fight the server:
+the restore skips logged-in users entirely (the server renders
+their saved prefs), and the save writes localStorage only when
+anonymous (or writes both: the server POST for logged-in users,
+localStorage for anonymous ones — see `saveBoardPrefs`).
+
+- **Keys are namespaced per page** (`eu_board_*`,
+  `ad4_widget_search`, `ad4_kb_search`, `ad4_rs_tag_filter`,
+  `cp_filter`, `cp_view`, `cp_preview`) — one key per control,
+  never a shared blob, so a stale value for one control cannot
+  poison the others.
+- **Restore on load, before first paint matters:** apply the
+  saved value to the controls first (so the page never flashes
+  the old values), then re-run the filter / re-fetch the list in
+  that view. A restored value the control does not offer (a stale
+  per-page size) falls back to the rendered value — never leave
+  a select blank.
+- **Clearing clears the save:** Esc on a search box clears the
+  text AND removes the key, so the next load does not resurrect
+  a query the user deliberately cleared.
+- **What is NOT persisted, and why:** transient query text that
+  lives in a popover or a row that clears on close (the board
+  search, the CopyPasta search popover) — a restored query would
+  filter the list with no visible search box open. Form inputs
+  for a run (RemoteShell pickers, cleaner Step 0 drafts) are not
+  view settings. Per-step result filters on the cleaner are
+  transient table filters. The full audit table is
+  [CHANGELOG.md](CHANGELOG.md) §9; the harness is
+  `frontend/tests/localstorage-toggles.test.mjs` (set → reload →
+  still applied, anonymous AND logged in).
+
+## Status badges go in the instructions, not the subnav (v0.0.36)
+
+A subnav carries controls only — never live status text. The
+CopyPasta "Total Size / Disk / Live updates" badges lived in
+`#cp-subnav` and made it wrap; in v0.0.36 they moved into the
+`p.muted #cp-instructions` paragraph below the subnav, keeping
+the same element ids so the live updates keep working. A new
+page puts its status lines in the same instructions paragraph
+and keeps its subnav to one row of buttons.

@@ -156,10 +156,10 @@ try {
       bmLabelX,
     };
   });
-  // The seed already carries 2 admin bookmarks (Admindash3, cp/),
-  // so 2 added makes 4 rows — the check is that BOTH added titles
-  // are there, not the raw count.
-  check("left: My Bookmarks rows include the 2 added", leftHeights.myTitles.includes("Harness One") && leftHeights.myTitles.includes("Harness Two") && leftHeights.my.n === 4, JSON.stringify({ n: leftHeights.my.n, titles: leftHeights.myTitles }));
+  // v0.0.34 §6: the seed ships My Bookmarks EMPTY (the old
+  // Admindash3/cp/ defaults were removed), so 2 added makes 2 rows
+  // — the check is that BOTH added titles are there, not the raw count.
+  check("left: My Bookmarks rows include the 2 added", leftHeights.myTitles.includes("Harness One") && leftHeights.myTitles.includes("Harness Two") && leftHeights.my.n === 2, JSON.stringify({ n: leftHeights.my.n, titles: leftHeights.myTitles }));
   check("left: My Bookmarks rows same height as Bookmarks rows (<= 1px)", Math.abs(leftHeights.my.min - leftHeights.bm.min) <= 1 && Math.abs(leftHeights.my.max - leftHeights.bm.max) <= 1, JSON.stringify({ my: leftHeights.my, bm: leftHeights.bm }));
   check("left: My Bookmarks rows same height as Administrative rows (<= 1px)", Math.abs(leftHeights.my.min - leftHeights.admin.min) <= 1 && Math.abs(leftHeights.my.max - leftHeights.admin.max) <= 1, JSON.stringify({ my: leftHeights.my, admin: leftHeights.admin }));
   check("left: no row is taller than the others (no gap blow-out)", leftHeights.my.max - leftHeights.my.min <= 1, JSON.stringify(leftHeights.my));

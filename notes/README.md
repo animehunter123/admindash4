@@ -1,9 +1,9 @@
 # admindash4 — Notes
 
-Documentation for **admindash4 v0.0.33**. (`VERSION`,
-`Cargo.toml` and `package.json` all read `0.0.33`; the release
+Documentation for **admindash4 v0.0.36**. (`VERSION`,
+`Cargo.toml` and `package.json` all read `0.0.36`; the release
 coordinator bumped them at the end of the round. The docs
-describe the v0.0.33 tree.)
+describe the v0.0.36 tree.)
 
 > **How these notes were checked.** Every count, route, setting
 > name and default in this set was re-read from the shipped code
@@ -11,7 +11,7 @@ describe the v0.0.33 tree.)
 > `backend/src/main.rs`, `backend/seed/admindash4.json`,
 > `backend/src/layout.rs`, `backend/src/admin.rs`). The previous
 > set was written for v0.0.9 and was wrong in places that matter:
-> it said schema v7 (true is **v21** in v0.0.33), called the trees "System"
+> it said schema v7 (true is **v22** in v0.0.36), called the trees "System"
 > / "Admin" (true names since v0.0.14 are **Bookmarks** /
 > **Administrative**), described a ButtonBoard home section that
 > was removed in v0.0.14, and said logged-in search defaults to
@@ -111,12 +111,12 @@ version, and [TODO.md](TODO.md) tells you what is still unfinished.
 
 ## What was verified — and what was not
 
-Verified for v0.0.33 in the VM: `cargo test`
-in `backend/` — **253 passed, 0 failed, 0 warnings** (47 lib +
-192 bin + 7 migrator bin + 7 migrator-compat integration); the
+Verified for v0.0.35 in the VM: `cargo test`
+in `backend/` — **263 passed, 0 failed, 0 warnings** (48 lib +
+201 bin + 7 migrator bin + 7 migrator-compat integration); the
 frontend build (`npm run build` + `npm run typecheck` in
 `frontend/`) clean; the node harnesses
-(`frontend/tests/*.test.mjs`) — **82 files, all pass**; the Playwright suite (`frontend/tests-playwright/`,
+(`frontend/tests/*.test.mjs`) — **98 files, all pass**; the Playwright suite (`frontend/tests-playwright/`,
 `npm run test:playwright`) — **87 passed, 0 skipped, 0 failed**
 (35 admin + 5 editor + 47 public); the dev server smoke-tested
 (PORT=9999, temp `DATA_DIR`, `RUST_LOG=debug`) with the cleaner
@@ -125,11 +125,13 @@ frontend build (`npm run build` + `npm run typecheck` in
 with draft creds → 200 with the `[cleaner] … creds=draft form
 values (override)` log line, step-3 dry-run without fetch →
 400, backup download sha256 byte-identical to the live file,
-step-1 ping on the 400-record fixture → 200 (8 batches of 50,
-findings exactly `[10.0.1.12]`), backup Excel → 200 (5 sheets),
-suggestions Excel → 200 (11 sheets), `/favicon.ico` → 200
-`image/x-icon` 8,095 B;
-the migrator binary run directly (seed v11 → v21, v20 → v21,
+step-1 ping on the 400-record fixture → 200 (16 batches of 25,
+findings exactly `[10.0.1.12]`), step-1 ping on the slow-dead
+fixture (100 A, 50 dead) → 200 done findings=50, backup Excel
+→ 200 (5 sheets), suggestions Excel → 200 (11 sheets, styled,
+13-column Summary), `/static/favicon.png` → 200 `image/png`
+678 B, `/favicon.ico` → 200 `image/x-icon` 32,038 B (BMP ICO);
+the migrator binary run directly (seed v11 → v22, v21 → v22,
 current → no-op + backup, malformed → error + untouched,
 newer → refusal, unknown fields preserved); the offline
 toolchain export simulated end to end (stage → tar → extract

@@ -52,6 +52,11 @@ test("steps start disabled with a prereq reason; Step 0 must come first", async 
   await expect(page.locator("#ddc-connect")).toContainText("fill these in first");
   await expect(page.locator("#ddc-fetch-dns")).toBeVisible();
   await expect(page.locator("#ddc-fetch-dhcp")).toBeVisible();
+  // v0.0.35: the AD service account box is UNCHECKED by default,
+  // so on a fresh install Fetch starts disabled (no creds at all)
+  // until the box is checked (or override creds are typed).
+  await expect(page.locator("#ddc-fetch-dns")).toBeDisabled();
+  await expect(page.locator("#ddc-fetch-dhcp")).toBeDisabled();
   await expect(page.locator("#ddc-run-1")).toBeDisabled();
   await expect(page.locator("#ddc-prereq-1")).toContainText(/needs fetched DNS/i);
   await expect(page.locator("#ddc-dryrun-3")).toBeDisabled();
@@ -61,7 +66,11 @@ test("steps start disabled with a prereq reason; Step 0 must come first", async 
 test("UI: Fetch DNS unlocks step 1", async ({ page }) => {
   // W6's dnsdhcp.js landed — the fetch button drives the API and
   // unlocks the step (this was a tripwire until then).
+  // v0.0.35: check the AD service account box first — it is
+  // unchecked by default, and Fetch stays disabled without creds.
   await page.goto("/dns-dhcp-cleaner");
+  await page.check("#ddc-c-use-ad");
+  await expect(page.locator("#ddc-fetch-dns")).toBeEnabled();
   await page.click("#ddc-fetch-dns");
   await expect(page.locator("#ddc-run-1")).toBeEnabled({ timeout: 5_000 });
   await expect(page.locator("#ddc-fetch-dns-status")).not.toContainText("Not fetched yet");
@@ -69,6 +78,8 @@ test("UI: Fetch DNS unlocks step 1", async ({ page }) => {
 
 test("UI: Fetch DHCP unlocks the step-3 dry-run", async ({ page }) => {
   await page.goto("/dns-dhcp-cleaner");
+  await page.check("#ddc-c-use-ad");
+  await expect(page.locator("#ddc-fetch-dhcp")).toBeEnabled();
   await page.click("#ddc-fetch-dhcp");
   await expect(page.locator("#ddc-dryrun-3")).toBeEnabled({ timeout: 5_000 });
 });

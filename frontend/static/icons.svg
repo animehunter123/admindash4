@@ -576,10 +576,10 @@
   <path d="M19 12V6a2 2 0 00-2-2H7a2 2 0 00-2 2v6" />
   <path d="M19.38 19A11.6 11.6 0 0021 13l-8.188-3.639a2 2 0 00-1.624 0L3 13.001a11.6 11.6 0 002.81 7.76" />
   <path d="M2 20c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /></symbol>
-<symbol id="bike" viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5" />
-  <circle cx="5.5" cy="17.5" r="3.5" />
-  <circle cx="15" cy="5" r="1" />
-  <path d="M12 17.5V14l-3-3 4-3 2 3h2" /></symbol>
+<symbol id="bike" viewBox="0 0 24 24"><path d="M12 17.5v-2.672a2 2 0 00-.586-1.414l-2.006-2.006a.5.5 0 01.053-.754l3.116-2.337a.5.5 0 01.716.123l1.113 1.67a2 2 0 001.664.89H17" />
+  <circle cx="16" cy="5" r="1" fill="currentColor" />
+  <circle cx="18.5" cy="17.5" r="3.5" />
+  <circle cx="5.5" cy="17.5" r="3.5" /></symbol>
 <symbol id="grip-vertical" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" />
   <circle cx="9" cy="5" r="1" />
   <circle cx="9" cy="19" r="1" />

@@ -427,32 +427,7 @@
     ]
   },
   "admin_bookmarks": {
-    "bookmarks": [
-      {
-        "id": "ad3-001",
-        "username": "admin",
-        "title": "Admindash3",
-        "url": "/",
-        "desc": "",
-        "tags": [],
-        "pinned": false,
-        "updated_at": "",
-        "icon": null,
-        "custom_icon": null
-      },
-      {
-        "id": "ad3-002",
-        "username": "admin",
-        "title": "cp/",
-        "url": "http://cp/",
-        "desc": "",
-        "tags": [],
-        "pinned": false,
-        "updated_at": "",
-        "icon": null,
-        "custom_icon": null
-      }
-    ]
+    "bookmarks": []
   },
   "users": {
     "users": [
@@ -493,6 +468,17 @@
   },
   "apps": [
     {
+      "id": "buttonboard",
+      "name": "Button Board",
+      "route": "/buttonboard",
+      "visibility": {
+        "homepage": false,
+        "navbar_anon": false,
+        "navbar_logged_in": true
+      },
+      "order": 1
+    },
+    {
       "id": "copypasta",
       "name": "CopyPasta",
       "route": "/copypasta",
@@ -501,7 +487,7 @@
         "navbar_anon": true,
         "navbar_logged_in": true
       },
-      "order": 1
+      "order": 2
     },
     {
       "id": "remoteshell",
@@ -512,7 +498,7 @@
         "navbar_anon": false,
         "navbar_logged_in": true
       },
-      "order": 2
+      "order": 3
     },
     {
       "id": "board",
@@ -523,7 +509,7 @@
         "navbar_anon": true,
         "navbar_logged_in": true
       },
-      "order": 3
+      "order": 4
     },
     {
       "id": "widgets",
@@ -534,7 +520,7 @@
         "navbar_anon": false,
         "navbar_logged_in": true
       },
-      "order": 4
+      "order": 5
     },
     {
       "id": "kanban",
@@ -545,23 +531,12 @@
         "navbar_anon": true,
         "navbar_logged_in": true
       },
-      "order": 5
+      "order": 6
     },
     {
       "id": "links",
       "name": "Links",
       "route": "/links",
-      "visibility": {
-        "homepage": false,
-        "navbar_anon": false,
-        "navbar_logged_in": true
-      },
-      "order": 6
-    },
-    {
-      "id": "buttonboard",
-      "name": "Button Board",
-      "route": "/buttonboard",
       "visibility": {
         "homepage": false,
         "navbar_anon": false,

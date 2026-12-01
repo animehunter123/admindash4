@@ -38,6 +38,28 @@ Use `./dev.sh --clean` (or `AD4_CLEAN=1 ./dev.sh`) when you
 really want a clean build — toolchain upgrade, corrupt
 `target/`.
 
+**Assets are verified on every start — and downloaded only when
+the check fails (v0.0.36).** Before the server starts, `dev.sh`
+runs `scripts/check-icons.sh`, which verifies every manifest
+icon has a valid `frontend/static/icons/<name>.svg` file and
+that `favicon.ico` / `favicon.png` are valid files. If (and only
+if) that check fails — e.g. after a git checkout removed the
+untracked downloaded icons — it runs
+`scripts/download-assets.sh` once, re-checks, and stops if the
+check still fails. When everything is present the check is
+local and fast: no network, no re-download. The Docker builds
+(`Dockerfile_BuildContainer_from_cwd.sh`,
+`build-container.sh`) do the same check-then-repair. Note the
+scripts are **not +x** in the tree, so the call sites invoke
+them via `bash`. If you see `FAILED <icon>` from
+`download-assets.sh`: a 4xx means Lucide renamed/removed the
+icon upstream (v0.0.36: `bike` → `person-cycling`, PR #5340 —
+the mapping lives in `upstream_name()`); the script retries
+transient failures (429/5xx, 3 attempts) and keeps the old
+sprite when a rebuild would lose symbols. See
+[CHANGELOG.md](CHANGELOG.md) §3 for the full "is it OK to
+ignore?" answer.
+
 It does **not** use nginx — local dev talks directly to the app.
 Stop it with `./stop-dev.sh` (or Ctrl+C in the terminal, depending on
 how it was started — check what `dev.sh` printed).
@@ -157,7 +179,7 @@ the VM. Test it on the lab; see [TODO.md](TODO.md).
 ## Upgrades
 
 The data file migrates in place on first start. Current schema is
-**v21** (20 steps, `AD4_STEPS` in `backend/src/schema.rs`); the
+**v22** (21 steps, `AD4_STEPS` in `backend/src/schema.rs`); the
 seed ships at v11. The steps, in order:
 
 | Step | Version | What it does |
@@ -182,6 +204,7 @@ seed ships at v11. The steps, in order:
 | v18→v19 | v0.0.30 | Kanban cards rename `desc` → `contents` and gain `color: ""`; columns gain `color: ""` |
 | v19→v20 | v0.0.32 | Store the fetched cleaner records in `dns_dhcp.baseline` (A / PTR / reservation / lease vecs + found zones + missing zones); counts are preserved, never rewritten |
 | v20→v21 | v0.0.33 | Rewrite a stored `site.favicon_url` of exactly `/static/icons/home.svg` (the old default) to `/static/favicon.ico`; any other value (custom upload, deliberately picked icon) is never touched |
+| v21→v22 | v0.0.34 | Rewrite a stored `site.favicon_url` of exactly `/static/favicon.ico` (the v0.0.33 default) or empty to `/static/favicon.png`; any other value (custom upload, deliberately picked icon) is never touched |
 
 A file newer than the program understands is refused, not
 migrated ("schema_version … is newer than this program

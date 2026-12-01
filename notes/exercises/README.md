@@ -1,4 +1,4 @@
-# Exercises — admindash4 v0.0.33
+# Exercises — admindash4 v0.0.34
 
 Learn the stack by building it in miniature: **150 exercises**,
 each one a folder you can `cd` into, read the README, and start.

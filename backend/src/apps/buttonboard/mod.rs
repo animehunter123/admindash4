@@ -20,10 +20,14 @@ use crate::{
 
 /// One home-page Button Board tile (v0.0.22, v0.0.27 §7): the
 /// compact tile the home panel renders for a top-level node.
-/// `admin` marks the Administrative list: its folders render no
-/// tile (the old behaviour — only leaf links show, with the shield
-/// icon), while a Bookmarks folder links to /buttonboard. A node
-/// with no destination at all renders nothing.
+/// `admin` marks the Administrative list. A folder — Bookmarks or
+/// Administrative — links to /buttonboard, where it drills in
+/// (v0.0.36 item 8: the home board must show the same buttons, in
+/// the same order, as the navbar, and the navbar shows admin
+/// folders; before this an Administrative folder rendered no tile
+/// at all, so the whole Administrative tree was missing from the
+/// home board). A leaf admin link shows with the shield icon.
+/// A node with no destination at all renders nothing.
 fn home_bb_tile(n: &Node, admin: bool) -> Markup {
     // v0.0.27 §10: the "new" badge on home-panel tiles too.
     let new_badge = if n.is_new_active() {
@@ -33,7 +37,15 @@ fn home_bb_tile(n: &Node, admin: bool) -> Markup {
     };
     let href = n.url.clone().unwrap_or_default();
     if admin {
-        if n.children.is_empty() && !href.is_empty() {
+        if !n.children.is_empty() {
+            return html! {
+                a.bb-btn href="/buttonboard" title=(n.title.as_str()) style="min-height:4.2rem;padding:.5rem" {
+                    (crate::layout::icon(n.icon.as_deref().unwrap_or("folder")))
+                    span.bb-btn-label { (n.title) (new_badge) }
+                }
+            };
+        }
+        if !href.is_empty() {
             return html! {
                 a.bb-btn href=(href.as_str()) title=(n.title.as_str()) style="min-height:4.2rem;padding:.5rem" {
                     (crate::layout::icon(n.icon.as_deref().unwrap_or("shield")))
@@ -84,40 +96,36 @@ pub(crate) fn home_buttonboard_panel(st: &AppState, v: &Viewer) -> Markup {
     let tree = st.tree.get();
     let admin = st.admin_tree.get();
     // v0.0.27 §7: "Open full Board by default" (site setting,
-    // Manage → Site settings, default on — see model.rs
-    // `SiteConfig::buttonboard_open_full_default`). ON: every
-    // button shows, the <details> below is open; OFF: only the
-    // first 12 Bookmarks + 6 Administrative show, the rest sit in
-    // the closed <details> under a "Show all (N more)" control.
-    // A native disclosure, no JS, so it works with no-JS too, and
-    // the "Open full board" link to /buttonboard stays either way.
-    // The cut (12 / 6) counts nodes, exactly as the old `.take()`
-    // did — a node with no destination still consumes its slot.
+    // Manage → Site settings, default ON — see model.rs
+    // `SiteConfig::buttonboard_open_full_default`; the setting
+    // already existed and already defaulted on, so v0.0.36 item 8
+    // changes the rendering, not the default). The three lists
+    // below are the navbar's own order — Bookmarks, then
+    // Administrative (logged in only), then clones, each in stored
+    // tree order, non-dividers with `in_navbar` set — exactly the
+    // nodes layout.rs renders in the nav dropdowns (the same
+    // filter, so the board can never drift from the navbar).
     let open_full = st.site.get().buttonboard_open_full_default;
     let bm: Vec<&Node> = tree
         .nodes
         .iter()
-        .filter(|n| n.kind != model::NodeKind::Divider)
+        .filter(|n| n.kind != model::NodeKind::Divider && n.in_navbar)
         .collect();
     let ad: Vec<&Node> = if v.logged_in() {
         admin
             .nodes
             .iter()
-            .filter(|n| n.kind != model::NodeKind::Divider)
+            .filter(|n| n.kind != model::NodeKind::Divider && n.in_navbar)
             .collect()
     } else {
         vec![]
     };
-    let bm_shown = bm.len().min(12);
-    let ad_shown = ad.len().min(6);
-    let extra = (bm.len() - bm_shown) + (ad.len() - ad_shown);
     // v0.0.27 §11: cloned trees add their top-level tiles to the
     // same grid — public clones for everyone, admin-only clones
-    // logged-in only. They render in full (not cut by the 12/6
-    // rule): a clone is a tree the admin deliberately made, and
-    // its tiles belong on the board. A clone folder links to
-    // /buttonboard like a Bookmarks folder; an admin-only clone's
-    // folders render no tile, like the Administrative list.
+    // logged-in only. A clone folder links to /buttonboard like a
+    // Bookmarks folder; an admin-only clone's folders do the same
+    // (v0.0.36 item 8: admin folders render a tile now — see
+    // `home_bb_tile`).
     let mut reg = tree.trees.clone();
     model::ensure_tree_registry(&mut reg);
     let clone_tiles: Vec<(&Node, bool)> = reg
@@ -125,8 +133,52 @@ pub(crate) fn home_buttonboard_panel(st: &AppState, v: &Viewer) -> Markup {
         .filter(|e| !e.builtin)
         .filter(|e| !e.admin_only || v.logged_in())
         .flat_map(|e| e.nodes.iter().map(move |n| (n, e.admin_only)))
-        .filter(|(n, _)| n.kind != model::NodeKind::Divider)
+        .filter(|(n, _)| n.kind != model::NodeKind::Divider && n.in_navbar)
         .collect();
+    // v0.0.36 item 8: ON (the default) the home board IS the full
+    // board, in place — ONE grid with every tile in navbar order,
+    // no <details>, no click. The old ON shape split the board
+    // into a 12/6 main grid plus an open <details> holding the
+    // rest, so a 13th Bookmark rendered AFTER the Administrative
+    // tiles (and after the clones) — the board's order was not the
+    // navbar's order — and the board still needed its "Show all"
+    // summary to make sense. The "Open full board" link to
+    // /buttonboard stays: that page is where folders drill in and
+    // the Tag Editor lives, so the link is a live navigation, not
+    // a dead control.
+    if open_full {
+        return html! {
+            div.panel-head {
+                h2 { "Button Board" }
+                a.btn.small href="/buttonboard" { "Open full board" }
+            }
+            div.bb-grid style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.5rem;padding:.25rem 0 1rem" {
+                @for n in &bm {
+                    (home_bb_tile(n, false))
+                }
+                @for n in &ad {
+                    (home_bb_tile(n, true))
+                }
+                @for (n, admin_only) in &clone_tiles {
+                    (home_bb_tile(n, *admin_only))
+                }
+            }
+        };
+    }
+    // OFF: the collapsed subset view, unchanged — only the first
+    // 12 Bookmarks + 6 Administrative show, the rest sit in the
+    // closed <details> under a "Show all (N more)" control. This
+    // is how the collapsed state stays reachable: uncheck "Open
+    // full Board by default" in Manage → Site settings. A native
+    // disclosure, no JS, so it works with no-JS too. The cut
+    // (12 / 6) counts nodes, exactly as the old `.take()` did — a
+    // node with no destination still consumes its slot. Clones
+    // render in full (not cut by the 12/6 rule): a clone is a tree
+    // the admin deliberately made, and its tiles belong on the
+    // board.
+    let bm_shown = bm.len().min(12);
+    let ad_shown = ad.len().min(6);
+    let extra = (bm.len() - bm_shown) + (ad.len() - ad_shown);
     html! {
         div.panel-head {
             h2 { "Button Board" }
@@ -152,7 +204,7 @@ pub(crate) fn home_buttonboard_panel(st: &AppState, v: &Viewer) -> Markup {
             // still report it: a test for "hidden" must use
             // `checkVisibility()`, not offsetParent (see the
             // buttonboard-modal harness).
-            details.bb-home-more open[open_full] {
+            details.bb-home-more {
                 summary { "Show all (" (extra) " more)" }
                 div.bb-grid style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.5rem;padding:.25rem 0 1rem" {
                     @for n in &bm[bm_shown..] {

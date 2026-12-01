@@ -1,14 +1,62 @@
-# Memory — admindash4 (v0.0.33)
+# Memory — admindash4 (v0.0.36)
 
 Agent memory for future sessions working on admindash4. Facts only;
 check the code before contradicting any of these. Rewritten for
-v0.0.27 and updated for v0.0.33 (schema v21, favicon ICO default,
-animated spinners, chunked ping, suggestions Excel, 1s green glow,
-autofocus sweep, kanban `n`) — the previous version of this file was v0.0.9-era and
+v0.0.27 and updated for v0.0.36 (schema v22 unchanged, greyed
+cleaner checkbox toasts "save first", dev.sh/Docker repair assets
+only when check-icons fails, Lucide renamed `bike` to
+`person-cycling`, CopyPasta badges live in the instructions,
+Bookmarks pencil right-aligned in left mode, ButtonBoard first in
+Pages and sections, ButtonBoard secrets red, home ButtonBoard is
+the full board in navbar order, every webapp toggle persists in
+localStorage for anonymous visitors, cleaner page requires login
+even when homepage-ticked, unknown routes 303 home) — the previous
+version of this file was v0.0.9-era and
 several of its "facts" had gone stale (schema v7, "System" tree,
 ButtonBoard home section). When in doubt, the code wins:
 `backend/src/model.rs`, `backend/src/schema.rs`,
 `backend/src/main.rs`, `backend/seed/admindash4.json`.
+
+## v0.0.36 facts (new this round)
+
+- Home page, fresh seed, plain curl: 97,849 bytes logged in /
+  36,302 anon. The v0.0.35 changelog's 155,100 / 93,553 do NOT
+  reproduce (a from-scratch v0.0.35 zip build measures 97,849 /
+  36,302) — those figures are withdrawn in the v0.0.36 changelog.
+- Cleaner page gate order in `page_gate` (dnsdhcp/mod.rs):
+  master → **login required** (v0.0.36: an anonymous visitor
+  never gets the page, even if an admin ticked Homepage or
+  navbar_anon for the cleaner) → apps row → per-viewer rule → AD
+  switch → own switch. The login redirect keeps the `why` of the
+  gate that would have fired (apps / ad-switch / own-switch).
+- Unknown routes: `Router::fallback` in main.rs, registered
+  after all real routes — 303 to `/` for page URLs, real 404 for
+  `/api/*`; `/static/*` and `/uploads/*` never reach it (their
+  nested ServeDir answers its own 404).
+- Asset gate: `scripts/check-icons.sh` verifies every manifest
+  icon file + favicon magic; dev.sh, Dockerfile_Build* and
+  build-container.sh run `download-assets.sh` ONLY when it
+  fails, then re-check. The scripts are NOT +x — call sites use
+  `bash`.
+- Lucide renamed `bike` → `person-cycling` (PR #5340,
+  2026-11-30); `scripts/download-assets.sh` maps it in
+  `upstream_name()`. Manifest id stays `bike`.
+- Seed apps order (fresh installs only): ButtonBoard 1,
+  CopyPasta 2, RemoteShell 3, Message Board 4, Widgets 5, Kanban
+  6, Links 7, DNS/DHCP Cleaner 8. Stored `apps[].order` is never
+  re-sorted by a migration; a re-added ButtonBoard row gets
+  order 0.
+- Toggle persistence rule: logged in → the server value wins;
+  anonymous → localStorage wins. Board view keys `eu_board_*`
+  (restored by `restoreBoardViewPrefs` in app.ts); Widgets
+  `ad4_widget_search`; Kanban `ad4_kb_search`; RemoteShell tag
+  filter `ad4_rs_tag_filter`; CopyPasta filter `cp_filter`.
+  Board search text, CopyPasta search text and cleaner table
+  filters are NOT persisted, by design (see CHANGELOG §9).
+- ButtonBoard secrets render in red (`var(--bad)`,
+  panels.css `.bb-row-secret`); home ButtonBoard with
+  `buttonboard_open_full_default` ON (default) is one grid in
+  navbar order, no `<details>`.
 
 ## What admindash4 is
 
@@ -21,9 +69,9 @@ ButtonBoard home section). When in doubt, the code wins:
   50). All writes serialise on one `write_lock` in
   `backend/src/store.rs`; each write uses a unique temp file +
   atomic rename.
-- **Schema v21** (20 steps, `AD4_STEPS` in
+- **Schema v22** (21 steps, `AD4_STEPS` in
   `backend/src/schema.rs`). The seed ships at **v11** and migrates
-  to v21 on first boot. Migration history: v1→v2 rename
+  to v22 on first boot. Migration history: v1→v2 rename
   `user_bookmarks` → `admin_bookmarks`; v2→v3 move Admindash3/cp/
   nodes out of the tree; v3→v4 replace seed user `alice` with
   `bob`; v4→v5 rewrite the alert-only widget; v5→v6 replace
@@ -48,7 +96,9 @@ ButtonBoard home section). When in doubt, the code wins:
   found zones + missing zones), counts preserved; v20→v21
   rewrite a stored `site.favicon_url` of exactly
   `/static/icons/home.svg` to `/static/favicon.ico`, nothing
-  else touched.
+  else touched; v21→v22 rewrite a stored `site.favicon_url`
+  of exactly `/static/favicon.ico` (the v0.0.33 default) or
+  empty to `/static/favicon.png`, nothing else touched.
 - Dev server: `./dev.sh` → http://localhost:9999
   (`DEV=1`, `DATA_DIR=$ROOT/data`, `STATIC_DIR=$ROOT/frontend/dist`,
   `PORT` env, default 9999; the app itself defaults to port 8080
@@ -240,15 +290,15 @@ columns / 4 cards; copypasta 0 items; remoteshell 2 groups
   (`AD4_CLEANER_FAKE_WINRM=1`). Live-AD testing is Lock's job
   (snapshot the DCs first — see `notes/DNS-DHCP-CLEANER.md`).
 - Dev-server smoke (PORT=9999, temp DATA_DIR,
-  `RUST_LOG=debug`): `/` 200 (91,860 anon / 156,813 logged in),
+  `RUST_LOG=debug`): `/` 200 (93,250 anon / 154,797 logged in),
   `/board` `/widgets` `/kanban` `/help` `/copypasta`
   `/buttonboard` `/api/search-index` 200; `/links` and
   `/admin/tree` 303 anon; cleaner 303 anon / 303 master-off /
   200 enabled; draft-creds test-connection → 200 with the
   `[cleaner] … creds=draft form values (override)` log line;
   step-3 dry-run without fetch → 400; backup download sha256
-  byte-identical to the live file. Fresh boot logs all 9
-  `[migrate]` steps v11→v21.
+  byte-identical to the live file. Fresh boot logs all 11
+  `[migrate]` steps v11→v22.
 - Frontend build (`npm run build`): clean; generated favicon
   lands in `dist/favicon.ico` + `dist/apple-touch-icon.png`.
 - Exercises: 150 in six subfolders (rust-basic / axum-basic /
@@ -320,7 +370,9 @@ columns / 4 cards; copypasta 0 items; remoteshell 2 groups
   homelab rule): placeholders only (`example.local`,
   `dc01.example.local`, `dhcp01.example.local`, scan default
   `192.168.0.0/24` since v0.0.30, scope `10.0.1.0/24`).
-  Credentials default to the AD service account from `/admin/ad`.
+  Credentials default to the cleaner's own typed
+  username/password (the AD service account from `/admin/ad`
+  is opt-in since v0.0.35 — check "Use the AD service account").
   Runs in `dns_dhcp.runs` (cap 50), findings capped at 1000/run,
   mark-reviewed persisted.
 - v0.0.30 fixes: Test connection sends the draft credentials

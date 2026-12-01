@@ -22,9 +22,9 @@ use anyhow::{Result, bail};
 use axum::{
     Router,
     body::Body,
-    http::{HeaderValue, Request, header},
+    http::{HeaderValue, Request, StatusCode, header},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use std::sync::Arc;
@@ -212,12 +212,13 @@ fn router(st: AppState) -> Router {
         .merge(prefs::router())
         .route("/healthz", get(|| async { "ok" }))
         // Browsers request /favicon.ico by default; the <link> in the
-        // shell points at site.favicon_url (the generated ICO by
-        // default, v0.0.33 — it used to point at the Lucide home
-        // SVG, which is why the tab showed no icon while the
-        // navbar did). Serve the root path too so nothing 404s
-        // even with no <link> at all (v3.6); the file is the same
-        // generated ICO build.mjs copies into dist/.
+        // shell points at site.favicon_url (the generated PNG by
+        // default, v0.0.34 — it used to point at the generated ICO,
+        // which stayed a globe in Lock's Brave; the PNG at a new
+        // URL bypasses his profile's stale mapping). Serve the
+        // root path too so nothing 404s even with no <link> at all
+        // (v3.6); the file is the same generated ICO build.mjs
+        // copies into dist/ (BMP/DIB-encoded since v0.0.34).
         .route_service("/favicon.ico", ServeFile::new(st.cfg.static_dir.join("favicon.ico")))
         .merge(panels::router())
         .merge(apps::kanban::router())
@@ -238,11 +239,42 @@ fn router(st: AppState) -> Router {
         .merge(apps::remoteshell::router())
         .nest_service("/static", static_svc)
         .nest_service("/uploads", uploads_svc)
+        // v0.0.36 §10 — the unknown-route fallback (Lock asked how
+        // this is done in Axum): `Router::fallback` registers ONE
+        // handler that runs only when NO route matched the path at
+        // all. It must be added to the router AFTER all the real
+        // routes above — a fallback is a catch-all, so anything
+        // registered after it would never be reached; Axum matches
+        // routes in registration order and the fallback is the
+        // last resort. It answers 303 to `/` for page URLs (a
+        // mistyped /somepagethatdoesntexist lands on home instead
+        // of a dead 404 page), but /api/* keeps a real 404 — a
+        // fetch client needs a status it can branch on, not a
+        // redirect to an HTML page. /static/* and /uploads/* never
+        // reach this handler at all: their nest_service matched
+        // the prefix first and ServeDir answers its own 404.
+        .fallback(unknown_route)
         .layer(CompressionLayer::new())
         // v0.0.30: request logging, outermost so it sees the final
         // status of every request (pages, API, /static, /uploads).
         .layer(middleware::from_fn(log_requests))
         .with_state(st)
+}
+
+/// v0.0.36 §10 — the fallback handler (see the `.fallback` call
+/// in `router`): an unknown page URL redirects home (303, the same
+/// status the hidden-app redirect uses, so a browser follows it as
+/// a GET to `/`); an unknown API URL keeps a plain 404 with a
+/// text body, so `fetch` callers can tell "no such endpoint" from
+/// "here is the home page". The path check is a plain prefix
+/// match on `/api` — no state is needed, so this handler takes
+/// only the request.
+async fn unknown_route(req: Request<Body>) -> Response {
+    let path = req.uri().path().to_string();
+    if path == "/api" || path.starts_with("/api/") {
+        return (StatusCode::NOT_FOUND, "404 Not Found").into_response();
+    }
+    Redirect::to("/").into_response()
 }
 
 /// v0.0.30 — one DEBUG line per request: method + path + status +
@@ -530,6 +562,83 @@ mod tests {
         let out = capture_with_filter(&build_log_filter("admindash4=debug,winrm_rs=debug"));
         assert!(out.contains("PSRP shell opened"), "the escape hatch must re-enable winrm-rs DEBUG:\n{out}");
         assert!(out.contains("[cleaner] fetch ok"), "our DEBUG must survive the escape hatch too:\n{out}");
+    }
+
+    /// v0.0.36 §10 — the cleaner login redirect + the unknown-route
+    /// fallback, against the REAL router (tower oneshot, no
+    /// network). The state that reproduces Lock's report: master ON
+    /// + the cleaner row ticked Homepage — before the fix the page
+    /// served to anonymous visitors (the gate only asked the
+    /// visibility row); now it 303s to the login flow. And a
+    /// mistyped URL 303s home, while /api/* and /static/* keep
+    /// their real 404s.
+    #[tokio::test]
+    async fn cleaner_requires_login_even_when_homepage_ticked_and_unknown_routes_redirect_home() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+        let dir = std::env::temp_dir().join(format!(
+            "ad4-cleaner-login-test-{}",
+            uuid::Uuid::new_v4().as_simple()
+        ));
+        let cfg = crate::config::Config {
+            bind: "127.0.0.1".into(),
+            port: 9999,
+            data_dir: dir.clone(),
+            static_dir: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist"),
+            dev: true,
+            trust_header: None,
+            remote_admins: vec![],
+            remote_default_role: crate::auth::Role::User,
+            admin_override: None,
+            version: "test".into(),
+            cleaner_fake_winrm: false,
+            log_level: "test".into(),
+        };
+        let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
+        // Lock's state: the AD/DNS master ON, and an admin who
+        // ticked Homepage for the cleaner (the combination that
+        // used to serve the page to anonymous visitors).
+        st.ad.update(|ad| {
+            ad.ad_tools_enabled = true;
+            Ok(())
+        })
+        .expect("master on");
+        st.data
+            .update(|d| {
+                if let Some(row) = d.apps.iter_mut().find(|a| a.id == "dns-dhcp-cleaner") {
+                    row.visibility.homepage = true;
+                }
+                Ok(())
+            })
+            .expect("cleaner homepage ticked");
+        let get_anon = |uri: &str| {
+            Request::builder().uri(uri).body(Body::empty()).unwrap()
+        };
+        // 1. Anonymous, cleaner homepage-ticked: 303 to the login
+        // flow (/?denied=…&reason=login), NOT the page.
+        let res = crate::router(st.clone()).oneshot(get_anon("/dns-dhcp-cleaner")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER, "anon cleaner must redirect, not serve");
+        assert_eq!(
+            res.headers().get("location").and_then(|v| v.to_str().ok()),
+            Some("/?denied=dns-dhcp-cleaner&reason=login"),
+            "anon → login reason, no why (the master is on — the blocker is the login itself)"
+        );
+        // 2. A mistyped URL: 303 home.
+        let res = crate::router(st.clone()).oneshot(get_anon("/somepagatdoesntexist")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER, "unknown page URL must redirect home");
+        assert_eq!(
+            res.headers().get("location").and_then(|v| v.to_str().ok()),
+            Some("/"),
+            "unknown route → /"
+        );
+        // 3. Unknown API: a real 404, not a redirect.
+        let res = crate::router(st.clone()).oneshot(get_anon("/api/nonexistent")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "unknown /api/* keeps its 404");
+        // 4. Unknown static asset: a real 404 from ServeDir.
+        let res = crate::router(st.clone()).oneshot(get_anon("/static/nonexistent.svg")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "unknown /static/* keeps its 404");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

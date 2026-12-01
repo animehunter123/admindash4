@@ -1,4 +1,4 @@
-# admindash4 — v0.0.33
+# admindash4 — v0.0.36
 
 The new admindash4 upgrade to admindash3, importing capabilities
 from eudashboard2 / CopyPasta / RemoteShell — an all-in-one
@@ -181,13 +181,31 @@ WASM, no heavy dependencies.
   step N of 9 running — … · N%", ending "Run-all done — 9 of
   9"); under reduced motion the ring pulses instead of
   rotating and the bar + text carry the progress. **Step 1
-  ping is chunked at 50 IPs per WinRM call** — a 400-record
-  DNS used to send one 9,561-char script (25,496 base64) past
-  the 8,191-char limit ("The command line is too long"); now
-  it runs 8 batches with "ping batch N of 8 · …/400 records"
-  progress, and every other cleaner command was audited
-  against the same limit (only the ping grew with the record
-  count). **The Excel backup button pulses amber** ("★ Save
+  ping is parallel now (v0.0.34)** — v0.0.33 chunked it 50 at
+  a time but still pinged sequentially inside the batch, so a
+  batch with dead hosts hit the 15 s WinRM kill (50 × (2 + ~3)
+  ≈ 250 s worst case). Now a PowerShell 5.1 runspace pool
+  pings up to `ping_concurrency` (default 20) at once, one
+  probe per distinct IP, batches of 25, and the WinRM budget
+  is **computed** from the settings (25 s at the defaults) so
+  the arithmetic can never outgrow it; a killed batch saves
+  its finished work and the next run pings only the remainder.
+  Every other cleaner timeout was audited too (fetch 60 s,
+  /24 scan 30 s, failover 60 s; RemoteShell's 15 s cap
+  untouched). **Two Excel buttons (v0.0.34): Phase 1** ("Before
+  starting — Download Excel backup") **and Phase 2** ("After
+  running — Download DNS/DHCP Recommendations"), in the page
+  AND in the floating "On this page:" navbar. Phase 2 is
+  disabled until a step has run and says which steps it covers
+  ("Covers steps 1, 2, 4"); re-running a step re-arms its
+  pulse. **The suggestions workbook (v0.0.34)** is a coloured
+  working list: 13-column Summary + one sheet per step with
+  findings, every row with hostname, IP, MAC, record type,
+  zone/scope, current value, what is wrong, the exact value to
+  create/fix, and Reviewed — Ctrl-F-able in Excel and in the
+  Windows DNS/DHCP GUI — with action cells coloured red =
+  delete, green = create, blue = fix, amber = review
+  manually. **The Excel backup button pulses amber** ("★ Save
   this first") once tests pass, settings are saved and a
   baseline exists, and stops once downloaded. And after the
   steps run there is a **second spreadsheet — "Download
@@ -195,29 +213,55 @@ WASM, no heavy dependencies.
   step with findings, each row with a reason, a suggested
   action (delete / fix / create stub / review manually) and a
   real Reviewed column, so it is the admin's working list.
-- **Favicon** (v0.0.33): the tab icon is the real indigo ICO
-  now. The `<link>` used to point at the Lucide "home" SVG
-  (thin currentColor outline, 120/256 opaque at 16×16) — the
-  navbar brand icon — which is why the navbar showed an icon
-  and the tab showed nothing. The default is now
-  `/static/favicon.ico` and a schema step (v20→v21) rewrites
-  the old default out of existing installs; custom uploads and
-  deliberately picked icons are never touched. In your
-  everyday browser you may still need to visit
-  `/favicon.ico` once and hard-refresh — browsers cache
-  favicons, including a cached "no icon here".
-- **Autofocus everywhere** (v0.0.33): every "New …" modal
-  focuses its first field (Title / Label / Name / Username)
-  when it opens — one shared rule, not per-modal patches —
-  and the board composer focuses Title when Author is already
-  filled, Author when it is blank. **Kanban `n`** opens a new
-  card in the first column (or creates a "To do" column first
-  when there are none); typing `n` in an editor just types
-  `n`. **RemoteShell spacing** (v0.0.33): Maud emits no
+- **Favicon** (v0.0.33, reworked v0.0.34): the tab icon is a
+  plain PNG at a NEW URL, `/static/favicon.png` — v0.0.33
+  fixed the wrong default (the Lucide "home" SVG) by moving
+  to the real indigo ICO, but Brave still showed nothing
+  while Firefox was fine. A decisive experiment in real Brave
+  exonerated the ICO file itself (fresh and upgraded profiles
+  both store it correctly), so the cause is a stale favicon
+  mapping in a long-lived Brave profile — and the fix
+  sidesteps it: a new URL forces every browser to fetch a
+  fresh icon, and PNG is decoded identically everywhere. The
+  ICO was also regenerated BMP-encoded (no PNG-compressed
+  entries) and stays served at `/favicon.ico`. A schema step
+  (v21→v22) rewrites the old default out of existing installs;
+  custom uploads and deliberately picked icons are never
+  touched. No cache clearing needed — just open the dashboard
+  in Brave.
+- **Autofocus everywhere** (v0.0.33, one deliberate override
+  v0.0.34): every "New …" modal focuses its first field
+  (Title / Label / Name / Username) when it opens — one
+  shared rule, not per-modal patches — and the board composer
+  focuses Title when Author is already filled, Author when it
+  is blank. **CopyPasta new note** is the exception that proves
+  the rule: it focuses the Contents field (`#cp-new-content`)
+  so you type the note and Ctrl+Enter. **Kanban `n`** opens a
+  new card in the first column (or creates a "To do" column
+  first when there are none); **Widgets `n`** opens New Widget
+  the same way; typing `n` in an editor just types `n`.
+  **Search** (v0.0.34): Kanban, Widgets and CopyPasta each
+  have their own filter (Kanban matches title + contents +
+  tags, Enter jumps to the first match and opens it); `/`
+  still opens the global search everywhere. **Tag
+  autocomplete** (v0.0.34): one shared helper
+  (`window.Ad4TagAutocomplete`) on every tag field —
+  RemoteShell filter/host/group/command tags, Kanban card
+  tags, Manage node tags, My Bookmarks tags, ButtonBoard tag
+  editor — list on click, narrows as you type, Enter picks.
+  **RemoteShell spacing** (v0.0.33): Maud emits no
   whitespace between sibling elements, so the Commands &
   scripts rows read "lsssh-key · command" — a literal space
   node now separates name and method, on command, host and
-  group rows alike.
+  group rows alike. **Links** (v0.0.34): the "Links are not
+  shown in the navbar…" sentence was rendered twice (pages.rs
+  AND links/mod.rs) — now once, after the heading. **My
+  Bookmarks** (v0.0.34): the seed ships empty (the admindash3
+  and cp/ defaults are gone); existing installs keep their
+  own bookmarks. **Admin tree** (v0.0.34): the Administrative
+  tree starts CLOSED on login (server no longer renders
+  `open`, and app.ts only opens it on your click, remembered
+  in localStorage); the Bookmarks tree still starts open.
 - **ButtonBoard + home, live** (v0.0.30): the item editor now
   reads Title, URL, Comments, Secret, Icon picker, Launch
   widget; launching a widget updates "Recent widget activity"
@@ -236,12 +280,15 @@ WASM, no heavy dependencies.
   `[hidden]` attribute. The rule is now direct-child only, and
   `.tt-bar input[hidden]` is reinforced, so every editor
   instance is protected.
-- **Schema v21.** The seed file ships at schema v11 and the
-  server migrates it to v21 on first boot (20 steps in
+- **Schema v22.** The seed file ships at schema v11 and the
+  server migrates it to v22 on first boot (21 steps in
   `backend/src/schema.rs`, `AD4_STEPS`). Do not trust any doc
   that says v7 — that was v0.0.6-era. v16→v17 adds the
   `dns_dhcp` section (the DNS/DHCP Cleaner config + run
   history) and turns the AD page's `cleaner_enabled` switch on.
+  v21→v22 rewrites a stored `site.favicon_url` of exactly
+  `/static/favicon.ico` (the v0.0.33 default) or empty to
+  `/static/favicon.png`; any other value is never touched.
   v20→v21 rewrites a stored `site.favicon_url` of exactly
   `/static/icons/home.svg` (the old default) to
   `/static/favicon.ico`; any other value is never touched.

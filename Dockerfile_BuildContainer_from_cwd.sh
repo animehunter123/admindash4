@@ -101,8 +101,18 @@ fi
 # already installed (npm ci / npm install needs the network once);
 # if it is missing, offer to install it now, or stop.
 echo "BUILD: building the frontend + backend on this host (offline)..."
-echo "ASSETS: verifying the vendored SVG icon sprite (offline check)..."
-./scripts/check-icons.sh
+echo "ASSETS: verifying the vendored SVG icons, sprite and favicons..."
+# v0.0.36: check-icons.sh is the single gate (every manifest icon file
+# + sprite symbols + both favicons). Download/repair ONLY when it
+# fails — a fresh checkout has no icon files, so the check fails there
+# and this repairs it once; on later runs the check passes with no
+# network. If the repair still leaves the assets incomplete, the
+# second check fails and the build stops here.
+if ! bash ./scripts/check-icons.sh; then
+  echo "ASSETS: check failed — running scripts/download-assets.sh to repair (needs the network once)..."
+  bash ./scripts/download-assets.sh
+  bash ./scripts/check-icons.sh
+fi
 if [ -d frontend/node_modules ] && command -v node >/dev/null 2>&1; then
   node_major=$(node -v | sed 's/^v//; s/\..*//')
   if [ "$node_major" -ge 20 ]; then

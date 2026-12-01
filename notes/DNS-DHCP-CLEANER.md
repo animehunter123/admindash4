@@ -1,4 +1,4 @@
-# DNS/DHCP Cleaner — admindash4 v0.0.33
+# DNS/DHCP Cleaner — admindash4 v0.0.36
 
 The full web version of the PowerShell cleanup script (11 menu
 steps), at `/dns-dhcp-cleaner` — logged-in only. It fetches DNS A
@@ -73,6 +73,23 @@ still block Settings (those are recovered from Manage /
 `/admin/ad`). Config save and step-3 execute require **admin**;
 step runs require a login.
 
+**v0.0.36 — the page is logged-in only, no matter what Manage
+says.** Before v0.0.36 the page gate only asked the visibility
+row, so an admin who ticked Homepage (or navbar_anon) for the
+cleaner handed the page — with its step-3 writer — to anonymous
+visitors. Now `page_gate` checks login right after the master
+flag and before the visibility checks: an anonymous visitor
+always gets the 303 to the login flow
+(`/?denied=dns-dhcp-cleaner&reason=login`, toast + login modal),
+and the redirect keeps the `why` of the gate that would have
+fired (apps / ad-switch / own-switch), so the Playwright
+cleaner-gates contract — "anon always gets reason=login WITH
+the why of the gate that fired" — still holds. Only when every
+gate would pass is there no `why`: the blocker then is the login
+itself. See [CHANGELOG.md](CHANGELOG.md) §10 for the full
+reproduction and the Axum `fallback` note (unknown URLs 303
+home; `/api/*` keeps real 404s).
+
 ## Config — all from the frontend, all in `admindash4.json`
 
 The `dns_dhcp` top-level section (schema v20 since v0.0.32 — was v17). The Settings
@@ -94,7 +111,7 @@ directory.
 | `dhcp_servers[]` | DHCP servers (name + `failover_group`) | `dhcp01.example.local`, group `dhcp-failover` |
 | `scan_ranges[]` | Step-2 scan ranges (CIDR) | `192.168.0.0/24` (v0.0.30 — was `10.0.0.0/16`; the site network below stays `10.0.0.0/16`) |
 | `scopes[]` | DHCP scopes (CIDR) for longest-prefix lookup | `10.0.1.0/24` (the scope inside the /16 site network — a /16 is a network, not a DHCP scope) |
-| `creds.use_ad_service_account` | Reuse the AdFile username/password from `/admin/ad` (default) | `true` |
+| `creds.use_ad_service_account` | Reuse the AdFile username/password from `/admin/ad` (opt-in since v0.0.35 — the default is the cleaner's own typed username/password below) | `false` |
 | `creds.username` / `creds.password` | Override, only when the box above is off (plain text) | empty |
 | `ping_concurrency` / `ping_timeout_secs` | Step-1 ping settings | `20` / `2` |
 
@@ -596,6 +613,62 @@ password → the field named in Step 0 · Connect.
 Full patch notes, design decisions and how-to-test: see
 [CHANGELOG-v0.0.31-fragment-cleaner.md](CHANGELOG-v0.0.31-fragment-cleaner.md).
 
+## v0.0.34 — parallel ping + computed timeouts, Phase 1/Phase 2 Excel, styled suggestions workbook
+
+- **Ping (step 1) is parallel now.** v0.0.33 chunked it 50 at
+  a time but still pinged sequentially inside the batch, so a
+  batch with dead hosts hit the 15 s WinRM kill
+  (50 × (2 + ~3) ≈ 250 s worst case). v0.0.34 runs a
+  PowerShell 5.1 runspace pool (one runspace per IP, at most
+  `ping_concurrency`, default 20), one probe per distinct IP,
+  batches of 25, and a WinRM budget **computed** from the
+  settings: worst case `ceil(B/pool) × (t + 2) + 12` seconds,
+  25 s at the defaults, 315 s at the UI's worst (t=10,
+  pool=1). If a batch is ever killed, finished batches are
+  saved (`PartialPing`, in-memory) and the next run pings
+  only the remainder.
+- **Timeout audit (every step).** Fetch DNS/DHCP 60 s (was
+  15); step 1 ping computed 25–315 s; step 2 /24 scan 30 s
+  (was 15 — the old value did not cover 254 × `Test-Connection
+  -AsJob` + `Wait-Job 12 s`); step 3 creates 15 s unchanged
+  (one cmdlet per call); failover replication 60 s (was 15);
+  steps 4–10 no WinRM; test-connection 15 s. RemoteShell's
+  own 15 s cap is untouched — cleaner calls go through
+  `run_winrm_with_timeout` / `run_winrm_many_with_timeout`.
+  See CHANGELOG v0.0.34 §2 for the full table.
+- **Two Excel buttons.** Phase 1 ("Before starting —
+  Download Excel backup (.xlsx)") and Phase 2 ("After running
+  — Download DNS/DHCP Recommendations (.xlsx)") live in the
+  page body AND in the floating "On this page:" navbar, wired
+  to the same downloads. Phase 2 is disabled until ≥1 step
+  has run and its status line names the covered steps
+  ("Covers steps 1, 2, 4"); the file is built at request time
+  from the latest run per step, so it reflects exactly the
+  steps that ran. Phase 1 pulses first; once a step has run
+  the highlight moves to Phase 2; re-running a step re-arms
+  the Phase 2 pulse. Reduced motion: static glow + badge.
+  The step-3 Excel gate still works through the Phase 1
+  download.
+- **Suggestions workbook (Phase 2) is a working list.**
+  Summary (13 columns) first, then one sheet per step with
+  findings (11 columns): Step, Step name, Hostname, IP
+  address, MAC address, Record type, Zone (DNS), Scope
+  (DHCP), Current value, What is wrong, Suggested action,
+  Value to create / fix, Reviewed. Every row carries the
+  full record context so it is Ctrl-F-findable on
+  hostname/IP/MAC in Excel and in the Windows DNS/DHCP GUI.
+  Colours: dark-blue bold headers, banded rows, frozen
+  header + autofilter, action cells red = delete, green =
+  create, blue = fix, amber = review manually. Steps 5/6
+  rows honestly carry no scope (the step functions don't
+  know it) — find those by IP/MAC.
+- **Backup wording.** The step-3 banner now says "TAKE A
+  BACKUP OF ALL DOMAIN CONTROLLERS FIRST — a snapshot where
+  your platform has one (a VMware snapshot, a Proxmox
+  snapshot, or a full backup on a physical server)." No
+  other hypervisor-specific assumption remains in the
+  cleaner code.
+
 ## v0.0.33 — animated run-all spinners, chunked ping, Excel highlight, suggestions Excel
 
 Four items, each reproduced first (see
@@ -845,16 +918,19 @@ are other workers'), 0 failed, 0 warnings.
 
 ## How to test it against real AD (Lock's steps)
 
-> **Snapshot first.** Take a VMware snapshot of every domain
-> controller (and a DHCP export) before running anything that
-> writes — that means before step 3, and before step 11's
-> re-import. Steps 1, 2 and 4–10 only read, so they are safe to
-> run any time.
+> **Backup first.** Take a backup of every domain controller
+> — a snapshot where your platform has one (a VMware snapshot,
+> a Proxmox snapshot, or a full backup on a physical server) —
+> (and a DHCP export) before running anything that writes —
+> that means before step 3, and before step 11's re-import.
+> Steps 1, 2 and 4–10 only read, so they are safe to run any
+> time.
 
 1. Fill in Settings (domain, sites, servers, scopes, scan
-   ranges) with your real values. Keep `use_ad_service_account`
-   on so the cleaner reuses the AD service account from
-   `/admin/ad`, or set the override.
+   ranges) with your real values. Type the cleaner's own
+   username/password (the default since v0.0.35), or check
+   `use_ad_service_account` so the cleaner reuses the AD service
+   account from `/admin/ad`.
 2. Click **Test connection** on each DNS and DHCP server — each
    must answer OK before you run a step. Since v0.0.30 the test
    uses the credentials currently on the page (no save needed);

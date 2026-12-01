@@ -580,7 +580,6 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
 .ddc-excel-attention { animation: ddc-excel-pulse 1.6s ease-in-out infinite; border-color: #d97706; }
 .ddc-excel-badge { font-weight: 700; color: var(--accent); white-space: nowrap; }
 .ddc-excel-badge[hidden] { display: none; }
-#ddc-suggestions-download[hidden] { display: none; }
 @keyframes ddc-excel-pulse {
   0%, 100% { box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.35), 0 0 6px rgba(217, 119, 6, 0.35); }
   50% { box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.55), 0 0 18px rgba(217, 119, 6, 0.65); }
@@ -670,9 +669,11 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
  *    · "N items" for folders). The title still ellipses on one
  *    line; the meta line wraps and breaks long URLs anywhere, so a
  *    100-char docs.rs URL cannot force horizontal scroll.
- *    The secret is plain text (logged in — the server blanks it for
- *    visitors, see pages.rs); the logged-out key is just the 🔑
- *    glyph, dimmed, with its meaning in the title tooltip. */
+ *    The secret is red (var(--bad) — the theme's danger red, so it
+ *    reads in both light and dark themes) when shown logged in;
+ *    the server blanks it for visitors, see pages.rs; the
+ *    logged-out key is just the 🔑 glyph, dimmed, with its
+ *    meaning in the title tooltip. */
 #bb-modal { max-width: min(56rem, 94vw); }
 .bb-modal-row a, .bb-modal-row .bb-row-btn {
   align-items: flex-start;
@@ -684,7 +685,7 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
 .bb-row-meta { display: flex; flex-wrap: wrap; gap: .1rem .6rem; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
 .bb-row-url { overflow-wrap: anywhere; }
 .bb-row-comments { overflow-wrap: anywhere; font-style: italic; }
-.bb-row-secret { color: var(--text); overflow-wrap: anywhere; }
+.bb-row-secret { color: var(--bad); overflow-wrap: anywhere; }
 .bb-row-key { opacity: .7; }
 
 /* The shared resize grip, sized for THIS dialog (v0.0.27 §8).

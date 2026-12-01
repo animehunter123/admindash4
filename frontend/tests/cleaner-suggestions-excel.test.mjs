@@ -3,7 +3,8 @@
 // WinRM executor (AD4_CLEANER_FAKE_WINRM=1):
 //
 //   * before any run the "Download Suggestions (.xlsx)" button is
-//     hidden and GET /api/suggestions is a 400 ("run the steps
+//     DISABLED (v0.0.34 — visible with its reason, not hidden)
+//     and GET /api/suggestions is a 400 ("run the steps
 //     first"), never an empty workbook;
 //   * after steps 1, 2, 4–10 + the step-3 dry-run, the button
 //     appears (and survives a reload — it re-checks the run
@@ -254,11 +255,12 @@ try {
     await page.goto(`${BASE}/dns-dhcp-cleaner`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#ddc-suggestions-download", { timeout: 15000 });
 
-    // Before any run: button hidden, endpoint 400s.
-    const beforeHidden = await page.evaluate(() => document.querySelector("#ddc-suggestions-download").hidden);
-    check("suggestions: button hidden before any run", beforeHidden === true);
+    // Before any run: button DISABLED (v0.0.34 — visible with its
+    // reason, not hidden), endpoint 400s.
+    const beforeDisabled = await page.evaluate(() => document.querySelector("#ddc-suggestions-download").disabled);
+    check("suggestions: button disabled before any run", beforeDisabled === true);
     const beforeStatus = await page.evaluate(() => document.querySelector("#ddc-suggestions-status").textContent);
-    check("suggestions: status line states the rule (appears after a run)", beforeStatus.includes("Appears after a run finishes with findings"), beforeStatus);
+    check("suggestions: status line states the rule (disabled until a run)", beforeStatus.includes("Disabled until at least one step has run"), beforeStatus);
     const empty = await page.evaluate(async () => {
       const r = await fetch("/dns-dhcp-cleaner/api/suggestions");
       return { ok: r.ok, status: r.status, text: await r.text() };
@@ -293,7 +295,7 @@ try {
     // flipping it on — is phase 2 below).
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector("#ddc-suggestions-download", { timeout: 15000 });
-    await page.waitForFunction(() => !document.querySelector("#ddc-suggestions-download").hidden, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector("#ddc-suggestions-download").disabled, { timeout: 30000 });
     check("suggestions: button appears after runs with findings (boot re-check)", true);
     const readyStatus = await page.evaluate(() => document.querySelector("#ddc-suggestions-status").textContent);
     check("suggestions: status line says ready after runs", readyStatus.includes("Ready"), readyStatus);
@@ -309,15 +311,18 @@ try {
     check("suggestions: one sheet per step with findings + Summary first", JSON.stringify(parsed.names) === JSON.stringify(expectedSheets), JSON.stringify(parsed.names));
     // Summary: 21 recommendations (1+3+2+1+4+1+1+2+5+1).
     check("suggestions: Summary has 21 recommendation rows + header", parsed.sheets["Summary"].length === 22, `rows=${parsed.sheets["Summary"].length}`);
-    check("suggestions: Summary header ends with Reviewed", JSON.stringify(parsed.sheets["Summary"][0].slice(-2)) === JSON.stringify(["Suggested action", "Reviewed"]), JSON.stringify(parsed.sheets["Summary"][0]));
+    // v0.0.34 columns: Step, Step name, Hostname, IP, MAC, Zone,
+    // Scope, Reason, Suggested action, Value to create / fix, Reviewed.
+    check("suggestions: Summary header ends with Reviewed", JSON.stringify(parsed.sheets["Summary"][0].slice(-2)) === JSON.stringify(["Value to create / fix", "Reviewed"]), JSON.stringify(parsed.sheets["Summary"][0]));
+    check("suggestions: Summary header has the full-context columns", JSON.stringify(parsed.sheets["Summary"][0]) === JSON.stringify(["Step", "Step name", "Hostname", "IP address", "MAC address", "Record type", "Zone (DNS)", "Scope (DHCP)", "Current value", "What is wrong", "Suggested action", "Value to create / fix", "Reviewed"]), JSON.stringify(parsed.sheets["Summary"][0]));
     const summary = parsed.sheets["Summary"];
     const rowFor = (step, ip) => summary.find((r) => r[0] === String(step) && r[3] === ip);
-    check("suggestions: stale reservation 10.0.1.30 → Delete the DHCP reservation", rowFor(4, "10.0.1.30")?.[8] === "Delete the DHCP reservation", JSON.stringify(rowFor(4, "10.0.1.30")));
-    check("suggestions: step-3 stub host-b (10.0.1.11) → Create the stub DHCP reservation", rowFor(3, "10.0.1.11")?.[8] === "Create the stub DHCP reservation", JSON.stringify(rowFor(3, "10.0.1.11")));
-    check("suggestions: blank-hostname lease 10.0.1.41 → Create a DHCP reservation", rowFor(5, "10.0.1.41")?.[8] === "Create a DHCP reservation (or review manually)", JSON.stringify(rowFor(5, "10.0.1.41")));
-    check("suggestions: orphan PTR 10.0.1.99 → Delete the orphan PTR record", rowFor(10, "10.0.1.99")?.[8] === "Delete the orphan PTR record", JSON.stringify(rowFor(10, "10.0.1.99")));
-    check("suggestions: dead host 10.0.1.12 → Review manually (never a blind delete)", (rowFor(1, "10.0.1.12")?.[8] ?? "").startsWith("Review manually"), JSON.stringify(rowFor(1, "10.0.1.12")));
-    check("suggestions: every Summary row starts unreviewed (\"no\")", summary.slice(1).every((r) => r[9] === "no"), `reviewed values=${JSON.stringify([...new Set(summary.slice(1).map((r) => r[9]))])}`);
+    check("suggestions: stale reservation 10.0.1.30 → Delete the DHCP reservation", rowFor(4, "10.0.1.30")?.[10] === "Delete the DHCP reservation", JSON.stringify(rowFor(4, "10.0.1.30")));
+    check("suggestions: step-3 stub host-b (10.0.1.11) → Create the stub DHCP reservation", rowFor(3, "10.0.1.11")?.[10] === "Create the stub DHCP reservation", JSON.stringify(rowFor(3, "10.0.1.11")));
+    check("suggestions: blank-hostname lease 10.0.1.41 → Create a DHCP reservation", rowFor(5, "10.0.1.41")?.[10] === "Create a DHCP reservation (or review manually)", JSON.stringify(rowFor(5, "10.0.1.41")));
+    check("suggestions: orphan PTR 10.0.1.99 → Delete the orphan PTR record", rowFor(10, "10.0.1.99")?.[10] === "Delete the orphan PTR record", JSON.stringify(rowFor(10, "10.0.1.99")));
+    check("suggestions: dead host 10.0.1.12 → Review manually (never a blind delete)", (rowFor(1, "10.0.1.12")?.[10] ?? "").startsWith("Review manually"), JSON.stringify(rowFor(1, "10.0.1.12")));
+    check("suggestions: every Summary row starts unreviewed (\"no\")", summary.slice(1).every((r) => r[12] === "no"), `reviewed values=${JSON.stringify([...new Set(summary.slice(1).map((r) => r[12]))])}`);
     check("suggestions: Step 5 sheet has the (no hostname) lease row", parsed.sheets["Step 5 leases no reservation"].some((r) => r[1] === "10.0.1.41" && r[0] === "(no hostname)"));
     check("suggestions: every per-step sheet header ends with Reviewed", expectedSheets.slice(1).every((name) => parsed.sheets[name][0].slice(-1)[0] === "Reviewed"));
 
@@ -344,7 +349,7 @@ try {
       const xlsxPath2 = await waitForDownload(dlDir2);
       const parsed2 = parseXlsx(xlsxPath2);
       const row4 = parsed2.sheets["Summary"].find((r) => r[3] === "10.0.1.30");
-      check("suggestions: re-downloaded file shows the step-4 row Reviewed = yes", row4?.[9] === "yes", JSON.stringify(row4));
+      check("suggestions: re-downloaded file shows the step-4 row Reviewed = yes", row4?.[12] === "yes", JSON.stringify(row4));
       rmSync(dlDir2, { recursive: true, force: true });
     }
     rmSync(dlDir, { recursive: true, force: true });
@@ -384,13 +389,13 @@ try {
     check("suggestions live: fetch DHCP 200 first", dhcp.ok && dhcp.body.reservations === 6, JSON.stringify(dhcp.body));
     await page.goto(`${BASE}/dns-dhcp-cleaner`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#ddc-run-4", { timeout: 15000 });
-    check("suggestions live: button hidden before the UI run", await page.evaluate(() => document.querySelector("#ddc-suggestions-download").hidden === true));
+    check("suggestions live: button disabled before the UI run", await page.evaluate(() => document.querySelector("#ddc-suggestions-download").disabled === true));
     await page.click("#ddc-run-4");
     await page.waitForFunction(
       () => document.querySelector("#ddc-status-4")?.textContent.includes("done — 1 finding"),
       { timeout: 30000 },
     );
-    await page.waitForFunction(() => !document.querySelector("#ddc-suggestions-download").hidden, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector("#ddc-suggestions-download").disabled, { timeout: 30000 });
     check("suggestions live: button appears after a UI step run, no reload", true);
     await page.close();
   }

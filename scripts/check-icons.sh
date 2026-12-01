@@ -17,6 +17,18 @@
 #   * every name in frontend/static/icons/manifest.txt must be in the
 #     sprite (a manifest entry with no downloaded file is a missing
 #     icon, not a silent skip)
+#   * (v0.0.36) every manifest name must also have a valid
+#     frontend/static/icons/<name>.svg FILE: the sprite is what the
+#     app serves, but the files are what the sprite is rebuilt from.
+#     A fresh checkout has the sprite but no icon files (they are
+#     fetched, not committed), so a sprite-only check passed on a
+#     tree that could not rebuild anything — dev.sh and the Docker
+#     build now gate on this script, so the files are part of the
+#     gate, not an afterthought.
+#   * (v0.0.36) frontend/static/favicon.ico must be a valid ICO and
+#     frontend/static/favicon.png a valid PNG (magic bytes) — the
+#     tab icon since v0.0.34 is the PNG, and a missing/corrupt
+#     favicon used to survive every asset re-run unnoticed.
 #
 # Usage: scripts/check-icons.sh   (run from anywhere; paths are
 # resolved relative to this script). scripts/download-assets.sh runs
@@ -112,13 +124,43 @@ for name in sorted(set(re.findall(r': "([a-z][a-z0-9-]*)"', cp_map.group(1) if c
     if name not in manifest:
         problems.append(f"  MISSING from manifest: {name} (CopyPasta icon map — the next sprite rebuild would drop it)")
 
+# --- icon files + favicons (v0.0.36) ----------------------------------
+# The sprite is what the app serves, but the *.svg files are what the
+# sprite is rebuilt from — and a fresh checkout has no files at all.
+# Checking only the sprite let a post-git tree pass while it could
+# not rebuild anything.
+def valid_svg_file(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            head = f.read(200)
+    except OSError:
+        return False
+    return "<svg" in head
+
+for name in sorted(set(manifest)):
+    f = f"{root}/frontend/static/icons/{name}.svg"
+    if not valid_svg_file(f):
+        problems.append(f"  MISSING icon file: {name} (frontend/static/icons/{name}.svg is missing or not a valid SVG — run scripts/download-assets.sh)")
+
+def valid_magic(path, magic):
+    try:
+        with open(path, "rb") as f:
+            return f.read(len(magic)) == magic
+    except OSError:
+        return False
+
+if not valid_magic(f"{root}/frontend/static/favicon.ico", b"\x00\x00\x01\x00"):
+    problems.append("  MISSING/INVALID favicon: frontend/static/favicon.ico is missing or not a valid ICO — run scripts/download-assets.sh")
+if not valid_magic(f"{root}/frontend/static/favicon.png", b"\x89PNG"):
+    problems.append("  MISSING/INVALID favicon: frontend/static/favicon.png is missing or not a valid PNG — run scripts/download-assets.sh")
+
 if problems:
     print("check-icons: FAIL — referenced icons missing from the sprite:")
     print("\n".join(problems))
     print(f"check-icons: {len(refs)} referenced names, {len(sprite)} symbols in sprite")
     sys.exit(1)
 
-print(f"check-icons: OK — {len(refs)} referenced names, {len(manifest)} manifest entries, all present as {len(sprite)} symbols in the sprite")
+print(f"check-icons: OK — {len(refs)} referenced names, {len(manifest)} manifest entries, all present as {len(sprite)} symbols in the sprite ({len(manifest)} icon files + favicon.ico + favicon.png verified)")
 PYEOF
 
 

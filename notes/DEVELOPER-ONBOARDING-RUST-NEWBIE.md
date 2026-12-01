@@ -120,7 +120,15 @@ exactly `/static/icons/home.svg` (the old default) to
 `/static/favicon.ico` — and nothing else. It is the model of a
 narrow step: match the exact old value, leave every other
 value (including custom uploads) alone, and make it
-idempotent.
+idempotent. The latest step is v21→v22 (v0.0.34): same model,
+rewriting exactly `/static/favicon.ico` (or empty) to
+`/static/favicon.png` — the tab icon moved to a new PNG URL
+so long-lived Brave profiles fetch a fresh icon. v0.0.35
+added no step: the cleaner AD-account default changed
+(`false` now), but that is a default for absent data, not a
+stored shape — the v16→v17 literal that inserts a fresh
+cleaner section was updated to match, and no migration
+was needed.
 
 ## Logging (v0.0.30, quieter third-party crates v0.0.31)
 
@@ -165,6 +173,39 @@ See [WEBAPP-AS-A-PAGE.md](WEBAPP-AS-A-PAGE.md) — the short
 version: one route in `main.rs`, one page function returning
 `layout::shell(...)`, one row in the `apps` registry. Develop
 the page standalone first, bring it in when it works.
+
+### v0.0.36 — Axum `fallback`, and a gate that must not trust visibility alone
+
+- **Unknown URLs: `Router::fallback`.** Axum matches routes in
+  registration order; `.fallback(handler)` registers the handler
+  that runs only when NO route matched the path at all — so it
+  goes last, after every real route. Our `unknown_route`
+  (`main.rs`) 303s page URLs to `/` and answers a real 404 for
+  `/api/*` (a `fetch` client needs a status, not an HTML page).
+  `/static/*` never reaches it: the nested ServeDir matches the
+  prefix first and answers its own 404. (`main.rs` tests +
+  `cleaner-login-redirect.test.mjs`, 23/23.)
+- **A page gate must not trust the visibility row for a
+  logged-in-only page.** The cleaner gate only asked
+  `reachable_for` — so an admin ticking Homepage for the cleaner
+  served the page, with its step-3 writer, to anonymous visitors.
+  v0.0.36 adds an explicit `!v.logged_in()` check in `page_gate`
+  (after the master check, before the visibility checks) that
+  keeps the `why` of the gate that would have fired. Lesson: a
+  visibility row is a *display* setting an admin can tick any
+  way they like; a security property ("logged in only") needs its
+  own check that no combination of ticks can defeat. The first
+  version dropped the `why` and Playwright caught it — 3
+  failures in `cleaner-gates.spec.ts` — which is why the `why`
+  is preserved.
+- **A default order is stored data, not code.** The Pages and
+  sections list order is `apps[].order` in the JSON. Making
+  ButtonBoard first by default meant changing the seed order,
+  the `default_apps()` fallback, and the migration steps that
+  re-add a missing row (order 0, so it sorts first without
+  touching any other row) — and deliberately NOT re-sorting a
+  live file, so existing installs keep their saved order.
+  (`pages-sections-order.test.mjs`, 8/8.)
 
 ## 5. How to change something safely
 

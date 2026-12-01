@@ -677,7 +677,8 @@ async fn tree_page(State(st): State<AppState>, v: Viewer, Query(q): Query<TreeQu
                                 div.site-favicon-row {
                                     img #site-favicon-preview src=(site.favicon_url) alt="Current site favicon preview" width="40" height="40";
                                     span #site-favicon-name.muted {
-                                        @if site.favicon_url == "/static/favicon.ico" { "Default dashboard icon" }
+                                        @if site.favicon_url == "/static/favicon.png" { "Default dashboard icon" }
+                                        @else if site.favicon_url == "/static/favicon.ico" { "Dashboard icon (ICO)" }
                                         @else if site.favicon_url.starts_with("/uploads/") { "Custom upload" }
                                         @else if let Some(name) = site.favicon_url.rsplit('/').next() { (name.trim_end_matches(".svg")) }
                                         @else { (site.favicon_url.as_str()) }
@@ -692,11 +693,21 @@ async fn tree_page(State(st): State<AppState>, v: Viewer, Query(q): Query<TreeQu
                                     input id="site-favicon-filter" type="search" placeholder="Filter icons…" autocomplete="off";
                                 }
                                 div.icon-picker-grid id="site-favicon-grid" role="listbox" aria-label="Built-in site icons" {
+                                    button.icon-picker-item type="button" data-favicon="/static/favicon.png"
+                                        class=(if site.favicon_url == "/static/favicon.png" { "icon-picker-item selected" } else { "icon-picker-item" })
+                                        title="Default dashboard icon" {
+                                        img src="/static/favicon.png" alt="" width="20" height="20";
+                                        span { "default" }
+                                    }
+                                    // v0.0.34: the ICO stays pickable (same
+                                    // drawing, BMP/DIB-encoded) for anyone
+                                    // who prefers it — the v21->v22 step
+                                    // only rewrites the stored default.
                                     button.icon-picker-item type="button" data-favicon="/static/favicon.ico"
                                         class=(if site.favicon_url == "/static/favicon.ico" { "icon-picker-item selected" } else { "icon-picker-item" })
-                                        title="Default dashboard icon" {
+                                        title="Dashboard icon (ICO)" {
                                         img src="/static/favicon.ico" alt="" width="20" height="20";
-                                        span { "default" }
+                                        span { "ico" }
                                     }
                                     @if let Ok(entries) = std::fs::read_dir(st.cfg.static_dir.join("icons")) {
                                         @for entry in entries.flatten() {
@@ -861,7 +872,7 @@ async fn tree_page(State(st): State<AppState>, v: Viewer, Query(q): Query<TreeQu
                             // as on (model.rs `default_true`).
                             fieldset {
                                 legend { "Button Board on the home page" }
-                                label.inline { input type="checkbox" name="buttonboard_open_full_default" value="1" checked[site.buttonboard_open_full_default]; "Open full Board by default — the Button Board section on the home page shows every button instead of only the first 12 Bookmarks + 6 Administrative ones, with a control to collapse it back to the subset." }
+                                label.inline { input type="checkbox" name="buttonboard_open_full_default" value="1" checked[site.buttonboard_open_full_default]; "Open full Board by default — the Button Board section on the home page shows every button, in the same order as the navbar, instead of only the first 12 Bookmarks + 6 Administrative ones. Uncheck to go back to the subset view with its “Show all” control." }
                                 p.muted { "The full board is always one click away (“Open full board” → /buttonboard), whichever way this is set." }
                             }
                             // v0.0.29 §1: the AD / DNS master switch.
@@ -1062,6 +1073,16 @@ async fn tree_page(State(st): State<AppState>, v: Viewer, Query(q): Query<TreeQu
                                     // submit nothing, so update_apps preserves
                                     // the stored row while the master is off
                                     // (it must not zero the row on a save).
+                                    // v0.0.36 §1: a disabled checkbox fires NO
+                                    // click of its own in any browser, so a
+                                    // click on one used to die silently — no
+                                    // toast, nothing. The label carries
+                                    // `.master-gated` while disabled, and
+                                    // app.css gives its disabled input
+                                    // `pointer-events: none`, so the click
+                                    // passes through to the label and bubbles
+                                    // up to manage.ts §5, which toasts why the
+                                    // box cannot be turned on yet.
                                     @let master_off = a.id == "dns-dhcp-cleaner" && !st.ad.get().ad_tools_enabled;
                                     tr data-app-row=(a.id) {
                                         td { span.app-drag title="Drag to re-order — this order is the homepage order" { (crate::layout::icon("grip-vertical")) } }
@@ -1069,19 +1090,19 @@ async fn tree_page(State(st): State<AppState>, v: Viewer, Query(q): Query<TreeQu
                                         td { (kind) }
                                         td { code { (crate::layout::app_route(&a)) } }
                                         td {
-                                            label.inline {
+                                            label.inline.master-gated[master_off] {
                                                 input type="checkbox" name=(format!("home_{}", a.id)) checked[a.visibility.homepage] disabled[master_off];
                                                 span.sr-only { "Show " (a.name) " on the homepage" }
                                             }
                                         }
                                         td {
-                                            label.inline {
+                                            label.inline.master-gated[master_off] {
                                                 input type="checkbox" name=(format!("nav_anon_{}", a.id)) checked[a.visibility.navbar_anon] disabled[master_off];
                                                 span.sr-only { "Show " (a.name) " in the navbar without logon" }
                                             }
                                         }
                                         td {
-                                            label.inline {
+                                            label.inline.master-gated[master_off] {
                                                 input type="checkbox" name=(format!("nav_loggedin_{}", a.id)) checked[a.visibility.navbar_logged_in] disabled[master_off];
                                                 span.sr-only { "Show " (a.name) " in the navbar with logon" }
                                             }
@@ -2996,12 +3017,22 @@ fn validate_favicon_url(value: Option<&str>, current: &str) -> Result<String, Ap
         return Ok(current.to_string());
     };
     let value = raw.trim();
-    if value.is_empty() || value == "/static/favicon.ico" {
-        return Ok("/static/favicon.ico".to_string());
+    // Empty normalises to the current default PNG (v0.0.34: the
+    // PNG at a new URL is the fix for Brave still showing a
+    // globe for the ICO). The ICO URL itself is NOT normalised
+    // here: it is a valid deliberate pick (the picker still
+    // offers it, and the v21->v22 migration only rewrites the
+    // stored old-default on boot — an admin who re-picks the
+    // ICO afterwards has made a choice, same as the v20->v21
+    // home.svg re-pick).
+    if value.is_empty() {
+        return Ok("/static/favicon.png".to_string());
     }
-    // Built-in Lucide SVGs under /static/icons/, the default favicon,
-    // or a hashed upload under /uploads/favicons/.
-    let valid_default = value == "/static/favicon.ico";
+    // Built-in Lucide SVGs under /static/icons/, the default
+    // favicon, a deliberately picked ICO, or a hashed upload
+    // under /uploads/favicons/.
+    let valid_default = value == "/static/favicon.png";
+    let valid_ico = value == "/static/favicon.ico";
     let valid_builtin = value.strip_prefix("/static/icons/").is_some_and(|name| {
         name.ends_with(".svg")
             && name
@@ -3017,7 +3048,7 @@ fn validate_favicon_url(value: Option<&str>, current: &str) -> Result<String, Ap
                 && stem.chars().all(|c| c.is_ascii_hexdigit())
                 && matches!(ext, "ico" | "png" | "jpg" | "jpeg" | "gif" | "webp")
         });
-    if valid_default || valid_builtin || valid_upload {
+    if valid_default || valid_ico || valid_builtin || valid_upload {
         Ok(value.to_string())
     } else {
         Err(AppError::bad(
@@ -4601,6 +4632,21 @@ mod tests {
             validate_favicon_url(None, "/static/favicon.ico").unwrap(),
             "/static/favicon.ico"
         );
+        // Empty normalises to the current default PNG (v0.0.34).
+        assert_eq!(
+            validate_favicon_url(Some(""), "x").unwrap(),
+            "/static/favicon.png"
+        );
+        assert_eq!(
+            validate_favicon_url(Some("/static/favicon.png"), "x").unwrap(),
+            "/static/favicon.png"
+        );
+        // The ICO stays a valid deliberate pick (v0.0.34: the
+        // v21->v22 migration only rewrites the stored default).
+        assert_eq!(
+            validate_favicon_url(Some("/static/favicon.ico"), "x").unwrap(),
+            "/static/favicon.ico"
+        );
         assert_eq!(
             validate_favicon_url(Some("/static/icons/home.svg"), "x").unwrap(),
             "/static/icons/home.svg"
@@ -5070,7 +5116,7 @@ mod tests {
         assert_eq!(after["posts"]["posts"][0]["title"], "Welcome!", "seed welcome post");
         assert_eq!(after["widgets"]["widgets"].as_array().unwrap().len(), 3, "seed widgets");
         assert_eq!(after["tags"], serde_json::json!(["#dioxus", "#docs", "#rust", "#tests", "#ubuntu", "#example"]), "seed tags");
-        assert_eq!(after["admin_bookmarks"]["bookmarks"].as_array().unwrap().len(), 2, "seed Admin Bookmarks");
+        assert_eq!(after["admin_bookmarks"]["bookmarks"].as_array().unwrap().len(), 0, "seed Admin Bookmarks (v0.0.34: My Bookmarks ships empty)");
         // The clone tree is gone with the seed registry (the
         // reset restores the whole `tree` section, registry
         // included — documented in the handler comment).

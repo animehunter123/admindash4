@@ -1098,6 +1098,14 @@
   // ---------- #tag filter (collapsed sections) ----------
   const tagFilter = input("rs-tag-filter");
   tagFilter?.addEventListener("input", () => {
+    // v0.0.36 §9 — the filter text sticks per browser (same
+    // pattern as the Kanban / Widgets searches): a refresh keeps
+    // the list filtered the way the user left it. Clearing the
+    // box clears the saved value with it.
+    try {
+      if (tagFilter.value) localStorage.setItem("ad4_rs_tag_filter", tagFilter.value);
+      else localStorage.removeItem("ad4_rs_tag_filter");
+    } catch { /* private mode: no save, the filter still works */ }
     const words = tagFilter.value
       .split(/[\s,]+/)
       .map((w) => w.trim().replace(/^#+/, "").toLowerCase())
@@ -1117,6 +1125,76 @@
       item.hidden = words.length > 0 && !words.every((w) => tags.some((t) => t.includes(w)));
     });
   });
+  // v0.0.36 §9 — restore the saved filter text (if any): setting
+  // the value + dispatching `input` re-runs the filter above, so
+  // the collapsed <details> open and the list filters exactly as
+  // it was left. Runs here, after the listener is attached.
+  try {
+    const savedRsFilter = localStorage.getItem("ad4_rs_tag_filter") || "";
+    if (savedRsFilter && tagFilter) {
+      tagFilter.value = savedRsFilter;
+      tagFilter.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  } catch { /* private mode: no restore, the filter still works */ }
+
+  // ---------- tag autocomplete (v0.0.34 §4, toggle + Enter v0.0.35) --
+  // The ONE shared helper (window.Ad4TagAutocomplete, app.ts) on
+  // all four tag inputs on this page: the subnavbar #tag filter
+  // (picking a tag dispatches `input`, so the filter above
+  // re-runs at once) and the three #-tag entry fields in the
+  // add/edit dialogs. The pool is this page's own tags — the
+  // filter chips + every saved item's data-rs-tags — with the
+  // search index merged in by the helper. Picks write `#tag`
+  // (the shape these fields already use: "#nas #linux"); free
+  // text is still allowed — no match just hides the list.
+  //
+  // The FILTER — and only the filter — also gets `toggle` +
+  // `onEnter` (v0.0.35): click a suggestion once and its #tag
+  // is added to the filter; click the same suggestion again and
+  // the token is removed (toggling the last tag off clears the
+  // filter and shows the full list), with already-on options
+  // marked active + aria-pressed in the list. Enter with no
+  // option highlighted closes the dropdown and scrolls to the
+  // first matching result (below); Enter with a highlighted
+  // option still picks it first. The three entry fields keep
+  // the plain add behaviour — a second pick of the same tag
+  // there must never remove it.
+  const scrollToFirstVisibleResult = (): void => {
+    // A non-empty filter already opens these on `input`, but an
+    // Enter with an empty filter (or a filter typed before the
+    // sections existed) still needs them open to find a match.
+    for (const id of ["rs-details-hosts", "rs-details-commands"]) {
+      const d = $(id) as HTMLDetailsElement | null;
+      if (d) d.open = true;
+    }
+    const first = Array.from(document.querySelectorAll<HTMLElement>(".rs-item")).find(
+      (item) => !item.hidden,
+    );
+    // Nothing visible (e.g. a free-text token that matches
+    // nothing) → do nothing. Focus stays in the filter: the
+    // helper never moves it, and scrollIntoView doesn't either.
+    first?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const rsTagPool = (): string[] => {
+    const tags: string[] = [];
+    const push = (raw: string | null | undefined) => {
+      for (const w of (raw || "").split(/[\s,]+/)) {
+        const t = w.trim().replace(/^#+/, "");
+        if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+      }
+    };
+    document.querySelectorAll<HTMLElement>("[data-rs-chip-tag]").forEach((el) => push(el.dataset.rsChipTag));
+    document.querySelectorAll<HTMLElement>(".rs-item[data-rs-tags]").forEach((el) => push(el.dataset.rsTags));
+    return tags;
+  };
+  const rsAc = (window as unknown as { Ad4TagAutocomplete?: { attach(i: HTMLInputElement, o?: unknown): void } }).Ad4TagAutocomplete;
+  if (rsAc) {
+    if (tagFilter) rsAc.attach(tagFilter, { format: "hash", separator: " ", getTags: rsTagPool, toggle: true, onEnter: scrollToFirstVisibleResult });
+    for (const id of ["rs-host-tags", "rs-host-group-tags", "rs-cmd-tags"]) {
+      const el = input(id);
+      if (el) rsAc.attach(el, { format: "hash", separator: " ", getTags: rsTagPool });
+    }
+  }
 
   // ---------- mode buttons + submit + boot ----------
   for (const m of ["ssh", "powershell"] as Mode[]) {

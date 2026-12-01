@@ -5,7 +5,7 @@
 //! migration does — it REUSES the migration machinery in
 //! `src/schema.rs` (`AD4_STEPS`, `migrate`, `migration_plan`),
 //! it does NOT re-implement any step. The seed ships at v11 and
-//! the current version is whatever `AD4_STEPS` defines (v21 at
+//! the current version is whatever `AD4_STEPS` defines (v22 at
 //! the time of writing); a file at any version in between
 //! migrates through the same steps, in the same order, the server
 //! would apply on boot.

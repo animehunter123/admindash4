@@ -14,7 +14,7 @@
 //   1. Pre-seed a legacy data/widget-history.json (2 entries,
 //      newest first) and let the server boot from the v11 seed.
 //      Open-time import must move them into admindash4.json
-//      (schema v21) and leave the old file byte-identical.
+//      (schema v22) and leave the old file byte-identical.
 //   2. As admin, /widgets shows the imported entries in the
 //      history panel.
 //   3. Write a widget event via the API (console) and via the
@@ -111,7 +111,7 @@ try {
 
   // 1. Open-time import + schema.
   const data = readJson();
-  check("schema is v21 after boot", data.schema_version === 21, `got ${data.schema_version}`);
+  check("schema is v22 after boot", data.schema_version === 22, `got ${data.schema_version}`);
   check("legacy history imported (2 entries)", Array.isArray(data.widget_history) && data.widget_history.length === 2, `got ${data.widget_history?.length}`);
   check("imported order is newest-first", data.widget_history[0]?.message === "legacy newest line" && data.widget_history[1]?.message === "legacy older line");
   check("old widget-history.json left in place, byte-identical", legacyUntouched());

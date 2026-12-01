@@ -417,15 +417,6 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 button.cp-filter-option type="button" data-cp-filter="notes" { "Notes (" (notes) ")" }
                             }
                         }
-                        span.cp-badge #cp-size-badge title="Total size of all CopyPasta items" { "Total Size: " (disk::human_bytes(total_size)) }
-                        span.cp-badge #cp-disk-badge title="Free space on the data partition" { "Disk: loading…" }
-                        // v0.0.6 §live: the SSE indicator — copypasta.ts
-                        // flips the text between "Live updates on" /
-                        // "Live updates off" as the EventSource
-                        // connects and drops. It is a plain .cp-badge
-                        // (no new CSS): a dropped stream is silent,
-                        // never a toast.
-                        span.cp-badge #cp-live-badge title="Live updates from other tabs and users" { "Live updates: connecting…" }
                     }
                     div.cp-nav-group {
                         button.cp-icon-btn #cp-help-btn type="button" aria-label="Help" title="Help (Press '?' key)" { (ms("help")) }
@@ -435,10 +426,30 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                         button.cp-btn.cp-primary #cp-new-btn type="button" autofocus aria-label="Create New Item" title="Create New Item (Press 'N' key)" { (ms("add")) span { "New Item" } }
                     }
                 }
-                p.muted {
+                // v0.0.36 item 4: the status badges (size / disk /
+                // live) used to live in the subnav above, which
+                // made it wrap and broke the one-row subnav other
+                // webapp pages have. They now live here, in the
+                // instructions paragraph below the subnav — the
+                // same place other webapp pages put their
+                // instructions — with the same ids, so copypasta.ts
+                // keeps updating their values live.
+                p.muted #cp-instructions {
                     "Quick copy/paste: notes and files, newest first, favourites on top. "
                     "Press " code { "c" } " to copy the selected card — or the most recent text card when nothing is selected. "
                     "Favourites never expire; other items expire after 14 days."
+                    br;
+                    span.cp-badge #cp-size-badge title="Total size of all CopyPasta items" { "Total Size: " (disk::human_bytes(total_size)) }
+                    " "
+                    span.cp-badge #cp-disk-badge title="Free space on the data partition" { "Disk: loading…" }
+                    " "
+                    // v0.0.6 §live: the SSE indicator — copypasta.ts
+                    // flips the text between "Live updates on" /
+                    // "Live updates off" as the EventSource
+                    // connects and drops. It is a plain .cp-badge
+                    // (no new CSS): a dropped stream is silent,
+                    // never a toast.
+                    span.cp-badge #cp-live-badge title="Live updates from other tabs and users" { "Live updates: connecting…" }
                 }
                 div #cp-list class="cp-list-view" {
                     @for it in &items {
@@ -1294,7 +1305,13 @@ async fn download_file(State(st): State<AppState>, _v: Viewer, Path(id): Path<St
 async fn disk_info(State(st): State<AppState>, _v: Viewer) -> Json<Value> {
     let file = st.copypasta.get();
     let now = now_iso();
-    let total_size: u64 = file.items.iter().map(|i| i.size.unwrap_or(0)).sum();
+    // v0.0.36 item 4: notes are stored with `size: None` (only
+    // uploaded files carry a stored size), so summing the bare
+    // size field reported "Total Size: 0 B" for a notes-only
+    // board — the JS live update overwrote the correct first-paint
+    // total with 0 on every load. Fall back to the content length,
+    // exactly as the page's first-paint total does above.
+    let total_size: u64 = file.items.iter().map(|i| i.size.unwrap_or_else(|| i.content.len() as u64)).sum();
     let expired = file.items.iter().filter(|i| {
         i.expires_at.as_deref().is_some_and(|e| !i.favorite && e < now.as_str())
     }).count();

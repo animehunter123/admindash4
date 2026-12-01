@@ -229,6 +229,41 @@ fn valid_custom_icon(url: &str) -> bool {
     )
 }
 
+/// The `type` for the `<link rel="icon">` in the shell, derived
+/// from the favicon URL's extension — v0.0.34: the default PNG
+/// links as `type="image/png"` so the browser never has to guess
+/// the format, and a picked SVG / ICO / uploaded image gets its
+/// own correct type too. `None` (no `type` attribute) for an
+/// extension this does not know, so an odd-but-valid value is
+/// left to content sniffing instead of being mislabelled.
+fn favicon_link_type(url: &str) -> Option<&'static str> {
+    let ext = url
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => Some("image/png"),
+        "ico" => Some("image/x-icon"),
+        "svg" => Some("image/svg+xml"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// The `sizes` for the `<link rel="icon">`: the generated PNG is
+/// 48x48 (scripts/make-favicon.py). Anything else gets no `sizes`
+/// attribute — the browser picks from the file itself.
+fn favicon_link_sizes(url: &str) -> Option<&'static str> {
+    if url == "/static/favicon.png" {
+        Some("48x48")
+    } else {
+        None
+    }
+}
+
 /// A Lucide icon name, or a custom uploaded icon URL — whichever a
 /// record carries. The custom image wins; a Lucide name is only
 /// rendered when it is a valid icon name (lowercase letters, digits
@@ -1198,22 +1233,29 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 meta name="eu-version" content=(env!("EU_VERSION"));
                 title { (title) }
-                // Favicon (v3.6, fixed v0.0.33): the generated ICO
-                // drawn by scripts/make-favicon.py — indigo
-                // rounded square, two panels + a wide panel + an
-                // amber dot. This MUST be the opaque ICO, not a
-                // Lucide outline SVG: the old default
-                // (/static/icons/home.svg, a thin
-                // stroke="currentColor" outline on a transparent
-                // background) was near-invisible as a browser-tab
-                // icon on a dark tab bar, while it reads fine as
-                // the 20px navbar brand mark below — same URL,
-                // two very different jobs, and only the ICO does
-                // both. The value is site.favicon_url (Manage can
-                // point it at a built-in icon or an upload); the
-                // code default and the v20->v21 migration both
-                // land it on /static/favicon.ico.
-                link rel="icon" href=(site.favicon_url.as_str());
+                // Favicon (v3.6, fixed v0.0.33, reworked v0.0.34): the tab
+                // icon is the generated PNG drawn by scripts/make-favicon.py
+                // — indigo rounded square, two panels + a wide panel + an
+                // amber dot, opaque at every size, so it reads on any tab
+                // colour. It MUST be the PNG, not the Lucide outline SVG
+                // (the old default: a thin stroke="currentColor" outline on
+                // a transparent background, near-invisible as a tab icon)
+                // and not the ICO at its old URL: the v0.0.33 ICO was
+                // measured working in stock Chromium 157 and real Brave 158
+                // (fetched, decoded, stored in the Favicons DB) yet Lock's
+                // Brave still shows a globe while Firefox shows the icon,
+                // so the cause lives in his long-lived profile, not in the
+                // file — the PNG at a NEW URL (/static/favicon.png) forces
+                // every browser to treat the icon as brand-new, bypassing
+                // any stale favicon-DB mapping for the old URL. The value is
+                // site.favicon_url (Manage can point it at a built-in icon
+                // or an upload); the code default and the v21->v22
+                // migration both land it on /static/favicon.png. The
+                // <link> carries an explicit type (and sizes for the PNG)
+                // so the browser never has to guess the format from the
+                // URL — derived from the extension, so a picked SVG, ICO
+                // or uploaded image gets its own correct type too.
+                link rel="icon" href=(site.favicon_url.as_str()) type=[favicon_link_type(site.favicon_url.as_str())] sizes=[favicon_link_sizes(site.favicon_url.as_str())];
                 link rel="apple-touch-icon" href="/static/apple-touch-icon.png";
                 // First paint: set data-theme from the eu_theme cookie
                 // BEFORE the CSS paints, so there is no theme flash.
@@ -1351,8 +1393,11 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             // same expanded-list treatment, logged
                             // in only, red-tinted header + rows
                             // (.admin-tree in app.css).
+                            // v0.0.34 — the Administrative tree starts
+                            // CLOSED (no `open`): admins open it by
+                            // choice; app.ts remembers that choice.
                             @if v.logged_in() {
-                                details.side-bookmarks.admin-tree data-tree-id=(crate::model::TREE_ADMIN_ID) open {
+                                details.side-bookmarks.admin-tree data-tree-id=(crate::model::TREE_ADMIN_ID) {
                                     summary.side-bookmarks-head {
                                         (icon("shield")) span.side-label { (admin_name) }
                                         (tree_pencil(v, crate::model::TREE_ADMIN_ID, &admin_name))

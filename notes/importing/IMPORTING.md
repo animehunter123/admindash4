@@ -161,7 +161,7 @@ updates the real seed in place. **Use `--out /tmp/…` first.**
 
 ```
 tree: 23 nodes (eudashboard2 only)
-admin_bookmarks: 2 (rescued from base tree: 0, merged from eudashboard2 user-bookmarks: 0)
+admin_bookmarks: 0 (rescued from base tree: 0, merged from eudashboard2 user-bookmarks: 0) — v0.0.34: the shipped seed's My Bookmarks is empty, so this is 0 now (was 2 before the seed change)
 posts: 1, widgets: 2, kanban columns: 3
 users: 4 (admin, editor, sas, bob), domain_users: 1
 site: title='admindash4' autosort=True

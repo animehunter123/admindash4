@@ -236,7 +236,7 @@ try {
   check("no persistent error banner after a passing test", await page.evaluate(() => !document.querySelector(".ddc-error-banner")));
   check("a test does not save the draft credentials", await page.evaluate(async () => {
     const c = await (await fetch("/dns-dhcp-cleaner/api/config")).json();
-    return c.creds.use_ad_service_account === true && c.creds.username === "" && c.creds.password === "";
+    return c.creds.use_ad_service_account === false && c.creds.username === "" && c.creds.password === "";
   }));
   // And the failure path: clear the password, test again — the
   // button AND the persistent banner must name the empty field,

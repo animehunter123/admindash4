@@ -7,7 +7,14 @@
 # Rust + Node 20+ and frontend/node_modules already installed.
 set -e
 cd "$(dirname "$0")"
-./scripts/check-icons.sh
+# v0.0.36: check-icons.sh is the single asset gate (every manifest
+# icon file + sprite symbols + both favicons). Repair via
+# download-assets.sh ONLY when the check fails — never on every run.
+if ! bash ./scripts/check-icons.sh; then
+  echo "BUILD: asset check failed — running scripts/download-assets.sh to repair (needs the network once)..."
+  bash ./scripts/download-assets.sh
+  bash ./scripts/check-icons.sh
+fi
 # Version comes from the top-level VERSION file (single source of truth),
 # Cargo.toml is kept in sync for package tooling.
 version=$(tr -d ' \t\r\n' < VERSION)

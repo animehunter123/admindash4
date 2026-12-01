@@ -1216,12 +1216,15 @@ pub struct SiteConfig {
     /// v0.0.27 §7: the Button Board section on the home page shows
     /// EVERY button by default (the whole Bookmarks list plus, when
     /// logged in, the whole Administrative list) instead of only
-    /// the first 12 Bookmarks + 6 Administrative buttons. The
-    /// section keeps a "Show all / fewer" control (a native
-    /// <details> in pages.rs `home_buttonboard_panel`), so turning
-    /// this off restores the subset view with the control to expand
-    /// it. Site settings (Manage), not Pages & sections: it is a
-    /// display default for one home section, like the search-scope
+    /// the first 12 Bookmarks + 6 Administrative buttons — and
+    /// (v0.0.36 item 8) in one grid in the navbar's order, not
+    /// split across a main grid plus an open <details> holding the
+    /// rest, which put a 13th Bookmark after the Administrative
+    /// tiles. Turning this off restores the subset view with its
+    /// closed "Show all (N more)" <details> to expand it, so the
+    /// collapsed state stays reachable from this checkbox. Site
+    /// settings (Manage), not Pages & sections: it is a display
+    /// default for one home section, like the search-scope
     /// defaults — not a question of whether the page exists for
     /// somebody. Default true, via `default_true` — and that serde
     /// default is what gives EXISTING installs the enabled default:
@@ -1641,29 +1644,38 @@ pub fn effective_shortcuts(stored: &[Shortcut]) -> Vec<Shortcut> {
     out
 }
 
-// v0.0.33: the tab favicon IS the generated ICO. The old default
-// was the Lucide "home" SVG (/static/icons/home.svg) — a thin
-// stroke="currentColor" outline on a transparent background, the
-// same file the navbar brand uses. As a 20px brand mark in the
-// page (where currentColor inherits the theme text colour) it
-// reads fine; as a browser-tab icon it is a faint outline that
-// all but disappears on a dark tab bar, which is exactly what
-// Lock reported ("I see an icon in the navbar but not in the
-// browser tab"). The generated ICO (scripts/make-favicon.py:
-// solid indigo rounded square, dashboard glyph, amber dot) is
-// opaque at every size, so it reads on any tab colour — and it
-// is also what "Reset default" in Manage already wrote, so the
-// code default, the Reset button and the <link rel="icon"> now
-// finally agree. The navbar brand keeps using the same URL
-// (the v0.0.19 design: one image, favicon + brand); the ICO
+// v0.0.34: the tab favicon IS the generated PNG
+// (/static/favicon.png, 48x48, scripts/make-favicon.py).
+// History: v0.0.33 made it the generated ICO
+// (/static/favicon.ico) to replace the Lucide "home" SVG — a
+// thin stroke="currentColor" outline that all but disappears
+// as a tab icon on a dark tab bar, which is exactly what Lock
+// reported ("I see an icon in the navbar but not in the
+// browser tab"). The ICO was measured working in the sandbox
+// (stock Chromium 157 and real Brave 158, fresh and upgrade
+// profiles, default Shields — fetched, decoded, stored in the
+// profile's Favicons DB), yet Lock's Brave still shows a
+// globe while Firefox shows the icon, so the cause lives in
+// his long-lived profile (or his Brave version), not in the
+// file. The PNG at a NEW URL fixes both halves without
+// diagnosing his profile: PNG is decoded identically by
+// every browser's favicon path (no ICO-container decoding
+// at all), and the new URL forces every browser to treat the
+// icon as brand-new — fresh fetch, fresh icon_id, fresh
+// mapping — bypassing any stale mapping the profile holds
+// for the ICO URL. The navbar brand keeps using the same URL
+// (the v0.0.19 design: one image, favicon + brand); the PNG
 // renders in the 20x20 brand box via object-fit: contain, and
-// the harness asserts it still loads there. A file with no
-// favicon_url key loads this default via serde; a file that
-// already STORES the old default needs the v20->v21 schema
-// step in schema.rs (the store persists the whole struct, so
-// the old default is baked into live files).
+// the harness asserts it still loads there. The ICO is still
+// generated (BMP/DIB-encoded since v0.0.34) and still served
+// at /favicon.ico for browsers that request the default path,
+// and the picker still offers it as a deliberate choice. A
+// file with no favicon_url key loads this default via serde;
+// a file that already STORES the old default needs the
+// v21->v22 schema step in schema.rs (the store persists the
+// whole struct, so the old default is baked into live files).
 fn default_favicon_url() -> String {
-    "/static/favicon.ico".to_string()
+    "/static/favicon.png".to_string()
 }
 
 fn default_title() -> String {
@@ -2434,10 +2446,11 @@ pub struct RemoteShellFile {
 // CREDENTIALS: the WinRM credential is stored in PLAIN TEXT here
 // (homelab rule, same as AdFile) because the cleaner must run
 // unattended — there is no per-run password prompt for a scheduled
-// or background step. `use_ad_service_account: true` (the default)
-// reuses the AdFile username/password from /admin/ad; the
-// `username`/`password` fields below are only an override. The
-// password is never logged and never appears in a run record.
+// or background step. By default (`use_ad_service_account:
+// false`) the cleaner uses its OWN typed username/password
+// below; checking the box reuses the AdFile username/password
+// from /admin/ad instead. The password is never logged and
+// never appears in a run record.
 // ---------------------------------------------------------------------------
 
 /// One site (the PS1's `choose_site` — four sites, each with its own
@@ -2496,12 +2509,13 @@ pub struct DnsDhcpServer {
     pub failover_group: String,
 }
 
-/// WinRM credential for the cleaner. Default: reuse the AD service
-/// account from /admin/ad (AdFile). The override fields are only
-/// used when `use_ad_service_account` is false.
+/// WinRM credential for the cleaner. Default: the cleaner's own
+/// typed `username`/`password` below (`use_ad_service_account`
+/// is false). Check the box to reuse the AD service account
+/// from /admin/ad (AdFile) instead.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DnsDhcpCreds {
-    #[serde(default = "yes")]
+    #[serde(default)]
     pub use_ad_service_account: bool,
     #[serde(default)]
     pub username: String,
@@ -2512,7 +2526,7 @@ pub struct DnsDhcpCreds {
 
 impl Default for DnsDhcpCreds {
     fn default() -> Self {
-        DnsDhcpCreds { use_ad_service_account: true, username: String::new(), password: String::new() }
+        DnsDhcpCreds { use_ad_service_account: false, username: String::new(), password: String::new() }
     }
 }
 
@@ -3170,8 +3184,8 @@ mod tests {
             "new visitors follow the OS by default"
         );
         assert_eq!(
-            d.favicon_url, "/static/favicon.ico",
-            "the default dashboard favicon is the generated ICO (v0.0.33: the old home.svg outline was near-invisible as a tab icon)"
+            d.favicon_url, "/static/favicon.png",
+            "the default dashboard favicon is the generated PNG (v0.0.34: the ICO stayed a globe in Lock's Brave; the PNG at a new URL bypasses his profile's stale mapping)"
         );
         // An old file (no new fields at all) loads as the defaults.
         let old: SiteConfig = serde_json::from_str(r#"{"site_title":"x"}"#).unwrap();
@@ -3184,7 +3198,7 @@ mod tests {
             "an old file without the field loads as system"
         );
         assert_eq!(
-            old.favicon_url, "/static/favicon.ico",
+            old.favicon_url, "/static/favicon.png",
             "an old file without favicon_url keeps the default icon"
         );
         assert_eq!(old.site_title, "x", "the other fields still load");
@@ -3299,13 +3313,15 @@ mod tests {
             "cleaner: the all-off default is OFF, so the route 404s for everyone"
         );
         // v0.0.28: the placeholder config — all example values, the
-        // AD service account reused by default, runs empty.
+        // cleaner's own credentials by default (v0.0.35: the AD
+        // service account is NOT reused unless the box is checked),
+        // runs empty.
         let cfg = DnsDhcpFile::default();
         assert!(cfg.enabled, "cleaner config defaults on (gates decide)");
         assert_eq!(cfg.domain, "example.local");
         assert_eq!(cfg.active_site_cfg().dns_server, "dc01.example.local");
         assert_eq!(cfg.active_site_cfg().dhcp_server, "dhcp01.example.local");
-        assert!(cfg.creds.use_ad_service_account);
+        assert!(!cfg.creds.use_ad_service_account, "v0.0.35: the AD service account is opt-in, not the default");
         assert!(cfg.creds.password.is_empty(), "no override password seeded");
         // v0.0.30: the scan default is 192.168.0.0/24 (the site
         // network is still 10.0.0.0/16 — all_scopes still sees it).
@@ -3840,7 +3856,7 @@ mod tests {
         assert_eq!(v["posts"]["posts"].as_array().unwrap().len(), 1, "seed welcome post");
         assert_eq!(v["widgets"]["widgets"].as_array().unwrap().len(), 3, "seed widgets");
         assert_eq!(v["tags"].as_array().unwrap().len(), 6, "seed tags incl. #example");
-        assert_eq!(v["admin_bookmarks"]["bookmarks"].as_array().unwrap().len(), 2, "seed Admin Bookmarks");
+        assert_eq!(v["admin_bookmarks"]["bookmarks"].as_array().unwrap().len(), 0, "seed Admin Bookmarks (v0.0.34: My Bookmarks ships empty)");
         assert_eq!(v["site"]["site_title"], "admindash4");
         assert_eq!(v["tree"]["trees"].as_array().unwrap().len(), 2, "v12->v13 built the trees registry");
     }

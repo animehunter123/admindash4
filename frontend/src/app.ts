@@ -26,6 +26,38 @@
 import { ICON_GROUPS } from "./icons";
 import { highlight } from "./highlight";
 
+/** v0.0.34 §4 — options for the ONE shared tag autocomplete
+ *  (attachTagAutocomplete, below the dialog helpers).
+ *  `format` is how a picked tag is written into the field:
+ *  "hash" writes `#tag` (RemoteShell + tree-node forms, whose
+ *  parsers strip the `#`), "bare" writes `tag` (Kanban + the
+ *  ButtonBoard Tag Editor, whose parsers keep the text as-is).
+ *  `separator` is what follows a picked tag when the field holds
+ *  a LIST (space for the #-fields, ", " for the comma fields);
+ *  `single` replaces the whole field (the Tag Editor's one-tag
+ *  inputs). `getTags` overrides the tag pool for a page that
+ *  already knows its own tags (RemoteShell's chips); without it
+ *  the pool is the DOM + /api/search-index.
+ *  `toggle` (v0.0.35, RemoteShell's #tag filter only) turns a
+ *  pick into a toggle: picking a tag already present as a token
+ *  REMOVES it instead of adding it, and the list marks
+ *  already-on tags `active` + aria-pressed="true" so the user
+ *  can see what is on. `onEnter` (v0.0.35, same filter) runs
+ *  when Enter is pressed with NO option highlighted — the box
+ *  closes first, then the callback runs (the filter scrolls to
+ *  the first match); it fires whether the box was open or
+ *  already closed. Both are opt-in: every other site keeps
+ *  today's add behaviour and no Enter callback. */
+export interface TagAutocompleteOptions {
+  getTags?: () => string[];
+  format?: "hash" | "bare";
+  separator?: string;
+  single?: boolean;
+  onPick?: (tag: string) => void;
+  toggle?: boolean;
+  onEnter?: () => void;
+}
+
 declare global {
   interface Window {
     EUEditor?: { mount(el: HTMLElement): void };
@@ -118,6 +150,15 @@ declare global {
     /** htmx, loaded as /static/htmx.min.js (deferred, before this
      *  bundle). Only `process` is used here — see processHtmx. */
     htmx?: { process(elt: Element): void };
+    /** v0.0.34 §4 — the ONE shared tag autocomplete (see
+     *  attachTagAutocomplete below). Page scripts (kanban.ts,
+     *  remoteshell.ts) call it guarded, the same way they call
+     *  Ad4Toast; this file wires the #modal node/bookmark forms
+     *  and the ButtonBoard Tag Editor itself. */
+    Ad4TagAutocomplete?: {
+      attach(input: HTMLInputElement, opts?: TagAutocompleteOptions): void;
+      tags(extra?: () => string[]): string[];
+    };
   }
 }
 
@@ -894,6 +935,358 @@ function anyDialogOpen(): boolean {
 }
 
 // ------------------------------------------------------------------
+// Tag autocomplete (v0.0.34 §4) — ONE shared helper, used
+// everywhere a tag is filtered or entered. Do NOT hand-roll
+// another one per page: RemoteShell, Kanban, the #modal
+// node/bookmark forms and the ButtonBoard Tag Editor all call
+// attachTagAutocomplete (exposed as window.Ad4TagAutocomplete).
+//
+// Behaviour, identical at every site:
+//   * the suggestion list appears on focus AND on click, showing
+//     every known tag when the current token is empty, and
+//     narrowing as you type (prefix matches first, then
+//     substring matches, max 10);
+//   * ArrowDown / ArrowUp move through the list, Enter / Tab
+//     picks the highlighted one, Esc closes, a mouse click picks;
+//   * picking replaces ONLY the token under the caret (the text
+//     after the last space or comma) and dispatches an `input`
+//     event, so a filter input re-filters at once;
+//   * when no tag matches, the list simply hides — free text is
+//     still allowed wherever it was allowed before (the helper
+//     never validates, never blocks a save).
+//  Opt-in (v0.0.35, RemoteShell's #tag filter only — see
+//  TagAutocompleteOptions): `toggle` makes a pick REMOVE a tag
+//  that is already a token (options already on are marked
+//  `active` + aria-pressed="true"), and `onEnter` runs when
+//  Enter is pressed with no option highlighted (box closes
+//  first, then the callback). Neither changes any other site.
+// The pool is the tags the page already shows (RemoteShell chips,
+// Kanban card tags, `.chip` labels, the embedded #search-index)
+// PLUS a cached GET /api/search-index (its entries carry `g`
+// tag arrays) — so a tag that exists only in the other tree
+// still suggests. A failed fetch just leaves the DOM pool.
+// Tags are stored BARE in the pool (no `#`); `format` decides
+// how a pick is written back (see TagAutocompleteOptions).
+// ------------------------------------------------------------------
+
+let tagPoolCache: string[] | null = null;
+let tagPoolFetch: Promise<string[]> | null = null;
+
+function collectDomTags(): string[] {
+  const out: string[] = [];
+  const push = (raw: string | null | undefined) => {
+    if (!raw) return;
+    const t = raw.trim().replace(/^#+/, "");
+    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  };
+  document.querySelectorAll<HTMLElement>("[data-rs-chip-tag]").forEach((el) => push(el.dataset.rsChipTag));
+  document.querySelectorAll<HTMLElement>(".kanban-tag").forEach((el) => push(el.textContent));
+  document.querySelectorAll<HTMLElement>(".chip").forEach((el) => push(el.textContent));
+  const rawIndex = document.getElementById("search-index");
+  if (rawIndex) {
+    try {
+      const entries = JSON.parse(rawIndex.textContent || "[]") as { g?: string[] }[];
+      entries.forEach((e) => (e.g || []).forEach((g) => push(g)));
+    } catch {
+      /* a malformed embedded index just contributes nothing */
+    }
+  }
+  return out;
+}
+
+function fetchTagPool(): Promise<string[]> {
+  if (tagPoolCache) return Promise.resolve(tagPoolCache);
+  if (!tagPoolFetch) {
+    tagPoolFetch = fetch("/api/search-index")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((data: unknown) => {
+        const tags: string[] = [];
+        if (Array.isArray(data)) {
+          (data as { g?: string[] }[]).forEach((e) =>
+            (e.g || []).forEach((g) => {
+              const t = String(g).trim().replace(/^#+/, "");
+              if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+            }),
+          );
+        }
+        tagPoolCache = tags;
+        return tags;
+      })
+      .catch(() => []);
+  }
+  return tagPoolFetch;
+}
+
+/** Every known tag, bare, sorted: the DOM pool first, then the
+ *  fetched pool (once it lands). `extra` is a page's own pool
+ *  (RemoteShell's chips + item tags) merged in front. */
+function allKnownTags(extra?: () => string[]): string[] {
+  const out: string[] = [];
+  const pushAll = (list: string[]) => {
+    for (const raw of list) {
+      const t = String(raw).trim().replace(/^#+/, "");
+      if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+    }
+  };
+  if (extra) {
+    try {
+      pushAll(extra());
+    } catch {
+      /* a page pool that throws contributes nothing */
+    }
+  }
+  pushAll(collectDomTags());
+  if (tagPoolCache) pushAll(tagPoolCache);
+  return out.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+}
+
+function attachTagAutocomplete(input: HTMLInputElement, opts: TagAutocompleteOptions = {}): void {
+  if (input.dataset.ad4TagAc === "1") return;
+  input.dataset.ad4TagAc = "1";
+  // The dropdown is positioned against the input's parent, so the
+  // parent must be a positioning context (a static parent would
+  // anchor it to some ancestor instead).
+  const parent = input.parentElement;
+  if (parent && getComputedStyle(parent).position === "static") parent.style.position = "relative";
+  const box = document.createElement("div");
+  box.className = "ad4-tag-suggest";
+  box.setAttribute("role", "listbox");
+  box.hidden = true;
+  (parent ?? input.parentElement ?? document.body).appendChild(box);
+  let matches: string[] = [];
+  let active = -1;
+  let open = false;
+
+  const tokenAtCaret = (): { token: string; start: number; end: number } => {
+    const pos = input.selectionStart ?? input.value.length;
+    const before = input.value.slice(0, pos);
+    const sep = Math.max(before.lastIndexOf(" "), before.lastIndexOf(","));
+    const start = sep + 1;
+    const after = input.value.slice(pos);
+    const endSep = after.search(/[\s,]/);
+    const end = endSep === -1 ? input.value.length : pos + endSep;
+    return { token: before.slice(start).trim(), start, end };
+  };
+
+  // The tags currently in the input, bare + lowercased, for
+  // the toggle marking in render() (v0.0.35): a token is "#tag"
+  // or "tag" here, the pool is bare, so strip the leading #'s.
+  const currentTokens = (): Set<string> => {
+    const out = new Set<string>();
+    for (const w of input.value.split(/[\s,]+/)) {
+      const t = w.trim().replace(/^#+/, "").toLowerCase();
+      if (t) out.add(t);
+    }
+    return out;
+  };
+
+  const close = () => {
+    open = false;
+    active = -1;
+    box.hidden = true;
+    box.textContent = "";
+  };
+
+  const render = () => {
+    const q = tokenAtCaret().token.replace(/^#+/, "").toLowerCase();
+    const pool = allKnownTags(opts.getTags);
+    const starts = pool.filter((t) => t.toLowerCase().startsWith(q));
+    const contains = pool.filter((t) => !t.toLowerCase().startsWith(q) && t.toLowerCase().includes(q));
+    matches = [...starts, ...contains].slice(0, 10);
+    if (!matches.length) {
+      close();
+      return;
+    }
+    if (active >= matches.length) active = matches.length - 1;
+    // v0.0.35 `toggle`: an option whose tag is already a token
+    // in the input reads as ON — the same `active` class the
+    // keyboard highlight already uses (its .ad4-tag-option.active
+    // style in app.css fits: a highlighted background), plus
+    // aria-pressed so the state is explicit. Without `toggle`
+    // nothing is marked and no other site changes.
+    const on = opts.toggle ? currentTokens() : null;
+    box.textContent = "";
+    matches.forEach((tag, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      const isOn = on?.has(tag.toLowerCase()) ?? false;
+      b.className = `ad4-tag-option${i === active || isOn ? " active" : ""}`;
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", String(i === active));
+      if (opts.toggle) b.setAttribute("aria-pressed", String(isOn));
+      b.textContent = `#${tag}`;
+      // mousedown, not click: the input blurs (and the box
+      // closes) before a click fires, so a click would never
+      // land. preventDefault keeps the focus in the input.
+      b.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        pick(tag);
+      });
+      box.appendChild(b);
+    });
+    box.hidden = false;
+    open = true;
+  };
+
+  const pick = (tag: string) => {
+    const { start, end } = tokenAtCaret();
+    const written = opts.format === "bare" ? tag : `#${tag}`;
+    // v0.0.35 `toggle`: the tag is already a token — remove it
+    // instead of adding it. Drop the existing token AND the
+    // fragment under the caret (the half-typed "win" the user
+    // typed to find it), so the tag is gone entirely and the
+    // dispatched `input` re-runs the filter at once. Toggling
+    // the LAST tag off leaves an empty filter, which shows the
+    // full list again. Without `toggle` this branch never runs.
+    if (opts.toggle && !opts.single) {
+      const norm = (w: string) => w.replace(/^#+/, "").toLowerCase();
+      const present = input.value
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .some((w) => norm(w) === tag.toLowerCase());
+      if (present) {
+        const sep = opts.separator ?? (opts.format === "bare" ? ", " : " ");
+        const withoutCaret = input.value.slice(0, start) + input.value.slice(end);
+        const kept = withoutCaret
+          .split(/[\s,]+/)
+          .map((w) => w.trim())
+          .filter(Boolean)
+          .filter((w) => norm(w) !== tag.toLowerCase());
+        input.value = kept.length ? kept.join(sep) + sep : "";
+        try {
+          input.setSelectionRange(input.value.length, input.value.length);
+        } catch {
+          /* a field that rejects a caret just keeps focus */
+        }
+        close();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        opts.onPick?.(tag);
+        input.focus();
+        return;
+      }
+    }
+    if (opts.single) {
+      input.value = written;
+    } else {
+      const sep = opts.separator ?? (opts.format === "bare" ? ", " : " ");
+      const tail = input.value.slice(end);
+      const needsSep = tail === "" || !/^[\s,]/.test(tail);
+      input.value = input.value.slice(0, start) + written + (needsSep ? sep : "") + tail;
+      const caret = start + written.length + (needsSep ? sep.length : 0);
+      try {
+        input.setSelectionRange(caret, caret);
+      } catch {
+        /* a field that rejects a caret just keeps focus */
+      }
+    }
+    close();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    opts.onPick?.(tag);
+    input.focus();
+  };
+
+  const refreshPool = () => {
+    void fetchTagPool().then(() => {
+      if (open) render();
+    });
+  };
+
+  input.addEventListener("focus", () => {
+    render();
+    refreshPool();
+  });
+  input.addEventListener("click", () => {
+    render();
+    refreshPool();
+  });
+  input.addEventListener("input", () => {
+    active = -1;
+    render();
+  });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown" && open) {
+      ev.preventDefault();
+      active = Math.min(matches.length - 1, active + 1);
+      render();
+    } else if (ev.key === "ArrowUp" && open) {
+      ev.preventDefault();
+      active = Math.max(0, active - 1);
+      render();
+    } else if ((ev.key === "Enter" || ev.key === "Tab") && open && active >= 0) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      pick(matches[active]);
+    } else if (ev.key === "Enter" && active < 0 && opts.onEnter) {
+      // v0.0.35 `onEnter`: no option is highlighted, so Enter
+      // confirms the filter instead of picking — close the box
+      // FIRST, then run the callback (RemoteShell scrolls to
+      // the first match). Fires whether the box was open or
+      // already closed, so a free-text token with no matches
+      // still confirms. With a highlighted option the branch
+      // above still picks it first. Without `onEnter` Enter
+      // keeps its old behaviour (nothing here).
+      ev.preventDefault();
+      ev.stopPropagation();
+      close();
+      opts.onEnter();
+    } else if (ev.key === "Escape" && open) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      close();
+    }
+  });
+  input.addEventListener("blur", () => {
+    // The pick is on mousedown, so a short delay is enough for
+    // it to land before the box disappears.
+    window.setTimeout(() => {
+      if (document.activeElement !== input) close();
+    }, 150);
+  });
+}
+
+(window as unknown as { Ad4TagAutocomplete?: unknown }).Ad4TagAutocomplete = {
+  attach: attachTagAutocomplete,
+  tags: allKnownTags,
+};
+
+/** Attach the autocomplete to every tag field inside `root` —
+ *  the Manage node form and the My Bookmarks form, both of which
+ *  arrive in #modal-body. The format follows the form's action:
+ *  a bookmark form stores comma-joined bare tags, a node form
+ *  stores space-joined `#tags` (its parser strips the `#`). */
+function attachModalTagInputs(root: ParentNode): void {
+  // Kanban owns its own modal's Tags input (kanban.ts attaches
+  // it bare + comma-separated, the shape its parse_tags reads) —
+  // this hook must not claim it first with the #-format, or the
+  // attach guard (dataset.ad4TagAc) would lock the wrong format
+  // in. CopyPasta's modals are divs, not #modal-body, so they
+  // never reach this hook at all.
+  if (window.location.pathname === "/kanban") return;
+  root.querySelectorAll<HTMLInputElement>('input[name="tags"]').forEach((input) => {
+    const form = input.closest("form");
+    const action = form?.getAttribute("action") || form?.getAttribute("hx-post") || "";
+    if (action.includes("/bookmarks")) {
+      attachTagAutocomplete(input, { format: "bare", separator: ", " });
+    } else {
+      attachTagAutocomplete(input, { format: "hash", separator: " " });
+    }
+  });
+}
+
+/** The ButtonBoard Tag Editor (buttonboard/mod.rs renders it
+ *  inline, so there is no buttonboard.ts to own this): its Add
+ *  input and every Rename input take ONE tag each, bare — the
+ *  server's rename/add endpoints take one word. */
+function initButtonBoardTagAutocomplete(): void {
+  const add = document.getElementById("bb-tag-new") as HTMLInputElement | null;
+  if (add) attachTagAutocomplete(add, { format: "bare", single: true });
+  document.querySelectorAll<HTMLInputElement>("#bb-tags-list .bb-tag-row input").forEach((input) => {
+    attachTagAutocomplete(input, { format: "bare", single: true });
+  });
+}
+initButtonBoardTagAutocomplete();
+
+// ------------------------------------------------------------------
 // Dirty-modal guard (v3.4 §7) — don't lose typed text.
 //
 // Mechanism (one, used everywhere): an "input event since open"
@@ -1125,6 +1518,9 @@ async function editNodeFromSearch(id: string, tree?: string): Promise<void> {
     if (dlg) tagModalTitle(dlg);
     if (dlg && !dlg.open) dlg.showModal();
     initIconPicker(body);
+    // v0.0.34 §4: the node form's Tags field gets the shared tag
+    // autocomplete here too (this path shows #modal without htmx).
+    attachModalTagInputs(body);
     // v0.0.33 autofocus sweep: same first-field focus as the
     // htmx:afterSwap #modal-body branch — this path shows #modal
     // without htmx, so it needs the call too.
@@ -3984,6 +4380,138 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ------------------------------------------------------------------
+// Widgets page: `n` + search (v0.0.34 §2, §3b).
+//
+// BOTH are gated on the pathname being exactly "/widgets": the
+// home page renders the same #panel-widgets panel, and there `n`
+// is the board's (new post, above) — the widgets panel on home
+// must never steal it. Kanban owns its own `n` on /kanban
+// (kanban.ts, capture phase); CopyPasta owns its on /copypasta.
+//   `n` — capture phase + stopImmediatePropagation (the Kanban
+//   pattern), same guards (never while typing, never with a modal
+//   open, never with a modifier). It clicks the "+ New widget"
+//   button, so the form + its Title focus (v0.0.33) come for
+//   free. When the form is ALREADY open, `n` just focuses its
+//   Title instead of re-clicking — re-clicking would reload the
+//   form and throw away half-typed code.
+//   Search — a filter box under the panel head (its own row, so
+//   the New-widget buttons never move): typing filters the rows
+//   in place by title + JS preview + owner, non-matching rows
+//   hide, the count reads "N of M widgets". Enter scrolls to the
+//   first match, highlights it, and opens its workbench (the
+//   widget equivalent of opening a card); Esc clears and restores.
+//   NO `/` shortcut for it: `/` is the GLOBAL search (the #q box
+//   exists on every page, search.ts / the dispatcher above), and
+//   stealing it here would break the search Lock already uses.
+//   The box is click- / Tab-reachable instead. The filter is
+//   re-applied after every #widget-list swap (see afterSwap).
+// ------------------------------------------------------------------
+
+let widgetsSearchQuery = "";
+function applyWidgetsSearch(): void {
+  const input = document.getElementById("ad4-widget-search") as HTMLInputElement | null;
+  const q = (input?.value ?? widgetsSearchQuery).trim().toLowerCase();
+  widgetsSearchQuery = q;
+  const words = q.split(/\s+/).filter(Boolean);
+  const rows = Array.from(document.querySelectorAll<HTMLElement>("#widget-list .widget-row"));
+  let shown = 0;
+  for (const row of rows) {
+    const hay = (row.textContent || "").toLowerCase();
+    const match = words.every((w) => hay.includes(w));
+    row.style.display = words.length > 0 && !match ? "none" : "";
+    if (row.style.display !== "none") shown++;
+  }
+  const count = document.getElementById("ad4-widget-search-count");
+  if (count) {
+    count.textContent =
+      words.length === 0
+        ? `${rows.length} widget${rows.length === 1 ? "" : "s"}`
+        : shown === 0
+          ? `No widgets match “${q}”`
+          : `${shown} of ${rows.length} widget${rows.length === 1 ? "" : "s"}`;
+  }
+}
+
+function initWidgetsPage(): void {
+  if (window.location.pathname !== "/widgets") return;
+  const head = document.querySelector("#panel-widgets .panel-head") as HTMLElement | null;
+  if (head && !document.getElementById("ad4-widget-search")) {
+    const wrap = document.createElement("div");
+    wrap.className = "ad4-page-search";
+    const input = document.createElement("input");
+    input.id = "ad4-widget-search";
+    input.type = "search";
+    input.placeholder = "Filter widgets…";
+    input.setAttribute("aria-label", "Filter widgets by title, code or owner");
+    input.autocomplete = "off";
+    const count = document.createElement("span");
+    count.id = "ad4-widget-search-count";
+    count.className = "ad4-search-count muted";
+    wrap.append(input, count);
+    head.after(wrap);
+    // v0.0.36 §9 — the filter text sticks per browser: restore the
+    // saved query (if any) and re-apply it, so a refresh keeps the
+    // list filtered the way the user left it. Esc still clears it
+    // (and the saved value with it) — see the keydown handler.
+    try {
+      const saved = localStorage.getItem("ad4_widget_search") || "";
+      if (saved) input.value = saved;
+    } catch { /* private mode: no restore, the filter still works */ }
+    input.addEventListener("input", () => {
+      try {
+        localStorage.setItem("ad4_widget_search", input.value);
+      } catch { /* private mode: no save, the filter still works */ }
+      applyWidgetsSearch();
+    });
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        const first = Array.from(document.querySelectorAll<HTMLElement>("#widget-list .widget-row")).find(
+          (r) => r.style.display !== "none",
+        );
+        if (!first) return;
+        first.scrollIntoView({ behavior: "smooth", block: "center" });
+        first.classList.add("ad4-search-hit");
+        window.setTimeout(() => first.classList.remove("ad4-search-hit"), 2500);
+        (first.querySelector<HTMLElement>("[data-widget-launch]") as HTMLElement | null)?.click();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        input.value = "";
+        try {
+          localStorage.removeItem("ad4_widget_search");
+        } catch { /* private mode */ }
+        applyWidgetsSearch();
+        input.blur();
+      }
+    });
+    applyWidgetsSearch();
+  }
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      const ev = e as KeyboardEvent;
+      if (ev.key !== "n" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (anyDialogOpen()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const form = document.querySelector("#widget-form form") as HTMLElement | null;
+      if (form) {
+        ((form.querySelector("[autofocus]") as HTMLElement | null)
+          ?? (form.querySelector("input[name='title']") as HTMLElement | null)
+          ?? form
+        ).focus();
+        return;
+      }
+      (document.querySelector('#panel-widgets button[hx-get="/panels/widgets/new"]') as HTMLElement | null)?.click();
+    },
+    true,
+  );
+}
+initWidgetsPage();
+
+// ------------------------------------------------------------------
 // Sidebar refresh after a node mutation (v3.5 §1, option (b)).
 //
 // The icon is server-rendered into the sidebar HTML, and a node
@@ -4512,6 +5040,10 @@ document.addEventListener("htmx:afterSwap", (e: Event) => {
     // that the dialog is open (see focusDialogFirstField — the
     // [autofocus] attribute alone never fires for htmx swaps).
     focusDialogFirstField(dlg);
+    // v0.0.34 §4: a node / bookmark form's Tags field gets the
+    // shared tag autocomplete (same helper as RemoteShell /
+    // Kanban — see attachTagAutocomplete).
+    attachModalTagInputs(t);
   }
   if (t.id === "widget-form") {
     // v0.0.33 autofocus sweep: "+ New widget", "from template"
@@ -4527,7 +5059,12 @@ document.addEventListener("htmx:afterSwap", (e: Event) => {
     title?.focus();
   }
   if (t.id === "board-list") initBoardDrag();
-  if (t.id === "widget-list") initWidgetDrag();
+  if (t.id === "widget-list") {
+    initWidgetDrag();
+    // v0.0.34 §3b: a swap (toggle / pin / clone / delete) rebuilt
+    // the rows — re-apply the live search filter, if any.
+    applyWidgetsSearch();
+  }
   // v0.0.24: a swap whose target is an ANCESTOR (a whole panel
   // section) replaces the list element itself — the delegated
   // binding died with the old node and drag silently stopped
@@ -4751,6 +5288,53 @@ async function saveBoardPrefs(single: boolean, size: number, sort: string) {
     localStorage.setItem("eu_board_size", String(size));
     localStorage.setItem("eu_board_sort", sort);
   }
+}
+
+// v0.0.36 §9 — the anonymous board view, RESTORED. saveBoardPrefs
+// (in saveBoardPrefs, below) has written `eu_board_*` to
+// localStorage on every change since v3.2, but nothing ever READ
+// them back: the server renders
+// the panel from its own defaults for anonymous visitors (there
+// are no server prefs without a login), so a refresh silently
+// reset single-line / per-page / sort to the defaults — exactly
+// what Lock reported. On load, an anonymous visitor's saved view
+// is applied to the controls first (so the page never flashes the
+// old values) and the list is re-fetched in that view. Logged-in
+// users skip this entirely: the server renders THEIR saved prefs
+// (POST /prefs/board), so the server wins for them and
+// localStorage never fights it.
+async function restoreBoardViewPrefs(): Promise<void> {
+  if (loggedIn()) return;
+  if (!document.querySelector("#panel-board")) return;
+  const singleRaw = localStorage.getItem("eu_board_single");
+  const sizeRaw = localStorage.getItem("eu_board_size");
+  const sortRaw = localStorage.getItem("eu_board_sort");
+  if (singleRaw === null && sizeRaw === null && sortRaw === null) return;
+  const view = boardViewFromPage();
+  const single = singleRaw === null ? view.single : singleRaw === "1";
+  // The size only counts if the select actually offers it (a stale
+  // value from an older build must not leave the select blank).
+  const sizeSel = document.querySelector("[data-board-size]") as HTMLSelectElement | null;
+  const sizeNum = sizeRaw === null ? NaN : Number(sizeRaw);
+  const size =
+    sizeSel && Number.isFinite(sizeNum) && sizeSel.querySelector(`option[value="${sizeNum}"]`)
+      ? sizeNum
+      : view.size;
+  const sortSel = document.querySelector("[data-board-sort]") as HTMLSelectElement | null;
+  const sort =
+    sortSel && sortRaw !== null && sortSel.querySelector(`option[value="${sortRaw}"]`) ? sortRaw : view.sort;
+  if (single === view.single && size === view.size && sort === view.sort) return;
+  const btn = document.querySelector("[data-board-single]") as HTMLElement | null;
+  if (btn) {
+    // The button's dataset holds the value it would switch TO, and
+    // aria-pressed holds the CURRENT view — both flip together.
+    btn.dataset.boardSingle = single ? "0" : "1";
+    btn.setAttribute("aria-pressed", String(single));
+    btn.textContent = single ? "Single-line: on" : "Single-line: off";
+  }
+  if (sizeSel) sizeSel.value = String(size);
+  if (sortSel) sortSel.value = sort;
+  await reloadBoard(single, size, sort);
 }
 
 document.addEventListener("click", async (e) => {
@@ -5676,6 +6260,10 @@ DIALOG_IDS.forEach((id) => {
 
 initPanelDrag();
 initBoardDrag();
+// v0.0.36 §9 — restore an anonymous visitor's saved board view
+// (single-line / per-page / sort) from localStorage; logged-in
+// users get their server prefs from the render instead.
+void restoreBoardViewPrefs();
 initWidgetDrag();
 initIconPicker();
 initExpandableSearch();
@@ -5774,6 +6362,32 @@ export {};
         det.open = (id !== "" && open.includes(id)) || open.includes(label);
       });
     }
+    // v0.0.34 §7 — the Administrative tree starts CLOSED. The
+    // server still renders it `open` (layout.rs, not this file's
+    // to change), and a stored open set from before this version
+    // still lists "admin" — because it was open by default, not
+    // because the user opened it. So the default is enforced
+    // here, on every load, UNLESS the user has explicitly opened
+    // the tree themselves since (a click on its summary header
+    // records `eu_sidebar_admin_choice` — see the listener
+    // below). A programmatic close never records the choice:
+    // the flag is set on the summary CLICK, not on the toggle
+    // event, so this close cannot mark itself "explicit". The
+    // Bookmarks tree is untouched — it stays open by default
+    // (v0.0.6 §10), and a stored set still governs it exactly.
+    // The close fires a toggle event, which persists the closed
+    // state — the next load then restores it closed even without
+    // this block.
+    let adminExplicit = false;
+    try {
+      adminExplicit = localStorage.getItem("eu_sidebar_admin_choice") === "1";
+    } catch { /* ignore */ }
+    if (!adminExplicit) {
+      document.querySelectorAll(".sidebar details, .side-nav details").forEach((d) => {
+        const det = d as HTMLDetailsElement;
+        if ((det.getAttribute("data-tree-id") || det.id) === "admin") det.open = false;
+      });
+    }
   } catch { /* ignore */ }
   let t: number | undefined;
   scroller.addEventListener("scroll", () => {
@@ -5793,6 +6407,18 @@ export {};
     }, 80);
   }, { passive: true });
   document.querySelectorAll(".sidebar details, .side-nav details").forEach((d) => {
+    // v0.0.34 §7: a CLICK on the Administrative tree's summary
+    // is the user choosing its state — record it, so the
+    // closed-by-default rule above stops overriding them. (A
+    // toggle event would also fire for the programmatic close
+    // above, so the choice is deliberately NOT recorded there.)
+    if ((d as HTMLDetailsElement).getAttribute("data-tree-id") === "admin") {
+      d.querySelector("summary")?.addEventListener("click", () => {
+        try {
+          localStorage.setItem("eu_sidebar_admin_choice", "1");
+        } catch { /* ignore */ }
+      });
+    }
     d.addEventListener("toggle", () => {
       const open: string[] = [];
       document.querySelectorAll(".sidebar details, .side-nav details").forEach((x) => {

@@ -197,7 +197,20 @@ try {
     const s11 = document.querySelector('[data-step="11"]');
     return !!s11 && !s11.querySelector("[data-run-step]") && (document.querySelector("#ddc-prereq-11")?.textContent || "").includes("No prerequisites");
   }));
-  check("fetch buttons are enabled (seed fields are filled)", await page.evaluate(() =>
+  // v0.0.35: the AD service account box is UNCHECKED by default,
+  // so on a fresh install Fetch starts disabled (no creds at all)
+  // until the user checks the box (or types override creds).
+  // Check the box here so the rest of this section tests the
+  // domain/DNS-server fields, not the creds gate.
+  check("fetch buttons start disabled (AD box unchecked by default)", await page.evaluate(() =>
+    document.querySelector("#ddc-fetch-dns").disabled && document.querySelector("#ddc-fetch-dhcp").disabled));
+  await page.evaluate(() => {
+    const box = document.querySelector("#ddc-c-use-ad");
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await sleep(150);
+  check("fetch buttons are enabled (seed fields filled + AD box checked)", await page.evaluate(() =>
     !document.querySelector("#ddc-fetch-dns").disabled && !document.querySelector("#ddc-fetch-dhcp").disabled));
   check("required fields carry the red * required marker", await page.evaluate(() =>
     document.querySelectorAll("#ddc-connect-form .ddc-required-mark").length >= 5));

@@ -693,12 +693,34 @@ ul.user-bookmarks-list.side-bookmarks-list { padding: .125rem 0 .125rem .75rem; 
  * hovered / focused, like the item pencils in .tree-row, and it
  * takes the `margin-left: auto` slot so it sits at the right end
  * with the chevron after it (the chevron loses its auto margin
- * when a pencil is present). */
+ * when a pencil is present).
+ * v0.0.36 §5 — WHY the pencil sat in the MIDDLE instead: a flex
+ * row shares its free space EQUALLY between every `margin-left:
+ * auto` in it. The chevron's rule (line ~664) gives it
+ * `margin-left: auto`, and the pencil's rule below gives the
+ * pencil one too — so the free space split in half: half before
+ * the pencil (pushing it to the middle of the row) and half
+ * before the chevron. The longer "Administrative" label left
+ * less free space, so its pencil only LOOKED right-aligned; the
+ * short "Bookmarks" label left more, so its pencil sat visibly
+ * centred (at the default 220px sidebar the free space was only
+ * ~5px, so both looked fine — drag the sidebar wider and the
+ * split showed). The rule that was MEANT to fix this — the
+ * `:has(> .nav-edit)` rule zeroing the chevron's margin — lost
+ * on SPECIFICITY: it scores (0,3,0) (three classes) while the
+ * chevron's `margin-left: auto` rule scores (0,3,1) (three
+ * classes + the `summary` element), so `auto` won. Prefixing
+ * the zero-margin rule with the same `.side-bookmarks summary`
+ * path raises it to (0,4,1), so it finally wins: the pencil
+ * takes ALL the free space with its own auto margin and sits
+ * hard against the chevron at the right edge, like the child
+ * rows (whose link is `flex: 1`, so their pencil never had a
+ * second auto margin to split with). */
 .side-bookmarks-head:hover > .nav-edit,
 .side-bookmarks-head:focus-within > .nav-edit,
 .side-bookmarks-head > .nav-edit:focus { display: inline-flex; }
 .side-bookmarks-head > .nav-edit { margin-left: auto; }
-.side-bookmarks-head:has(> .nav-edit) > .tree-toggle { margin-left: 0; }
+.side-bookmarks summary.side-bookmarks-head:has(> .nav-edit) > .tree-toggle { margin-left: 0; }
 .spacer { flex: 1; }
 /* v0.0.8 §2 — TOP-BAR SPACER: the flexible filler that pushes the
  * search slot + Manage / Login to the right edge of the bar. It
@@ -1617,6 +1639,21 @@ body.nav-left .sidebar.collapsed .nav-theme-label { display: none; }
 #manage-apps-form tr[data-app-row] { cursor: grab; }
 #manage-apps-form tr[data-app-row] input, #manage-apps-form tr[data-app-row] label { cursor: pointer; }
 #manage-apps-form tr.dragging { opacity: .45; }
+/* v0.0.36 §1 — the greyed-out cleaner checkboxes MUST still be
+ * clickable (to toast why they cannot be turned on yet), but a
+ * disabled checkbox fires NO mouse event at all in Chrome — the
+ * click is swallowed at the input, it does not retarget to the
+ * label the way one might expect, so a delegated listener on the
+ * form hears nothing (measured: elementFromPoint finds the INPUT
+ * and zero click events reach the form). `pointer-events: none`
+ * on the disabled input takes it out of hit-testing, so the click
+ * lands on its parent label instead and bubbles up to manage.ts
+ * §5. The input is disabled either way — this changes nothing
+ * about what it can do, only which element the click is reported
+ * against. (A keyboard user cannot reach a disabled checkbox at
+ * all, so there is no keyboard path to toast from; the note text
+ * beside the row already says the same thing in words.) */
+#manage-apps-form label.master-gated > input[type="checkbox"]:disabled { pointer-events: none; }
 .bb-page > .muted { margin: 0 0 1rem; }
 .bb-section h2 {
   margin: 0 0 .55rem; font-size: 1rem; font-weight: 600;
@@ -1812,3 +1849,36 @@ html[data-theme="system"] #site-favicon-grid .icon-picker-item img {
 
 
 
+
+/* v0.0.34 §3/§4 — page search boxes (Kanban, Widgets, CopyPasta)
+ * + the shared tag-autocomplete dropdown + the search-hit
+ * highlight. These live in app.css (not pages.css / kanban.css)
+ * on purpose: app.css is inlined into EVERY first response, so
+ * the controls are styled on all three pages — pages.css only
+ * loads on CopyPasta/RemoteShell, kanban.css only on Kanban. */
+.ad4-page-search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .35rem 0 .8rem; }
+.ad4-page-search input[type="search"] { flex: 1 1 260px; min-width: 0; max-width: 420px; padding: .45rem .65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .92rem; }
+.ad4-page-search input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ad4-search-count { font-size: .85rem; white-space: nowrap; }
+/* The CopyPasta search input is a POPOVER anchored to the
+ * magnifier button's .cp-nav-group (v0.0.35) — same look as the
+ * other page searches, narrower. v0.0.34 put the wrap in the
+ * subnav flow with `flex: 1 1 100%`, and author `display: flex`
+ * beats the UA `[hidden] { display: none }`, so the wrap was
+ * ALWAYS a visible full-width second row (two rows at 1440px,
+ * three at 360px) even when "closed". Now the wrap is
+ * absolutely positioned against its group, so it overlays the
+ * content below and never pushes or wraps the subnav — and the
+ * [hidden] reinforcement below makes hidden actually hide (the
+ * v0.0.31 lesson: [hidden] loses to author display rules). */
+#cp-search-wrap[hidden] { display: none; }
+#cp-subnav .cp-nav-group:has(> #cp-search-wrap) { position: relative; }
+#cp-search-wrap { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; width: min(420px, calc(100vw - 16px)); padding: .45rem .55rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+#cp-search-wrap input[type="search"] { flex: 1 1 200px; min-width: 0; padding: .35rem .55rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: .9rem; }
+/* Search hit: a 2.5 s accent outline on the item Enter jumped to. */
+.ad4-search-hit { outline: 3px solid var(--accent) !important; outline-offset: 2px; border-radius: 8px; }
+/* Shared tag autocomplete (app.ts attachTagAutocomplete): the
+ * dropdown is absolutely positioned against the input's parent. */
+.ad4-tag-suggest { position: absolute; left: 0; top: calc(100% + 4px); z-index: 80; min-width: 180px; max-width: 320px; max-height: 220px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: .25rem; }
+.ad4-tag-option { display: block; width: 100%; text-align: left; padding: .35rem .55rem; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
+.ad4-tag-option.active, .ad4-tag-option:hover { background: var(--hover); }

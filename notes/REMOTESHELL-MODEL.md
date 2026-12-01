@@ -67,7 +67,15 @@ dashboard data file: keep passwords out of
   If the host has OpenSSH enabled, prefer `ssh-key` /
   `ssh-password`.
 - Every run has a **15-second timeout** (`TIMEOUT_SEC = 15`,
-  server-side).
+  server-side). This is a deliberate, documented cap on
+  user-typed commands — and since v0.0.34 the DNS/DHCP
+  Cleaner does NOT share it: cleaner calls go through
+  `run_winrm_with_timeout` / `run_winrm_many_with_timeout`
+  with their own budgets (fetch 60 s, ping computed 25–315 s,
+  /24 scan 30 s, failover 60 s), because a 400-record ping
+  cannot fit in 15 s. Do not "fix" a cleaner timeout by
+  raising `TIMEOUT_SEC` — that would silently change
+  RemoteShell behaviour too.
 
 ## Lazy migration (old group buttons → saved commands)
 
@@ -135,6 +143,59 @@ not data loss.
   box and every Tab appended spaces).
 - Harness: `frontend/tests/remoteshell-ctrl-enter.test.mjs`
   (42 checks).
+
+## Tag filter: toggle + Enter (v0.0.35)
+
+The subnavbar `#rs-tag-filter` is a TOGGLE filter, not an
+add-only one — the two new behaviours are opt-in options on
+the ONE shared helper (`attachTagAutocomplete`, app.ts), so no
+other tag site changes:
+
+- **Click a suggestion once → `#tag` added.** The token lands
+  in the filter input and the `input` event re-runs the filter
+  at once (results filtered to items whose `data-rs-tags`
+  contain every filter word, substring match as before).
+- **Click the same suggestion again → `#tag` removed.** The
+  helper drops the existing token AND the half-typed fragment
+  under the caret (the "win" typed to find `#Windows`), then
+  dispatches `input` so the results update at once. Toggling
+  the LAST tag off leaves an empty filter, which shows the
+  full list again. Options already on read as `active` +
+  `aria-pressed="true"` in the list — the same
+  `.ad4-tag-option.active` style the keyboard highlight
+  already uses, so no new CSS was needed. Keyboard pick of a
+  highlighted active tag toggles it off too.
+- **Enter with the dropdown open and no option highlighted →
+  dropdown closes + page scrolls to the first matching
+  result** (`scrollIntoView({ behavior: "smooth", block:
+  "center" })`, after opening the two collapsed `<details>`).
+  Focus stays in the filter input. Enter with a highlighted
+  option still picks it first. Enter with the dropdown already
+  closed still fires — typing a free-text token with no
+  matches and pressing Enter confirms/scrolls the same way;
+  if no item is visible at all (a token that matches
+  nothing), it does nothing.
+- **The three entry fields keep the plain add behaviour.**
+  `#rs-host-tags`, `#rs-host-group-tags` and `#rs-cmd-tags`
+  are attached WITHOUT `toggle`/`onEnter`: picking the same
+  tag twice there adds it again, never removes it.
+- Harness: `frontend/tests/remoteshell-tag-toggle.test.mjs`
+  (19 checks: add + filter, active marking, toggle-off,
+  full-list restore, Enter close + scroll, Enter-with-highlight
+  picks, Enter-with-no-matches does nothing, entry-field
+  regression). The existing
+  `frontend/tests/tag-autocomplete.test.mjs` (28 checks) still
+  passes unchanged — it covers the other sites.
+
+**v0.0.36 — the filter text sticks.** The `#rs-tag-filter`
+value persists in localStorage (`ad4_rs_tag_filter`): on load
+the saved value is restored and an `input` event re-runs the
+filter, so the collapsed sections open and the list filters
+exactly as it was left. Clearing the box clears the saved
+value. The mode select (`ssh`/`powershell`) already persisted
+under `admindash4.remoteshell.mode`; the pickers, script
+checkbox and wizard fields are run inputs, not view settings,
+and are not persisted.
 
 ## Kept behaviour (unchanged)
 

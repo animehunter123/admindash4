@@ -685,6 +685,15 @@ fn ad4_v9_to_v10(v: &mut Value) {
 /// the old default explicitly. Any other value — a custom
 /// upload, a deliberately picked built-in icon — is never
 /// touched.
+/// v0.0.34 adds a twenty-first (current version 22): v21->v22
+/// rewrites a stored `site.favicon_url` of exactly
+/// "/static/favicon.ico" (the v0.0.33 default) to
+/// "/static/favicon.png" (see ad4_v21_to_v22) — same reason:
+/// Lock's live file stores the ICO URL explicitly, and the
+/// PNG at a new URL is the fix for Brave still showing a
+/// globe (a new URL forces every browser to treat the icon
+/// as brand-new, bypassing any stale favicon-DB mapping for
+/// the old URL).
 /// (The old per-file `*_STEPS` lists are gone with the per-file
 /// stores; `SITE_STEPS` stays because its one migration is still
 /// exercised by the test below, and because a hand-restored old
@@ -711,7 +720,12 @@ fn ad4_v10_to_v11(v: &mut Value) {
             "navbar_anon": false,
             "navbar_logged_in": true
         },
-        "order": 7
+        // v0.0.36 §6: order 0, not 7 — a row re-added here has
+        // NO saved order to keep, and the shipped default is
+        // ButtonBoard first, so it sorts strictly first without
+        // touching (or tying with) any other row's order. An
+        // existing row is never re-ordered by any step.
+        "order": 0
     }));
 }
 
@@ -757,7 +771,10 @@ fn ad4_v11_to_v12(v: &mut Value) {
             "name": "Button Board",
             "route": "/buttonboard",
             "visibility": { "homepage": false, "navbar_anon": false, "navbar_logged_in": true },
-            "order": 7
+            // v0.0.36 §6: order 0 — see ad4_v10_to_v11 above: a
+            // re-added row has no saved order, and the shipped
+            // default is ButtonBoard first.
+            "order": 0
         }));
     }
     for a in apps.iter_mut() {
@@ -841,7 +858,50 @@ fn ad4_v12_to_v13(v: &mut Value) {
     }
 }
 
-pub const AD4_STEPS: &[Step] = &[ad4_v1_to_v2, ad4_v2_to_v3, ad4_v3_to_v4, ad4_v4_to_v5, ad4_v5_to_v6, ad4_v6_to_v7, ad4_v7_to_v8, ad4_v8_to_v9, ad4_v9_to_v10, ad4_v10_to_v11, ad4_v11_to_v12, ad4_v12_to_v13, ad4_v13_to_v14, ad4_v14_to_v15, ad4_v15_to_v16, ad4_v16_to_v17, ad4_v17_to_v18, ad4_v18_to_v19, ad4_v19_to_v20, ad4_v20_to_v21];
+pub const AD4_STEPS: &[Step] = &[ad4_v1_to_v2, ad4_v2_to_v3, ad4_v3_to_v4, ad4_v4_to_v5, ad4_v5_to_v6, ad4_v6_to_v7, ad4_v7_to_v8, ad4_v8_to_v9, ad4_v9_to_v10, ad4_v10_to_v11, ad4_v11_to_v12, ad4_v12_to_v13, ad4_v13_to_v14, ad4_v14_to_v15, ad4_v15_to_v16, ad4_v16_to_v17, ad4_v17_to_v18, ad4_v18_to_v19, ad4_v19_to_v20, ad4_v20_to_v21, ad4_v21_to_v22];
+
+/// v0.0.34 (v21 -> v22): the tab favicon stops being the ICO
+/// and becomes a plain PNG at a NEW URL. The v0.0.33 ICO
+/// ("/static/favicon.ico", PNG-compressed entries) was measured
+/// working in the sandbox — stock Chromium 157 and real Brave
+/// 158, fresh and upgrade profiles, default Shields: every run
+/// fetched it, decoded it, and stored it in the profile's
+/// Favicons DB — yet Lock's Brave still shows a globe while
+/// Firefox shows the icon, so the cause lives in his
+/// long-lived profile (or his Brave version), not in the file.
+/// A PNG at a new URL fixes both halves without diagnosing his
+/// profile: PNG is decoded identically by every browser's
+/// favicon path (no ICO-container decoding at all), and the new
+/// URL forces every browser to treat the icon as brand-new —
+/// fresh fetch, fresh icon_id, fresh mapping — bypassing any
+/// stale mapping the profile holds for the ICO URL. This step
+/// rewrites ONLY that exact string (plus an empty string,
+/// which `validate_favicon_url` in admin.rs already normalises
+/// to the default on any save, so "" was never a deliberate
+/// choice). Any other value is left alone: a custom upload
+/// ("/uploads/favicons/…") and any other deliberately picked
+/// built-in icon are the admin's choice — the step cannot tell
+/// an ICO the admin picked on purpose from one the default
+/// baked in, so it rewrites the exact old-default string and
+/// the ICO stays pickable in Manage afterwards (validate
+/// accepts it as an explicit value). A file with no `site`
+/// section, or a `site` with no `favicon_url` key, is untouched
+/// (the new serde default covers it). Idempotent: a second run
+/// finds the PNG (or a custom value) and changes nothing but
+/// the version stamp.
+fn ad4_v21_to_v22(v: &mut Value) {
+    let Some(site) = v
+        .get_mut("site")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    if let Some(url) = site.get("favicon_url").and_then(Value::as_str) {
+        if url == "/static/favicon.ico" || url.is_empty() {
+            site.insert("favicon_url".into(), json!("/static/favicon.png"));
+        }
+    }
+}
 
 /// v0.0.33 (v20 -> v21): the tab favicon stops being the Lucide
 /// "home" SVG. The old code default (`default_favicon_url` in
@@ -1094,7 +1154,13 @@ fn ad4_v16_to_v17(v: &mut Value) {
             // an existing section is never rewritten.
             "scan_ranges": ["192.168.0.0/24"],
             "scopes": ["10.0.1.0/24"],
-            "creds": { "use_ad_service_account": true, "username": "", "password": "" },
+            // v0.0.35: a fresh cleaner section uses the cleaner's
+            // own typed credentials — the AD service account is
+            // opt-in (use_ad_service_account: false). This literal
+            // only ever fills a section that does not exist yet
+            // (`or_insert_with` above); a stored value is never
+            // rewritten, so no new migration step is needed.
+            "creds": { "use_ad_service_account": false, "username": "", "password": "" },
             "ping_concurrency": 20,
             "ping_timeout_secs": 2,
             "runs": []
@@ -1723,6 +1789,10 @@ mod tests {
         assert_eq!(apps.len(), 2, "buttonboard + dns-dhcp-cleaner rows");
         assert_eq!(apps[0]["id"], "buttonboard");
         assert_eq!(apps[0]["visibility"]["navbar_anon"], false);
+        // v0.0.36 §6: a re-added buttonboard row has no saved
+        // order, so it ships first (order 0 sorts before every
+        // shipped 1-based order) without touching any other row.
+        assert_eq!(apps[0]["order"], 0, "re-added buttonboard sorts first");
         assert_eq!(apps[1]["id"], "dns-dhcp-cleaner");
         // v0.0.30: the appended row is ALL OFF — hidden until an
         // admin checks a box in Manage.
@@ -1923,7 +1993,7 @@ mod tests {
         assert_eq!(v["backup_meta"]["last_snapshot_stamp"], "");
         assert_eq!(v["backup_meta"]["last_snapshot_file_count"], 0);
         assert_eq!(v["dns_dhcp"]["domain"], json!("example.local"), "seed gains the placeholder cleaner config");
-        assert_eq!(v["dns_dhcp"]["creds"]["use_ad_service_account"], json!(true));
+        assert_eq!(v["dns_dhcp"]["creds"]["use_ad_service_account"], json!(false), "v0.0.35: a fresh install does NOT reuse the AD service account by default");
         assert_eq!(v["ad"]["cleaner_enabled"], json!(true), "v16->v17 turns the AD cleaner switch on");
         assert_eq!(v["ad"]["ad_tools_enabled"], json!(false), "the seed ships the v0.0.29 master flag OFF, and v17->v18 never rewrites an explicit flag");
         assert!(v["apps"].as_array().unwrap().iter().any(|a| a["id"] == "dns-dhcp-cleaner"));
@@ -2165,6 +2235,11 @@ mod tests {
     /// upload and any other picked icon survive, as do unknown
     /// fields. A file with no favicon_url key at all is a no-op
     /// for this step (the new serde default covers it).
+    /// NOTE (v0.0.34): `migrate` runs EVERY step, so a v20 file
+    /// ends at the current version (22) with the PNG — the ICO
+    /// is only the intermediate value after v20->v21, rewritten
+    /// again by v21->v22. The assertions below pin the END
+    /// state; the v21->v22 test below pins the step itself.
     #[test]
     fn ad4_v20_to_v21_rewrites_old_default_favicon_only() {
         let mut v20 = json!({
@@ -2174,19 +2249,19 @@ mod tests {
         });
         assert!(migrate(&mut v20, AD4_STEPS).unwrap());
         assert_eq!(v20["schema_version"], current_version(AD4_STEPS));
-        assert_eq!(v20["site"]["favicon_url"], json!("/static/favicon.ico"), "old default becomes the ICO");
+        assert_eq!(v20["site"]["favicon_url"], json!("/static/favicon.png"), "old default becomes the PNG (via the ICO in v20->v21, then the PNG in v21->v22)");
         assert_eq!(v20["site"]["site_title"], json!("admindash4"), "nothing else in site is touched");
         assert_eq!(v20["weird_unknown_key"]["kept"], json!(true), "unknown fields survive");
         assert!(!migrate(&mut v20, AD4_STEPS).unwrap(), "idempotent");
 
         // An empty favicon_url (a hand edit; the save path already
-        // normalises "" to the ICO) is the same "no choice made".
+        // normalises "" to the default) is the same "no choice made".
         let mut empty = json!({
             "schema_version": 20,
             "site": {"site_title": "admindash4", "favicon_url": ""}
         });
         assert!(migrate(&mut empty, AD4_STEPS).unwrap());
-        assert_eq!(empty["site"]["favicon_url"], json!("/static/favicon.ico"));
+        assert_eq!(empty["site"]["favicon_url"], json!("/static/favicon.png"));
 
         // A custom upload is the admin's choice — never rewritten.
         let mut custom = json!({
@@ -2218,6 +2293,72 @@ mod tests {
 
         // No site section at all: same, a no-op.
         let mut nosite = json!({"schema_version": 20, "tree": {"nodes": []}});
+        assert!(migrate(&mut nosite, AD4_STEPS).unwrap());
+        assert!(nosite.get("site").is_none());
+    }
+
+    /// v0.0.34 (v21 -> v22): the stored v0.0.33 default favicon
+    /// ("/static/favicon.ico") becomes the PNG at its new URL.
+    /// Only the exact old-default string (and an empty string,
+    /// which was never a deliberate choice) moves — a custom
+    /// upload and any other picked icon survive, as do unknown
+    /// fields. (The step cannot tell an ICO the admin picked on
+    /// purpose from one the default baked in, so it rewrites
+    /// the exact old-default string; the ICO stays pickable in
+    /// Manage afterwards.) A file with no favicon_url key, or
+    /// no site section, is a no-op for this step.
+    #[test]
+    fn ad4_v21_to_v22_rewrites_ico_default_favicon_only() {
+        let mut v21 = json!({
+            "schema_version": 21,
+            "site": {"site_title": "admindash4", "favicon_url": "/static/favicon.ico"},
+            "weird_unknown_key": {"kept": true}
+        });
+        assert!(migrate(&mut v21, AD4_STEPS).unwrap());
+        assert_eq!(v21["schema_version"], current_version(AD4_STEPS));
+        assert_eq!(v21["schema_version"], 22, "current version is 22");
+        assert_eq!(v21["site"]["favicon_url"], json!("/static/favicon.png"), "v0.0.33 default becomes the PNG");
+        assert_eq!(v21["site"]["site_title"], json!("admindash4"), "nothing else in site is touched");
+        assert_eq!(v21["weird_unknown_key"]["kept"], json!(true), "unknown fields survive");
+        assert!(!migrate(&mut v21, AD4_STEPS).unwrap(), "idempotent");
+
+        // An empty favicon_url is the same "no choice made".
+        let mut empty = json!({
+            "schema_version": 21,
+            "site": {"site_title": "admindash4", "favicon_url": ""}
+        });
+        assert!(migrate(&mut empty, AD4_STEPS).unwrap());
+        assert_eq!(empty["site"]["favicon_url"], json!("/static/favicon.png"));
+
+        // A custom upload is the admin's choice — never rewritten.
+        let mut custom = json!({
+            "schema_version": 21,
+            "site": {"site_title": "admindash4", "favicon_url": "/uploads/favicons/0123456789abcdef0123456789abcdef.png"}
+        });
+        assert!(migrate(&mut custom, AD4_STEPS).unwrap());
+        assert_eq!(
+            custom["site"]["favicon_url"],
+            json!("/uploads/favicons/0123456789abcdef0123456789abcdef.png"),
+            "custom upload survives"
+        );
+
+        // Any other deliberately picked built-in icon survives too.
+        let mut picked = json!({
+            "schema_version": 21,
+            "site": {"site_title": "admindash4", "favicon_url": "/static/icons/star.svg"}
+        });
+        assert!(migrate(&mut picked, AD4_STEPS).unwrap());
+        assert_eq!(picked["site"]["favicon_url"], json!("/static/icons/star.svg"));
+
+        // No favicon_url key at all: the step is a no-op (only the
+        // version stamp moves); the new serde default covers it.
+        let mut bare = json!({"schema_version": 21, "site": {"site_title": "admindash4"}});
+        assert!(migrate(&mut bare, AD4_STEPS).unwrap());
+        assert_eq!(bare["schema_version"], current_version(AD4_STEPS));
+        assert!(bare["site"].get("favicon_url").is_none());
+
+        // No site section at all: same, a no-op.
+        let mut nosite = json!({"schema_version": 21, "tree": {"nodes": []}});
         assert!(migrate(&mut nosite, AD4_STEPS).unwrap());
         assert!(nosite.get("site").is_none());
     }

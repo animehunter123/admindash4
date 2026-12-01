@@ -199,15 +199,28 @@ impl AdmindashData {
     /// The seed's apps, when a hand-edited file has none yet.
     /// Visibility is the shipped default per id (see
     /// `model::AppEntry::default_visibility`).
+    /// v0.0.36 §6: ButtonBoard is FIRST by default (order 1) —
+    /// the order below IS the shipped Manage > Pages & sections
+    /// order (Manage sorts by stored `order`, it is not derived
+    /// from this list's position at runtime). Existing installs
+    /// keep whatever order they already saved — nothing here
+    /// re-sorts a live file; this only shapes a file that has no
+    /// apps at all, exactly like the seed file.
     pub fn default_apps() -> Vec<AppEntry> {
         use crate::model::AppVisibility as V;
         vec![
-            AppEntry { id: "copypasta".into(), name: "CopyPasta".into(), route: "/copypasta".into(), visibility: V { homepage: false, navbar_anon: true, navbar_logged_in: true }, order: 1 },
-            AppEntry { id: "remoteshell".into(), name: "RemoteShell".into(), route: "/remoteshell".into(), visibility: V { homepage: false, navbar_anon: false, navbar_logged_in: true }, order: 2 },
-            AppEntry { id: "board".into(), name: "Message Board".into(), route: "/board".into(), visibility: V { homepage: true, navbar_anon: true, navbar_logged_in: true }, order: 3 },
-            AppEntry { id: "widgets".into(), name: "Widgets".into(), route: "/widgets".into(), visibility: V { homepage: true, navbar_anon: false, navbar_logged_in: true }, order: 4 },
-            AppEntry { id: "kanban".into(), name: "Kanban".into(), route: "/kanban".into(), visibility: V { homepage: false, navbar_anon: true, navbar_logged_in: true }, order: 5 },
-            AppEntry { id: "links".into(), name: "Links".into(), route: "/links".into(), visibility: V { homepage: false, navbar_anon: false, navbar_logged_in: true }, order: 6 },
+            // v0.0.20 (row) / v0.0.23 (navbar_anon off): the
+            // Button Board visualiser over the bookmark trees.
+            // First by default — the board is the home page's
+            // first section, so it heads the Pages & sections
+            // table too.
+            AppEntry { id: "buttonboard".into(), name: "Button Board".into(), route: "/buttonboard".into(), visibility: V { homepage: false, navbar_anon: false, navbar_logged_in: true }, order: 1 },
+            AppEntry { id: "copypasta".into(), name: "CopyPasta".into(), route: "/copypasta".into(), visibility: V { homepage: false, navbar_anon: true, navbar_logged_in: true }, order: 2 },
+            AppEntry { id: "remoteshell".into(), name: "RemoteShell".into(), route: "/remoteshell".into(), visibility: V { homepage: false, navbar_anon: false, navbar_logged_in: true }, order: 3 },
+            AppEntry { id: "board".into(), name: "Message Board".into(), route: "/board".into(), visibility: V { homepage: true, navbar_anon: true, navbar_logged_in: true }, order: 4 },
+            AppEntry { id: "widgets".into(), name: "Widgets".into(), route: "/widgets".into(), visibility: V { homepage: true, navbar_anon: false, navbar_logged_in: true }, order: 5 },
+            AppEntry { id: "kanban".into(), name: "Kanban".into(), route: "/kanban".into(), visibility: V { homepage: false, navbar_anon: true, navbar_logged_in: true }, order: 6 },
+            AppEntry { id: "links".into(), name: "Links".into(), route: "/links".into(), visibility: V { homepage: false, navbar_anon: false, navbar_logged_in: true }, order: 7 },
             // v0.0.27 §3: the webapp-as-a-page template example.
             // v0.0.30: ALL OFF by default — hidden until an admin
             // checks a box in Manage (was navbar_logged_in: true,
@@ -953,14 +966,14 @@ mod tests {
         d
     }
 
-    // The test seed is at the CURRENT schema version (21 in
-    // v0.0.33 — bumped with the v14->v15, v15->v16, v16->v17,
-    // v17->v18, v18->v19, v19->v20 and v20->v21 steps, like every version before it): opening it must not trigger an
+    // The test seed is at the CURRENT schema version (22 in
+    // v0.0.34 — bumped with the v14->v15, v15->v16, v16->v17,
+    // v17->v18, v18->v19, v19->v20, v20->v21 and v21->v22 steps, like every version before it): opening it must not trigger an
     // on-load migration,
     // or the migration would write the file + a history snapshot
     // before the no-op assertions below run. Migration-on-open
     // itself is covered by the schema.rs tests.
-    const SEED: &str = r#"{"schema_version":21,"site":{"site_title":"admindash4"},"apps":[]}"#;
+    const SEED: &str = r#"{"schema_version":22,"site":{"site_title":"admindash4"},"apps":[]}"#;
 
     #[test]
     fn single_file_round_trip_and_backup() {
@@ -1036,10 +1049,8 @@ mod tests {
             "Administrative tree dividers"
         );
         assert_eq!(data.tree_node_count(), 23, "tree nodes (eudashboard2 tree only)");
-        assert_eq!(data.admin_bookmarks.bookmarks.len(), 2, "Admin Bookmarks");
+        assert_eq!(data.admin_bookmarks.bookmarks.len(), 0, "Admin Bookmarks (v0.0.34: My Bookmarks ships empty)");
         let ab = &data.admin_bookmarks.bookmarks;
-        assert!(ab.iter().any(|b| b.title == "Admindash3" && b.url == "/"), "Admin Bookmarks must contain Admindash3 -> /");
-        assert!(ab.iter().any(|b| b.title == "cp/" && b.url == "http://cp/"), "Admin Bookmarks must contain cp/ -> http://cp/");
         assert!(ab.iter().all(|b| b.username == "admin"), "seeded Admin Bookmarks belong to admin");
         for tag in ["#dioxus", "#docs", "#rust", "#tests", "#ubuntu"] {
             assert!(data.tags.iter().any(|t| t == tag), "tags must contain {tag}");
@@ -1404,7 +1415,7 @@ mod tests {
         assert_eq!(data.widget_history.len(), 1, "history survives the history-snapshot restore");
         assert_eq!(data.widget_history[0].event, "launch");
         let v: Value = serde_json::from_str(&fs::read_to_string(d.join(DATA_FILE)).unwrap()).unwrap();
-        assert_eq!(v["schema_version"], 21, "restored file is migrated to v21 on disk");
+        assert_eq!(v["schema_version"], 22, "restored file is migrated to v22 on disk");
         // (d) the panel view: newest 100 of the section.
         let store2 = Arc::new(JsonFileStore::open(&d, SEED).unwrap());
         store2.update_cheap(|data| {

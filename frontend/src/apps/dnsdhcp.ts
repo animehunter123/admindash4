@@ -620,7 +620,7 @@
   // highlight, which is exactly the rule Lock asked for).
   let settingsSaved = false;
   let excelDownloaded = false;
-  const EXCEL_BTN_LABEL = "Download Excel backup (.xlsx)";
+  const EXCEL_BTN_LABEL = "Phase 1: Before starting — Download Excel backup (.xlsx)";
   function refreshExcelHighlight(): void {
     const btn = $("#ddc-excel-download") as HTMLButtonElement | null;
     const badge = $("#ddc-excel-attention");
@@ -630,17 +630,52 @@
     const show = testsOk && settingsSaved && dnsFetched(cfg) && dhcpFetched(cfg) && !excelDownloaded;
     btn.classList.toggle("ddc-excel-attention", show);
     badge.hidden = !show;
-    btn.textContent = show ? "★ Save this first — Download Excel backup (.xlsx)" : EXCEL_BTN_LABEL;
+    btn.textContent = show ? `★ Save this first — ${EXCEL_BTN_LABEL}` : EXCEL_BTN_LABEL;
+    // v0.0.34 — the floating nav's Phase 1 button mirrors the
+    // body button's highlight (same class, same amber pulse /
+    // static glow under reduced motion), so the "do this first"
+    // cue is visible from anywhere on the page.
+    const navBtn = $("#ddc-nav-excel-download") as HTMLButtonElement | null;
+    if (navBtn) navBtn.classList.toggle("ddc-excel-attention", show);
   }
 
-  // -- Suggestions workbook download (v0.0.33, item 4b) ---------
+  // -- Phase 2 state (v0.0.34) -------------------------------------
+  // The Phase 2 button's file reflects exactly the steps that
+  // have run in the CURRENT run (the latest run per step with
+  // findings, or the latest step-3 dry-run plan — the same rule
+  // as `pure::collect_suggestions`). `phase2Key` is the covered
+  // steps + the run id behind each one, so a RE-RUN of a step
+  // changes the key even when the covered step list is the same
+  // (the file's contents changed, so the button pulses again).
+  // `phase2DownloadedKey` is the key the downloaded file was
+  // built from (null = not downloaded this page load). The
+  // button pulses while there is something new to download.
+  let phase2Key = "";
+  let phase2DownloadedKey: string | null = null;
+  const SUGGESTIONS_BTN_LABEL = "Phase 2: After running — Download DNS/DHCP Recommendations (.xlsx)";
+  function refreshPhase2Highlight(coveredSteps: number[]): void {
+    const btn = $("#ddc-suggestions-download") as HTMLButtonElement | null;
+    const navBtn = $("#ddc-nav-suggestions-download") as HTMLButtonElement | null;
+    if (!btn) return;
+    const show = coveredSteps.length > 0 && phase2Key !== phase2DownloadedKey;
+    btn.classList.toggle("ddc-excel-attention", show);
+    btn.textContent = show ? `★ New results — ${SUGGESTIONS_BTN_LABEL}` : SUGGESTIONS_BTN_LABEL;
+    if (navBtn) navBtn.classList.toggle("ddc-excel-attention", show);
+  }
+
+  // -- Suggestions workbook download (v0.0.33, item 4b; phases
+  // v0.0.34) ------------------------------------------------------
   // GET /dns-dhcp-cleaner/api/suggestions, saved as a real .xlsx:
   // a Summary sheet (every recommendation) + one sheet per step
-  // with findings. The button is HIDDEN until a run has finished
-  // with findings — the availability rule is the status line next
+  // with findings. The button is DISABLED until a run has
+  // finished with findings (v0.0.33 hid it; v0.0.34 shows it
+  // disabled with the reason next to it, so its absence is never
+  // a mystery) — the availability rule is the status line next
   // to it, and refreshSuggestionsButton() re-checks the run
   // history after every run and at boot, so a reload shows the
   // button exactly when a run has already produced findings.
+  // A successful download records the run key the file was built
+  // from, so the highlight stops until a step is re-run.
   async function downloadSuggestions(): Promise<boolean> {
     const statusEl = $("#ddc-suggestions-status");
     try {
@@ -663,6 +698,10 @@
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       if (statusEl) statusEl.textContent = "Suggestions downloaded ✓ — one sheet per step with findings, plus a Summary of every recommendation. Tick Reviewed as you work through the list.";
       clearCleanerError("suggestions");
+      // The file in hand matches the runs that produced it: stop
+      // highlighting until a step is re-run (which changes the key).
+      phase2DownloadedKey = phase2Key;
+      refreshPhase2Highlight(coveredStepsFromKey(phase2Key));
       return true;
     } catch (e) {
       const msg = `Suggestions download failed — ${e instanceof Error ? e.message : String(e)}`;
@@ -672,24 +711,51 @@
     }
   }
 
+  // The covered steps encoded in a phase-2 key ("1,2,4|run…"),
+  // for the post-download highlight refresh (the key is the
+  // source of truth; this just reads the step list back out).
+  function coveredStepsFromKey(key: string): number[] {
+    const head = key.split("|")[0];
+    return head ? head.split(",").map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0) : [];
+  }
+
   async function refreshSuggestionsButton(): Promise<void> {
     const btn = $("#ddc-suggestions-download") as HTMLButtonElement | null;
+    const navBtn = $("#ddc-nav-suggestions-download") as HTMLButtonElement | null;
     const statusEl = $("#ddc-suggestions-status");
     if (!btn) return;
     try {
-      const runs = await api("/dns-dhcp-cleaner/api/runs") as { status: string; finding_total: number; planned: unknown[] }[];
-      const ready = runs.some((r) =>
-        (r.status === "done" && (r.finding_total ?? 0) > 0)
-        || (r.status === "dry-run" && (r.planned?.length ?? 0) > 0));
-      btn.hidden = !ready;
+      const runs = await api("/dns-dhcp-cleaner/api/runs") as { id: string; step: number; status: string; finding_total: number; planned: unknown[] }[];
+      // Latest run per step with findings (runs arrive
+      // newest-first) — the same rule as
+      // `pure::collect_suggestions`, so the covered-steps label
+      // and the downloaded file can never disagree.
+      const latest = new Map<number, { id: string }>();
+      for (const r of runs) {
+        if (latest.has(r.step)) continue;
+        const ready = (r.status === "done" && (r.finding_total ?? 0) > 0)
+          || (r.status === "dry-run" && (r.planned?.length ?? 0) > 0);
+        if (ready) latest.set(r.step, { id: r.id });
+      }
+      const covered = [...latest.keys()].sort((a, b) => a - b);
+      phase2Key = covered.length === 0 ? "" : `${covered.join(",")}|${covered.map((s) => latest.get(s)!.id).join(",")}`;
+      const coversText = covered.length === 0 ? "" : `Covers steps ${covered.join(", ")}`;
+      const ready = covered.length > 0;
+      btn.disabled = !ready;
+      if (navBtn) {
+        navBtn.disabled = !ready;
+        navBtn.title = ready ? `${coversText} — download the recommendations for the steps that have run.` : "Disabled until at least one step has run.";
+      }
+      btn.dataset.covers = covered.join(",");
       if (statusEl) {
         statusEl.textContent = ready
-          ? "Ready — the latest runs produced findings; download the working list."
-          : "Appears after a run finishes with findings — run a step (or Run all) first.";
+          ? `Ready — ${coversText}. The file reflects the latest run of each step; re-download after re-running a step.`
+          : "Disabled until at least one step has run — run a step (or Run all) first.";
       }
+      refreshPhase2Highlight(covered);
     } catch {
       // The runs endpoint failing must not break the page — the
-      // button stays hidden and the next run re-checks.
+      // button stays disabled and the next run re-checks.
     }
   }
 
@@ -735,6 +801,14 @@
     if (xlBtn) xlBtn.addEventListener("click", () => void downloadExcel());
     const sugBtn = $("#ddc-suggestions-download") as HTMLButtonElement | null;
     if (sugBtn) sugBtn.addEventListener("click", () => void downloadSuggestions());
+    // v0.0.34 — the floating nav's Phase 1 / Phase 2 buttons
+    // download the same files as the body buttons (same
+    // functions, so the step-3 Excel gate and the Phase 2
+    // downloaded-key see a nav download exactly like a body one).
+    const navXlBtn = $("#ddc-nav-excel-download") as HTMLButtonElement | null;
+    if (navXlBtn) navXlBtn.addEventListener("click", () => void downloadExcel());
+    const navSugBtn = $("#ddc-nav-suggestions-download") as HTMLButtonElement | null;
+    if (navSugBtn) navSugBtn.addEventListener("click", () => void downloadSuggestions());
   }
 
   function filterInput(placeholder: string): HTMLInputElement {
@@ -1246,7 +1320,7 @@
     useAd.type = "checkbox";
     useAd.id = "ddc-c-use-ad";
     useAd.checked = !!c.creds.use_ad_service_account;
-    form.appendChild(labeled("Use the AD service account from /admin/ad (default)", useAd));
+    form.appendChild(labeled("Use the AD service account from /admin/ad", useAd));
     const user = textInput(c.creds.username, "testadmin@example.local");
     user.id = "ddc-c-user";
     const userErr = fieldErr("ddc-c-user-err");
@@ -1410,6 +1484,18 @@
     const lab = document.createElement("label");
     lab.textContent = label + " ";
     lab.appendChild(control);
+    // v0.0.34 — a checkbox + its text must sit on ONE line. The
+    // Manage form CSS makes `.stack label` a COLUMN flexbox, so a
+    // plain labeled checkbox lands on the line below its text
+    // (both AD-service-account rows did this). The `check` class
+    // is the existing row pattern for exactly this (panels.css
+    // `.stack label.check`, already used by the Widgets
+    // login-only checkbox): row direction, one aligned baseline,
+    // the box keeps its natural size. Text/textarea/number rows
+    // keep the stacked column layout — they are meant to stack.
+    if (control instanceof HTMLInputElement && control.type === "checkbox") {
+      lab.classList.add("check");
+    }
     return lab;
   }
 
@@ -1596,7 +1682,7 @@
     useAd.type = "checkbox";
     useAd.checked = !!sc.creds.use_ad_service_account;
     useAd.addEventListener("change", () => { sc.creds.use_ad_service_account = useAd.checked; });
-    form.appendChild(labeled("Use the AD service account from /admin/ad (default)", useAd));
+    form.appendChild(labeled("Use the AD service account from /admin/ad", useAd));
     const user = textInput(sc.creds.username, "override username (only when the box above is off)");
     user.addEventListener("input", () => { sc.creds.username = user.value; });
     form.appendChild(labeled("Override username", user));

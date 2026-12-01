@@ -596,9 +596,12 @@ pub async fn links_page(State(st): State<AppState>, v: Viewer) -> Response {
         Shell { title: "Links", current: "/links", search_index: None, async_css: true },
         html! {
             main.wide {
-                @if !vis.navbar_anon && v.can_edit() {
-                    div.banner { "Links are not shown in the navbar to visitors right now — only logged-in users see the link. Change it from “Pages & sections” on /admin/tree." }
-                }
+                // v0.0.34 §5: the banner used to render here AND
+                // inside render_panel (links/mod.rs), so the
+                // sentence appeared twice (once before the
+                // heading, once after it). The panel's copy is
+                // kept — it sits under the "Links" heading — and
+                // this one is gone. Same wording, now exactly once.
                 section.panel id="panel-links" data-panel="links" {
                     (apps::links::render_panel(&st, &v))
                 }

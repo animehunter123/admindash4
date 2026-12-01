@@ -595,6 +595,21 @@ pub fn inactive_reservations(leases: &[DhcpLease]) -> Vec<DnsDhcpFinding> {
 
 /// One row of the suggestions workbook: a finding (or a planned
 /// step-3 stub) plus the action the admin should take on it.
+///
+/// v0.0.34 — the row now carries the FULL record context, so a
+/// row is findable by Ctrl-F on hostname, IP or MAC in Excel AND
+/// in the Windows DNS/DHCP GUI, and actionable top-to-bottom
+/// without going back to the web page:
+///   * `record_type` — which GUI to open (DNS A record, DHCP
+///     reservation, …);
+///   * `current_value` — what the record says RIGHT NOW (the
+///     value to look for in the GUI);
+///   * `fix_value` — the exact value to type when creating /
+///     fixing, or the exact record to delete (for a step-3 stub
+///     this is the stub MAC the dry-run generated; for a step-9
+///     missing PTR it is the hostname the PTR must point at).
+/// All three are derived from the finding's own fields at
+/// collection time — no new stored data, no schema change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SuggestionRow {
     pub step: u8,
@@ -608,8 +623,127 @@ pub struct SuggestionRow {
     pub reason: String,
     /// What to do about it (delete / fix / create stub / review).
     pub action: String,
+    /// Which kind of record this is (DNS A, DHCP reservation, …).
+    pub record_type: String,
+    /// What the record says right now (the value to find in the GUI).
+    pub current_value: String,
+    /// The exact value to create / fix, or the record to delete.
+    pub fix_value: String,
     /// Already worked through (the finding's persisted review flag).
     pub reviewed: bool,
+}
+
+/// Which GUI the row belongs in, by step. Steps 5/6 carry no
+/// scope on the finding itself (the pure step functions do not
+/// know the scope — see `leases_without_reservation`), so the
+/// Scope column is empty there and the row is found by IP/MAC
+/// instead; that is honest, not a guess.
+pub fn suggestion_record_type(step: u8) -> &'static str {
+    match step {
+        1 => "DNS A record",
+        2 => "Live device (no DNS record)",
+        3 => "DHCP reservation (to create)",
+        4 => "DHCP reservation",
+        5 => "DHCP lease",
+        6 => "DHCP reservation",
+        7 => "DNS A record",
+        8 => "DNS PTR record",
+        9 => "DNS A + PTR records",
+        10 => "DNS PTR record",
+        _ => "Record",
+    }
+}
+
+/// The action kind, for the workbook's coloured action cell:
+/// "delete" (red), "create" (green), "fix" (blue), "review"
+/// (amber). Step 9 splits on the reason exactly like
+/// `suggested_action` does, so the colour and the words agree.
+pub fn suggestion_action_kind(step: u8, detail: &str) -> &'static str {
+    match step {
+        4 | 7 | 8 | 10 => "delete",
+        2 | 3 | 5 => "create",
+        9 => {
+            if detail.contains("no PTR") {
+                "create"
+            } else {
+                "fix"
+            }
+        }
+        _ => "review",
+    }
+}
+
+fn display_name(hostname: &str) -> String {
+    if hostname.trim().is_empty() {
+        "(no hostname)".to_string()
+    } else {
+        hostname.to_string()
+    }
+}
+
+/// What the record says right now — built only from the finding's
+/// own fields (hostname / IP / MAC / zone / scope / detail), so
+/// it can never disagree with the row. For step 9 the PTR
+/// target(s) live only in the detail text, so the detail is
+/// parsed for them ("pointing at X — wrong host" / "N PTR
+/// records for X: a, b — mismatched: c"); anything unparseable
+/// falls back to the A record itself rather than guessing.
+pub fn suggestion_current_value(step: u8, hostname: &str, ip: &str, mac: &str, zone: &str, scope: &str, detail: &str) -> String {
+    match step {
+        1 => format!("A record {} → {} (zone {})", display_name(hostname), ip, if zone.is_empty() { "(unknown zone)" } else { zone }),
+        2 => format!("Live device at {} — no DNS record exists", ip),
+        3 => format!("No DHCP reservation exists for {}", ip),
+        4 => format!("Reservation {} → {}, MAC {}, scope {}", display_name(hostname), ip, mac, if scope.is_empty() { "(unknown scope)" } else { scope }),
+        5 => format!("Lease {} → {}, MAC {}", display_name(hostname), ip, if mac.is_empty() { "(no MAC)" } else { mac }),
+        6 => format!("Reservation {} → {}, MAC {}", display_name(hostname), ip, if mac.is_empty() { "(no MAC)" } else { mac }),
+        7 => format!("A records for {}: {}", ip, hostname),
+        8 => format!("PTR records for {}: {}", ip, hostname),
+        9 => {
+            if detail.contains("no PTR") {
+                format!("A record {} → {} — no PTR record exists", display_name(hostname), ip)
+            } else if let Some(rest) = detail.split("pointing at ").nth(1) {
+                let target = rest.split(" —").next().unwrap_or(rest).trim();
+                format!("PTR for {} points at {} (wrong — should be {})", ip, target, display_name(hostname))
+            } else if let Some(rest) = detail.split(": ").nth(1) {
+                let targets = rest.split(" — mismatched").next().unwrap_or(rest).trim();
+                format!("PTR records for {}: {}", ip, targets)
+            } else {
+                format!("A record {} → {}", display_name(hostname), ip)
+            }
+        }
+        10 => format!("PTR {} ({})", display_name(hostname), ip),
+        _ => format!("{} ({})", display_name(hostname), ip),
+    }
+}
+
+/// The exact value to create / fix, or the exact record to
+/// delete — the one cell the admin copies into the Windows GUI.
+/// Delete rows name the record to delete; create rows name the
+/// value to type (the step-3 stub MAC, the step-2 IP, the step-9
+/// PTR target); review rows say what to decide, with the record
+/// identity attached so the row is still findable.
+pub fn suggestion_fix_value(step: u8, hostname: &str, ip: &str, mac: &str, zone: &str, scope: &str, detail: &str) -> String {
+    match step {
+        1 => format!("Delete the A record {} → {} (zone {})", display_name(hostname), ip, if zone.is_empty() { "(unknown zone)" } else { zone }),
+        2 => format!("Create a DNS A record for {} — use the hostname from the device (no DNS name is known yet)", ip),
+        3 => format!("Create DHCP reservation: {} → {}, MAC {}, scope {}", display_name(hostname), ip, mac, if scope.is_empty() { "(no scope configured — set the scope first)" } else { scope }),
+        4 => format!("Delete the DHCP reservation for {} ({} → {}, MAC {})", ip, display_name(hostname), ip, mac),
+        5 => format!("Create DHCP reservation: {} → {}, MAC {}, scope {}", display_name(hostname), ip, if mac.is_empty() { "(no MAC — name it first)" } else { mac }, if scope.is_empty() { "(scope from the lease — check the DHCP GUI)" } else { scope }),
+        6 => format!("Delete the reservation {} → {} if the machine is gone; leave it if the machine has a static IP", display_name(hostname), ip),
+        7 => format!("Delete the extra A record(s) for {} — keep one hostname, delete the rest: {}", ip, hostname),
+        8 => format!("Delete the extra PTR record(s) for {} — keep one target, delete the rest: {}", ip, hostname),
+        9 => {
+            if detail.contains("no PTR") {
+                format!("Create PTR record: {} → {}", ip, display_name(hostname))
+            } else if detail.contains("single PTR") {
+                format!("Fix the PTR record for {} so it points at {}", ip, display_name(hostname))
+            } else {
+                format!("Keep the PTR record for {} that points at {}; delete the rest", ip, display_name(hostname))
+            }
+        }
+        10 => format!("Delete the PTR record {} ({})", display_name(hostname), ip),
+        _ => format!("Review manually: {} ({})", display_name(hostname), ip),
+    }
 }
 
 /// The suggested action for a finding of a step. Step 9 splits on
@@ -693,6 +827,9 @@ pub fn collect_suggestions(runs: &[crate::model::DnsDhcpRun]) -> Vec<SuggestionR
                         scope: p.scope.clone(),
                         reason: format!("{} — {}", p.description, if p.scope.is_empty() { "no scope configured".to_string() } else { format!("scope {}", p.scope) }),
                         action: suggested_action(3, "").to_string(),
+                        record_type: suggestion_record_type(3).to_string(),
+                        current_value: suggestion_current_value(3, &p.hostname, &p.ip, &p.mac, "", &p.scope, ""),
+                        fix_value: suggestion_fix_value(3, &p.hostname, &p.ip, &p.mac, "", &p.scope, ""),
                         reviewed: false,
                     });
                 }
@@ -715,6 +852,9 @@ pub fn collect_suggestions(runs: &[crate::model::DnsDhcpRun]) -> Vec<SuggestionR
                     scope: f.scope.clone(),
                     reason: f.detail.clone(),
                     action: suggested_action(run.step, &f.detail).to_string(),
+                    record_type: suggestion_record_type(run.step).to_string(),
+                    current_value: suggestion_current_value(run.step, &f.hostname, &f.ip, &f.mac, &f.zone, &f.scope, &f.detail),
+                    fix_value: suggestion_fix_value(run.step, &f.hostname, &f.ip, &f.mac, &f.zone, &f.scope, &f.detail),
                     reviewed: f.reviewed,
                 });
             }
@@ -1102,6 +1242,48 @@ mod tests {
         for step in 1..=10u8 {
             let name = suggestion_sheet_name(step);
             assert!(!name.is_empty() && name.len() <= 31, "step {step} sheet name {name:?} too long");
+        }
+    }
+
+    #[test]
+    fn suggestion_rows_carry_full_record_context_and_fix_value() {
+        // v0.0.34 — every row must be findable by Ctrl-F on
+        // hostname / IP / MAC in Excel and in the Windows GUI,
+        // and must name the exact value to create/fix. Spot
+        // checks use the fake fixture's known records.
+        // Step 3 stub: the fix value IS the stub MAC (here the
+        // lease MAC the dry-run reuses for host-b).
+        let stub = suggestion_fix_value(3, "host-b.example.local", "10.0.1.11", "AA-BB-CC-00-00-02", "", "10.0.1.0", "");
+        assert!(stub.contains("AA-BB-CC-00-00-02"), "step-3 fix value carries the stub MAC: {stub}");
+        assert!(stub.contains("10.0.1.11") && stub.contains("10.0.1.0"), "step-3 fix value carries IP + scope: {stub}");
+        assert_eq!(suggestion_action_kind(3, ""), "create");
+        // Step 4 stale reservation: delete, with the MAC in the
+        // current value so the GUI row is findable.
+        let cur4 = suggestion_current_value(4, "gone.example.local", "10.0.1.30", "AA-BB-CC-00-00-09", "", "10.0.1.0", "");
+        assert!(cur4.contains("AA-BB-CC-00-00-09") && cur4.contains("10.0.1.30"), "step-4 current value: {cur4}");
+        assert!(suggestion_fix_value(4, "gone.example.local", "10.0.1.30", "AA-BB-CC-00-00-09", "", "10.0.1.0", "").starts_with("Delete the DHCP reservation"));
+        assert_eq!(suggestion_action_kind(4, "x"), "delete");
+        // Step 5 blank-hostname lease: the row still names the
+        // IP + MAC (the hostname is "(no hostname)").
+        let cur5 = suggestion_current_value(5, "(no hostname)", "10.0.1.41", "AA-BB-CC-00-00-0B", "", "", "");
+        assert!(cur5.contains("10.0.1.41") && cur5.contains("AA-BB-CC-00-00-0B"), "step-5 current value: {cur5}");
+        assert_eq!(suggestion_record_type(5), "DHCP lease");
+        // Step 9 splits like the action does: missing PTR →
+        // create (green), wrong PTR → fix (blue), and the
+        // current value names the wrong target.
+        let no_ptr = "A record host-noptr.example.local (10.0.1.22) has no PTR record";
+        assert_eq!(suggestion_action_kind(9, no_ptr), "create");
+        assert_eq!(suggestion_fix_value(9, "host-noptr.example.local", "10.0.1.22", "", "example.local", "", no_ptr), "Create PTR record: 10.0.1.22 → host-noptr.example.local");
+        let wrong = "A record host-wrong.example.local (10.0.1.21) has a single PTR pointing at someone-else.example.local — wrong host";
+        assert_eq!(suggestion_action_kind(9, wrong), "fix");
+        assert!(suggestion_current_value(9, "host-wrong.example.local", "10.0.1.21", "", "example.local", "", wrong).contains("someone-else.example.local"), "step-9 current value names the wrong PTR target");
+        assert!(suggestion_fix_value(9, "host-wrong.example.local", "10.0.1.21", "", "example.local", "", wrong).contains("host-wrong.example.local"));
+        // Steps 1 and 6 stay "review" (amber) — never a blind delete.
+        assert_eq!(suggestion_action_kind(1, "x"), "review");
+        assert_eq!(suggestion_action_kind(6, "x"), "review");
+        // Every step has a record type (the GUI to open).
+        for step in 1..=10u8 {
+            assert!(!suggestion_record_type(step).is_empty(), "step {step} has no record type");
         }
     }
 

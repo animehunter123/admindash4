@@ -11,7 +11,24 @@ cd "$(dirname "$0")"
 # exported; it only fills in the default when none is set.
 : "${RUST_LOG:=debug}"
 export RUST_LOG
-./scripts/check-icons.sh
+# Assets (v0.0.36): verify the vendored icons, sprite and favicons, and
+# download/repair them ONLY when the check fails — never on every run.
+# (Invoked via `bash`: the scripts are not +x in the tree, so a bare
+# ./scripts/check-icons.sh dies with "Permission denied" — which the
+# `if !` then misreads as "assets missing" and tries to repair.)
+# check-icons.sh is the single gate: every manifest icon must have a
+# valid frontend/static/icons/<name>.svg file AND a <symbol> in the
+# sprite, and favicon.ico/favicon.png must be valid. A fresh checkout
+# has no icon files (they are fetched, not committed), so the check
+# fails there and this repairs it once; on later runs the check passes
+# in milliseconds with no network. If the repair still leaves the
+# assets incomplete, the second check fails and dev.sh stops here
+# instead of starting with broken icons.
+if ! bash ./scripts/check-icons.sh; then
+  echo "dev.sh: asset check failed — running scripts/download-assets.sh to repair (needs the network once)..."
+  bash ./scripts/download-assets.sh
+  bash ./scripts/check-icons.sh
+fi
 ROOT="$PWD"
 (cd frontend && { [ -d node_modules ] || npm install; } && npm run build)
 # rebuild the frontend in the background whenever you edit it; DEV=1 re-reads inlined CSS/JS per request

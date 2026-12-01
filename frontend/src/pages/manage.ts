@@ -643,6 +643,72 @@ document
   });
 
 // ------------------------------------------------------------------
+// §5 — Greyed-out cleaner checkboxes toast why (v0.0.36 §1)
+// ------------------------------------------------------------------
+// The DNS/DHCP Cleaner row in Pages & sections renders its three
+// boxes DISABLED while the "Enable Active Directory / DNS tools"
+// master switch is off (admin.rs, `master_off`) — the cleaner
+// page cannot exist then, so a checked box would be a lie. The
+// trouble: a disabled checkbox fires NO click event of its own in
+// any browser — measured in headless Chromium, the click is
+// swallowed at the input itself (elementFromPoint finds the INPUT
+// and zero click events reach the form), it does NOT retarget to
+// the label the way one might expect. So the labels carry
+// `.master-gated` while disabled, and app.css gives their disabled
+// input `pointer-events: none`, which takes the input out of
+// hit-testing: the click lands on the label instead and bubbles up
+// through the form to this listener. The input stays disabled
+// either way — this changes nothing about what it can do, only
+// which element the click is reported against.
+// Which toast depends on the master switch's CURRENT form state,
+// not the saved server state:
+//   (a) the master box is ticked in the form but not saved yet —
+//       the fix is one Save away, so say so;
+//   (b) the master box is unticked — name the switch to turn on
+//       first (Site settings, above the table).
+// The toast is the only effect: the box stays disabled and
+// unchecked, nothing is marked dirty, and the click never
+// reaches the form's submit. Once the master switch IS saved,
+// the page reloads with enabled boxes and the `.master-gated`
+// labels (and this listener's target) are gone.
+//
+// AUDIT (v0.0.36 §1): this is the ONLY greyed/disabled control
+// on the Manage page gated by a master switch — `disabled[`
+// appears in admin.rs only for these three cleaner boxes. The
+// other disabled controls in the tree are elsewhere and gated
+// by something else (the widget workbench inputs, disabled
+// while a widget is not editable; the ButtonBoard auto-sort box,
+// disabled for viewers who cannot edit; the cleaner page's own
+// Fetch/Run buttons, disabled until their step's prerequisites
+// are met), so the same pattern does not apply to them.
+(function initMasterGatedToast() {
+  const appsForm = document.getElementById("manage-apps-form") as HTMLFormElement | null;
+  if (!appsForm) return;
+  appsForm.addEventListener("click", (e) => {
+    const label = (e.target as HTMLElement | null)?.closest?.("label.master-gated");
+    if (!label || !appsForm.contains(label)) return;
+    const box = label.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    // A label without a disabled checkbox is a live control — its
+    // own click toggles it, and no toast belongs here.
+    if (!box || !box.disabled) return;
+    const master = document.querySelector<HTMLInputElement>(
+      '#manage-site-form input[name="ad_tools_enabled"]',
+    );
+    if (master && master.checked) {
+      showToast(
+        "Save “Enable Active Directory / DNS tools” first, then you can turn the cleaner on.",
+        "error",
+      );
+    } else {
+      showToast(
+        "Turn on “Enable Active Directory / DNS tools” in Site settings first, then you can turn the cleaner on.",
+        "error",
+      );
+    }
+  });
+})();
+
+// ------------------------------------------------------------------
 // Pages & sections: drag the rows to set the homepage order
 // (v0.0.23). The grip makes the row draggable; a drop moves the
 // DOM row and rewrites the form's hidden `app_order` field with
@@ -1219,7 +1285,7 @@ function initSiteFaviconPicker(): void {
   const setUrl = (url: string, label?: string) => {
     field.value = url;
     preview.src = url;
-    if (nameEl) nameEl.textContent = label || (url === "/static/favicon.ico" ? "Default dashboard icon" : url.split("/").pop() || url);
+    if (nameEl) nameEl.textContent = label || (url === "/static/favicon.png" ? "Default dashboard icon" : url.split("/").pop() || url);
     grid.querySelectorAll<HTMLElement>(".icon-picker-item").forEach((btn) => {
       btn.classList.toggle("selected", btn.dataset.favicon === url);
     });
@@ -1249,7 +1315,7 @@ function initSiteFaviconPicker(): void {
     });
   });
   resetBtn?.addEventListener("click", () => {
-    setUrl("/static/favicon.ico", "Default dashboard icon");
+    setUrl("/static/favicon.png", "Default dashboard icon");
     if (status) status.textContent = "Reset to the built-in favicon. Save Site settings to apply.";
   });
   form.addEventListener("reset", () => {

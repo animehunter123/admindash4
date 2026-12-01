@@ -1,4 +1,4 @@
-// DNS/DHCP Cleaner — chunked ping (v0.0.33, item 3). End-to-end
+// DNS/DHCP Cleaner — chunked ping (v0.0.33, item 3; batches of 25 since v0.0.34). End-to-end
 // in real headless Chromium against the TEST-ONLY fake WinRM
 // executor (AD4_CLEANER_FAKE_WINRM=1) with the "big" fixture
 // (400 DNS A records across two /24s — Lock's estate is ~400
@@ -7,9 +7,9 @@
 //
 //   * fetch DNS returns 400 A records;
 //   * step 1 completes (200, job done) with exactly the dead
-//     host (10.0.1.12) — all 8 batches ran, results aggregated;
+//     host (10.0.1.12) — all 16 batches ran, results aggregated;
 //   * the job's progress_detail names the last batch
-//     ("ping batch 8 of 8 · 400/400 records") and progress/total
+//     ("ping batch 16 of 16 · 400/400 records") and progress/total
 //     are 400/400;
 //   * run-all on the same fixture also completes, with 9 run_ids.
 //
@@ -20,7 +20,7 @@
 // `ping_400_records_unchunked_is_too_long_and_chunked_is_not`
 // (backend/src/apps/dnsdhcp/mod.rs) is the reproduction: one
 // script for 400 IPs is 9,561 characters / 25,496 base64 — past
-// the 8,191-char limit — while 8 batches of 50 peak at 3,997.
+// the 8,191-char limit — while 16 batches of 25 peak under 6,000.
 // The command-length audit for EVERY other builder lives in
 // `command_lengths_stay_under_the_limit` in the same file.
 //
@@ -169,13 +169,13 @@ try {
     const dhcp = await apiFetch(page, "dhcp");
     check("ping-chunked: fetch DHCP 200 (default 6/6 halves)", dhcp.ok && dhcp.body.reservations === 6 && dhcp.body.leases === 6, JSON.stringify(dhcp.body));
 
-    // Step 1 on 400 records: 8 batches of 50, aggregated.
+    // Step 1 on 400 records: 16 batches of 25, aggregated.
     const step1 = await apiRunStep(page, 1);
     check("ping-chunked: step 1 returns a job id (no \"command line is too long\")", typeof step1.body.job_id === "string", JSON.stringify(step1.body));
     const done1 = await pollJob(page, step1.body.job_id);
     check("ping-chunked: step 1 job finishes done (not failed)", done1.status === "done", `status=${done1.status} error=${done1.error}`);
     check("ping-chunked: step 1 checked all 400 records (progress/total 400/400)", done1.progress === 400 && done1.total === 400, `progress=${done1.progress} total=${done1.total}`);
-    check("ping-chunked: step 1 progress names the last batch (8 of 8, 400/400)", typeof done1.progress_detail === "string" && done1.progress_detail.includes("batch 8 of 8") && done1.progress_detail.includes("400/400"), done1.progress_detail);
+    check("ping-chunked: step 1 progress names the last batch (16 of 16, 400/400)", typeof done1.progress_detail === "string" && done1.progress_detail.includes("batch 16 of 16") && done1.progress_detail.includes("400/400"), done1.progress_detail);
     check("ping-chunked: step 1 finds exactly the dead host (10.0.1.12)", done1.findings?.length === 1 && done1.findings[0].ip === "10.0.1.12", JSON.stringify(done1.findings?.map((f) => f.ip)));
     check("ping-chunked: step 1 job has no error", !done1.error, done1.error);
 
@@ -189,12 +189,12 @@ try {
 
     // The mid-run status text ("running — ping batch N of 8 …")
     // is NOT asserted here: against the instant fake executor
-    // the 8-batch job finishes inside one 1 s poll interval, so
+    // the 16-batch job finishes inside one 1 s poll interval, so
     // the page's first poll already sees "done" and the detail
     // never paints — on a real DC (seconds per batch) the polls
     // land mid-batch and the detail shows. What IS asserted is
     // the UI run completing with the same result, and the job
-    // record above (progress_detail "ping batch 8 of 8 done ·
+    // record above (progress_detail "ping batch 16 of 16 done ·
     // 400/400 records") proving the text the poller displays.
     await page.goto(`${BASE}/dns-dhcp-cleaner`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#ddc-run-1", { timeout: 15000 });

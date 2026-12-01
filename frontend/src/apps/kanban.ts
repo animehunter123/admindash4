@@ -133,6 +133,118 @@ function initKanban(): void {
   // (closures) can use `board` without null checks.
   const board: HTMLElement = boardEl;
 
+  // -- search filter (v0.0.34 §3a) --------------------------------
+  // A filter box ABOVE the board (a sibling of #kanban-board,
+  // never inside it — applyBoardHtml rewrites the board's
+  // innerHTML on every save/drag, and a box inside it would be
+  // wiped). Typing filters cards in place by title + contents +
+  // tags (every word must match, substring, case-insensitive);
+  // a column with no visible card hides too, and the count reads
+  // "N of M cards" (or "No cards match …"). Enter scrolls to the
+  // first match, highlights it for 2.5 s, and opens its edit
+  // modal (the card equivalent of clicking it — anonymous
+  // visitors get scroll + highlight only, there is no edit form
+  // for them); Esc clears and restores the board. NO `/`
+  // shortcut: `/` is the global search (the #q box exists on
+  // every page) — the box is click- / Tab-reachable instead.
+  // The filter survives board swaps: applyBoardHtml re-applies
+  // it after every fragment swap below.
+  const kbSearchWrap = document.createElement("div");
+  kbSearchWrap.className = "ad4-page-search";
+  const kbSearch = document.createElement("input");
+  kbSearch.id = "kb-search";
+  kbSearch.type = "search";
+  kbSearch.placeholder = "Search cards… (title, contents, tags)";
+  kbSearch.setAttribute("aria-label", "Search cards by title, contents or tags");
+  kbSearch.autocomplete = "off";
+  const kbCount = document.createElement("span");
+  kbCount.id = "kb-search-count";
+  kbCount.className = "ad4-search-count muted";
+  kbSearchWrap.append(kbSearch, kbCount);
+  boardEl.parentElement?.insertBefore(kbSearchWrap, boardEl);
+  function applyKanbanSearch(): void {
+    const q = kbSearch.value.trim().toLowerCase();
+    const words = q.split(/\s+/).filter(Boolean);
+    const cards = Array.from(board.querySelectorAll<HTMLElement>(".kanban-card"));
+    let shown = 0;
+    for (const card of cards) {
+      const hay = (card.textContent || "").toLowerCase();
+      const match = words.every((w) => hay.includes(w));
+      card.style.display = words.length > 0 && !match ? "none" : "";
+      if (card.style.display !== "none") shown++;
+    }
+    // A column with no visible card hides while a query is on
+    // (its header + "No cards yet" line would otherwise read as
+    // a match); clearing the query shows every column again.
+    for (const col of Array.from(board.querySelectorAll<HTMLElement>(".kanban-column"))) {
+      const visible = Array.from(col.querySelectorAll<HTMLElement>(".kanban-card")).some(
+        (c) => c.style.display !== "none",
+      );
+      col.style.display = words.length > 0 && !visible ? "none" : "";
+    }
+    kbCount.textContent =
+      words.length === 0
+        ? `${cards.length} card${cards.length === 1 ? "" : "s"}`
+        : shown === 0
+          ? `No cards match “${q}”`
+          : `${shown} of ${cards.length} card${cards.length === 1 ? "" : "s"}`;
+  }
+  kbSearch.addEventListener("input", () => {
+    // v0.0.36 §9 — the filter text sticks per browser (same key
+    // shape as the Widgets search): a refresh keeps the board
+    // filtered the way the user left it. Esc still clears it (and
+    // the saved value) — see the keydown handler below.
+    try {
+      localStorage.setItem("ad4_kb_search", kbSearch.value);
+    } catch { /* private mode: no save, the filter still works */ }
+    applyKanbanSearch();
+  });
+  kbSearch.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      const first = Array.from(board.querySelectorAll<HTMLElement>(".kanban-card")).find(
+        (c) => c.style.display !== "none",
+      );
+      if (!first) return;
+      first.scrollIntoView({ behavior: "smooth", block: "center" });
+      first.classList.add("ad4-search-hit");
+      window.setTimeout(() => first.classList.remove("ad4-search-hit"), 2500);
+      (first.querySelector<HTMLElement>(".kanban-card-body.editable") as HTMLElement | null)?.click();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      kbSearch.value = "";
+      try {
+        localStorage.removeItem("ad4_kb_search");
+      } catch { /* private mode */ }
+      applyKanbanSearch();
+      kbSearch.blur();
+    }
+  });
+  // v0.0.36 §9 — restore the saved filter text (if any) and apply
+  // it, before the first paint of the list matters: the input is
+  // created by this script, so the value is set here, not in the
+  // server render. applyBoardHtml re-applies the filter after
+  // every fragment swap, so a restored query survives those too.
+  try {
+    const savedKbSearch = localStorage.getItem("ad4_kb_search") || "";
+    if (savedKbSearch) kbSearch.value = savedKbSearch;
+  } catch { /* private mode: no restore, the filter still works */ }
+  applyKanbanSearch();
+
+  // -- tag autocomplete for the card form (v0.0.34 §4) ------------
+  // The card form arrives in #modal-body by htmx; its Tags input
+  // gets the ONE shared helper (window.Ad4TagAutocomplete, app.ts)
+  // — bare tags, comma-separated, the shape kanban's parse_tags
+  // reads. The pool is this board's own card tags first (the
+  // helper merges the search index in too).
+  const kanbanTagPool = (): string[] =>
+    Array.from(board.querySelectorAll<HTMLElement>(".kanban-tag")).map((el) => el.textContent || "");
+  const attachKanbanTagInput = (root: ParentNode): void => {
+    const input = root.querySelector<HTMLInputElement>('input[name="tags"]');
+    const helper = (window as unknown as { Ad4TagAutocomplete?: { attach(i: HTMLInputElement, o?: unknown): void } }).Ad4TagAutocomplete;
+    if (input && helper) helper.attach(input, { format: "bare", separator: ", ", getTags: kanbanTagPool });
+  };
+
   type DragKind = "card" | "column";
   let dragKind: DragKind | null = null;
   let draggedCardId: string | null = null;
@@ -219,6 +331,10 @@ function initKanban(): void {
   function applyBoardHtml(html: string, snap: BoardSnapshot, scrollToNew: boolean): void {
     board.innerHTML = html;
     processHtmx(board);
+    // v0.0.34 §3a: a swap rebuilt the cards — re-apply the live
+    // search filter (and refresh the count) instead of silently
+    // dropping it, so a save/drag never un-filters the board.
+    applyKanbanSearch();
     const scroller = boardScroller();
     let target: HTMLElement | null = null;
     if (scrollToNew) {
@@ -708,7 +824,12 @@ function initKanban(): void {
   }
   document.addEventListener("htmx:afterSwap", (e) => {
     const t = (e as CustomEvent).detail?.target as HTMLElement | null;
-    if (t && (t.id === "modal-body" || t.closest?.("#modal-body"))) mountKanbanEditors(t);
+    if (t && (t.id === "modal-body" || t.closest?.("#modal-body"))) {
+      mountKanbanEditors(t);
+      // v0.0.34 §4: the card form's Tags input gets the shared
+      // tag autocomplete (bare, comma-separated).
+      attachKanbanTagInput(t);
+    }
   });
 
   // -- Ctrl+Enter saves + closes (v0.0.30) -----------------------

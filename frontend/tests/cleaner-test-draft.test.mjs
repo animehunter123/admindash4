@@ -123,10 +123,11 @@ try {
     return c.creds;
   });
 
-  // The saved config ships with NO credentials (AD service account
-  // empty, override off) — the starting point of the v0.0.30 bug.
+  // The saved config ships with NO credentials (the cleaner's
+  // own username/password empty, AD service account NOT reused
+  // by default since v0.0.35) — the starting point of the v0.0.30 bug.
   const sc0 = await savedCreds();
-  check("saved config starts with no credentials", sc0.use_ad_service_account === true && sc0.username === "" && sc0.password === "", JSON.stringify(sc0));
+  check("saved config starts with no credentials", sc0.use_ad_service_account === false && sc0.username === "" && sc0.password === "", JSON.stringify(sc0));
 
   // --- no credentials anywhere → 400 naming the Step 0 field -----
   const noCreds = await testServer({ kind: "dns", server: "dc01.example.local" });
@@ -167,7 +168,7 @@ try {
   );
   check("UI Test DHCP with DRAFT creds (unsaved) is OK", await page.evaluate(() => document.querySelector("#ddc-c-test-dhcp").textContent.includes("OK")));
   const sc1 = await savedCreds();
-  check("a test does not save the draft credentials", sc1.use_ad_service_account === true && sc1.username === "" && sc1.password === "", JSON.stringify(sc1));
+  check("a test does not save the draft credentials", sc1.use_ad_service_account === false && sc1.username === "" && sc1.password === "", JSON.stringify(sc1));
 
   // --- and the same draft creds through the API directly -----------
   const apiOk = await testServer({ kind: "dhcp", server: "dhcp01.example.local", use_ad_service_account: false, username: "testadmin@example.local", password: "draft-password-1" });

@@ -306,7 +306,7 @@ try {
       check("excel: leases sheet has the scope column filled", parsed.sheets["DHCP leases"].some((r) => r[0] === "10.0.2.11" && r[4] === "10.0.2.0"));
       const summary = parsed.sheets["Summary"];
       const summaryMap = Object.fromEntries(summary.slice(1).map((r) => [r[0], r[1]]));
-      check("excel: summary has app + schema version", summaryMap["App version"] === "0.0.33" && summaryMap["Schema version"] === "21", JSON.stringify(summaryMap));
+      check("excel: summary has app + schema version", summaryMap["App version"] === "0.0.35" && summaryMap["Schema version"] === "22", JSON.stringify(summaryMap));
       check("excel: summary per-zone A counts match", summaryMap["A records — example.local"] === "8" && summaryMap["A records — other.local"] === "3" && summaryMap["A records — branch.local"] === "2", JSON.stringify(summaryMap));
       check("excel: summary per-scope counts match", summaryMap["Reservations — scope 10.0.2.0"] === "1" && summaryMap["Leases — scope 10.0.2.0"] === "1", JSON.stringify(summaryMap));
       check("excel: summary names the missing zone", summaryMap["Configured zones not found"] === "ghost.local", JSON.stringify(summaryMap["Configured zones not found"]));

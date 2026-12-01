@@ -181,7 +181,9 @@ try {
     check("excel-highlight: the .xlsx actually downloaded", readdirSync(dlDir).some((f) => f.endsWith(".xlsx")), JSON.stringify(readdirSync(dlDir)));
     const done = await highlightState(page);
     check("excel-highlight: highlight stops after the download", done && !done.highlighted && done.badgeHidden, JSON.stringify(done));
-    check("excel-highlight: button label restored after the download", done && done.label === "Download Excel backup (.xlsx)", JSON.stringify(done));
+    // v0.0.34 — the button is the Phase 1 button now; the label
+    // restores to the Phase 1 label (not the bare v0.0.33 text).
+    check("excel-highlight: button label restored after the download", done && done.label === "Phase 1: Before starting — Download Excel backup (.xlsx)", JSON.stringify(done));
     rmSync(dlDir, { recursive: true, force: true });
     await page.close();
   }

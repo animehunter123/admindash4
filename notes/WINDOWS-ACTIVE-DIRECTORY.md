@@ -122,10 +122,10 @@ Execution: the cleaner runs its PowerShell on the configured DC
 (`run_winrm` / `run_winrm_many` in
 `backend/src/apps/remoteshell/mod.rs` — HTTP 5985 + NTLM, 15 s
 per call; `winrm-rs = "1.4"` in `backend/Cargo.toml`), using the
-**AD service account stored on this page** by default
-(`creds.use_ad_service_account: true` in the cleaner
-config; the override username/password in the cleaner Settings
-is only used when that box is off). Since v0.0.30 the **Test
+**AD service account stored on this page** when the box is
+checked (`creds.use_ad_service_account` in the cleaner
+config; since v0.0.35 it defaults to `false`, so the cleaner's
+own typed username/password is used unless the box is checked). Since v0.0.30 the **Test
 connection** button sends the credentials currently on the
 page — the draft form values, validated before the WinRM call
 — so a test works without saving first, and a missing field is

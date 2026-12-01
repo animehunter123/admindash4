@@ -25,7 +25,12 @@
 //   kanban column edit -> Title (#modal)
 //   board new post -> Title (Author prefilled; see also
 //     board-author-focus.test.mjs for the blank-Author branch)
-//   copypasta new note -> Title (#cp-new-title)
+//   copypasta new note -> Contents (#cp-new-content) — v0.0.34
+//     §1 DELIBERATELY overrides the v0.0.33 sweep here: a new
+//     NOTE starts in the content field (Title defaults to the
+//     first line). A file RENAME still focuses its Title, and a
+//     note EDIT still focuses its Contents — see
+//     copypasta-new-note-focus.test.mjs for the full table.
 //   remoteshell new command / host / group -> Label / Name / Name
 //   node "Add item" -> Title; user "Add user" -> Username
 //   bookmark "Add bookmark" -> Title
@@ -179,14 +184,14 @@ try {
   await page.evaluate(() => document.querySelector('#composer [data-action="close-composer"]')?.click());
   await sleep(400);
 
-  // ---- CopyPasta: New Item -> Title ----
+  // ---- CopyPasta: New Item -> Contents (v0.0.34 §1 override) ----
   await page.goto(`${BASE}/copypasta`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#cp-new-btn", { timeout: 10000 });
   await sleep(500);
   await page.click("#cp-new-btn");
   await page.waitForSelector("#cp-new-modal:not([hidden])", { timeout: 5000 });
   await sleep(600);
-  check("copypasta: New Item focuses Title", (await activeDesc()).includes("id=cp-new-title"), await activeDesc());
+  check("copypasta: New Item focuses Contents (v0.0.34 §1)", (await activeDesc()).includes("id=cp-new-content"), await activeDesc());
   await closeModal();
 
   // ---- RemoteShell: new command / host / group -> Label / Name / Name ----

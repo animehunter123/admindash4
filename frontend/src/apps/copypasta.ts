@@ -12,7 +12,7 @@ const CP_ICON_MAP: Record<string, string> = {
   folder: "folder", schedule: "clock", close: "x", upload: "upload",
   upload_file: "upload", description: "file-text", info: "info", save: "save",
   star: "star", star_border: "star", lock: "lock", lock_open: "lock-open",
-  check: "check",
+  check: "check", search: "search",
 };
 function cpIconHtml(name: string): string {
   const icon = CP_ICON_MAP[name] || "circle-question-mark";
@@ -1096,14 +1096,53 @@ function detectLanguage(content: string): string {
   }
 
   // ---------- filter dropdown (All / Files / Notes, with counts) ----------
+  // v0.0.36 §9 — the kind filter sticks per browser: the saved
+  // value (if any) is restored below, next to the menu wiring,
+  // and every pick saves it. The label on the filter button shows
+  // the mode, so a restored value is visible, not silent.
   let filter = "all";
+  try {
+    const savedCpFilter = localStorage.getItem("cp_filter") || "";
+    if (savedCpFilter === "files" || savedCpFilter === "notes") filter = savedCpFilter;
+  } catch { /* private mode: no restore, the filter still works */ }
+  // v0.0.34 §3c — the text search (magnifier button in the
+  // subnav, below): the query composes with the kind filter —
+  // a card shows only when BOTH pass. The search matches the
+  // title + the visible preview text + the filename: the full
+  // note body is NOT in the DOM (only a preview is), so a word
+  // past the preview's cut cannot match — that is the honest
+  // limit of an in-place filter, and the global search (#q)
+  // still covers titles/URLs/tags across the site. There are no
+  // tags on CopyPasta items, so title + contents is the whole
+  // match surface.
+  let cpSearchQuery = "";
+  const cpSearchMatches = (item: HTMLElement): boolean => {
+    const words = cpSearchQuery.split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = [
+      item.dataset.cpTitle || "",
+      item.dataset.cpFilename || "",
+      item.querySelector(".cp-preview")?.textContent || "",
+      item.querySelector(".cp-name")?.textContent || "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    return words.every((w) => hay.includes(w));
+  };
   const applyFilter = () => {
     list.querySelectorAll<HTMLElement>(".cp-item").forEach((item) => {
       const kind = item.dataset.cpKind || "note";
-      item.style.display =
-        filter === "all" || (filter === "files" ? kind === "file" : kind === "note") ? "" : "none";
+      const kindOk = filter === "all" || (filter === "files" ? kind === "file" : kind === "note");
+      item.style.display = kindOk && cpSearchMatches(item) ? "" : "none";
     });
     if (selected && selected.style.display === "none") select(null);
+    const cpCount = document.getElementById("cp-search-count");
+    if (cpCount) {
+      const visible = visibleCards().length;
+      const total = list.querySelectorAll(".cp-item").length;
+      cpCount.textContent =
+        cpSearchQuery === "" ? "" : visible === 0 ? `No items match “${cpSearchQuery}”` : `${visible} of ${total} items`;
+    }
   };
   filterBtn?.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -1115,6 +1154,9 @@ function detectLanguage(content: string): string {
     const opt = (ev.target as HTMLElement).closest("[data-cp-filter]") as HTMLElement | null;
     if (!opt) return;
     filter = opt.dataset.cpFilter || "all";
+    try {
+      localStorage.setItem("cp_filter", filter);
+    } catch { /* private mode: no save, the filter still works */ }
     if (filterLabel) filterLabel.textContent = filter === "all" ? "All" : filter === "files" ? "Files" : "Notes";
     filterMenu.querySelectorAll("[data-cp-filter]").forEach((b) => b.classList.toggle("active", b === opt));
     filterMenu.hidden = true;
@@ -1125,6 +1167,110 @@ function detectLanguage(content: string): string {
     if (filterMenu && !filterMenu.hidden && !(ev.target as HTMLElement).closest("#cp-filter-dd")) {
       filterMenu.hidden = true;
       filterBtn?.setAttribute("aria-expanded", "false");
+    }
+  });
+  // v0.0.36 §9 — apply the restored filter (if the saved value was
+  // not "all"): the button label, the active menu option and the
+  // list itself, so the page opens exactly as it was left.
+  if (filter !== "all") {
+    if (filterLabel) filterLabel.textContent = filter === "files" ? "Files" : "Notes";
+    filterMenu?.querySelectorAll("[data-cp-filter]").forEach((b) =>
+      b.classList.toggle("active", (b as HTMLElement).dataset.cpFilter === filter),
+    );
+    applyFilter();
+  }
+
+  // ---------- CopyPasta search (v0.0.34 §3c, popover v0.0.35) --
+  // Lock's suggestion: a magnifying-glass icon in the subnav.
+  // The button sits right after the trash icon and toggles a
+  // search POPOVER anchored to the button's .cp-nav-group
+  // (position: relative on the group, top calc(100% + 6px),
+  // right: 0 — see app.css). The popover overlays the content
+  // below and never pushes or wraps the subnav, so the subnav
+  // stays exactly one row at desktop width; v0.0.34 put the wrap
+  // in the subnav flow with `flex: 1 1 100%`, and author
+  // `display: flex` beats the UA `[hidden] { display: none }`,
+  // so it was ALWAYS a visible full-width second row even when
+  // "closed". Typing filters in place through applyFilter above
+  // (title + preview + filename, composed with the
+  // All/Files/Notes filter). Enter jumps to the first match —
+  // scrolls to it, selects it and highlights it for 2.5 s
+  // (clicking the card itself opens it, as before); Esc clears
+  // the query, restores the list, closes the panel and returns
+  // focus to the icon button; clicking outside the panel closes
+  // it (mousedown, like the filter dropdown above). NO `/`
+  // shortcut: `/` is the global search.
+  const cpSearchBtn = document.createElement("button");
+  cpSearchBtn.id = "cp-search-btn";
+  cpSearchBtn.type = "button";
+  cpSearchBtn.className = "cp-icon-btn";
+  cpSearchBtn.setAttribute("aria-label", "Search notes and files");
+  cpSearchBtn.title = "Search notes and files";
+  cpSearchBtn.innerHTML = cpIconSpanHtml("search");
+  // Right after the trash icon (#cp-delete-all-btn) in the
+  // second .cp-nav-group — NOT first in the group (v0.0.34 put
+  // it before the help button). insertBefore (not .after):
+  // the older API, and the bundle is also eval'd by the
+  // copypasta-keys/paste-focus/upload harnesses against a
+  // minimal fake DOM whose elements have no .after — .after
+  // threw there (v0.0.35 integration catch).
+  if (deleteAllBtn?.parentElement) deleteAllBtn.parentElement.insertBefore(cpSearchBtn, deleteAllBtn.nextSibling);
+  else helpBtn?.parentElement?.insertBefore(cpSearchBtn, helpBtn);
+  const cpSearchWrap = document.createElement("div");
+  cpSearchWrap.id = "cp-search-wrap";
+  cpSearchWrap.hidden = true;
+  const cpSearchInput = document.createElement("input");
+  cpSearchInput.id = "cp-search-input";
+  cpSearchInput.type = "search";
+  cpSearchInput.placeholder = "Search notes and files… (title, contents)";
+  cpSearchInput.setAttribute("aria-label", "Search notes and files by title or contents");
+  cpSearchInput.autocomplete = "off";
+  const cpSearchCount = document.createElement("span");
+  cpSearchCount.id = "cp-search-count";
+  cpSearchCount.className = "ad4-search-count muted";
+  cpSearchWrap.append(cpSearchInput, cpSearchCount);
+  // Inside the button's .cp-nav-group, NOT the subnav: the wrap
+  // is absolutely positioned against that group (app.css), so it
+  // is out of the subnav flow entirely.
+  cpSearchBtn.parentElement?.appendChild(cpSearchWrap);
+  const setCpSearchOpen = (open: boolean) => {
+    cpSearchWrap.hidden = !open;
+    cpSearchBtn.setAttribute("aria-expanded", String(open));
+    if (open) cpSearchInput.focus();
+    else {
+      cpSearchQuery = "";
+      cpSearchInput.value = "";
+      applyFilter();
+    }
+  };
+  cpSearchBtn.addEventListener("click", () => setCpSearchOpen(cpSearchWrap.hidden));
+  // Clicking outside the panel closes it (and clears the query,
+  // like Esc) — mousedown, like the filter dropdown above, so
+  // the panel is gone before the click lands elsewhere. The
+  // icon button itself is excluded: its click toggles.
+  document.addEventListener("mousedown", (ev) => {
+    if (!cpSearchWrap.hidden && !(ev.target as HTMLElement).closest("#cp-search-wrap, #cp-search-btn")) {
+      setCpSearchOpen(false);
+    }
+  });
+  cpSearchInput.addEventListener("input", () => {
+    cpSearchQuery = cpSearchInput.value.trim().toLowerCase();
+    applyFilter();
+  });
+  cpSearchInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      const first = visibleCards()[0];
+      if (!first) return;
+      first.scrollIntoView({ behavior: "smooth", block: "center" });
+      select(first, true);
+      first.classList.add("ad4-search-hit");
+      window.setTimeout(() => first.classList.remove("ad4-search-hit"), 2500);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setCpSearchOpen(false);
+      cpSearchBtn.focus();
     }
   });
 
@@ -1700,18 +1846,18 @@ function detectLanguage(content: string): string {
     // says now (see applyPreviewPref).
     applyPreviewPref();
     openModal(newModal);
-    // v0.0.33 autofocus sweep: Title is the first field — focus
-    // it, falling back to Contents only when there IS no Title
-    // field. The old line was
-    // `newTitle?.focus() ?? newContent?.focus()` — but focus()
-    // returns undefined, so `??` ALWAYS ran the right side and
-    // Contents won on every open, even though Title was focused a
-    // microsecond earlier. An explicit if/else, not `??`, is the
-    // fix (and the reason the New-note modal used to open on the
-    // textarea).
+    // v0.0.34 §1 — DELIBERATE override of the v0.0.33 autofocus
+    // sweep for THIS modal only: a new NOTE starts in the content
+    // field, so the user types the note immediately and Ctrl+Enter
+    // saves (Title defaults to the first line, so it needs no
+    // typing first). The v0.0.33 `??` bug stays fixed — this is an
+    // explicit if/else, not `??` — only the TARGET changed, from
+    // Title to Contents. Other creation modals keep the sweep's
+    // target: a file RENAME (openEdit, file branch) still focuses
+    // its Title, and a note EDIT still focuses its Contents.
     window.setTimeout(() => {
-      if (newTitle) newTitle.focus();
-      else newContent?.focus();
+      if (newContent) newContent.focus();
+      else newTitle?.focus();
     }, 50);
   };
   newBtn?.addEventListener("click", openNew);
@@ -2452,7 +2598,7 @@ function detectLanguage(content: string): string {
   //     duplicate "New card" toast.
   //   * Failure is silent: an EventSource error never toasts.
   //     The only signal is the "Live updates on/off" badge in
-  //     the subnavbar (#cp-live-badge).
+  //     the instructions section (#cp-live-badge).
   //   * Limits, stated plainly: a live-built card is built from
   //     the event + a content fetch, so it is functional but not
   //     byte-identical to the server card — its note preview is

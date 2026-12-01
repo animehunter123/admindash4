@@ -8,6 +8,28 @@
 # and only warns — nothing is ever deleted. Re-running it only
 # re-downloads icons whose files are missing or invalid.
 #
+# A failed download is retried (3 attempts, short backoff) when the
+# failure looks transient (no answer, HTTP 429/5xx). A 4xx — notably
+# 404 — is NOT retried: it means Lucide renamed or removed the icon
+# upstream, and the fix is a new upstream_name() mapping below, not
+# another attempt (v0.0.36: "bike" 404'd because Lucide renamed it
+# to "person-cycling" on main, 2026-11-30 — the download had not
+# gone offline at all). Retries also switch OFF after 3 icons in a
+# row fail transiently: that means the network is down, not flaky,
+# and retrying all 186 icons would take ~10 minutes of sleeping —
+# the remaining icons then get one attempt each.
+#
+# Exit code: non-zero when the final check-icons run finds the assets
+# still incomplete — e.g. an icon that has no file. A kept old sprite
+# that still covers the icon means nothing renders blank, but the
+# missing file still fails the gate, so the rename (or the network)
+# has to be fixed and the script re-run.
+#
+# LUCIDE_BASE_URL overrides where icons are fetched from (default:
+# Lucide main on raw.githubusercontent.com). The test harness
+# (frontend/tests/download-assets-bike.test.mjs) points it at a
+# local directory to simulate a missing/renamed icon with no network.
+#
 # Usage: scripts/download-assets.sh   (run from anywhere; paths are
 # resolved relative to this script)
 set -u
@@ -15,27 +37,86 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ICONS_DIR="$ROOT/frontend/static/icons"
 MANIFEST="$ICONS_DIR/manifest.txt"
 SPRITE="$ROOT/frontend/static/icons.svg"
-BASE_URL="https://raw.githubusercontent.com/lucide-icons/lucide/main/icons"
+BASE_URL="${LUCIDE_BASE_URL:-https://raw.githubusercontent.com/lucide-icons/lucide/main/icons}"
 
 # Upstream renames (Lucide renamed these on main; the glyphs are the
 # same as the old names, so the sprite keeps the manifest ids the code
 # uses — icon("home"), icon("trash-2"), icon("filter")):
 #   home -> house, trash-2 -> trash, filter -> funnel
+#   bike -> person-cycling (v0.0.36: Lucide PR #5340, 2026-11-30,
+#   "added consistent `person-*` icon group", renamed icons/bike.svg
+#   to icons/person-cycling.svg on main — same bicycle glyph, redrawn.
+#   The manifest id stays "bike": the picker (frontend/src/icons.ts)
+#   and any saved user data use that name.)
 upstream_name() {
   case "$1" in
     home) echo "house" ;;
     trash-2) echo "trash" ;;
     filter) echo "funnel" ;;
+    bike) echo "person-cycling" ;;
     *) echo "$1" ;;
   esac
 }
 
+# True when the code can actually ask for this icon: the frontend
+# picker (icons.ts), a backend icon("…") call, a literal
+# /static/icons.svg#… use, or the CopyPasta icon maps. Used by the
+# failure warning below, so Lock can tell at a glance whether a
+# failed icon matters or is just a spare name.
+is_referenced() {
+  local n="$1"
+  grep -q "\"$n\"" "$ROOT/frontend/src/icons.ts" "$ROOT/frontend/src/apps/copypasta.ts" "$ROOT/backend/src/apps/copypasta/mod.rs" 2>/dev/null ||
+  grep -rq "icon(\"$n\"" "$ROOT/backend/src" 2>/dev/null ||
+  grep -rq "icons\.svg#$n" "$ROOT/frontend/src" 2>/dev/null
+}
+
 downloaded=0; kept=0; failed=0
+failed_names=""
 mkdir -p "$ICONS_DIR"
 
 # True when $1 is a non-empty file starting with <svg.
 valid_svg() {
   [ -s "$1" ] && head -c 200 "$1" | grep -q '<svg'
+}
+
+# Download one icon, retrying TRANSIENT failures (no answer at all,
+# HTTP 429, 5xx) up to 3 attempts with a short backoff. A 4xx is NOT
+# retried: asking again cannot change a 404 — it means Lucide renamed
+# or removed the icon upstream. Sets DL_CODE to the last HTTP code
+# ("000" when curl never got an answer) for the failure message.
+# RETRIES_OFF is set by the main loop once several icons in a row
+# fail transiently (network down, not flaky): then this does one
+# attempt and gives up, so an offline run stays fast.
+DL_CODE=""
+RETRIES_OFF=0
+CONSEC_TRANSIENT=0
+download_with_retry() {  # $1 = url, $2 = tmp file, $3 = icon name (for messages)
+  local url="$1" tmp="$2" name="$3" attempt code rc
+  DL_CODE=""
+  for attempt in 1 2 3; do
+    code="$(curl -sS --max-time 20 -o "$tmp" -w '%{http_code}' "$url" 2>/dev/null)"
+    rc=$?
+    DL_CODE="$code"
+    if [ "$rc" -eq 0 ] && [ "$code" = "200" ] && valid_svg "$tmp"; then
+      return 0
+    fi
+    # Transient? curl failed outright (000) or the server asked us to
+    # back off / failed itself (429, 5xx). Anything else (notably a
+    # 404) is final — retrying cannot help.
+    case "$code" in
+      000|429|5*) ;;
+      *) return 1 ;;
+    esac
+    # Network down, not flaky (see main loop): one attempt is enough.
+    if [ "$RETRIES_OFF" = "1" ]; then
+      return 1
+    fi
+    if [ "$attempt" -lt 3 ]; then
+      echo "retry    $name (attempt $attempt/3 failed, HTTP $code — retrying in ${attempt}s...)"
+      sleep "$attempt"
+    fi
+  done
+  return 1
 }
 
 while IFS= read -r name || [ -n "$name" ]; do
@@ -46,18 +127,39 @@ while IFS= read -r name || [ -n "$name" ]; do
   dest="$ICONS_DIR/$name.svg"
   tmp="$dest.tmp"
   src_name="$(upstream_name "$name")"
-  if curl -fsSL --max-time 20 -o "$tmp" "$BASE_URL/$src_name.svg" 2>/dev/null && valid_svg "$tmp"; then
+  if download_with_retry "$BASE_URL/$src_name.svg" "$tmp" "$name"; then
+    CONSEC_TRANSIENT=0
     mv "$tmp" "$dest"
     downloaded=$((downloaded + 1))
     if [ "$src_name" != "$name" ]; then echo "ok       $name (upstream name: $src_name)"; else echo "ok       $name"; fi
   else
     rm -f "$tmp"
+    # Track consecutive transient failures: three in a row means the
+    # network is down, not flaky — switch retries off so the rest of
+    # the run stays fast (one attempt each).
+    case "$DL_CODE" in
+      000|429|5*)
+        CONSEC_TRANSIENT=$((CONSEC_TRANSIENT + 1))
+        if [ "$CONSEC_TRANSIENT" -eq 3 ]; then
+          RETRIES_OFF=1
+          echo "note     several icons in a row failed transiently — assuming the network is down; remaining icons get one attempt each, no retries." >&2
+        fi
+        ;;
+      *) CONSEC_TRANSIENT=0 ;;
+    esac
     if valid_svg "$dest"; then
       kept=$((kept + 1))
       echo "kept     $name (download failed, existing file kept)"
     else
       failed=$((failed + 1))
-      echo "FAILED   $name (no usable file; icon will be missing from the sprite)" >&2
+      failed_names="$failed_names $name"
+      if [ "$DL_CODE" = "404" ] || [ "$DL_CODE" = "410" ]; then
+        echo "FAILED   $name (upstream HTTP $DL_CODE — Lucide renamed or removed this icon upstream; add/update its upstream_name() mapping in this script, then re-run; no usable file, icon will be missing from the sprite)" >&2
+      elif [ "$DL_CODE" = "000" ]; then
+        echo "FAILED   $name (no answer from upstream after 3 attempts — network or upstream down; no usable file, icon will be missing from the sprite)" >&2
+      else
+        echo "FAILED   $name (upstream HTTP $DL_CODE after 3 attempts; no usable file, icon will be missing from the sprite)" >&2
+      fi
     fi
   fi
 done < "$MANIFEST"
@@ -119,12 +221,21 @@ else
   } > "$SPRITE_TMP"
 fi
 new_symbols="$(grep -c '<symbol ' "$SPRITE_TMP" 2>/dev/null || echo 0)"
+# Which manifest names are missing from the new assembly? The python
+# step above prints them to stderr, but the keep/replace message
+# needs the list too — and it must be facts, not a guess about why
+# (v0.0.36: the old message blamed an "offline run with no icon
+# files?" when the real cause was a single upstream 404 rename).
+new_missing=""
+for n in $(awk 'NF && $0 !~ /^#/' "$MANIFEST"); do
+  grep -Fq "<symbol id=\"$n\"" "$SPRITE_TMP" 2>/dev/null || new_missing="$new_missing $n"
+done
 if [ "$new_symbols" -ge "$old_symbols" ] && [ "$new_symbols" -gt 0 ]; then
   mv "$SPRITE_TMP" "$SPRITE"
   echo "sprite: $SPRITE ($new_symbols symbols — replaced old $old_symbols)"
 else
   rm -f "$SPRITE_TMP"
-  echo "sprite: KEPT the existing $SPRITE ($old_symbols symbols) — the new assembly only had $new_symbols (offline run with no icon files?); re-run when online." >&2
+  echo "sprite: KEPT the existing $SPRITE ($old_symbols symbols) — the new assembly only had $new_symbols symbols (missing from the new assembly:${new_missing:- none listed}). The kept sprite is what the app serves; fix the FAILED icon(s) above and re-run." >&2
 fi
 
 symbols="$(grep -c '<symbol ' "$SPRITE" 2>/dev/null || echo 0)"
@@ -132,7 +243,13 @@ size="$(wc -c < "$SPRITE" 2>/dev/null || echo 0)"
 echo "------------------------------------------------------------"
 echo "downloaded: $downloaded   kept (download failed): $kept   failed: $failed"
 echo "sprite: $SPRITE ($symbols symbols, $size bytes)"
-[ "$failed" -gt 0 ] && echo "WARNING: $failed icon(s) failed and have no file — re-run when online." >&2
+if [ "$failed" -gt 0 ]; then
+  for name in $failed_names; do
+    if is_referenced "$name"; then ref="referenced by the code (icon picker / icon() call)"; else ref="not referenced by the code"; fi
+    if grep -Fq "<symbol id=\"$name\"" "$SPRITE" 2>/dev/null; then cov="the sprite in use still contains it, so nothing renders blank"; else cov="the sprite in use does NOT contain it — anything using this icon renders blank"; fi
+    echo "WARNING: $name failed to download and has no file — $ref; $cov. Fix the cause above and re-run when it is fixed." >&2
+  done
+fi
 
 # ---- Material Symbols Rounded (legacy optional asset) ------------
 # The original Meteor CopyPasta used Material Symbols ligatures.
@@ -238,26 +355,30 @@ CSSEOF
   echo "ok       frontend/static/fonts/fonts.css"
 fi
 fi # FETCH_MATERIAL_SYMBOLS=1
-# ---- Generated favicon (v0.0.33) -------------------------------------
+# ---- Generated favicon (v0.0.33, PNG added v0.0.34) ----------------
 # Lock ran this script "just in case" when the tab icon was missing,
 # but it only ever fetched Lucide icons — the favicon is generated
 # by scripts/make-favicon.py, so a missing/corrupt favicon.ico
 # survived every re-run. Regenerate it when it is missing or not a
-# valid ICO (magic bytes 00 00 01 00). Best-effort only: if
-# python3/Pillow is unavailable, warn and carry on — never fail
-# the script over it. A regenerated static/favicon.ico reaches
-# dist/ (and therefore /favicon.ico + /static/favicon.ico) on the
-# next frontend build; ./dev.sh rebuilds on every start.
+# valid ICO (magic bytes 00 00 01 00), and regenerate favicon.png
+# (the tab icon since v0.0.34) when it is missing or not a valid
+# PNG (magic bytes 89 50 4E 47). Best-effort only: if python3/Pillow
+# is unavailable, warn and carry on — never fail the script over
+# it. Regenerated files reach dist/ (and therefore /favicon.ico +
+# /static/favicon.ico + /static/favicon.png) on the next frontend
+# build; ./dev.sh rebuilds on every start.
 FAVICON="$ROOT/frontend/static/favicon.ico"
-if [ ! -s "$FAVICON" ] || [ "$(head -c 4 "$FAVICON" 2>/dev/null | od -An -tx1 | tr -d ' \n')" != "00000100" ]; then
+FAVICON_PNG="$ROOT/frontend/static/favicon.png"
+if [ ! -s "$FAVICON" ] || [ "$(head -c 4 "$FAVICON" 2>/dev/null | od -An -tx1 | tr -d ' \n')" != "00000100" ] \
+  || [ ! -s "$FAVICON_PNG" ] || [ "$(head -c 4 "$FAVICON_PNG" 2>/dev/null | od -An -tx1 | tr -d ' \n')" != "89504e47" ]; then
   if python3 -c "import PIL" 2>/dev/null; then
     if python3 "$ROOT/scripts/make-favicon.py"; then
-      echo "ok       frontend/static/favicon.ico (regenerated — dist/ picks it up on the next frontend build)"
+      echo "ok       frontend/static/favicon.ico + favicon.png (regenerated — dist/ picks them up on the next frontend build)"
     else
       echo "WARNING: scripts/make-favicon.py failed — the favicon was not regenerated." >&2
     fi
   else
-    echo "WARNING: $FAVICON is missing or invalid and Pillow is not installed — run: python3 scripts/make-favicon.py (needs Pillow), then npm run build in frontend/." >&2
+    echo "WARNING: the favicon is missing or invalid and Pillow is not installed — run: python3 scripts/make-favicon.py (needs Pillow), then npm run build in frontend/." >&2
   fi
 fi
 

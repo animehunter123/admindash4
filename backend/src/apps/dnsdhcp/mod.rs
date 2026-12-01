@@ -50,10 +50,16 @@
 //!   page denial names which gate blocked (via the redirect's
 //!   `why` — see `page_gate`); the API 404 names it in the body.
 //! * EXECUTION goes through the existing RemoteShell WinRM path
-//!   (`run_winrm` / `run_winrm_many`, HTTP 5985 + NTLM, 15 s per
-//!   call) — each step generates the PowerShell it needs from the
-//!   config and parses structured JSON back (ConvertTo-Json, not
-//!   screen-scraping). The executor is swappable (see
+//!   (`run_winrm` / `run_winrm_many`, HTTP 5985 + NTLM) — each
+//!   step generates the PowerShell it needs from the config and
+//!   parses structured JSON back (ConvertTo-Json, not
+//!   screen-scraping). The per-call WinRM timeout is NOT one
+//!   shared 15 s for everything any more (v0.0.34 — that is what
+//!   killed Lock's ping: see the timeout audit at
+//!   `STEP_TIMEOUTS` / `ping_batch_worst_case_secs` below): each
+//!   step passes its own budget via `run_script_timeout` /
+//!   `run_many_timeout`, and RemoteShell's own 15 s budget is
+//!   untouched. The executor is swappable (see
 //!   `run_script`): `AD4_CLEANER_FAKE_WINRM=1` (test-only, read at
 //!   startup, never on in production) wires a fake executor with
 //!   canned PowerShell stdout so the page flow can be tested end
@@ -117,8 +123,9 @@ use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Mutex, OnceLock},
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::{
     AppState,
@@ -395,6 +402,43 @@ fn page_gate(st: &AppState, v: &Viewer) -> Option<Response> {
     if !st.ad.get().ad_tools_enabled {
         return Some(hidden_app_redirect_why("dns-dhcp-cleaner", v, Some("master")));
     }
+    // v0.0.36 §10 — the cleaner is logged-in only, full stop. The
+    // doc comment on dns_dhcp_cleaner_page promises anonymous
+    // visitors "never the page", but the gate only asked the
+    // visibility row — so an admin who ticked Homepage (or
+    // navbar_anon) for the cleaner handed the page, with its
+    // step-3 writer, to anonymous visitors. That is the hole Lock
+    // hit: his install had the master on and the cleaner on for
+    // logged-in users, and the page still answered instead of
+    // redirecting to login. The login check sits AFTER the master
+    // check (an anonymous visitor with the master off still gets
+    // the specific why=master toast) and BEFORE the visibility
+    // checks, so no combination of ticked boxes can serve the page
+    // to someone who is not logged in — but it KEEPS the `why`
+    // slug of the gate that would have fired (apps / ad-switch /
+    // own-switch, in the same order as below), because the
+    // contract the Playwright cleaner-gates spec pins is "anon
+    // always gets reason=login WITH the why of the gate that
+    // fired". The home page still shows the generic "requires a
+    // login" toast + login modal for reason=login; the why rides
+    // along in the URL for diagnosis. Only when every gate would
+    // pass (the homepage-ticked hole itself) is there no why —
+    // the blocker then is the login, and nothing else.
+    if !v.logged_in() {
+        let vis = st.app_visibility("dns-dhcp-cleaner");
+        let why = if vis.is_off() {
+            Some("apps")
+        } else if !vis.reachable_for(false) {
+            None
+        } else if !st.ad.get().cleaner_enabled {
+            Some("ad-switch")
+        } else if !st.dnsdhcp.get().enabled {
+            Some("own-switch")
+        } else {
+            None
+        };
+        return Some(hidden_app_redirect_why("dns-dhcp-cleaner", v, why));
+    }
     let vis = st.app_visibility("dns-dhcp-cleaner");
     if vis.is_off() {
         return Some(hidden_app_redirect_why("dns-dhcp-cleaner", v, Some("apps")));
@@ -491,9 +535,10 @@ impl WinRmCreds {
     }
 }
 
-/// Resolve the WinRM credential from the SAVED config: the AD
-/// service account by default (AdFile, from /admin/ad), or the
-/// cleaner's own override when `use_ad_service_account` is off.
+/// Resolve the WinRM credential from the SAVED config: the
+/// cleaner's own override by default, or the AD service account
+/// (AdFile, from /admin/ad) when `use_ad_service_account` is on
+/// (v0.0.35: opt-in, no longer the default).
 fn resolve_creds(st: &AppState) -> WinRmCreds {
     let cfg = st.dnsdhcp.get();
     if cfg.creds.use_ad_service_account {
@@ -528,41 +573,65 @@ fn resolve_draft_creds(st: &AppState, use_ad: bool, username: String, password: 
 /// it is a canned stdout, not a real WinRM call, so there is no
 /// credential to check — but callers that need the credential
 /// validated (test-connection) validate BEFORE calling this.
+///
+/// Most cleaner callers should NOT use this 15 s form: see
+/// `run_script_timeout` — the per-step budgets in the timeout
+/// audit (`STEP_TIMEOUTS`). Only single-cmdlet calls whose work
+/// cannot grow with the record count (test-connection, one
+/// reservation create) use the 15 s default.
 async fn run_script(st: &AppState, target: &str, script: &str) -> (String, String, i32, String) {
     run_script_with(st, target, script, &resolve_creds(st)).await
+}
+
+/// `run_script` with an explicit per-call WinRM timeout
+/// (v0.0.34). The fake executor ignores the timeout (it answers
+/// instantly); the real path forwards it to
+/// `remoteshell::run_winrm_with_timeout`, which also raises the
+/// per-poll operation timeout to match, so a long command is not
+/// killed by a 15 s poll while it is still working.
+async fn run_script_timeout(st: &AppState, target: &str, script: &str, timeout: Duration) -> (String, String, i32, String) {
+    run_script_with_timeout(st, target, script, &resolve_creds(st), timeout).await
 }
 
 /// `run_script` with explicit credentials (the test-connection
 /// path passes the draft creds; every step/fetch path passes the
 /// saved ones via `run_script` above).
 async fn run_script_with(st: &AppState, target: &str, script: &str, creds: &WinRmCreds) -> (String, String, i32, String) {
+    run_script_with_timeout(st, target, script, creds, Duration::from_secs(crate::apps::remoteshell::TIMEOUT_SEC)).await
+}
+
+/// `run_script_with` with an explicit timeout.
+async fn run_script_with_timeout(st: &AppState, target: &str, script: &str, creds: &WinRmCreds, timeout: Duration) -> (String, String, i32, String) {
     if st.cfg.cleaner_fake_winrm {
         return fake_winrm(script);
     }
     if let Some(msg) = creds.missing_error() {
         return (String::new(), String::new(), -1, msg);
     }
-    tracing::debug!("[cleaner] winrm call target={target} creds={} script={}", creds.source, script.lines().next().unwrap_or(""));
-    crate::apps::remoteshell::run_winrm(target, &creds.user, &creds.pass, script).await
+    tracing::debug!("[cleaner] winrm call target={target} creds={} timeout={}s script={}", creds.source, timeout.as_secs(), script.lines().next().unwrap_or(""));
+    crate::apps::remoteshell::run_winrm_with_timeout(target, &creds.user, &creds.pass, script, timeout).await
 }
 
 /// Several scripts over one WinRM shell (the RemoteShell
 /// `run_winrm_many`); the fake executor answers each in turn.
-async fn run_many(st: &AppState, target: &str, scripts: &[String]) -> Vec<(String, String, i32, String)> {
-    run_many_with(st, target, scripts, &resolve_creds(st)).await
+/// The fetch exports use `run_many_timeout` (60 s, see the
+/// audit); there is no 15 s multi-script caller left, so the
+/// old `run_many` wrapper was removed in v0.0.34 rather than
+/// kept as dead code.
+async fn run_many_timeout(st: &AppState, target: &str, scripts: &[String], timeout: Duration) -> Vec<(String, String, i32, String)> {
+    run_many_with_timeout(st, target, scripts, &resolve_creds(st), timeout).await
 }
 
-/// `run_many` with explicit credentials (same split as
-/// `run_script_with`).
-async fn run_many_with(st: &AppState, target: &str, scripts: &[String], creds: &WinRmCreds) -> Vec<(String, String, i32, String)> {
+/// `run_many_with_timeout` with an explicit per-script timeout.
+async fn run_many_with_timeout(st: &AppState, target: &str, scripts: &[String], creds: &WinRmCreds, timeout: Duration) -> Vec<(String, String, i32, String)> {
     if st.cfg.cleaner_fake_winrm {
         return scripts.iter().map(|s| fake_winrm(s)).collect();
     }
     if let Some(msg) = creds.missing_error() {
         return scripts.iter().map(|_| (String::new(), String::new(), -1, msg.clone())).collect();
     }
-    tracing::debug!("[cleaner] winrm call target={target} creds={} scripts={} markers={:?}", creds.source, scripts.len(), scripts.iter().map(|s| s.lines().next().unwrap_or("").to_string()).collect::<Vec<_>>());
-    crate::apps::remoteshell::run_winrm_many(target, &creds.user, &creds.pass, scripts).await
+    tracing::debug!("[cleaner] winrm call target={target} creds={} timeout={}s scripts={} markers={:?}", creds.source, timeout.as_secs(), scripts.len(), scripts.iter().map(|s| s.lines().next().unwrap_or("").to_string()).collect::<Vec<_>>());
+    crate::apps::remoteshell::run_winrm_many_with_timeout(target, &creds.user, &creds.pass, scripts, timeout).await
 }
 
 /// Single-quote a value for PowerShell ('' doubling). Hostnames
@@ -621,6 +690,21 @@ fn valid_hostname(s: &str) -> bool {
 //   batches of 50 (8 WinRM calls) instead of one command line
 //   that is too long. The DHCP halves answer the default dataset
 //   (6 reservations / 6 leases); only 10.0.1.12 is dead.
+// * "slow-dead" (v0.0.34) — 100 DNS A records on 10.0.3.1–100
+//   where every even last octet is DEAD (50 dead hosts): the
+//   slow/dead-host fixture for the ping-timeout redesign. The
+//   fake answers instantly — it cannot reproduce wall-clock
+//   slowness — so the timeout itself is proved by the
+//   worst-case arithmetic tests, and this fixture proves the
+//   redesigned step still finishes all batches and reports
+//   exactly the dead set when half the estate never answers.
+// * "ping-timeout" (v0.0.34) — the default dataset, but the
+//   FIRST ping WinRM call fails once with the WinRM timeout
+//   message (a static call counter — the fake is otherwise
+//   stateless), so the harness can prove the partial-run +
+//   resume path end to end: run 1 fails naming the batch and
+//   the saved results, run 2 pings only the remainder and
+//   finishes done with the same dead host.
 fn fake_fixture() -> String {
     std::env::var("AD4_CLEANER_FAKE_FIXTURE").unwrap_or_default()
 }
@@ -739,6 +823,15 @@ fn fake_dns_value(fixture: &str) -> Value {
             for i in 0..400u16 {
                 let (third, last) = if i < 254 { (1, i + 1) } else { (2, i - 254 + 1) };
                 records.push(json!({"hostname": format!("host-big-{i:03}"), "ip": format!("10.0.{third}.{last}"), "zone": "example.local"}));
+            }
+            Value::Array(records)
+        }
+        // v0.0.34 — the slow/dead-host fixture: 100 A records on
+        // 10.0.3.1–100, every even last octet dead (50 dead).
+        "slow-dead" => {
+            let mut records: Vec<Value> = vec![];
+            for i in 1..=100u16 {
+                records.push(json!({"hostname": format!("host-slow-{i:03}"), "ip": format!("10.0.3.{i}"), "zone": "example.local"}));
             }
             Value::Array(records)
         }
@@ -906,8 +999,23 @@ fn fake_winrm_inner(script: &str, fixture: &str) -> (String, String, i32, String
         return ok(json!({"ok": true, "records": fake_leases_value(fixture)}));
     }
     if script.contains("# AD4-PING") {
+        // v0.0.34 — the "ping-timeout" fixture kills the FIRST
+        // ping call once (a process-wide call counter; the fake
+        // is otherwise stateless), with the WinRM timeout
+        // message, so the harness can prove the partial-run +
+        // resume path. Every later ping call answers normally.
+        static FAKE_PING_CALLS: AtomicUsize = AtomicUsize::new(0);
+        if fixture == "ping-timeout" && FAKE_PING_CALLS.fetch_add(1, Ordering::SeqCst) == 0 {
+            return (
+                String::new(),
+                String::new(),
+                -1,
+                "WinRM command took longer than 25 seconds and was killed".to_string(),
+            );
+        }
         // Marker line: `# AD4-PING 10.0.1.10,10.0.1.11,...`
-        // Only 10.0.1.12 (host-c) is dead in the fake dataset.
+        // Only 10.0.1.12 (host-c) is dead in the fake dataset —
+        // except "slow-dead", where every even 10.0.3.x is dead.
         let ips: Vec<String> = script
             .lines()
             .find(|l| l.contains("# AD4-PING"))
@@ -916,9 +1024,20 @@ fn fake_winrm_inner(script: &str, fixture: &str) -> (String, String, i32, String
                     .split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
             })
             .unwrap_or_default();
+        let is_dead = |ip: &str| -> bool {
+            if fixture == "slow-dead" {
+                if let Some(last) = ip.strip_prefix("10.0.3.") {
+                    if let Ok(n) = last.parse::<u16>() {
+                        return n % 2 == 0;
+                    }
+                }
+                return false;
+            }
+            ip == "10.0.1.12"
+        };
         let results: Vec<Value> = ips
             .iter()
-            .map(|ip| json!({"ip": ip, "alive": ip != "10.0.1.12"}))
+            .map(|ip| json!({"ip": ip, "alive": !is_dead(ip)}))
             .collect();
         return ok(json!({"ok": true, "results": results}));
     }
@@ -1083,25 +1202,141 @@ fn export_leases_script(site: &crate::model::DnsDhcpSite) -> String {
 /// 3,936 base64 (3,997 with the launcher allowance) — under the
 /// limit with room to spare), one WinRM call per batch, results
 /// aggregated.
-fn ping_batch_script(ips: &[String], timeout_secs: u64) -> String {
+/// THE PING, REDESIGNED (v0.0.34 — Lock's error after the
+/// v0.0.33 chunking fix):
+///
+///   "ping fetch failed (step 1 ping batch 2 of 10 (50 IPs)):
+///    WinRM command took longer than 15 seconds and was killed"
+///
+/// WHY 10 BATCHES: the ping set is every A record with a
+/// non-empty IP, ONE entry PER RECORD — not one per distinct IP.
+/// `fetch_dns_dhcp` dedups only the exact (hostname, ip, zone)
+/// triple (`pure::dedup_a`), so two hostnames sharing one IP
+/// (the default fixture has host-dup1/host-dup2 on 10.0.1.20)
+/// ping that IP twice, and the v0.0.32 fetch enumerates EVERY
+/// forward zone, so Lock's "about 400 records" is a floor, not
+/// the total: 10 batches of 50 = 451–500 pingable A records.
+/// v0.0.34 pings each distinct IP once (`distinct_ping_ips`)
+/// and maps the answer back onto every record sharing it.
+///
+/// WHY IT TIMED OUT — the worst-case arithmetic of the v0.0.33
+/// script, which pinged SEQUENTIALLY (`foreach` + one
+/// `Test-Connection -TimeoutSeconds {t}` per IP, then a
+/// `Test-NetConnection -Port 3389` fallback for every host ICMP
+/// missed, also sequential):
+///
+///   worst per batch = 50 IPs × (t + RDP-probe) seconds
+///                   = 50 × (2 + ~3) = ~250 s at the default
+///                     t = 2, against a 15 s WinRM kill.
+///   A 10 s per-IP timeout, as Lock suggested, makes it WORSE
+///   sequentially: 50 × (10 + ~3) = ~650 s. The per-IP timeout
+///   is not the lever — parallelism is.
+///
+/// THE NEW SCRIPT pings the whole batch IN PARALLEL with a
+/// .NET runspace pool (Windows PowerShell 5.1, in-process — no
+/// `Start-Job` process spawn per IP, no `-AsJob` job bookkeeping
+/// per IP; the scan step already relies on the same WinRM +
+/// PowerShell 5.1 parallel shape, but runspaces are cheaper
+/// than 254 jobs and give one bounded wait per IP instead of a
+/// global `Wait-Job`). One runspace per IP, at most `pool_size`
+/// running at once (`ping_concurrency`, default 20 — the setting
+/// finally does something; it was clamped and stored in v0.0.33
+/// but never reached the script). Each runspace: ICMP via
+/// `[System.Net.NetworkInformation.Ping]::Send(ip, t*1000)` —
+/// bounded by the per-IP timeout — and ONLY if ICMP misses, a
+/// TCP connect to 3389 bounded by `PING_RDP_TIMEOUT_SECS`
+/// (2 s). A dead host therefore costs at most t + 2 s, and the
+/// batch costs at most ceil(batch / pool) waves of that:
+///
+///   worst per batch = ceil(B / pool) × (t + 2) + overhead
+///   defaults: ceil(25 / 20) = 2 waves × (2 + 2) = 8 s + 12 s
+///             overhead (pool setup, runspace start, JSON) = 20 s
+///             against a 25 s WinRM budget (see
+///             `ping_winrm_timeout_secs`) — 5 s of slack.
+///   worst setting (t = 10, pool = 1): ceil(25/1) × 12 + 12
+///             = 312 s → the budget scales with it (315 s):
+///             the timeout is COMPUTED from the settings, never
+///             a fixed number the arithmetic can outgrow. The
+///             audit test `ping_worst_case_fits_its_winrm_budget`
+///             pins this for every (t, pool) the UI allows.
+///
+/// The answer shape is unchanged (`{"ok":true,"results":
+/// [{"ip":…,"alive":…}]}`), so the fake executor, the parser
+/// and the findings logic need no change. The old unchunked
+/// failure this replaced: with ~400 A records one script
+/// carried every IP twice (once in the `$ips=@(...)` list, once
+/// in the `# AD4-PING` marker) — 9,561 script characters, and
+/// the WinRM call sends it as a base64 `-EncodedCommand`,
+/// 25,496 characters of command line (25,560 with the launcher
+/// allowance `encoded_command_len` counts). The Windows
+/// command-line ceiling is 32,767 characters for CreateProcess,
+/// but the path WinRM takes the command through trips over the
+/// much shorter 8,191-character cmd.exe limit in practice —
+/// 25,496 is past it three times over.
+fn ping_batch_script(ips: &[String], timeout_secs: u64, pool_size: usize) -> String {
     let list: Vec<String> = ips.iter().map(|ip| ps_quote(ip)).collect();
+    let pool = pool_size.clamp(1, 100);
     format!(
-        "# AD4-PING {marker}\n$ips=@({list}); $out=@(); foreach($ip in $ips){{ $alive = Test-Connection -ComputerName $ip -Count 1 -TimeoutSeconds {t} -Quiet -ErrorAction SilentlyContinue; if(-not $alive){{ $alive = Test-NetConnection -ComputerName $ip -Port 3389 -InformationLevel Quiet -ErrorAction SilentlyContinue }}; $out += @{{ip=$ip; alive=[bool]$alive}} }}; @{{ok=$true; results=$out}} | ConvertTo-Json -Compress -Depth 3",
+        "# AD4-PING {marker}\n$ips=@({list}); $t={t}; $pool=[runspacefactory]::CreateRunspacePool(1,{pool}); $pool.Open(); $pslist=@(); foreach($ip in $ips){{ $ps=[powershell]::Create(); $ps.RunspacePool=$pool; [void]$ps.AddScript({{ param($ip,$t) $alive=$false; try {{ $p=[System.Net.NetworkInformation.Ping]::new(); $r=$p.Send($ip,[int]($t*1000)); if($r.Status -eq 'Success'){{ $alive=$true }} }} catch {{ }}; if(-not $alive){{ try {{ $c=[System.Net.Sockets.TcpClient]::new(); $a=$c.ConnectAsync($ip,3389); if($a.Wait(2000)){{ $alive=$true }}; $c.Close() }} catch {{ }} }}; return @{{ip=$ip; alive=$alive}} }}).AddArgument($ip).AddArgument($t); $pslist+=@{{ps=$ps; h=$ps.BeginInvoke()}} }}; $out=@(); foreach($e in $pslist){{ $r=$e.ps.EndInvoke($e.h); if($r){{ $out+=$r }}; $e.ps.Dispose() }}; $pool.Close(); $pool.Dispose(); @{{ok=$true; results=$out}} | ConvertTo-Json -Compress -Depth 3",
         marker = ips.join(","),
         list = list.join(","),
         t = timeout_secs,
+        pool = pool,
     )
 }
 
-/// How many IPs go in ONE ping WinRM call (v0.0.33 — see
-/// `ping_batch_script`). 50 keeps the base64 `-EncodedCommand`
-/// command line at ~3,997 characters, well under the 8,191-char
-/// cmd.exe limit WinRM trips over; the old batches of ~100 were
-/// ~6,900 base64 (under, but with little headroom once the
-/// launcher prefix is added), and the unchunked 400-record call
-/// was 25,496 base64 (25,560 with the launcher allowance) — the
-/// reported failure.
-pub const PING_BATCH_SIZE: usize = 50;
+/// How many IPs go in ONE ping WinRM call (v0.0.34 — was 50 in
+/// v0.0.33). 25 keeps the runspace script's base64
+/// `-EncodedCommand` command line at ~4,700 characters, well
+/// under the 8,191-char cmd.exe limit, AND keeps the worst-case
+/// batch time inside its computed WinRM budget (see
+/// `ping_batch_worst_case_secs`): with the old 50, the default
+/// worst case was 3 waves × 4 s + 12 s = 24 s against a 25 s
+/// budget — one slow runspace from a kill. At 25 it is 2 waves
+/// × 4 s + 12 s = 20 s against 25 s.
+pub const PING_BATCH_SIZE: usize = 25;
+
+/// Seconds a TCP connect to RDP 3389 may take for one IP
+/// (v0.0.34 — the fallback probe for hosts ICMP misses). This
+/// is a hard `Task.Wait(2000)` inside the runspace, not a
+/// `Test-NetConnection` with no timeout: the old fallback had
+/// no bound of its own, so a dead host's RDP probe was
+/// unbounded-ish on top of the ICMP timeout.
+pub const PING_RDP_TIMEOUT_SECS: u64 = 2;
+
+/// Fixed overhead allowance inside a ping batch's WinRM budget
+/// (v0.0.34): runspace-pool setup, runspace starts, `EndInvoke`
+/// collection and `ConvertTo-Json` for the batch. Measured as
+/// "a few seconds" on a DC; 12 s is deliberately generous so a
+/// slow DC does not eat the waves' budget.
+pub const PING_OVERHEAD_SECS: u64 = 12;
+
+/// Worst-case wall time of ONE ping batch, in seconds
+/// (v0.0.34 — the arithmetic the v0.0.33 design never did):
+/// the runspaces run `pool_size` at a time, each runspace costs
+/// at most the per-IP ICMP timeout plus the RDP fallback
+/// timeout, and every IP is assumed dead (ICMP + RDP both run).
+/// `ceil(batch / pool)` waves × (t + 2) + overhead.
+pub fn ping_batch_worst_case_secs(batch_ips: usize, timeout_secs: u64, pool_size: usize) -> u64 {
+    let pool = pool_size.clamp(1, 100).max(1);
+    let waves = (batch_ips + pool - 1) / pool;
+    (waves as u64) * (timeout_secs + PING_RDP_TIMEOUT_SECS) + PING_OVERHEAD_SECS
+}
+
+/// The WinRM timeout one ping batch actually gets (v0.0.34):
+/// the worst case above, rounded up to the next 5 s, minimum
+/// 25 s — so the budget always follows the settings instead of
+/// the settings outgrowing a fixed budget. Defaults
+/// (25 IPs, t = 2, pool = 20): worst 20 s → 25 s. Worst the UI
+/// allows (25 IPs, t = 10, pool = 1): worst 312 s → 315 s.
+/// A batch that still exceeds this is killed by WinRM, and the
+/// step records a partial run and tells Lock to re-run for the
+/// remainder (see `ping_partial_failure_message`) — it never
+/// silently drops the batches that already finished.
+pub fn ping_winrm_timeout_secs(timeout_secs: u64, pool_size: usize) -> u64 {
+    let worst = ping_batch_worst_case_secs(PING_BATCH_SIZE, timeout_secs, pool_size);
+    ((worst + 4) / 5 * 5).max(25)
+}
 
 /// The command-line length a WinRM PowerShell call must stay
 /// under (v0.0.33): 8,191 characters — the cmd.exe limit. The
@@ -1122,17 +1357,89 @@ pub fn encoded_command_len(script: &str) -> usize {
     script.chars().count() * 2 * 4 / 3 + 64
 }
 
-/// One ping script per batch of `PING_BATCH_SIZE` IPs (v0.0.33).
-/// The step-1 job runs these one WinRM call at a time and
-/// aggregates the results — a 400-record ping is 8 calls, never
-/// one 25,496-character base64 command line.
-pub fn ping_batch_scripts(ips: &[String], timeout_secs: u64) -> Vec<String> {
-    ips.chunks(PING_BATCH_SIZE).map(|c| ping_batch_script(c, timeout_secs)).collect()
+/// One ping script per batch of `PING_BATCH_SIZE` distinct IPs
+/// (v0.0.34 — the input must already be de-duplicated by
+/// `distinct_ping_ips`; a batch is one WinRM call).
+pub fn ping_batch_scripts(ips: &[String], timeout_secs: u64, pool_size: usize) -> Vec<String> {
+    ips.chunks(PING_BATCH_SIZE).map(|c| ping_batch_script(c, timeout_secs, pool_size)).collect()
 }
 
+/// The distinct IPs to ping, first-seen order (v0.0.34): the
+/// ping set used to be one entry per A record, so an IP shared
+/// by several hostnames was pinged several times and inflated
+/// the batch count (Lock's 10 batches). One probe per IP; the
+/// caller maps the answer back onto every record sharing it.
+/// Empty/blank IPs are dropped — `Test-Connection ""` would
+/// fail and the record would be reported dead for having no
+/// address (v0.0.31 item 4b).
+pub fn distinct_ping_ips(records: &[&DnsA]) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out: Vec<String> = vec![];
+    for r in records {
+        let ip = r.ip.trim().to_string();
+        if ip.is_empty() || !seen.insert(ip.clone()) {
+            continue;
+        }
+        out.push(ip);
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// TIMEOUT AUDIT (v0.0.34) — every WinRM call the cleaner makes,
+// what bounds it, and whether the work can exceed it at Lock's
+// scale (~400 records, /24 scans). The test
+// `step_timeouts_audit_table` pins the values; the table here is
+// the human-readable copy — keep the two in sync.
+//
+//   step / call              timeout   bounds                              can it exceed at Lock's scale?  fix
+//   ───────────────────────  ────────  ──────────────────────────────────  ──────────────────────────────  ───
+//   fetch DNS A export       60 s      Get-DnsServerZone + per-zone        no: fixed script, record count   raised 15→60
+//                                       Get-DnsServerResourceRecord;        lives in the ANSWER, ~400
+//                                       answer size grows, script does not  records ≈ seconds on a DC
+//   fetch PTR export         60 s      same, reverse zones                 no (same)                       raised 15→60
+//   fetch reservations       60 s      per-scope Get-DhcpServerv4*         no (same)                       raised 15→60
+//   fetch leases             60 s      per-scope Get-DhcpServerv4Lease     no (same)                       raised 15→60
+//   step 1 ping batch        computed  ceil(B/pool)×(t+2)+12, rounded up   no BY CONSTRUCTION: the budget   parallel runspaces +
+//                            25–315 s  to 5 s, min 25 s (defaults 25 s)    is computed from the same       computed budget +
+//                                                                            numbers as the worst case       distinct IPs + 25/batch
+//   step 2 /24 scan chunk    30 s      spawn 254 Test-Connection -AsJob    no: Wait-Job 12 s + spawn/      raised 15→30
+//                                       + Wait-Job 12 s + Receive-Job       receive ≈ 20 s worst
+//   step 3 create (each)     15 s      ONE Add-DhcpServerv4Reservation     no: one cmdlet, one record —    unchanged (15 s)
+//                                       per call, one record's text         record count only adds CALLS
+//   step 3 failover          60 s      Invoke-DhcpServerv4Failover-        possibly: replication syncs     raised 15→60
+//                                       Replication (all scopes, once)      ALL scopes; unbounded by
+//                                                                           design, one call at the end
+//   steps 4–10 (read-only)   —         pure Rust over the fetched data;    no WinRM at all                 —
+//                                       no WinRM call
+//   test-connection          15 s      ONE (Get-DnsServerZone /            no: a single count query        unchanged (15 s)
+//                                       Get-DhcpServerv4Scope).Count
+//   RemoteShell execute /    15 s      ONE user-typed command/script       by design: the 15 s cap IS     unchanged — the cleaner
+//   run-group / run-script                                      the documented behaviour;      timeouts go through
+//                                       a long user command is killed       `run_winrm_with_timeout`,
+//                                       and told so, not silently extended  never `run_winrm`
+//   RemoteShell SSH/bash     15 s      session timeout + run_timed         same: documented cap            unchanged
+//   RemoteShell SSH connect  10 s      TcpStream::connect_timeout          no: connect only                unchanged
+//
+//   The disease, stated once: a timeout that is FIXED while the
+//   work it bounds GROWS with the record count will eventually
+//   kill a real run — the v0.0.33 ping (50 × (t + RDP) sequential
+//   against 15 s) and, in waiting, the /24 scan (254 hosts
+//   against 15 s) and the failover replication (all scopes
+//   against 15 s). Every fix is one of: parallelise so the work
+//   no longer grows with the count (ping), or raise the timeout
+//   to a value the bounded work cannot reach (fetch/scan/
+//   failover), with progress text so a long call never looks hung.
+pub const FETCH_WINRM_TIMEOUT_SECS: u64 = 60;
+pub const SCAN_WINRM_TIMEOUT_SECS: u64 = 30;
+pub const FAILOVER_WINRM_TIMEOUT_SECS: u64 = 60;
+
 /// Ping-sweep one /24 chunk from the DC. Test-Connection jobs run
-/// in parallel and are waited on for 12 s — inside the 15 s WinRM
-/// budget. Answers `{"ok":true,"live":["10.0.1.40",...]}`. This is
+/// in parallel and are waited on for 12 s — inside the 30 s WinRM
+/// budget (v0.0.34 — was 15 s, and 254 job spawns + a 12 s wait +
+/// Receive-Job could already eat most of that on a slow DC; the
+/// same fixed-timeout-grows-with-the-count disease as the ping).
+/// Answers `{"ok":true,"live":["10.0.1.40",...]}`. This is
 /// the AngryIP replacement: no third-party scanner, no choco
 /// install, nothing to install on the DC.
 fn scan_chunk_script(chunk: &str) -> String {
@@ -1393,13 +1700,30 @@ fn parse_ping_results_ctx(out: &(String, String, i32, String), ctx: &str) -> Res
     Ok(out)
 }
 
+/// `parse_scan_live` with the chunk context (v0.0.34): a scan
+/// failure names the /24 and what to do next, like the ping
+/// batch errors do. The context-free form is only used by the
+/// unit tests, which pass "".
+#[cfg(test)]
 fn parse_scan_live(out: &(String, String, i32, String)) -> Result<Vec<String>, String> {
+    parse_scan_live_ctx(out, "")
+}
+
+fn parse_scan_live_ctx(out: &(String, String, i32, String), ctx: &str) -> Result<Vec<String>, String> {
     let (stdout, stderr, rc, err) = out;
     if !err.is_empty() {
-        return Err(format!("scan fetch failed: {err}"));
+        return Err(if ctx.is_empty() {
+            format!("scan fetch failed: {err}")
+        } else {
+            format!("scan fetch failed ({ctx}): {err} — the other /24 chunks already scanned are kept in the job; re-run step 2 to scan the remaining chunks.")
+        });
     }
     if *rc != 0 {
-        return Err(format!("scan fetch failed (exit {rc}): {}", stderr.trim()));
+        return Err(if ctx.is_empty() {
+            format!("scan fetch failed (exit {rc}): {}", stderr.trim())
+        } else {
+            format!("scan fetch failed (exit {rc}) ({ctx}): {}", stderr.trim())
+        });
     }
     let v: Value = serde_json::from_str(stdout.trim())
         .map_err(|e| format!("scan fetch failed: answer was not JSON ({e})"))?;
@@ -1423,7 +1747,7 @@ async fn fetch_dns_dhcp(st: &AppState, site: &crate::model::DnsDhcpSite) -> Resu
     if !valid_hostname(&site.dns_server) || !valid_hostname(&site.dhcp_server) {
         return Err("the active site's DNS/DHCP server names are not valid hostnames — fix them in Settings first.".to_string());
     }
-    let dns_out = run_many(st, &site.dns_server, &[export_dns_a_script(site), export_ptr_script(site)]).await;
+    let dns_out = run_many_timeout(st, &site.dns_server, &[export_dns_a_script(site), export_ptr_script(site)], Duration::from_secs(FETCH_WINRM_TIMEOUT_SECS)).await;
     let (a_raw, dns_zones, missing_zones) =
         parse_export_with_zones::<DnsA>("DNS A records", "DNS A record", &["hostname", "ip", "zone"], &dns_out[0])?;
     // Dedup exact duplicates (v0.0.32 §1d): with zone1==zone2 in
@@ -1434,7 +1758,7 @@ async fn fetch_dns_dhcp(st: &AppState, site: &crate::model::DnsDhcpSite) -> Resu
     let a = pure::dedup_a(&a_raw);
     let (ptr, reverse_zones, _) =
         parse_export_with_zones::<PtrRec>("PTR records", "PTR record", &["ip", "ptr_hostname", "zone"], &dns_out[1])?;
-    let dhcp_out = run_many(st, &site.dhcp_server, &[export_reservations_script(site), export_leases_script(site)]).await;
+    let dhcp_out = run_many_timeout(st, &site.dhcp_server, &[export_reservations_script(site), export_leases_script(site)], Duration::from_secs(FETCH_WINRM_TIMEOUT_SECS)).await;
     let res = parse_export::<DhcpRes>("DHCP reservations", "DHCP reservation", &["ip", "hostname", "mac", "scope", "description"], &dhcp_out[0])?;
     let leases = parse_export::<DhcpLease>("DHCP leases", "DHCP lease", &["ip", "hostname", "mac", "state"], &dhcp_out[1])?;
     // Consistency check (not a filter): a PTR whose IP does not
@@ -1560,6 +1884,76 @@ fn job_is_cancelled(id: &str) -> bool {
     cancelled_set().lock().map(|s| s.contains(id)).unwrap_or(false)
 }
 
+// ---------------------------------------------------------------------------
+// Partial ping state (v0.0.34 — resume after a killed batch)
+// ---------------------------------------------------------------------------
+//
+// A step-1 batch that IS killed (WinRM timeout, DC hiccup) must
+// not lose the batches that already finished. The completed
+// batches' answers live here, keyed by site, in memory only:
+// the next step-1 run for the same site pings ONLY the IPs not
+// already checked and merges the saved answers in, then clears
+// the entry on success. If the server restarts, the entry is
+// gone and the next run simply re-checks everything — the
+// failure message says so honestly ("re-run step 1 … the
+// results are saved" only holds while the server is up; a
+// restart loses the in-memory save, and the re-run still
+// completes, just from scratch). No schema change: a run
+// record's counts already carry `checked` / `batches_done`, so
+// the partial run in history is the durable trace of what was
+// saved, even after a restart.
+#[derive(Clone, Default)]
+struct PartialPing {
+    /// IP -> alive, for every batch that completed.
+    checked: HashMap<String, bool>,
+    /// Records (not IPs — several records can share one IP)
+    /// covered by the checked IPs.
+    checked_records: usize,
+    /// Batches completed before the run that saved this partial
+    /// (so the next run's batch numbers continue the count).
+    batches_done: usize,
+}
+
+fn ping_partial_map() -> &'static Mutex<HashMap<String, PartialPing>> {
+    static PARTIAL: OnceLock<Mutex<HashMap<String, PartialPing>>> = OnceLock::new();
+    PARTIAL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn store_ping_partial(site_key: &str, partial: PartialPing) {
+    if let Ok(mut m) = ping_partial_map().lock() {
+        m.insert(site_key.to_string(), partial);
+    }
+}
+
+fn take_ping_partial(site_key: &str) -> Option<PartialPing> {
+    ping_partial_map().lock().ok().and_then(|mut m| m.remove(site_key))
+}
+
+#[cfg(test)]
+fn peek_ping_partial(site_key: &str) -> Option<PartialPing> {
+    ping_partial_map().lock().ok().and_then(|m| m.get(site_key).cloned())
+}
+
+/// The IPs still to ping given a saved partial (v0.0.34): the
+/// distinct IPs minus the ones already checked. A checked IP
+/// that is no longer in the current A set is simply ignored by
+/// the caller — the fetch is re-run first, so the set may have
+/// changed between runs.
+fn remaining_ping_ips(distinct: &[String], partial: &PartialPing) -> Vec<String> {
+    distinct.iter().filter(|ip| !partial.checked.contains_key(*ip)).cloned().collect()
+}
+
+/// The batch-failure message (v0.0.34): it names the batch, the
+/// counts on both sides of the failure, and exactly what to do
+/// next — re-run step 1 for the remainder, not from scratch.
+/// Pure, so the harness and the unit tests assert the same
+/// words the job shows.
+fn ping_partial_failure_message(ctx: &str, checked_records: usize, total_records: usize, remaining_ips: usize, run_id: &str) -> String {
+    format!(
+        "Step 1 ping stopped at {ctx} — {checked_records} of {total_records} records were already checked and their results are saved (partial run {run_id}). Re-run step 1 to ping only the remaining {remaining_ips} IPs; nothing already checked will be pinged again. If the server was restarted since, the saved results are gone and the re-run checks everything from scratch."
+    )
+}
+
 fn finding_for(hostname: &str, ip: &str, zone: &str, detail: &str) -> DnsDhcpFinding {
     DnsDhcpFinding {
         hostname: hostname.to_string(),
@@ -1574,7 +1968,27 @@ fn finding_for(hostname: &str, ip: &str, zone: &str, detail: &str) -> DnsDhcpFin
     }
 }
 
-/// Record one finished run (who, when, step, counts, failures) in
+/// Findings for the records whose IP has been checked and did
+/// NOT answer (v0.0.34 — the single place step 1 turns an
+/// `alive` map into findings, used for the finished run, the
+/// partial run after a killed batch, and a cancelled run).
+/// Only records whose IP is IN the map count: an IP with no
+/// answer yet (a batch not run) is unchecked, not dead.
+fn findings_for_checked(pingable: &[&DnsA], alive: &HashMap<String, bool>) -> Vec<DnsDhcpFinding> {
+    let mut dead: Vec<DnsDhcpFinding> = vec![];
+    for rec in pingable {
+        match alive.get(rec.ip.trim()) {
+            Some(false) => dead.push(finding_for(
+                &pure::display_fqdn(&rec.hostname, &rec.zone),
+                &rec.ip,
+                &rec.zone,
+                &format!("DNS A record {} ({}) did not answer ICMP or RDP 3389", pure::display_fqdn(&rec.hostname, &rec.zone), rec.ip),
+            )),
+            _ => continue,
+        }
+    }
+    dead
+}
 /// admindash4.json (`dns_dhcp.runs`, cap 50, newest first) AND a
 /// server log line. Passwords are never in a run record.
 fn record_run(st: &AppState, run: DnsDhcpRun) -> String {
@@ -1703,31 +2117,57 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
     tracing::debug!("[cleaner] job {job_id} step {step} zones={:?} reverse_zones={:?} missing_zones={:?}", fetched.dns_zones, fetched.reverse_zones, fetched.missing_zones);
     let _ = username;
     if step == 1 || step == 0 {
-        // Step 1: ping every A record in batches of
-        // PING_BATCH_SIZE (v0.0.33 — was ~100, and before the
-        // batching the whole estate went in ONE script: with
-        // ~400 records that command line is too long, see
-        // `ping_batch_script`). One WinRM call per batch, results
+        // Step 1 (v0.0.34): ping each DISTINCT IP once, in
+        // batches of PING_BATCH_SIZE — see `ping_batch_script`
+        // for why the old sequential script could never fit the
+        // 15 s WinRM kill, and for the worst-case arithmetic.
+        // One parallel runspace-pool WinRM call per batch, results
         // aggregated; the job's progress_detail names the batch
-        // ("ping batch 3 of 8 · 150/400 records") so a big ping
-        // does not look hung, and a failed batch names itself in
-        // the error instead of just "exit 1".
+        // ("ping batch 3 of 16 · 150/400 records") so a big ping
+        // does not look hung. A record is dead when its IP did
+        // not answer ICMP or RDP 3389; several records sharing
+        // one IP each get their own finding (different DNS names
+        // for the same dead host).
         let pingable: Vec<&DnsA> =
             fetched.a.iter().filter(|r| !r.ip.trim().is_empty()).collect();
         let total = fetched.a.len();
-        // The scripts are built chunked (v0.0.33 — see
-        // `ping_batch_scripts`): one script per batch, never one
-        // script for the whole estate.
-        let all_ips: Vec<String> = pingable.iter().map(|r| r.ip.clone()).collect();
-        let scripts = ping_batch_scripts(&all_ips, cfg.ping_timeout_secs);
-        let n_batches = scripts.len();
+        let distinct = distinct_ping_ips(&pingable);
+        // Records per IP, for progress (counted in records, not
+        // IPs — the job total is the record count) and findings.
+        let mut by_ip: HashMap<String, Vec<&DnsA>> = HashMap::new();
+        for rec in &pingable {
+            by_ip.entry(rec.ip.trim().to_string()).or_default().push(rec);
+        }
+        // Resume (v0.0.34): a previous run killed mid-ping left
+        // its finished batches saved under this site — ping only
+        // the remainder and merge the saved answers in.
+        let resumed = take_ping_partial(&site_key).unwrap_or_default();
+        let mut alive: HashMap<String, bool> = resumed.checked.clone();
+        let to_ping = remaining_ping_ips(&distinct, &resumed);
+        let mut done = pingable.iter().filter(|r| resumed.checked.contains_key(r.ip.trim())).count();
+        let scripts = ping_batch_scripts(&to_ping, cfg.ping_timeout_secs, cfg.ping_concurrency);
+        let n_total_batches = distinct.len().div_ceil(PING_BATCH_SIZE);
+        let batches_done_before = resumed.batches_done.min(n_total_batches);
+        let ping_timeout = Duration::from_secs(ping_winrm_timeout_secs(cfg.ping_timeout_secs, cfg.ping_concurrency));
         update_job(&job_id, |j| {
             j.total = if step == 0 { j.total + total } else { total };
+            j.progress = done;
+            if done > 0 {
+                j.progress_detail = format!("resumed: {done}/{total} records already checked · pinging the remaining {} IPs", to_ping.len());
+            }
         });
-        let mut dead: Vec<DnsDhcpFinding> = vec![];
-        let mut done = 0usize;
+        let mut completed_batches = 0usize;
+        let mut failed: Option<(String, String)> = None;
         for (batch_i, script) in scripts.iter().enumerate() {
             if job_is_cancelled(&job_id) {
+                // A cancel keeps what finished, like a failure
+                // does — the next run resumes from the saved
+                // batches instead of starting over.
+                store_ping_partial(&site_key, PartialPing {
+                    checked: alive.clone(),
+                    checked_records: done,
+                    batches_done: batches_done_before + completed_batches,
+                });
                 update_job(&job_id, |j| {
                     j.status = "cancelled".to_string();
                     j.elapsed_secs = started.elapsed().as_secs();
@@ -1740,14 +2180,13 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
             // a host (v0.0.31 item 4b — the audit). They are
             // filtered out of `pingable` above, so this chunk is
             // all real IPs.
-            let chunk = &pingable[batch_i * PING_BATCH_SIZE..((batch_i + 1) * PING_BATCH_SIZE).min(pingable.len())];
-            let ips: Vec<String> = chunk.iter().map(|r| r.ip.clone()).collect();
-            let ctx = format!("step 1 ping batch {} of {} ({} IPs)", batch_i + 1, n_batches, ips.len());
+            let chunk = &to_ping[batch_i * PING_BATCH_SIZE..((batch_i + 1) * PING_BATCH_SIZE).min(to_ping.len())];
+            let ctx = format!("step 1 ping batch {} of {} ({} IPs)", batches_done_before + batch_i + 1, n_total_batches, chunk.len());
             // Fail-closed length guard (v0.0.33): a batch script
             // that would be too long is never sent — the job
             // fails with a plain-words error naming the batch,
             // instead of the server answering "The command line
-            // is too long." With 50 IPs per batch this can never
+            // is too long." With 25 IPs per batch this can never
             // trigger; it is here so a future batch-size change
             // fails loudly in the job instead of silently on the
             // wire.
@@ -1758,36 +2197,49 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
             update_job(&job_id, |j| {
                 j.progress_detail = format!("{ctx} · {done}/{total} records");
             });
-            match parse_ping_results_ctx(&run_script(&st, &site.dns_server, script).await, &ctx) {
+            match parse_ping_results_ctx(&run_script_timeout(&st, &site.dns_server, script, ping_timeout).await, &ctx) {
                 Ok(results) => {
-                    let alive: HashMap<String, bool> = results.into_iter().collect();
-                    for rec in chunk.iter() {
-                        if alive.get(&rec.ip).copied().unwrap_or(false) {
-                            continue;
-                        }
-                        dead.push(finding_for(
-                            &pure::display_fqdn(&rec.hostname, &rec.zone),
-                            &rec.ip,
-                            &rec.zone,
-                            &format!("DNS A record {} ({}) did not answer ICMP or RDP 3389", pure::display_fqdn(&rec.hostname, &rec.zone), rec.ip),
-                        ));
+                    for (ip, is_alive) in results {
+                        alive.insert(ip, is_alive);
                     }
                 }
                 Err(e) => {
-                    fail(&job_id, e);
-                    return;
+                    failed = Some((ctx, e));
+                    break;
                 }
             }
-            done += chunk.len();
+            done += chunk.iter().map(|ip| by_ip.get(ip).map(|v| v.len()).unwrap_or(0)).sum::<usize>();
+            completed_batches += 1;
             let elapsed = started.elapsed().as_secs();
             update_job(&job_id, |j| {
-                j.progress += chunk.len();
-                j.progress_detail = format!("ping batch {} of {} done · {done}/{total} records", batch_i + 1, n_batches, done = done, total = total);
+                j.progress = done;
+                j.progress_detail = format!("ping batch {} of {} done · {done}/{total} records", batches_done_before + batch_i + 1, n_total_batches, done = done, total = total);
                 j.elapsed_secs = elapsed;
             });
         }
+        if let Some((ctx, e)) = failed {
+            // The batch was killed — but the batches that
+            // finished are NOT lost: save them, record a
+            // "partial" run so the history shows what was
+            // checked, and fail the job with the resume
+            // instructions (batch, counts, next step).
+            let remaining = remaining_ping_ips(&distinct, &PartialPing { checked: alive.clone(), ..Default::default() });
+            store_ping_partial(&site_key, PartialPing {
+                checked: alive.clone(),
+                checked_records: done,
+                batches_done: batches_done_before + completed_batches,
+            });
+            let dead_now = findings_for_checked(&pingable, &alive);
+            let run = new_run(1, &site_key, &started);
+            let counts = json!({"checked": done, "dead": dead_now.len(), "batches_done": batches_done_before + completed_batches, "batches_total": n_total_batches, "failed_batch": ctx});
+            let run = finish_run(run, "partial", dead_now, counts);
+            let run_id = record_run(&st, run);
+            fail(&job_id, format!("{e} — {}", ping_partial_failure_message(&ctx, done, total, remaining.len(), &run_id)));
+            return;
+        }
+        let dead = findings_for_checked(&pingable, &alive);
         let run = new_run(1, &site_key, &started);
-        let counts = json!({"checked": total, "dead": dead.len()});
+        let counts = json!({"checked": total, "dead": dead.len(), "distinct_ips": distinct.len(), "resumed_records": resumed.checked_records});
         let run = finish_run(run, "done", dead.clone(), counts);
         let run_id = record_run(&st, run);
         update_job(&job_id, |j| {
@@ -1824,7 +2276,8 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
                 });
                 return;
             }
-            match parse_scan_live(&run_script(&st, &site.dns_server, &scan_chunk_script(chunk)).await) {
+            let scan_ctx = format!("step 2 scan {chunk}");
+            match parse_scan_live_ctx(&run_script_timeout(&st, &site.dns_server, &scan_chunk_script(chunk), Duration::from_secs(SCAN_WINRM_TIMEOUT_SECS)).await, &scan_ctx) {
                 Ok(live) => {
                     for ip in live {
                         if a_ips.contains(&ip) || site.excluded_prefixes.iter().any(|p| ip.starts_with(p.as_str())) {
@@ -2077,7 +2530,7 @@ async fn fetch_baseline(State(st): State<AppState>, v: Viewer, Json(req): Json<F
     let site = cfg.active_site_cfg();
     let at = now_iso();
     if kind == "dns" {
-        let out = run_many(&st, &site.dns_server, &[export_dns_a_script(&site), export_ptr_script(&site)]).await;
+        let out = run_many_timeout(&st, &site.dns_server, &[export_dns_a_script(&site), export_ptr_script(&site)], Duration::from_secs(FETCH_WINRM_TIMEOUT_SECS)).await;
         let (a_raw, dns_zones, missing_zones) =
             parse_export_with_zones::<DnsA>("DNS A records", "DNS A record", &["hostname", "ip", "zone"], &out[0]).map_err(AppError::bad)?;
         let a = pure::dedup_a(&a_raw);
@@ -2110,7 +2563,7 @@ async fn fetch_baseline(State(st): State<AppState>, v: Viewer, Json(req): Json<F
             "ptr_by_zone": ptr_by_zone.iter().map(|(z, n)| json!({"zone": z, "count": n})).collect::<Vec<_>>(),
             "warning": warning})))
     } else {
-        let out = run_many(&st, &site.dhcp_server, &[export_reservations_script(&site), export_leases_script(&site)]).await;
+        let out = run_many_timeout(&st, &site.dhcp_server, &[export_reservations_script(&site), export_leases_script(&site)], Duration::from_secs(FETCH_WINRM_TIMEOUT_SECS)).await;
         let res = parse_export::<DhcpRes>("DHCP reservations", "DHCP reservation", &["ip", "hostname", "mac", "scope", "description"], &out[0]).map_err(AppError::bad)?;
         let leases = parse_export::<DhcpLease>("DHCP leases", "DHCP lease", &["ip", "hostname", "mac", "state"], &out[1]).map_err(AppError::bad)?;
         let (n_res, n_leases) = (res.len(), leases.len());
@@ -2312,7 +2765,8 @@ async fn download_excel(State(st): State<AppState>, v: Viewer) -> Result<Respons
 }
 
 // ---------------------------------------------------------------------------
-// Suggestions workbook (v0.0.33): GET /dns-dhcp-cleaner/api/suggestions
+// Suggestions workbook (v0.0.33, restyled v0.0.34): GET
+// /dns-dhcp-cleaner/api/suggestions
 //
 // A SECOND spreadsheet, separate from the backup export: the
 // recommendations for each step, as the admin's working list.
@@ -2320,12 +2774,10 @@ async fn download_excel(State(st): State<AppState>, v: Viewer) -> Result<Respons
 // the four-rule summary comment at the bottom of the script —
 // dns-without-reservation → stub; dhcp-without-dns → ping it,
 // delete the reservation if dead, ask a human if alive):
-//   * a Summary sheet — every recommendation, one row each:
-//     Step, Step name, Hostname, IP, MAC, Zone, Scope, Reason,
-//     Suggested action, Reviewed.
+//   * a Summary sheet — every recommendation, one row each,
+//     with Step + Step name up front;
 //   * one sheet per step that produced findings (plus the step-3
-//     dry-run plan, when one exists): Hostname, IP, MAC, Zone,
-//     Scope, Reason, Suggested action, Reviewed.
+//     dry-run plan, when one exists).
 // The rows come from `pure::collect_suggestions` — the latest
 // finished run per step, derived at request time from the stored
 // run records (findings + the step-3 dry-run plan). NO schema
@@ -2337,10 +2789,61 @@ async fn download_excel(State(st): State<AppState>, v: Viewer) -> Result<Respons
 // suggested actions are `pure::suggested_action` (delete / fix /
 // create stub / review manually — steps 1 and 6 stay "review
 // manually" on purpose, never a blind delete).
+//
+// v0.0.34 WORKBOOK DESIGN (the "real working list" redesign):
+// Every row carries the FULL record context, top to bottom, so
+// the admin opens the Windows DNS or DHCP GUI and works down
+// the sheet without going back to the web page — and every row
+// is findable by Ctrl-F on hostname, IP or MAC in Excel AND in
+// the Windows GUI (hostname, IP and MAC are their own columns,
+// and the Current-value / Fix-value cells repeat them):
+//   Hostname | IP address | MAC address | Record type | Zone
+//   (DNS) | Scope (DHCP) | Current value | What is wrong |
+//   Suggested action | Value to create / fix | Reviewed
+// (Summary adds Step + Step name up front.) Record type says
+// which GUI to open; Current value is what the record says
+// right now; Value to create / fix is the exact value to type
+// (the step-3 stub MAC, the correct IP / PTR target) or the
+// exact record to delete. Styling: dark-blue bold headers,
+// frozen header row + autofilter on every sheet, alternating
+// row shading (light grey on odd data rows), sensible column
+// widths, and a COLOURED action cell by kind — red = delete
+// (0xFFC7CE fill, dark-red text), green = create (0xC6EFCE /
+// 0x006100), blue = fix (0xBDD7EE / 0x1F3864), amber = review
+// manually (0xFFEB9C / 0x9C6500) — classified by
+// `pure::suggestion_action_kind`, which splits step 9 on the
+// reason exactly like `suggested_action` does, so the colour
+// and the words can never disagree. A Reviewed "yes" is bold
+// green; "no" is plain. The action colour wins over the row
+// banding (a coloured action cell is the thing to see).
 fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<Vec<u8>, anyhow::Error> {
     use rust_xlsxwriter::{Format, Workbook};
     let mut wb = Workbook::new();
-    let head = Format::new().set_bold().set_background_color(0xD9E2F3u32);
+    // Header: white bold text on dark blue — readable in both
+    // Excel themes, and distinct from the backup export's pale
+    // blue (this is the working list, not the backup).
+    let head = Format::new().set_bold().set_font_color(0xFFFFFFu32).set_background_color(0x2F5496u32);
+    // Alternating row shading (odd data rows only).
+    let band = Format::new().set_background_color(0xF2F2F2u32);
+    // Action-cell colours by kind (see the design note above).
+    let action_fmt = |kind: &str| -> Format {
+        match kind {
+            "delete" => Format::new().set_bold().set_font_color(0x9C0006u32).set_background_color(0xFFC7CEu32),
+            "create" => Format::new().set_bold().set_font_color(0x006100u32).set_background_color(0xC6EFCEu32),
+            "fix" => Format::new().set_bold().set_font_color(0x1F3864u32).set_background_color(0xBDD7EEu32),
+            _ => Format::new().set_bold().set_font_color(0x9C6500u32).set_background_color(0xFFEB9Cu32),
+        }
+    };
+    let reviewed_yes = Format::new().set_bold().set_font_color(0x006100u32).set_background_color(0xC6EFCEu32);
+    // The per-step columns (Summary prepends Step + Step name).
+    const STEP_HEADERS: &[&str] = &[
+        "Hostname", "IP address", "MAC address", "Record type", "Zone (DNS)", "Scope (DHCP)",
+        "Current value", "What is wrong", "Suggested action", "Value to create / fix", "Reviewed",
+    ];
+    const STEP_WIDTHS: &[f64] = &[32.0, 18.0, 20.0, 26.0, 28.0, 14.0, 60.0, 72.0, 52.0, 72.0, 10.0];
+    // Column indexes inside a per-step sheet (Summary is +2).
+    const ACTION_COL: u16 = 8;
+    const REVIEWED_COL: u16 = 10;
     let sheet = |wb: &mut Workbook, name: &str, headers: &[&str], widths: &[f64]| -> Result<(), anyhow::Error> {
         let ws = wb.add_worksheet();
         ws.set_name(name).map_err(anyhow::Error::from)?;
@@ -2351,43 +2854,53 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
         ws.set_freeze_panes(1, 0).map_err(anyhow::Error::from)?;
         Ok(())
     };
-    let write_finding = |wb: &mut Workbook, name: &str, row: u32, r: &SuggestionRow| -> Result<(), anyhow::Error> {
+    // Write one finding's cells starting at `offset` (0 on a
+    // per-step sheet, 2 on Summary after Step + Step name). The
+    // row band shades every cell except the action cell (whose
+    // kind colour wins) and a Reviewed "yes" (bold green).
+    let write_finding = |wb: &mut Workbook, name: &str, row: u32, r: &SuggestionRow, offset: u16| -> Result<(), anyhow::Error> {
         let ws = wb.worksheet_from_name(name).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 0, &r.hostname).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 1, &r.ip).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 2, &r.mac).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 3, &r.zone).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 4, &r.scope).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 5, &r.reason).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 6, &r.action).map_err(anyhow::Error::from)?;
-        ws.write_string(row, 7, if r.reviewed { "yes" } else { "no" }).map_err(anyhow::Error::from)?;
+        let banded = row % 2 == 0; // data row 1, 3, 5… (row 0 is the header)
+        let vals: [&str; 11] = [
+            &r.hostname, &r.ip, &r.mac, &r.record_type, &r.zone, &r.scope,
+            &r.current_value, &r.reason, &r.action, &r.fix_value,
+            if r.reviewed { "yes" } else { "no" },
+        ];
+        for (i, v) in vals.iter().enumerate() {
+            let col = offset + i as u16;
+            let fmt = if i as u16 == ACTION_COL {
+                action_fmt(pure::suggestion_action_kind(r.step, &r.reason))
+            } else if i as u16 == REVIEWED_COL && r.reviewed {
+                reviewed_yes.clone()
+            } else if banded {
+                band.clone()
+            } else {
+                Format::new()
+            };
+            ws.write_string_with_format(row, col, *v, &fmt).map_err(anyhow::Error::from)?;
+        }
         Ok(())
     };
     // Summary — every recommendation, one row each. Its columns
-    // are the per-step columns plus Step + Step name up front, so
-    // the rows are written with a +2 offset (not the shared
-    // `write_finding`, which starts at column 0).
-    sheet(
-        &mut wb,
-        "Summary",
-        &["Step", "Step name", "Hostname", "IP", "MAC", "Zone", "Scope", "Reason", "Suggested action", "Reviewed"],
-        &[8.0, 34.0, 32.0, 18.0, 20.0, 28.0, 14.0, 72.0, 52.0, 10.0],
-    )?;
+    // are the per-step columns plus Step + Step name up front.
+    let mut summary_headers: Vec<&str> = vec!["Step", "Step name"];
+    summary_headers.extend_from_slice(STEP_HEADERS);
+    let mut summary_widths: Vec<f64> = vec![8.0, 34.0];
+    summary_widths.extend_from_slice(STEP_WIDTHS);
+    sheet(&mut wb, "Summary", &summary_headers, &summary_widths)?;
     {
         let ws = wb.worksheet_from_name("Summary").map_err(anyhow::Error::from)?;
         for (i, r) in rows.iter().enumerate() {
             let row = (i + 1) as u32;
-            ws.write_number(row, 0, r.step as f64).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 1, &r.step_name).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 2, &r.hostname).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 3, &r.ip).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 4, &r.mac).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 5, &r.zone).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 6, &r.scope).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 7, &r.reason).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 8, &r.action).map_err(anyhow::Error::from)?;
-            ws.write_string(row, 9, if r.reviewed { "yes" } else { "no" }).map_err(anyhow::Error::from)?;
+            let fmt = if row % 2 == 0 { band.clone() } else { Format::new() };
+            ws.write_number_with_format(row, 0, r.step as f64, &fmt).map_err(anyhow::Error::from)?;
+            ws.write_string_with_format(row, 1, &r.step_name, &fmt).map_err(anyhow::Error::from)?;
         }
+        for (i, r) in rows.iter().enumerate() {
+            write_finding(&mut wb, "Summary", (i + 1) as u32, r, 2)?;
+        }
+        let ws = wb.worksheet_from_name("Summary").map_err(anyhow::Error::from)?;
+        ws.autofilter(0, 0, rows.len() as u32, 12).map_err(anyhow::Error::from)?;
     }
     // One sheet per step that produced findings (in step order).
     let mut steps: Vec<u8> = rows.iter().map(|r| r.step).collect();
@@ -2395,16 +2908,13 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
     steps.dedup();
     for step in steps {
         let name = pure::suggestion_sheet_name(step);
-        sheet(
-            &mut wb,
-            name,
-            &["Hostname", "IP", "MAC", "Zone", "Scope", "Reason", "Suggested action", "Reviewed"],
-            &[32.0, 18.0, 20.0, 28.0, 14.0, 72.0, 52.0, 10.0],
-        )?;
+        sheet(&mut wb, name, STEP_HEADERS, STEP_WIDTHS)?;
         let step_rows: Vec<&SuggestionRow> = rows.iter().filter(|r| r.step == step).collect();
         for (i, r) in step_rows.iter().enumerate() {
-            write_finding(&mut wb, name, (i + 1) as u32, r)?;
+            write_finding(&mut wb, name, (i + 1) as u32, r, 0)?;
         }
+        let ws = wb.worksheet_from_name(name).map_err(anyhow::Error::from)?;
+        ws.autofilter(0, 0, step_rows.len() as u32, 10).map_err(anyhow::Error::from)?;
     }
     Ok(wb.save_to_buffer().map_err(anyhow::Error::from)?)
 }
@@ -2672,7 +3182,7 @@ async fn step3_execute(State(st): State<AppState>, v: Viewer, Json(req): Json<St
     }
     // Every planned item applied — replicate ONCE, at the end.
     let target = failover_target_for(&cfg, &site);
-    let fout = run_script(&st, &site.dhcp_server, &failover_script(&site.dhcp_server)).await;
+    let fout = run_script_timeout(&st, &site.dhcp_server, &failover_script(&site.dhcp_server), Duration::from_secs(FAILOVER_WINRM_TIMEOUT_SECS)).await;
     if !fout.3.is_empty() || fout.2 != 0 {
         run.status = "failed".to_string();
         run.error = format!("All {} reservations were created, but the failover replication to {target} failed: {}", planned.len(), if fout.3.is_empty() { fout.1.trim().to_string() } else { fout.3.clone() });
@@ -2825,6 +3335,19 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                         a href="#ddc-steps" data-manage-nav="ddc-steps" { "Steps" }
                         a href="#ddc-history-panel" data-manage-nav="ddc-history-panel" { "Run history" }
                         a href="#ddc-settings-panel" data-manage-nav="ddc-settings-panel" { "Settings" }
+                        // v0.0.34 — the two Excel phases live in the
+                        // floating nav too, so the backup /
+                        // recommendations are one click away from
+                        // anywhere on the page (same ids as the
+                        // body buttons, with a -nav- infix — the
+                        // scroll-spy only tracks a[data-manage-nav],
+                        // so these buttons are invisible to it).
+                        // Phase 1 mirrors the body button's
+                        // attention highlight; Phase 2 mirrors its
+                        // disabled state + covered steps (title).
+                        span.ddc-nav-sep aria-hidden="true" { "|" }
+                        button.btn.small #ddc-nav-excel-download type="button" { "Phase 1 · Excel backup" }
+                        button.btn.small #ddc-nav-suggestions-download type="button" disabled { "Phase 2 · Recommendations" }
                     }
                     // Step 0 — Connect (v0.0.29): the required fields
                     // FIRST, before any step. The form is rendered by
@@ -2887,7 +3410,15 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                             }
                         }
                         div.actions {
-                            button.btn #ddc-excel-download type="button" { "Download Excel backup (.xlsx)" }
+                            // v0.0.34 — Phase 1: the backup, BEFORE
+                            // anything runs. The label says so, so
+                            // the two Excel buttons cannot be mixed
+                            // up; the attention highlight (see
+                            // refreshExcelHighlight in dnsdhcp.ts)
+                            // still pulses it once tests pass + the
+                            // settings are saved + the baseline is
+                            // fetched, and stops once downloaded.
+                            button.btn #ddc-excel-download type="button" { "Phase 1: Before starting — Download Excel backup (.xlsx)" }
                             // v0.0.33 — the attention badge: shown
                             // (with the button's pulsing highlight)
                             // once both test connections have passed
@@ -2905,18 +3436,20 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                                 }
                             }
                         }
-                        // v0.0.33 — the suggestions download: a
-                        // second spreadsheet (one sheet per step
-                        // with findings + a Summary of every
-                        // recommendation), derived from the run
-                        // history. Hidden until a run has finished
-                        // with findings — the button's status line
-                        // says the rule, so its absence is never a
-                        // mystery.
+                        // v0.0.34 — Phase 2: the recommendations,
+                        // AFTER running. DISABLED (not hidden) until
+                        // at least one step has run — a disabled
+                        // button with its reason next to it is
+                        // clearer than a button that appears from
+                        // nowhere. The file reflects exactly the
+                        // steps that have run in the current run
+                        // (re-running a step regenerates it), and
+                        // the status line names the covered steps,
+                        // e.g. "Covers steps 1, 2, 4".
                         div.actions {
-                            button.btn #ddc-suggestions-download type="button" hidden { "Download Suggestions (.xlsx)" }
+                            button.btn #ddc-suggestions-download type="button" disabled { "Phase 2: After running — Download DNS/DHCP Recommendations (.xlsx)" }
                             span.ddc-fetch-status id="ddc-suggestions-status" {
-                                "Appears after a run finishes with findings — run a step (or Run all) first."
+                                "Disabled until at least one step has run — run a step (or Run all) first."
                             }
                         }
                     }
@@ -3015,8 +3548,21 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                                     }
                                     h3 { "DNS PTR repair (a PTR record that will not delete)" }
                                     div.banner.error {
-                                        strong { "TAKE A VMWARE SNAPSHOT OF ALL DOMAIN CONTROLLERS FIRST. " }
-                                        "This edits the directory directly — there is no undo without the snapshot."
+                                        // v0.0.34 — the old text named
+                                        // one hypervisor's snapshot as
+                                        // the only option, but the
+                                        // homelab also runs on Proxmox
+                                        // and an old physical Dell
+                                        // server, which have no such
+                                        // snapshot. The safety meaning
+                                        // is unchanged (no undo without
+                                        // the backup/snapshot) — only
+                                        // the platform assumption is
+                                        // gone: take a BACKUP, and a
+                                        // snapshot where the platform
+                                        // has one.
+                                        strong { "TAKE A BACKUP OF ALL DOMAIN CONTROLLERS FIRST — a snapshot where your platform has one (a VMware snapshot, a Proxmox snapshot, or a full backup on a physical server). " }
+                                        "This edits the directory directly — there is no undo without that backup/snapshot."
                                     }
                                     ol {
                                         li { "RDP into a domain controller and open ADSI Edit." }
@@ -3135,7 +3681,7 @@ mod tests {
     #[test]
     fn fake_ping_marks_only_host_c_dead_and_scan_finds_live_no_dns() {
         let ips: Vec<String> = fake_dns_a().iter().map(|r| r.ip.clone()).collect();
-        let out = parse_ping_results(&fake_winrm(&ping_batch_script(&ips, 2))).unwrap();
+        let out = parse_ping_results(&fake_winrm(&ping_batch_script(&ips, 2, 20))).unwrap();
         let dead: Vec<&String> = out.iter().filter(|(_, alive)| !alive).map(|(ip, _)| ip).collect();
         assert_eq!(dead, vec!["10.0.1.12"], "only host-c is dead in the fake dataset");
         let live = parse_scan_live(&fake_winrm(&scan_chunk_script("10.0.1.0/24"))).unwrap();
@@ -3414,10 +3960,11 @@ mod tests {
         };
         let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
         // The seed ships the AD service account EMPTY and the
-        // cleaner on the AD account by default — the saved
-        // credentials resolve to nothing (Lock's starting point).
+        // cleaner on its OWN credentials by default (v0.0.35:
+        // the AD account is opt-in) — the saved credentials
+        // resolve to nothing (Lock's starting point).
         let saved = resolve_creds(&st);
-        assert_eq!(saved.source, "saved AD service account");
+        assert_eq!(saved.source, "saved override");
         assert!(saved.missing_error().is_some(), "saved creds are empty in the seed");
         // The DRAFT values from the Step 0 form resolve instead —
         // this is what the Test button now sends.
@@ -3809,11 +4356,12 @@ mod tests {
 
     #[test]
     fn ping_400_records_unchunked_is_too_long_and_chunked_is_not() {
-        // THE REPRODUCTION (Lock's exact error): one script for
-        // 400 IPs carries every IP twice (the $ips list AND the
-        // # AD4-PING marker) — 9,561 script characters, 25,496 as
-        // the base64 -EncodedCommand WinRM actually sends. That
-        // is past the 8,191-char cmd.exe limit WinRM trips over
+        // THE REPRODUCTION (Lock's exact error, v0.0.33): one
+        // script for 400 IPs carries every IP twice (the $ips
+        // list AND the # AD4-PING marker) — the old sequential
+        // script was 9,561 script characters, 25,496 as the
+        // base64 -EncodedCommand WinRM actually sends. That is
+        // past the 8,191-char cmd.exe limit WinRM trips over
         // (and the error is exactly "The command line is too
         // long"), even though it is still under the 32,767-char
         // CreateProcess ceiling — which is why "but it's under
@@ -3824,7 +4372,7 @@ mod tests {
                 format!("10.0.{third}.{last}")
             })
             .collect();
-        let one = ping_batch_script(&ips, 2);
+        let one = ping_batch_script(&ips, 2, 20);
         assert_eq!(ips.len(), 400);
         assert!(one.len() > MAX_COMMAND_CHARS, "the unchunked script itself is already {} chars", one.len());
         assert!(
@@ -3833,13 +4381,14 @@ mod tests {
             encoded_command_len(&one),
             MAX_COMMAND_CHARS
         );
-        // The fix: 8 batches of 50, every one under the limit
-        // with room to spare, and the same IPs in the same order.
-        let batches = ping_batch_scripts(&ips, 2);
-        assert_eq!(batches.len(), 8, "400 records / 50 per batch");
+        // The fix (v0.0.34: 16 batches of 25 distinct IPs),
+        // every one under the limit with room to spare, and the
+        // same IPs in the same order.
+        let batches = ping_batch_scripts(&ips, 2, 20);
+        assert_eq!(batches.len(), 16, "400 records / 25 per batch");
         assert!(batches.iter().all(|b| encoded_command_len(b) <= MAX_COMMAND_CHARS));
         let biggest = batches.iter().map(|b| encoded_command_len(b)).max().unwrap_or(0);
-        assert!(biggest < 5000, "biggest chunked command line is {biggest} chars");
+        assert!(biggest < 6000, "biggest chunked command line is {biggest} chars");
         // Every batch parses through the fake executor and the
         // results aggregate to the same answer as one call would
         // have: only 10.0.1.12 dead.
@@ -3855,9 +4404,9 @@ mod tests {
     #[test]
     fn ping_batch_error_names_the_batch_and_count() {
         let bad = (String::new(), String::new(), -1, "The command line is too long.".to_string());
-        let err = parse_ping_results_ctx(&bad, "step 1 ping batch 3 of 8 (50 IPs)").unwrap_err();
-        assert!(err.contains("batch 3 of 8"), "got: {err}");
-        assert!(err.contains("50 IPs"), "got: {err}");
+        let err = parse_ping_results_ctx(&bad, "step 1 ping batch 3 of 16 (25 IPs)").unwrap_err();
+        assert!(err.contains("batch 3 of 16"), "got: {err}");
+        assert!(err.contains("25 IPs"), "got: {err}");
         assert!(err.contains("The command line is too long"), "got: {err}");
     }
 
@@ -3892,9 +4441,10 @@ mod tests {
             result: String::new(),
         };
         cases.push(("create one reservation (one record)", create_reservation_script("dhcp01.example.local", &planned), "one call per item by design — never a batch"));
-        // Ping: the chunked builder at the worst case (50 IPs).
-        let fifty: Vec<String> = (1..=50u16).map(|i| format!("10.0.1.{i}")).collect();
-        cases.push(("ping batch of 50 (chunked)", ping_batch_script(&fifty, 2), "chunked — see ping_400_records test for the 400 case"));
+        // Ping: the chunked builder at the worst case (25 IPs,
+        // v0.0.34 — was 50 in v0.0.33).
+        let twenty_five: Vec<String> = (1..=25u16).map(|i| format!("10.0.1.{i}")).collect();
+        cases.push(("ping batch of 25 (chunked)", ping_batch_script(&twenty_five, 2, 20), "chunked — see ping_400_records test for the 400 case"));
         for (name, script, why) in cases {
             let n = encoded_command_len(&script);
             assert!(n <= MAX_COMMAND_CHARS, "{name}: {n} chars — over the {MAX_COMMAND_CHARS} limit ({why})");
@@ -3909,7 +4459,7 @@ mod tests {
                 format!("10.0.{third}.{last}")
             })
             .collect();
-        assert!(encoded_command_len(&ping_batch_script(&four_hundred, 2)) > MAX_COMMAND_CHARS);
+        assert!(encoded_command_len(&ping_batch_script(&four_hundred, 2, 20)) > MAX_COMMAND_CHARS);
     }
 
     #[test]
@@ -3920,7 +4470,7 @@ mod tests {
         // Only 10.0.1.12 is dead, like the default fixture.
         let ips: Vec<String> = f.a.iter().map(|r| r.ip.clone()).collect();
         let mut dead: Vec<String> = vec![];
-        for b in ping_batch_scripts(&ips, 2) {
+        for b in ping_batch_scripts(&ips, 2, 20) {
             for (ip, alive) in parse_ping_results(&fake_winrm(&b)).unwrap() {
                 if !alive {
                     dead.push(ip);
@@ -3928,6 +4478,192 @@ mod tests {
             }
         }
         assert_eq!(dead, vec!["10.0.1.12"]);
+    }
+
+    // -- v0.0.34: ping timeout redesign + per-step timeout audit --
+
+    #[test]
+    fn sequential_ping_worst_case_is_the_reported_timeout() {
+        // THE REPRODUCTION of Lock's v0.0.33 error, as
+        // arithmetic: the old script pinged SEQUENTIALLY, one
+        // Test-Connection (per-IP timeout t) plus one
+        // Test-NetConnection RDP probe (~3 s, unbounded by any
+        // timeout of its own) per IP, against the shared 15 s
+        // WinRM kill. At the default t = 2, a 50-IP batch of
+        // dead hosts costs 50 × (2 + 3) = 250 s worst case — the
+        // kill at 15 s was not a flaky DC, it was certain
+        // whenever a batch had more than ~3 dead hosts
+        // (15 / 5 = 3). And Lock's suggestion alone — a 10 s
+        // per-IP timeout — makes the sequential design WORSE:
+        // 50 × (10 + 3) = 650 s.
+        let sequential_worst = |batch: u64, per_ip: u64| batch * (per_ip + 3);
+        assert_eq!(sequential_worst(50, 2), 250);
+        assert!(sequential_worst(50, 2) > crate::apps::remoteshell::TIMEOUT_SEC);
+        assert_eq!(sequential_worst(50, 10), 650);
+        // The new script is parallel (runspace pool) and its
+        // RDP probe is hard-bounded at 2 s, so the same batch
+        // costs ceil(25/20) × (2 + 2) + 12 = 20 s worst case —
+        // inside its 25 s budget. The script itself must show
+        // the parallel shape and no sequential ping loop.
+        let script = ping_batch_script(
+            &(1..=25u16).map(|i| format!("10.0.1.{i}")).collect::<Vec<_>>(),
+            2,
+            20,
+        );
+        assert!(script.contains("CreateRunspacePool"), "parallel runspace pool");
+        assert!(script.contains("[System.Net.NetworkInformation.Ping]::new"), "ICMP via .NET Ping");
+        assert!(script.contains("TcpClient"), "RDP fallback via TcpClient");
+        assert!(script.contains("Wait(2000)"), "RDP probe hard-bounded at 2 s");
+        assert!(!script.contains("Test-Connection"), "no sequential Test-Connection loop left");
+        assert!(!script.contains("Test-NetConnection"), "no unbounded Test-NetConnection fallback left");
+        assert_eq!(ping_batch_worst_case_secs(25, 2, 20), 20);
+    }
+
+    #[test]
+    fn ping_worst_case_fits_its_winrm_budget() {
+        // For EVERY (per-IP timeout, pool size) the UI allows
+        // (t clamped 1..=10, pool clamped 1..=100), the computed
+        // WinRM budget must cover the worst case with slack —
+        // the budget is computed FROM the worst case, so this
+        // pins the formula instead of trusting it.
+        for t in 1..=10u64 {
+            for pool in [1usize, 2, 5, 20, 50, 100] {
+                let worst = ping_batch_worst_case_secs(PING_BATCH_SIZE, t, pool);
+                let budget = ping_winrm_timeout_secs(t, pool);
+                assert!(budget >= worst, "t={t} pool={pool}: budget {budget} s < worst {worst} s");
+                assert!(budget >= 25, "t={t} pool={pool}: budget {budget} s below the 25 s floor");
+                assert_eq!(budget % 5, 0, "t={t} pool={pool}: budget {budget} s is not rounded to 5 s");
+            }
+        }
+        assert_eq!(ping_winrm_timeout_secs(2, 20), 25, "defaults: worst 20 s → 25 s");
+        assert_eq!(ping_winrm_timeout_secs(10, 1), 315, "worst UI setting: worst 312 s → 315 s");
+        assert_eq!(ping_winrm_timeout_secs(1, 100), 25, "fastest setting still gets the 25 s floor");
+    }
+
+    #[test]
+    fn ping_dedups_duplicate_ips_and_counts_batches() {
+        // Lock's 10 batches: the ping set was one entry PER
+        // RECORD, so an IP shared by several hostnames was
+        // pinged several times. The default fixture has two
+        // hostnames on 10.0.1.20 — 8 records, 7 distinct IPs.
+        let a = fake_dns_a();
+        let recs: Vec<&DnsA> = a.iter().collect();
+        let distinct = distinct_ping_ips(&recs);
+        assert_eq!(recs.len(), 8);
+        assert_eq!(distinct.len(), 7, "one probe per IP, not per record");
+        assert_eq!(distinct.iter().filter(|ip| *ip == "10.0.1.20").count(), 1);
+        // 400 distinct IPs → 16 batches of 25; 451–500 pingable
+        // records (Lock's 10 batches of 50) dedup to at most 20
+        // batches of 25, and fewer when IPs repeat.
+        let many: Vec<String> = (0..500u16).map(|i| format!("10.0.{}.{}", i / 250 + 1, i % 250 + 1)).collect();
+        assert_eq!(ping_batch_scripts(&many, 2, 20).len(), 20);
+        // Blank IPs are dropped, never probed.
+        let blank = DnsA { hostname: "no-ip".into(), ip: "   ".into(), zone: "example.local".into() };
+        let with_blank: Vec<&DnsA> = recs.iter().copied().chain(std::iter::once(&blank)).collect();
+        assert_eq!(distinct_ping_ips(&with_blank).len(), 7);
+    }
+
+    #[test]
+    fn ping_partial_failure_message_names_batch_counts_and_next_step() {
+        let msg = ping_partial_failure_message("step 1 ping batch 2 of 16 (25 IPs)", 25, 400, 375, "run-abc");
+        assert!(msg.contains("batch 2 of 16"), "got: {msg}");
+        assert!(msg.contains("25 of 400 records"), "got: {msg}");
+        assert!(msg.contains("375"), "got: {msg}");
+        assert!(msg.contains("Re-run step 1"), "got: {msg}");
+        assert!(msg.contains("only the remaining"), "got: {msg}");
+        assert!(msg.contains("run-abc"), "got: {msg}");
+    }
+
+    #[test]
+    fn ping_partial_resume_pings_only_the_remainder() {
+        // A partial with the first 25 IPs checked: the next run
+        // must ping only the rest, and the saved answers merge.
+        let mut partial = PartialPing::default();
+        for i in 1..=25u16 {
+            partial.checked.insert(format!("10.0.1.{i}"), true);
+        }
+        partial.checked_records = 25;
+        partial.batches_done = 1;
+        let distinct: Vec<String> = (1..=100u16).map(|i| format!("10.0.1.{i}")).collect();
+        let remaining = remaining_ping_ips(&distinct, &partial);
+        assert_eq!(remaining.len(), 75);
+        assert_eq!(remaining[0], "10.0.1.26");
+        // The store round-trips per site, and taking it clears
+        // it (a finished run must not resume stale answers).
+        store_ping_partial("site-a", partial);
+        assert!(peek_ping_partial("site-a").is_some());
+        assert!(peek_ping_partial("site-b").is_none(), "partials are per site");
+        let taken = take_ping_partial("site-a").unwrap();
+        assert_eq!(taken.checked.len(), 25);
+        assert!(take_ping_partial("site-a").is_none(), "take clears the entry");
+    }
+
+    #[test]
+    fn step_timeouts_audit_table() {
+        // THE AUDIT (v0.0.34) — every WinRM call the cleaner
+        // makes, pinned: the timeout, what it bounds, and the
+        // worst case it must cover at Lock's scale. The prose
+        // table lives above `FETCH_WINRM_TIMEOUT_SECS`; this
+        // test is the executable copy — if a value changes, both
+        // change together.
+        use crate::apps::remoteshell::TIMEOUT_SEC;
+        // Fetch exports: fixed scripts, record count lives in
+        // the ANSWER — 60 s is 4× the old budget, ~15× the
+        // seconds a 400-record export takes on a DC.
+        assert_eq!(FETCH_WINRM_TIMEOUT_SECS, 60);
+        assert!(FETCH_WINRM_TIMEOUT_SECS > TIMEOUT_SEC);
+        // Step 2 scan: one /24 = 254 parallel pings, Wait-Job
+        // 12 s + spawn + receive ≈ 20 s worst — 30 s covers it
+        // with 10 s slack; the old 15 s did not.
+        assert_eq!(SCAN_WINRM_TIMEOUT_SECS, 30);
+        assert!(SCAN_WINRM_TIMEOUT_SECS > 12, "scan budget must exceed the 12 s Wait-Job");
+        // Step 3 failover: one replication of ALL scopes, one
+        // call at the end — unbounded by design, so 60 s.
+        assert_eq!(FAILOVER_WINRM_TIMEOUT_SECS, 60);
+        // Step 1 ping: computed, never fixed (see
+        // ping_worst_case_fits_its_winrm_budget).
+        assert_eq!(ping_winrm_timeout_secs(2, 20), 25);
+        // Single-cmdlet calls keep the 15 s default: one
+        // reservation create, one test-connection count query —
+        // their work cannot grow with the record count.
+        assert_eq!(TIMEOUT_SEC, 15);
+        // Steps 4–10 make no WinRM call at all (pure Rust over
+        // the fetched data) — nothing to time out.
+        // RemoteShell's own budget is untouched by all of the
+        // above: its callers use run_winrm/run_winrm_many
+        // (15 s), the cleaner uses run_winrm_with_timeout /
+        // run_winrm_many_with_timeout.
+    }
+
+    #[test]
+    fn slow_dead_fixture_finishes_with_fifty_dead() {
+        // The slow/dead-host fixture: 100 A records, every even
+        // 10.0.3.x dead. All 4 batches of 25 complete through
+        // the fake executor and the dead set is exactly the 50
+        // even octets — the redesigned step finishes when half
+        // the estate never answers.
+        let f = fetched_for_fixture("slow-dead");
+        assert_eq!(f.a.len(), 100, "the slow-dead fixture is 100 A records");
+        let recs: Vec<&DnsA> = f.a.iter().collect();
+        let distinct = distinct_ping_ips(&recs);
+        assert_eq!(distinct.len(), 100);
+        let batches = ping_batch_scripts(&distinct, 2, 20);
+        assert_eq!(batches.len(), 4, "100 IPs / 25 per batch");
+        let mut dead: Vec<String> = vec![];
+        for b in &batches {
+            for (ip, alive) in parse_ping_results(&fake_winrm_inner(b, "slow-dead")).unwrap() {
+                if !alive {
+                    dead.push(ip);
+                }
+            }
+        }
+        assert_eq!(dead.len(), 50);
+        assert!(dead.iter().all(|ip| ip.strip_prefix("10.0.3.").and_then(|n| n.parse::<u16>().ok()).is_some_and(|n| n % 2 == 0)));
+        assert_eq!(dead[0], "10.0.3.2");
+        assert_eq!(dead[49], "10.0.3.100");
+        // And the findings the step would record for them.
+        let alive: HashMap<String, bool> = distinct.iter().map(|ip| (ip.clone(), !dead.contains(ip))).collect();
+        assert_eq!(findings_for_checked(&recs, &alive).len(), 50);
     }
 
     #[test]
@@ -3966,7 +4702,7 @@ mod tests {
         runs.push(dry);
         let rows = pure::collect_suggestions(&runs);
         assert_eq!(rows.len(), 2);
-        let buf = build_suggestions_xlsx(&rows, "0.0.33").unwrap();
+        let buf = build_suggestions_xlsx(&rows, "0.0.34").unwrap();
         assert_eq!(&buf[0..2], b"PK", "a .xlsx is a zip");
         // The sheet names live in xl/workbook.xml (deflated, so
         // search the decompressed entries via the zip structure
@@ -3976,6 +4712,16 @@ mod tests {
         assert!(buf.len() > 4000, "workbook is {} bytes", buf.len());
         assert!(rows.iter().any(|r| r.step == 4 && r.action == "Delete the DHCP reservation"));
         assert!(rows.iter().any(|r| r.step == 3 && r.hostname == "host-b.example.local" && r.action == "Create the stub DHCP reservation"));
+        // v0.0.34 — the new full-context columns: the step-3 row
+        // names the exact stub MAC to type, the step-4 row names
+        // the reservation to delete, and both say which GUI.
+        let stub = rows.iter().find(|r| r.step == 3).unwrap();
+        assert!(stub.fix_value.contains("AA-BB-CC-00-00-02"), "step-3 fix value is the stub MAC: {}", stub.fix_value);
+        assert_eq!(stub.record_type, "DHCP reservation (to create)");
+        let stale = rows.iter().find(|r| r.step == 4).unwrap();
+        assert!(stale.fix_value.contains("10.0.1.30") && stale.current_value.contains("AA-BB-CC-00-00-09"),
+            "step-4 row carries IP + MAC: current={} fix={}", stale.current_value, stale.fix_value);
+        assert_eq!(stale.record_type, "DHCP reservation");
         // Empty rows → the endpoint refuses; the builder itself
         // would make a Summary-only workbook, which is why the
         // handler checks first (fail-closed, like the backup).
@@ -3984,8 +4730,18 @@ mod tests {
 
     #[test]
     fn connect_fields_valid_and_connection_change_detection() {
+        // v0.0.35: the default config has NO valid credentials —
+        // the AD service account is opt-in now and the override
+        // is empty — so the connect form is not valid until
+        // credentials are filled in. (The seed placeholders for
+        // domain/servers/subnets still count as filled; only the
+        // credential half changed. Test connection remains the
+        // real-server check.)
         let cfg = DnsDhcpFile::default();
-        assert!(connect_fields_valid(&cfg), "the seed placeholders count as filled (Test connection is the real-server check)");
+        assert!(!connect_fields_valid(&cfg), "default config has no credentials filled in");
+        let mut with_ad = DnsDhcpFile::default();
+        with_ad.creds.use_ad_service_account = true;
+        assert!(connect_fields_valid(&with_ad), "checking the AD box counts as filled (the /admin/ad account is the credential)");
         let mut empty = DnsDhcpFile::default();
         empty.domain.clear();
         assert!(!connect_fields_valid(&empty));

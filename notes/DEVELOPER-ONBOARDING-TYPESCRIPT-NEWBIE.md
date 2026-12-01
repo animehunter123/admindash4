@@ -199,6 +199,95 @@ reduced-motion). Same lesson as the spinner in this round:
 when a duration or an animation is the thing the user
 reports, assert the rendered timing, not the mechanism.
 
+### v0.0.34 — new-note focus, page searches, one tag autocomplete
+
+- **New note focuses Contents, not Title.** The v0.0.33
+  autofocus sweep set CopyPasta New Item → Title, but the
+  point of a new note is typing free text, so v0.0.34
+  overrides it for that one modal: `#cp-new-content`
+  (`copypasta-new-note-focus.test.mjs`, 5/5). File rename
+  still focuses Title. Lesson: the "first field" rule has
+  one deliberate exception — when the modal's whole point is
+  a body of text, focus the body.
+- **Page searches do not steal `/`.** Kanban
+  (`#kb-search`), Widgets (`#ad4-widget-search`) and
+  CopyPasta (`#cp-search-btn` + `#cp-search-wrap`) each have
+  their own filter; `/` stays the global search everywhere.
+  Enter jumps to the first match (scroll + highlight + open);
+  Esc clears.
+- **Tag autocomplete is one helper.**
+  `window.Ad4TagAutocomplete.attach` (`frontend/src/app.ts`)
+  is reused on every tag field — RemoteShell, Kanban, Manage,
+  My Bookmarks, ButtonBoard — instead of a variant per page
+  (`tag-autocomplete.test.mjs`, 28/28). If you add a tag
+  field, wire this helper; do not write a new dropdown.
+
+### v0.0.35 — popover search, toggle filter, opt-in AD account
+
+- **A search that lives in a subnav is a popover, not a
+  row.** v0.0.34 put CopyPasta's `#cp-search-wrap` inside
+  the flex subnav with `display: flex; flex: 1 1 100%` —
+  and author `display` beats the UA `[hidden]`, so the
+  "closed" search was still a visible second row from
+  first paint. v0.0.35 moves the wrap into the button's
+  `.cp-nav-group` as an absolutely-positioned panel, and
+  adds a `#cp-search-wrap[hidden] { display: none; }`
+  reinforcement. Lesson: never put a full-width element
+  inside a flex subnav; overlay it. And never trust
+  `[hidden]` against an author `display` rule — reinforce
+  it. (`copypasta-subnav-one-row.test.mjs`, 20/20.)
+- **Options on the shared helper, not a fork.** The
+  RemoteShell tag filter needed toggle + Enter-close-scroll,
+  but the helper serves entry fields too — so v0.0.35
+  adds opt-in `opts.toggle` / `opts.onEnter` to
+  `attachTagAutocomplete` and wires them only at the
+  filter. If a new behaviour belongs to one use, add an
+  option; do not copy the helper.
+  (`remoteshell-tag-toggle.test.mjs`, 19/19.)
+- **A default is two places, not one.** The cleaner AD
+  account default lived in `DnsDhcpCreds::default` AND
+  in the literal the v16→v17 step inserts for a fresh
+  section — changing only the first left fresh boots
+  checked. When a default is also a migration literal,
+  change both, and say so. Stored values are never
+  rewritten: only the default for absent data changed.
+  (`cleaner-ad-account-default.test.mjs`, 19/19.)
+
+### v0.0.36 — disabled inputs swallow clicks, toggles stick, flexbox specificity
+
+- **A disabled checkbox fires no click event — work around
+  it, don't fight it.** Clicking a disabled checkbox in
+  Chrome fires nothing: no click on the input, no retarget
+  to the label. The v0.0.36 greyed-cleaner toast works
+  because the CSS gives the disabled input
+  `pointer-events: none`, so the click lands on the parent
+  label and bubbles to a delegated handler, which reads the
+  live form state (master ticked-but-unsaved vs off) and
+  toasts the right sentence. Lesson: when an element cannot
+  receive events, move the hit-testing, not the handler.
+  (`manage-greyed-toast.test.mjs`, 10/10.)
+- **Toggles stick per browser — the localStorage pattern.**
+  Every view control (board single-line / per-page / sort,
+  Widgets + Kanban searches, RemoteShell tag filter,
+  CopyPasta kind filter) saves to a namespaced localStorage
+  key on change and restores on load, controls first, then
+  the list. The precedence rule: logged in → the server
+  value wins (the restore skips logged-in users); anonymous
+  → localStorage wins. Clearing clears the save (Esc on a
+  search box removes its key). See
+  `notes/WEBAPP-AS-A-PAGE.md` "LocalStorage toggle pattern"
+  and (`localstorage-toggles.test.mjs`, 22/22.)
+- **Flexbox: two `margin-left: auto` share the free space.**
+  The Bookmarks top-level pencil sat centred because the
+  pencil AND the chevron both had `margin-left: auto` in one
+  flex row — each took half the gap. The rule meant to fix it
+  lost on specificity: (0,3,0) vs (0,3,1) — the chevron's rule
+  had one more selector, the `summary` element. Prefixing the
+  fix with the same path made it (0,4,1) and it won. Lesson:
+  count the specificity (classes, then elements) before
+  assuming a rule applies, and remember `auto` margins split
+  free space equally. (`navbar-pencil-align.test.mjs`, 21/21.)
+
 ## 7. Common TypeScript ideas in this codebase (with exercises)
 
 - **Types** — `string`, `number`, `boolean`, arrays, objects,

@@ -102,15 +102,18 @@ The ButtonBoard page visualises the **Bookmarks** and
 tooltip). Clicking a button opens its link **in a new tab**.
 Clicking a button's title opens a modal with the full metadata
 — Title, URL, Comments, and secrets (shown only when logged
-in) — matching the admindash3 ButtonBoard; the modal is
-draggable and resizable in both directions (v0.0.27). The item
-editor reads Title, URL, **Comments, Secret, Icon picker,
-Launch widget** (v0.0.30 — comments/secrets moved up above the
-launch-widget field, which now sits below the icon picker). By
-default the board shows the full board; Manage has a setting
-"Open full Board by default" (v0.0.27). The page also has a
-Tag Editor (`/buttonboard/tags`) and an autosort toggle
-(`/buttonboard/autosort`).
+in, in **red** since v0.0.36) — matching the admindash3
+ButtonBoard; the modal is draggable and resizable in both
+directions (v0.0.27). The item editor reads Title, URL,
+**Comments, Secret, Icon picker, Launch widget** (v0.0.30 —
+comments/secrets moved up above the launch-widget field, which
+now sits below the icon picker). By default the board shows the
+full board; Manage has a setting "Open full Board by default"
+(v0.0.27). Since v0.0.36 the home page shows the full board by
+default too — one grid, every button, in the same order as the
+navbar shows them — instead of a subset behind "Show all".
+The page also has a Tag Editor (`/buttonboard/tags`) and an
+autosort toggle (`/buttonboard/autosort`).
 
 ## Message Board (`/board`)
 
@@ -125,8 +128,11 @@ every board in v0.0.27 (MessageBoard, widget board, ButtonBoard)
 so a drop on another post lands where you dropped it.
 **Cloning a post clones it truly** (v0.0.30): pin and lock
 (protect) survive on the copy, as do tags and the body — only
-the id and the timestamp are fresh. Deleting a **protected**
-post asks twice: the normal delete confirm, then "Are you really
+the id and the timestamp are fresh. The view controls —
+single-line, posts per page, sort — stick in your browser
+(localStorage when logged out, your server prefs when logged
+in, v0.0.36), so a refresh keeps the board the way you left it.
+Deleting a **protected** post asks twice: the normal delete confirm, then "Are you really
 sure? It was marked as protected." **Undo:** every delete
 shows an Undo toast for 20 s — click it and the post comes back
 whole (v0.0.30, see "Undo" under Manage).
@@ -223,7 +229,12 @@ other). Upload progress goes to 100% + "Ready"; Ctrl+Enter saves
 and closes. Deleting a **protected** card asks twice (normal
 confirm, then "Are you really sure? It was marked as
 protected."); every delete offers **Undo for 20 s**.
-`http://cp/` is a shortcut hostname for it (nginx).
+`http://cp/` is a shortcut hostname for it (nginx). The
+status lines — Total Size, Disk space, Live updates — sit in
+the instructions paragraph below the subnav, not in the subnav
+itself (v0.0.36); the All/Files/Notes filter you pick sticks in
+your browser (localStorage), like the grid/list view and the
+preview toggle already did.
 
 ## RemoteShell (`/remoteshell`)
 
@@ -282,12 +293,13 @@ Since v0.0.33 the spinner is a **rotating ring** (not the old
 ⟳ glyph) plus a **run-all progress bar** ("Batch step N of 9
 running — … · N%"); with reduced motion on, the ring pulses
 and the bar + text carry the progress. **Step 1 ping is
-chunked at 50 records per WinRM call** (v0.0.33): a ~400-record
-DNS used to send one giant command past the Windows
-command-line limit ("The command line is too long"); now it
-runs in batches with "ping batch N of 8 · …/400 records"
-progress, and every other cleaner command was audited against
-the same limit. Before step 3 writes anything, download the
+parallel** (v0.0.34): a PowerShell runspace pool pings up to
+`ping_concurrency` (default 20) IPs at once, one probe per
+distinct IP, batches of 25, with a WinRM budget computed
+from the settings (25 s at the defaults) — a batch with dead
+hosts no longer dies at 15 s, and if one ever is killed the
+finished batches are saved and the next run pings only the
+remainder. Before step 3 writes anything, download the
 **Excel backup (.xlsx)** — the button sits next to the Fetch
 buttons (DNS A / PTR / DHCP reservations / leases / Summary
 sheets, from the stored baseline) and the step-3 confirm stays
@@ -295,19 +307,29 @@ blocked until that download has happened, so you always have
 the records in hand — for the GUI cleanups too — before the
 first write. Since v0.0.33 that button **pulses amber** with a
 "★ Save this first" badge once the tests have passed and the
-settings are saved, until you download it. And after the steps
+settings are saved, until you download it. Since v0.0.34 there
+are **two Excel buttons, Phase 1 and Phase 2**, in the page
+and in the floating "On this page:" navbar: Phase 1 is the
+backup before starting; Phase 2 is the recommendations after
+running, disabled until a step has run, and it says which
+steps it covers ("Covers steps 1, 2, 4"). And after the steps
 have run, a second button appears — **"Download Suggestions
 (.xlsx)"** — Summary first, then one sheet per step with
-findings, each row with a reason, a suggested action and a
-Reviewed column, so the spreadsheet is your working list. A sticky
+findings, each row with hostname, IP, MAC, record type,
+zone/scope, current value, what is wrong, the exact value to
+create/fix, and a Reviewed column, with action cells coloured
+red = delete, green = create, blue = fix, amber = review
+manually — so the spreadsheet is your working list. A sticky
 mini-navbar (Step 0 · Connect / Fetch data / Steps / Run history
 / Settings) follows you down the page. The "subnet to ping"
 default is `192.168.0.0/24` (v0.0.30).
 
 Settings live on the page itself (domain, sites, DNS/DHCP
 servers with a Test connection button each, scan ranges,
-scopes, WinRM credentials — the AD service account from
-`/admin/ad` by default). **Test connection uses the credentials
+scopes, WinRM credentials — the cleaner's own typed
+username/password by default; check "Use the AD service
+account from /admin/ad" to reuse the account from
+`/admin/ad` instead, opt-in since v0.0.35). **Test connection uses the credentials
 currently on the page** (v0.0.30): type a username + password
 in Step 0 and click Test — no save needed, and the test never
 saves. If a field is empty, the error names it ("Username is
@@ -330,7 +352,12 @@ favicon/brand icon, theme default, nav position, search scope
 and scope toggle, flyout close delay, **Active Directory / DNS
 tools** master switch — off by default, unlocks `/admin/ad`
 and `/dns-dhcp-cleaner`), **Pages & sections** (the three
-visibility columns per app), **Link tree** (the Bookmarks and
+visibility columns per app — ButtonBoard is first by default
+on a fresh install, v0.0.36; your saved order is never
+re-sorted). While the master switch is off, the cleaner row's
+three checkboxes are greyed out — clicking one tells you to
+save the master switch first (v0.0.36), instead of silently
+doing nothing. **Link tree** (the Bookmarks and
 Administrative trees — drag nodes, move them between folders
 with the Move button, rename or clone a whole tree, v0.0.27),
 **My Bookmarks** (your tree, same editor), **Users**,

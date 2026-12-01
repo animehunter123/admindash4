@@ -125,7 +125,9 @@ try {
   console.log("initial:", JSON.stringify(initial));
   check("left mode is active", initial.leftMode === true, `leftMode=${initial.leftMode}`);
   check("Bookmarks starts open (server default)", initial.bookmarks === true, `bookmarks=${initial.bookmarks}`);
-  check("Administrative starts open (server default)", initial.administrative === true, `administrative=${initial.administrative}`);
+  // v0.0.34 §7: the Administrative tree starts CLOSED by default
+  // (it used to be open); it opens only when the user clicks it.
+  check("Administrative starts closed (v0.0.34 default)", initial.administrative === false, `administrative=${initial.administrative}`);
 
   // (a) Collapse the sidebar AND collapse Bookmarks, then reload:
   // both must come back.
@@ -135,7 +137,7 @@ try {
   console.log("before reload (a):", JSON.stringify(beforeA));
   check("a sidebar collapsed before reload", beforeA.collapsed === true);
   check("a Bookmarks collapsed before reload", beforeA.bookmarks === false);
-  check("a Administrative still open before reload", beforeA.administrative === true);
+  check("a Administrative still closed before reload", beforeA.administrative === false);
   await reload();
   const afterA = await navState();
   console.log("after reload (a):", JSON.stringify(afterA));
@@ -143,15 +145,19 @@ try {
     `collapsed=${afterA.collapsed} stored=${afterA.storedCollapsed}`);
   check("a Bookmarks stays collapsed after reload", afterA.bookmarks === false,
     `bookmarks=${afterA.bookmarks} storedOpen=${afterA.storedOpen}`);
-  check("a Administrative stays open after reload", afterA.administrative === true,
+  check("a Administrative stays closed after reload", afterA.administrative === false,
     `administrative=${afterA.administrative}`);
 
   // (b) Expand everything, reload: the expanded state comes back too.
+  // v0.0.34 §7: opening Administrative by clicking it is a user
+  // choice, so it must survive a reload even though it starts closed.
   await setCollapsed(false);
   await setTree("Bookmarks", true);
+  await setTree("Administrative", true);
   const beforeB = await navState();
   check("b sidebar expanded before reload", beforeB.collapsed === false);
   check("b Bookmarks open before reload", beforeB.bookmarks === true);
+  check("b Administrative open before reload (user opened it)", beforeB.administrative === true);
   await reload();
   const afterB = await navState();
   console.log("after reload (b):", JSON.stringify(afterB));
@@ -159,6 +165,8 @@ try {
     `collapsed=${afterB.collapsed}`);
   check("b Bookmarks stays open after reload", afterB.bookmarks === true,
     `bookmarks=${afterB.bookmarks}`);
+  check("b Administrative stays open after reload (user choice)", afterB.administrative === true,
+    `administrative=${afterB.administrative}`);
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.kill();

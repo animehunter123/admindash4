@@ -101,6 +101,10 @@
 .cp-title { margin: 0; font-size: 1.05rem; cursor: pointer; white-space: nowrap; }
 .cp-title:hover { color: var(--accent); }
 .cp-badge { font-size: .72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .45rem; white-space: nowrap; }
+/* v0.0.36 item 4: the status badges live in the instructions
+ * paragraph below the subnav now (see copypasta.rs), on their own
+ * line after a <br> — a little breathing room between pills. */
+#cp-instructions .cp-badge { margin: .35rem .3rem 0 0; }
 .cp-btn, .cp-icon-btn, .cp-filter-btn, .cp-tab { display: inline-flex; align-items: center; gap: .28rem; padding: .32rem .55rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .88rem; text-decoration: none; }
 .cp-btn:hover, .cp-icon-btn:hover, .cp-filter-btn:hover, .cp-tab:hover { background: var(--hover); }
 .cp-btn:disabled { opacity: .5; cursor: not-allowed; }
