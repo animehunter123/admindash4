@@ -27,6 +27,22 @@ Great work, ok lets work on the next full zip. I learned a lot!
 Lets make a v0.0.37-full zip with the full code so I can study. I am learning so much!!!
 
 
+- in the navbar when you hover the items you should add a + plus button so you can add rows on all levels. But you have to do this carefully i guess, so that it makes sense. I.e. if you are hovering a menu or submenu, the plus sign will add a new urlbookmark inside of it, if you hover a url and click the plus sign, it will add a urlbookmark at the samelevel i guess, or give a option to make it a new subfolder and nest below etc.. im not sure how to do this, please think it over and look at the existing way the My Bookmarks Trees etc are working. The My Bookmark top level should also have a + plus icon of course too. Im not sure the best way to do this, so I will let you think about it and carefully design how to better do this WITHOUT BREAKING ANYTHING in the app as it is working VERY WELL so far. You can look at the buttonboard for ideas as this has the plus button i think for each i think...
+
+I like only having the + and Pencil icons only, i dont want too many hover icons outside of this at it looks so clean, and if they need to delete dont use a trash icon but they would click the pencil to open up that row and use the modal's delete button to delete the item.
+
+Obviously make the usual undo toast that happens after a plus action is performed so they can undo if they are sure. The plus modal if you click undo should now OPEN a modal saying are you sure you want to undo the + ADD operation... blah blahs so they know and can confirm this. I will let you think about how to do this best.
+
+- Drag and drop should also be enabled in the navbar bookmarks so you can drag folders or individual urls to any other level/layer or even from Bookmarks Tree to admininstrative tree or similar. ALSO, the drag and drop for the message board puts blue lines to help indicate where, maybe you can do that or similar? And when you let go to drop it it says are you sure you wanna move X to Y in this position etc... i guess like messageboard does?
+
+AND like above... Obviously make the usual undo toast that happens after a DRAG AND DROP ... action is performed so they can undo if they are sure. The DRAG AND DROP modal if you click undo should now OPEN a modal saying are you sure you want to undo the DRAG operation... blah blahs so they know and can confirm this. I will let you think about how to do this best.
+
+- The dev.sh needs to check if npm is installed, and if not install it for dnf,apt,or pacman. The same thing for rust/cargo and if not use rustup to install shell install defaults command.
+
+- I noticed that the import-admindash3.py didnt import into the Default My Bookmarks tree, but into the administrative tree by default. Please default it to the normal Bookmarks tree so that afte ryou import you can quickly start searching the default bookmarks to show that data.
+
+- I want the manage page to have something for RESET DATABASE TO DEFAULTS with a double MODAL ARE YOU SURE PROMPT, to reset everything to defaults and seeded data. And also a EERASE ALL BOOKMARKS buttons that deletes all the seeded #example seed data but leaves thing in place, and a third to reset to empty trees. So like 3 buttons i guess so we can reset to nothing, reset to only seed defaults, or reset and preserve all trees but example seeded data is removed. im not sure how to explain this hopefully this made sense. These are resets so a DOUBLE MODAL confirmation is smart to have, and leave this all the way at the end of the manage page right? I will let you think it through and decide where you want it.
+
 
 
 
