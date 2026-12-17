@@ -1,3 +1,5 @@
+
+
 //! System backups: a snapshot of the whole dataset + rolling history (§9/§10).
 //!
 //! Storage-agnostic by design: this module snapshots **the data directory**,
@@ -85,6 +87,40 @@ pub struct BackupManifest {
     /// `file.json: + the changed line`, ≤5 per file, ≤20 total.
     #[serde(default)]
     pub minidiff: Vec<String>,
+    /// v0.0.39: plain-language description of the change that
+    /// produced this backup's state ("Renamed tree … to …"),
+    /// written by the store at mutation time. METADATA ONLY:
+    /// restores never read it. Empty for backups written before
+    /// v0.0.39 or taken manually — the History page falls back
+    /// to a derived label.
+    /// v0.0.77: stored in both languages (`{en, ja}`); a
+    /// pre-v0.0.77 manifest's plain string still loads.
+    #[serde(default)]
+    pub description: crate::describe::HistoryText,
+    /// v0.0.41: what the backup's payload is RELATIVE to the
+    /// change its `description` names. Two values:
+    ///   * `"before"` — the payload is the state from BEFORE
+    ///     the described change (mutation backups since
+    ///     v0.0.41 are taken before the write, and a restore's
+    ///     safety snapshot is the state from before the
+    ///     restore). Restoring such a backup UNDOES the
+    ///     described change — the semantics the History page
+    ///     promises for every row.
+    ///   * `"exact"` — the payload is a state in its own right
+    ///     (a manual "Backup now", a reset's pre-backup, the
+    ///     DNS/DHCP cleaner's snapshots): restoring returns to
+    ///     exactly that state; the description (if any) names
+    ///     the change that PRODUCED it.
+    /// Backups written by v0.0.40 and earlier have no field
+    /// (serde default "") — they are all "exact" (their payload
+    /// is the state after the described change), and the
+    /// History page says so on those rows. Before v0.0.41 the
+    /// mutation backups were "exact" too, which made the
+    /// History page's Restore button appear broken: restoring
+    /// the row that said "Renamed X to Y" restored the state
+    /// WITH the rename already in it.
+    #[serde(default)]
+    pub semantics: String,
 }
 
 /// One row of the history page (§10): read from the snapshot's
@@ -101,6 +137,14 @@ pub struct BackupEntry {
     pub file_count: usize,
     pub size_bytes: u64,
     pub minidiff: Vec<String>,
+    /// v0.0.39: the manifest's plain-language description
+    /// (empty when the backup predates descriptions).
+    /// v0.0.77: both languages; render() picks the browser's.
+    pub description: crate::describe::HistoryText,
+    /// v0.0.41: the manifest's `semantics` ("before" / "exact";
+    /// "" for backups written before the field existed, which
+    /// are all "exact" — see BackupManifest::semantics).
+    pub semantics: String,
     /// App version that wrote the backup, from its manifest
     /// (v3.4 §6 — the Backups page shows it per row).
     pub app_version: String,
@@ -133,6 +177,24 @@ fn backups_dir(data_dir: &Path) -> PathBuf {
 /// restore it (see `restore_backup_folder`) and the open-time
 /// import picks its entries up again — it is just never
 /// snapshotted forward.
+/// v0.0.42: the same treatment for the retired trash stores —
+/// `trash.json` / `trashcan.json` (their entries now live in
+/// `admindash4.json`'s `trash` section; see store.rs
+/// `import_legacy_trash`) and for any `*.migrated` retirement
+/// rename. Since v0.0.42 the ONLY data file a fresh snapshot
+/// lists is `admindash4.json` itself.
+/// v0.0.49 (item 8): `usage-video.mp4` is excluded too — it is
+/// data-dir MEDIA (the visitor help video, served by main.rs
+/// from `DATA_DIR/usage-video.mp4`), not backup data. Before
+/// this it was swept into every backup folder, and restore
+/// validation then refused those very backups ("backup folder
+/// contains a file that is not allowed: usage-video.mp4").
+/// Audit of the rest of the data dir: everything else directly
+/// under `data/` is either the dataset (`admindash4.json`), a
+/// retired file excluded above, a temp file, or a subdirectory
+/// (`history/`, `backups/`, `uploads/`) — subdirectories are
+/// never swept in. The video is the only media file, so it is
+/// the only name exempted (see `RESTORE_EXEMPT_NAMES`).
 pub fn data_files(data_dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = fs::read_dir(data_dir)
         .into_iter()
@@ -140,14 +202,42 @@ pub fn data_files(data_dir: &Path) -> Vec<PathBuf> {
         .flatten()
         .filter_map(|e| {
             let p = e.path();
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let ok = e.file_type().map(|t| t.is_file()).unwrap_or(false)
-                && !p.file_name().map(|n| n.to_string_lossy().ends_with(".tmp")).unwrap_or(false)
-                && p.file_name().map(|n| n != "widget-history.json").unwrap_or(false);
+                && !name.ends_with(".tmp")
+                && !name.ends_with(".migrated")
+                // v0.0.66: SQLite WAL sidecars are never backup
+                // data — the store checkpoints the WAL into
+                // admindash4.sqlite3 after every write, so the
+                // .sqlite3 file alone is complete, and a stale
+                // -wal restored beside it could replay old pages.
+                && !name.ends_with(".sqlite3-wal")
+                && !name.ends_with(".sqlite3-shm")
+                && name != "widget-history.json"
+                && name != "trash.json"
+                && name != "trashcan.json"
+                && !is_restore_exempt(&name);
             ok.then_some(p)
         })
         .collect();
     v.sort();
     v
+}
+
+/// v0.0.49 (item 8): file names that are NOT backup data but
+/// may legitimately sit inside an OLD backup folder/zip —
+/// exempted BY NAME in restore validation, so backups written
+/// before the `data_files` exclusion above still restore.
+/// Exactly one name qualifies: `usage-video.mp4`, the help
+/// video (data-dir media, never dataset). Everything else
+/// stays strict: any other non-`.json` file in a backup is
+/// still refused with the protective error.
+pub const RESTORE_EXEMPT_NAMES: &[&str] = &["usage-video.mp4"];
+
+/// Whether `name` is one of the restore-exempt media names
+/// (`RESTORE_EXEMPT_NAMES`).
+pub fn is_restore_exempt(name: &str) -> bool {
+    RESTORE_EXEMPT_NAMES.contains(&name)
 }
 
 fn file_meta(path: &Path) -> Result<ManifestFile> {
@@ -180,7 +270,7 @@ fn compute_minidiff(prev: &HashMap<String, String>, current: &[(String, String)]
         match prev.get(name) {
             None => {
                 let n = text.lines().count();
-                out.push(format!("{name}: new file ({n} lines)"));
+                out.push(crate::i18n::tf("backup.minidiff_new_file", &[("name", name), ("n", &n.to_string())]));
             }
             Some(old) if old != text => {
                 let old_lines: HashSet<&str> = old.lines().collect();
@@ -200,7 +290,7 @@ fn compute_minidiff(prev: &HashMap<String, String>, current: &[(String, String)]
                     }
                 }
                 if shown == 0 {
-                    out.push(format!("{name}: changed"));
+                    out.push(crate::i18n::tf("backup.minidiff_changed", &[("name", name)]));
                 }
             }
             _ => {}
@@ -211,7 +301,7 @@ fn compute_minidiff(prev: &HashMap<String, String>, current: &[(String, String)]
             break;
         }
         if !current.iter().any(|(n, _)| n == name) {
-            out.push(format!("{name}: removed"));
+            out.push(crate::i18n::tf("backup.minidiff_removed", &[("name", name)]));
         }
     }
     out
@@ -231,8 +321,12 @@ pub fn build_snapshot(
         let meta = file_meta(&path)?;
         files.push((meta.name.clone(), bytes, meta));
     }
+    // v0.0.66: the minidiff reads text files only — a backup in
+    // SQLite mode also carries admindash4.sqlite3 (binary), and
+    // the JSON mirror beside it already describes the dataset.
     let current_text: Vec<(String, String)> = files
         .iter()
+        .filter(|(n, _, _)| n.ends_with(".json"))
         .map(|(n, b, _)| (n.clone(), String::from_utf8_lossy(b).into_owned()))
         .collect();
     let minidiff = match prev {
@@ -240,6 +334,15 @@ pub fn build_snapshot(
         None => vec![],
     };
     let manifest = BackupManifest {
+        // v0.0.39: the store stamps the description into the
+        // manifest after the snapshot (it knows the change; this
+        // builder only sees files). Starts empty.
+        description: crate::describe::HistoryText::default(),
+        // v0.0.41: a snapshot built straight from the data dir
+        // is an "exact" state; the store re-stamps the mutation
+        // and restore snapshots it takes to "before" (see
+        // `retcon_manifest`).
+        semantics: "exact".to_string(),
         app_version: env!("EU_VERSION").to_string(),
         timestamp: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         files: files.iter().map(|(_, _, m)| m.clone()).collect(),
@@ -272,7 +375,7 @@ pub fn build_zip(
 /// Read a backup zip's manifest + its data files' contents (as text,
 /// lossy — binary files simply never diff line-by-line).
 fn read_zip(bytes: &[u8]) -> Result<(BackupManifest, HashMap<String, String>)> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).context("not a valid zip file")?;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).context(crate::i18n::t("backup.err_not_zip"))?;
     let mut manifest: Option<BackupManifest> = None;
     let mut contents: HashMap<String, String> = HashMap::new();
     for i in 0..archive.len() {
@@ -281,12 +384,17 @@ fn read_zip(bytes: &[u8]) -> Result<(BackupManifest, HashMap<String, String>)> {
         let mut buf = Vec::new();
         f.read_to_end(&mut buf)?;
         if name == "manifest.json" {
-            manifest = Some(serde_json::from_slice(&buf).context("manifest.json is not valid JSON")?);
+            manifest = Some(serde_json::from_slice(&buf).context(crate::i18n::t("backup.err_manifest_json"))?);
+        } else if is_restore_exempt(&name) || !name.ends_with(".json") {
+            // v0.0.49: exempt media in an old zip — never part
+            // of the dataset contents (it would only pollute
+            // the minidiff with lossy binary text).
+            continue;
         } else {
             contents.insert(name, String::from_utf8_lossy(&buf).into_owned());
         }
     }
-    let manifest = manifest.ok_or_else(|| anyhow!("backup zip has no manifest.json"))?;
+    let manifest = manifest.ok_or_else(|| anyhow!(crate::i18n::t("backup.err_zip_no_manifest")))?;
     Ok((manifest, contents))
 }
 
@@ -294,15 +402,21 @@ fn read_zip(bytes: &[u8]) -> Result<(BackupManifest, HashMap<String, String>)> {
 /// text, lossy — binary files simply never diff line-by-line).
 fn read_folder(path: &Path) -> Result<(BackupManifest, HashMap<String, String>)> {
     let manifest_bytes =
-        fs::read(path.join("manifest.json")).context("folder backup has no manifest.json")?;
+        fs::read(path.join("manifest.json")).context(crate::i18n::t("backup.err_folder_no_manifest"))?;
     let manifest: BackupManifest =
-        serde_json::from_slice(&manifest_bytes).context("manifest.json is not valid JSON")?;
+        serde_json::from_slice(&manifest_bytes).context(crate::i18n::t("backup.err_manifest_json"))?;
     let mut contents: HashMap<String, String> = HashMap::new();
     for entry in fs::read_dir(path)? {
         let entry = entry?;
         let p = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == "manifest.json" || !entry.file_type()?.is_file() {
+        // v0.0.66: text contents only — admindash4.sqlite3 is
+        // binary and the JSON mirror beside it is the diffable
+        // copy of the same dataset.
+        if name == "manifest.json" || !name.ends_with(".json") || !entry.file_type()?.is_file() || is_restore_exempt(&name) {
+            // v0.0.49: exempt media (usage-video.mp4) in an old
+            // folder backup is skipped like the manifest — it
+            // is not dataset content.
             continue;
         }
         let bytes = fs::read(&p)?;
@@ -314,12 +428,12 @@ fn read_folder(path: &Path) -> Result<(BackupManifest, HashMap<String, String>)>
 /// Only a backup's manifest (not its payload) — used to order and
 /// list entries without opening whole zips or reading whole folders.
 fn read_zip_manifest(bytes: &[u8]) -> Result<BackupManifest> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).context("not a valid zip file")?;
-    let mut f = archive.by_name("manifest.json").context("backup zip has no manifest.json")?;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).context(crate::i18n::t("backup.err_not_zip"))?;
+    let mut f = archive.by_name("manifest.json").context(crate::i18n::t("backup.err_zip_no_manifest"))?;
     let mut buf = Vec::new();
     f.read_to_end(&mut buf)?;
     let manifest: BackupManifest =
-        serde_json::from_slice(&buf).context("manifest.json is not valid JSON")?;
+        serde_json::from_slice(&buf).context(crate::i18n::t("backup.err_manifest_json"))?;
     Ok(manifest)
 }
 
@@ -339,6 +453,11 @@ fn scan_backups(data_dir: &Path) -> Vec<ScannedBackup> {
     let Ok(rd) = fs::read_dir(&dir) else { return out };
     for entry in rd.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
+        // v0.0.64 (item 6): a leftover snapshot temp folder from a
+        // crash mid-write is not a backup (see write_folder).
+        if name.contains(".tmp-") {
+            continue;
+        }
         let Ok(ft) = entry.file_type() else { continue };
         if ft.is_dir() {
             // A v3.3 folder backup: manifest.json inside decides.
@@ -393,14 +512,63 @@ pub fn prune_backups(data_dir: &Path, keep: usize) -> Result<()> {
 }
 
 /// Write one snapshot folder's files (manifest + dataset) to disk.
+/// v0.0.64 (item 6 audit): built in a sibling `<dest>.tmp-<pid>-<n>`
+/// directory — dataset files first, manifest LAST — then renamed
+/// into place, so a crash mid-snapshot can never leave a
+/// half-written folder that scan_backups lists as a real backup
+/// (the old code wrote the manifest FIRST, into the final folder:
+/// a crash left a listed backup whose payload was missing or
+/// truncated; restore refused it on size mismatch, safely, but
+/// the History page showed a backup that could never work).
+/// scan_backups skips `.tmp-` names, so a leftover temp folder
+/// from a crash is invisible (and prune never counts it).
 fn write_folder(dest: &Path, files: &[(String, Vec<u8>, ManifestFile)], manifest: &BackupManifest) -> Result<()> {
-    fs::create_dir_all(dest)?;
-    let manifest_json = serde_json::to_string_pretty(manifest)?;
-    fs::write(dest.join("manifest.json"), manifest_json)?;
-    for (name, bytes, _) in files {
-        fs::write(dest.join(name), bytes)?;
+    static N: AtomicU64 = AtomicU64::new(0);
+    let n = N.fetch_add(1, Ordering::SeqCst);
+    let tmp = dest.with_file_name(format!(
+        "{}.tmp-{}-{n}",
+        dest.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp)?;
+    let write = |tmp: &Path| -> Result<()> {
+        for (name, bytes, _) in files {
+            crate::store::write_atomic(&tmp.join(name), bytes)?;
+        }
+        let manifest_json = serde_json::to_string_pretty(manifest)?;
+        crate::store::write_atomic(&tmp.join("manifest.json"), manifest_json.as_bytes())?;
+        Ok(())
+    };
+    if let Err(e) = write(&tmp) {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp, dest) {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e.into());
     }
     Ok(())
+}
+
+/// v0.0.64 (item 6 audit): one entry's bytes from a backup zip, or
+/// None when the zip has no such entry. The store uses this to
+/// prove the candidate admindash4.json loads BEFORE a restore
+/// replaces the live file.
+pub fn backup_zip_entry(bytes: &[u8], name: &str) -> Result<Option<Vec<u8>>> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).context(crate::i18n::t("backup.err_not_zip"))?;
+    match archive.by_name(name) {
+        Ok(mut f) => {
+            if f.size() > MAX_UNCOMPRESSED_BYTES {
+                bail!(crate::i18n::t("backup.err_zip_too_large_uncompressed"));
+            }
+            let mut buf = Vec::new();
+            f.read_to_end(&mut buf)?;
+            Ok(Some(buf))
+        }
+        Err(zip::result::ZipError::FileNotFound) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// §10 + §6: write a full-system snapshot to
@@ -423,6 +591,31 @@ pub fn snapshot_system(data_dir: &Path) -> Result<PathBuf> {
         n += 1;
     }
     write_folder(&dest, &files, &manifest)?;
+    // v0.0.51 (item 2): every snapshot leaves here DESCRIBED.
+    // Until now a snapshot nobody stamped kept the manifest's
+    // empty description + a minidiff against the PREVIOUS
+    // backup — which is how a pin toggle (described properly
+    // on its own mutation backup) could still appear in
+    // History as "No description for this backup" with raw
+    // `"pinned": true` diff lines: the unstamped snapshot
+    // taken after it diffed against its predecessor. The
+    // default stamp says what this is and recomputes the
+    // minidiff snapshot-vs-live (empty at birth); callers
+    // with a more specific story (mutations, restores,
+    // resets, the cleaner) re-stamp over it. The legacy
+    // "taken before descriptions existed" fallback now only
+    // ever matches genuinely old backups.
+    let current: Vec<(String, String)> = data_files(data_dir)
+        .iter()
+        .filter_map(|p| {
+            let name = p.file_name()?.to_string_lossy().into_owned();
+            let text = fs::read_to_string(p).ok()?;
+            Some((name, text))
+        })
+        .collect();
+    if let Err(e) = retcon_manifest(&dest, &crate::describe::HistoryText::from_key("desc.snapshot_system"), "exact", &current) {
+        tracing::warn!("[backup] could not stamp snapshot {}: {e:#}", dest.display());
+    }
     prune_backups(data_dir, BACKUP_KEEP)?;
     // v0.0.30: one INFO line per snapshot — this fires on every
     // store mutation, so at info level the log shows the backup
@@ -430,6 +623,52 @@ pub fn snapshot_system(data_dir: &Path) -> Result<PathBuf> {
     // backup loop). The file count comes from the manifest.
     tracing::info!("[backup] snapshot {} ({} file(s))", dest.display(), manifest.files.len());
     Ok(dest)
+}
+
+/// v0.0.41: re-stamp a snapshot folder's manifest AFTER the fact
+/// — set its `description` + `semantics` and recompute its
+/// minidiff as "the snapshot's own contents vs `current`" (the
+/// state that replaced it). The store uses this for the two
+/// snapshots it takes BEFORE a change: a mutation's backup
+/// (payload = pre-change state, description = the change, so
+/// the minidiff must be pre-vs-post, not prev-backup-vs-pre) and
+/// a restore's safety snapshot (payload = pre-restore state,
+/// description = the restore). The snapshot's data files are
+/// never touched — manifest only, exactly like the v0.0.39
+/// description stamping it replaces (that stamping lived in
+/// store.rs and rewrote the manifest with serde_json::Value;
+/// this is the same rewrite, done here where the minidiff
+/// computer lives).
+pub fn retcon_manifest(
+    dest: &Path,
+    description: &crate::describe::HistoryText,
+    semantics: &str,
+    current: &[(String, String)],
+) -> Result<()> {
+    let (mut manifest, contents) = read_folder(dest)?;
+    manifest.description = description.clone();
+    manifest.semantics = semantics.to_string();
+    manifest.minidiff = compute_minidiff(&contents, current);
+    let manifest_json = serde_json::to_string_pretty(&manifest)?;
+    crate::store::write_atomic(&dest.join("manifest.json"), manifest_json.as_bytes())?;
+    Ok(())
+}
+
+/// v0.0.51 (item 2): stamp an existing snapshot folder with a
+/// specific description + semantics, computing the "current"
+/// side of the minidiff from the live data files. The
+/// DNS/DHCP cleaner's before/after safety snapshots use this
+/// (they call `snapshot_system` directly, outside the store).
+pub fn stamp_snapshot(data_dir: &Path, dest: &Path, description: &crate::describe::HistoryText, semantics: &str) -> Result<()> {
+    let current: Vec<(String, String)> = data_files(data_dir)
+        .iter()
+        .filter_map(|p| {
+            let name = p.file_name()?.to_string_lossy().into_owned();
+            let text = fs::read_to_string(p).ok()?;
+            Some((name, text))
+        })
+        .collect();
+    retcon_manifest(dest, description, semantics, &current)
 }
 
 /// §9: build the download zip in memory (nothing written to disk).
@@ -478,6 +717,8 @@ pub fn list_backups(data_dir: &Path) -> Vec<BackupEntry> {
             file_count: manifest.files.len(),
             size_bytes,
             minidiff: manifest.minidiff,
+            description: manifest.description,
+            semantics: manifest.semantics,
             app_version: manifest.app_version,
         });
     }
@@ -508,9 +749,9 @@ pub fn delete_backup(data_dir: &Path, name: &str) -> Result<()> {
     validate_backup_name(name)?;
     let path = backups_dir(data_dir).join(name);
     if path.is_dir() {
-        fs::remove_dir_all(&path).with_context(|| format!("could not delete backup {name}"))?;
+        fs::remove_dir_all(&path).with_context(|| crate::i18n::tf("backup.err_delete_failed", &[("name", name)]))?;
     } else if path.is_file() && name.ends_with(".zip") {
-        fs::remove_file(&path).with_context(|| format!("could not delete backup {name}"))?;
+        fs::remove_file(&path).with_context(|| crate::i18n::tf("backup.err_delete_failed", &[("name", name)]))?;
     } else {
         bail!("backup not found");
     }
@@ -531,12 +772,15 @@ pub fn backup_zip_bytes(data_dir: &Path, name: &str) -> Result<(Vec<u8>, String)
             .flatten()
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().into_owned();
-                (e.file_type().map(|t| t.is_file()).unwrap_or(false)).then_some(n)
+                // v0.0.49: exempt media is not backup data — a
+                // download zip of an old folder backup does not
+                // carry the help video along.
+                ((e.file_type().map(|t| t.is_file()).unwrap_or(false)) && !is_restore_exempt(&n)).then_some(n)
             })
             .collect();
         entries.sort();
         if !entries.contains(&"manifest.json".to_string()) {
-            bail!("backup folder has no manifest.json");
+            bail!(crate::i18n::t("backup.err_folder_no_manifest_zip"));
         }
         let mut w = ZipWriter::new(Cursor::new(Vec::new()));
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
@@ -563,33 +807,21 @@ pub fn backup_zip_bytes(data_dir: &Path, name: &str) -> Result<(Vec<u8>, String)
 }
 
 /// A file name is safe to restore iff it is a bare top-level name
-/// (no `/`, `\` or `..`) ending in `.json`. Directories, absolute
-/// paths and any other extension are refused — a backup must never be
-/// a way to write outside `data/` or to smuggle in an executable.
-/// (When SQLite arrives, `.db` joins this allowlist — one line here —
-/// and the rest of the module already snapshots it.)
-/// A temp file name unique to this process + restore, so a restore
-/// racing a store write can never share (and corrupt) one temp file
-/// (v0.0.6: the old fixed `admindash4.json.tmp` was shared by every
-/// writer — see `store.rs::tmp_path`). Ends in `.tmp` so
-/// `data_files` keeps skipping a leftover after a crash.
-fn restore_tmp_path(dest: &Path) -> PathBuf {
-    static N: AtomicU64 = AtomicU64::new(0);
-    let n = N.fetch_add(1, Ordering::SeqCst);
-    let name = dest
-        .file_name()
-        .map(|f| f.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    dest.with_file_name(format!("{name}.{}-{n}.tmp", std::process::id()))
-}
-
+/// (no `/`, `\` or `..`) ending in `.json` — or, since v0.0.66,
+/// exactly `admindash4.sqlite3` (the SQLite-mode database; the
+/// store validates the backup's JSON mirror and writes THAT into
+/// the database on restore, so this file is carried for
+/// completeness, never trusted blindly). Directories, absolute
+/// paths and any other extension are refused — a backup must
+/// never be a way to write outside `data/` or to smuggle in an
+/// executable.
 fn allowed_restore_name(name: &str) -> bool {
     !name.is_empty()
         && name != "manifest.json"
         && !name.contains('/')
         && !name.contains('\\')
         && !name.contains("..")
-        && name.ends_with(".json")
+        && (name.ends_with(".json") || name == crate::store::SQLITE_FILE)
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
 }
 
@@ -598,46 +830,66 @@ fn allowed_restore_name(name: &str) -> bool {
 /// the zip's entries exactly (names + sizes).
 pub fn validate_backup_zip(bytes: &[u8]) -> Result<BackupManifest> {
     if bytes.len() as u64 > MAX_UNCOMPRESSED_BYTES {
-        bail!("backup zip is too large (over 100 MB)");
+        bail!(crate::i18n::t("backup.err_zip_too_large"));
     }
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).context("not a valid zip file")?;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).context(crate::i18n::t("backup.err_not_zip"))?;
     let mut names: Vec<String> = vec![];
     let mut total: u64 = 0;
     for i in 0..archive.len() {
         let f = archive.by_index(i)?;
         let name = f.name().to_string();
         if f.is_dir() || name.ends_with('/') {
-            bail!("backup zip contains a directory entry: {name}");
+            bail!(crate::i18n::tf("backup.err_zip_dir_entry", &[("name", &name)]));
+        }
+        // v0.0.49 (item 8): exempt media (usage-video.mp4) in an
+        // OLD backup zip is allowed by name and simply ignored —
+        // it is not dataset, so it takes no part in the manifest
+        // comparison below. Any OTHER disallowed name still
+        // refuses the whole backup.
+        if is_restore_exempt(&name) {
+            continue;
         }
         if name != "manifest.json" && !allowed_restore_name(&name) {
-            bail!("backup zip contains a file that is not allowed: {name}");
+            bail!(crate::i18n::tf("backup.err_zip_bad_file", &[("name", &name)]));
         }
         total += f.size();
         if total > MAX_UNCOMPRESSED_BYTES {
-            bail!("backup zip is too large (over 100 MB uncompressed)");
+            bail!(crate::i18n::t("backup.err_zip_too_large_uncompressed"));
         }
         names.push(name);
     }
     if !names.contains(&"manifest.json".to_string()) {
-        bail!("backup zip has no manifest.json");
+        bail!(crate::i18n::t("backup.err_zip_no_manifest"));
     }
     let mut manifest_file = archive.by_name("manifest.json")?;
     let mut buf = Vec::new();
     manifest_file.read_to_end(&mut buf)?;
     drop(manifest_file);
     let manifest: BackupManifest =
-        serde_json::from_slice(&buf).context("manifest.json is not valid JSON")?;
-    let mut listed: Vec<String> = manifest.files.iter().map(|f| f.name.clone()).collect();
+        serde_json::from_slice(&buf).context(crate::i18n::t("backup.err_manifest_json"))?;
+    // v0.0.49: an old manifest may itself LIST the exempt
+    // video (backups written before the data_files exclusion
+    // swept it in) — exempt names are filtered from BOTH sides
+    // of the comparison, and from the size check.
+    let mut listed: Vec<String> = manifest
+        .files
+        .iter()
+        .map(|f| f.name.clone())
+        .filter(|n| !is_restore_exempt(n))
+        .collect();
     listed.sort();
     let mut in_zip: Vec<String> = names.into_iter().filter(|n| n != "manifest.json").collect();
     in_zip.sort();
     if listed != in_zip {
-        bail!("manifest.json file list does not match the files in the zip");
+        bail!(crate::i18n::t("backup.err_manifest_mismatch_zip"));
     }
     for f in &manifest.files {
+        if is_restore_exempt(&f.name) {
+            continue;
+        }
         let entry = archive.by_name(&f.name)?;
         if entry.size() != f.size {
-            bail!("manifest size for {} does not match the zip entry", f.name);
+            bail!(crate::i18n::tf("backup.err_manifest_size_zip", &[("name", &f.name)]));
         }
     }
     Ok(manifest)
@@ -647,12 +899,15 @@ pub fn validate_backup_zip(bytes: &[u8]) -> Result<BackupManifest> {
 /// manifest + contents the same way a zip is validated (only allowed
 /// `.json` names, manifest list must match the folder exactly, sizes
 /// must match), snapshot the CURRENT state first, then copy the files
-/// back into `data/`. Returns the restored file names.
+/// back into `data/`. Returns the restored file names AND the path
+/// of the safety snapshot taken first (v0.0.41: the store stamps
+/// that snapshot's manifest with the restore's description, so the
+/// History page gains an entry that describes the restore itself).
 ///
 /// Handlers must call this through `JsonFileStore::restore_backup_folder`
 /// (store.rs), which serialises the restore with the store's write
 /// lock — calling this directly races a concurrent store `update()`.
-pub fn restore_backup_folder(data_dir: &Path, name: &str) -> Result<Vec<String>> {
+pub fn restore_backup_folder(data_dir: &Path, name: &str) -> Result<(Vec<String>, PathBuf)> {
     let path = backups_dir(data_dir).join(name);
     let (manifest, _contents) = read_folder(&path)?;
     // Same validation as validate_backup_zip, against the folder's
@@ -666,42 +921,61 @@ pub fn restore_backup_folder(data_dir: &Path, name: &str) -> Result<Vec<String>>
             continue;
         }
         if !entry.file_type()?.is_file() {
-            bail!("backup folder contains a directory: {fname}");
+            bail!(crate::i18n::tf("backup.err_folder_dir_entry", &[("name", &fname)]));
+        }
+        // v0.0.49 (item 8): exempt media (usage-video.mp4) in
+        // an OLD backup folder is allowed by name and ignored —
+        // old backups contain it because backup creation used
+        // to sweep it in, and they must restore. Any OTHER
+        // disallowed file still refuses the whole restore
+        // with the protective error, before anything changes.
+        if is_restore_exempt(&fname) {
+            continue;
         }
         if !allowed_restore_name(&fname) {
-            bail!("backup folder contains a file that is not allowed: {fname}");
+            bail!(crate::i18n::tf("backup.err_folder_bad_file", &[("name", &fname)]));
         }
         total += entry.metadata()?.len();
         if total > MAX_UNCOMPRESSED_BYTES {
-            bail!("backup folder is too large (over 100 MB)");
+            bail!(crate::i18n::t("backup.err_folder_too_large"));
         }
         in_folder.push(fname);
     }
-    let mut listed: Vec<String> = manifest.files.iter().map(|f| f.name.clone()).collect();
+    // v0.0.49: an old manifest may itself list the exempt
+    // video — it is filtered from the comparison, the size
+    // check and the restore loop (the video is never written
+    // back as dataset; the live copy in the data dir stays).
+    let mut listed: Vec<String> = manifest
+        .files
+        .iter()
+        .map(|f| f.name.clone())
+        .filter(|n| !is_restore_exempt(n))
+        .collect();
     listed.sort();
     in_folder.sort();
     if listed != in_folder {
-        bail!("manifest.json file list does not match the files in the backup folder");
+        bail!(crate::i18n::t("backup.err_manifest_mismatch_folder"));
     }
     for f in &manifest.files {
+        if is_restore_exempt(&f.name) {
+            continue;
+        }
         let size = fs::metadata(path.join(&f.name))?.len();
         if size != f.size {
-            bail!("manifest size for {} does not match the backup folder", f.name);
+            bail!(crate::i18n::tf("backup.err_manifest_size_folder", &[("name", &f.name)]));
         }
     }
-    snapshot_system(data_dir).context("could not snapshot the current state before restoring")?;
+    let safety = snapshot_system(data_dir)
+        .context(crate::i18n::t("backup.err_snapshot_before_restore"))?;
     let mut restored: Vec<String> = vec![];
     for file in &manifest.files {
+        if is_restore_exempt(&file.name) {
+            continue;
+        }
         let buf = fs::read(path.join(&file.name))?;
         let dest = data_dir.join(&file.name);
-        let tmp = restore_tmp_path(&dest);
-        fs::write(&tmp, &buf)?;
-        if fs::rename(&tmp, &dest).is_err() {
-            // e.g. a single file bind-mounted into Docker cannot be
-            // replaced; write in place (same fallback as store.rs).
-            fs::write(&dest, &buf)?;
-            let _ = fs::remove_file(&tmp);
-        }
+        // v0.0.64 (item 6): durable atomic write (fsync + rename).
+        crate::store::write_atomic(&dest, &buf)?;
         restored.push(file.name.clone());
     }
     // v0.0.30: a restore is a destructive act — log what came back.
@@ -709,37 +983,39 @@ pub fn restore_backup_folder(data_dir: &Path, name: &str) -> Result<Vec<String>>
     // backup's name; this line names the files, so the two lines
     // together answer "what did that restore do".)
     tracing::info!("[backup] restored folder {}: {}", path.display(), restored.join(", "));
-    Ok(restored)
+    Ok((restored, safety))
 }
 ///
 /// Handlers must call this through `JsonFileStore::restore_backup_zip`
 /// (store.rs), which serialises the restore with the store's write
 /// lock — calling this directly races a concurrent store `update()`.
-pub fn restore_backup(data_dir: &Path, bytes: &[u8]) -> Result<Vec<String>> {
+/// Returns the restored file names AND the safety snapshot's path
+/// (see `restore_backup_folder`).
+pub fn restore_backup(data_dir: &Path, bytes: &[u8]) -> Result<(Vec<String>, PathBuf)> {
     let manifest = validate_backup_zip(bytes)?;
-    snapshot_system(data_dir).context("could not snapshot the current state before restoring")?;
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).context("not a valid zip file")?;
+    let safety = snapshot_system(data_dir)
+        .context(crate::i18n::t("backup.err_snapshot_before_restore"))?;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).context(crate::i18n::t("backup.err_not_zip"))?;
     let mut restored: Vec<String> = vec![];
     for file in &manifest.files {
+        // v0.0.49: exempt media listed by an old manifest is
+        // never written back as dataset.
+        if is_restore_exempt(&file.name) {
+            continue;
+        }
         let mut entry = archive.by_name(&file.name)?;
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf)?;
         drop(entry);
         let dest = data_dir.join(&file.name);
-        let tmp = restore_tmp_path(&dest);
-        fs::write(&tmp, &buf)?;
-        if fs::rename(&tmp, &dest).is_err() {
-            // e.g. a single file bind-mounted into Docker cannot be
-            // replaced; write in place (same fallback as store.rs).
-            fs::write(&dest, &buf)?;
-            let _ = fs::remove_file(&tmp);
-        }
+        // v0.0.64 (item 6): durable atomic write (fsync + rename).
+        crate::store::write_atomic(&dest, &buf)?;
         restored.push(file.name.clone());
     }
     // v0.0.30: same as the folder restore above — a restore is a
     // destructive act, log what came back.
     tracing::info!("[backup] restored zip: {}", restored.join(", "));
-    Ok(restored)
+    Ok((restored, safety))
 }
 
 #[cfg(test)]
@@ -789,11 +1065,28 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert!(entries.iter().all(|e| e.is_folder));
         assert_eq!(entries[0].file_count, 2);
-        assert!(entries[0].minidiff.iter().any(|l| l.contains("a.json") && l.contains("y")));
+        // v0.0.51 (item 2): a snapshot now leaves
+        // `snapshot_system` already stamped — described, with
+        // its minidiff recomputed snapshot-vs-live (empty at
+        // birth: the snapshot IS the live state). The old
+        // prev-backup minidiff is gone on purpose: it made
+        // unstamped snapshots narrate earlier changes (a pin
+        // toggle) under a "No description" heading. The
+        // minidiff machinery itself is unchanged — a re-stamp
+        // against another state still names the changed line.
+        assert_eq!(entries[0].description.en(), "System snapshot taken.");
+        assert!(entries[0].minidiff.is_empty(), "exact snapshot minidiff is empty: {:?}", entries[0].minidiff);
+        let after_texts = vec![
+            ("a.json".to_string(), fs::read_to_string(p.join("a.json")).unwrap()),
+            ("b.json".to_string(), fs::read_to_string(p.join("b.json")).unwrap()),
+        ];
+        retcon_manifest(&p1, &crate::describe::HistoryText::plain("test change"), "before", &after_texts).unwrap();
+        let entries = list_backups(&d);
+        assert!(entries[1].minidiff.iter().any(|l| l.contains("a.json") && l.contains("y")));
         // Restore the first backup (a folder): a.json goes back, and
         // the restore itself snapshots the pre-restore state first
         // (3 backups now).
-        let restored = restore_backup_folder(&d, &entries[1].name).unwrap();
+        let (restored, _safety) = restore_backup_folder(&d, &entries[1].name).unwrap();
         assert_eq!(restored, vec!["a.json".to_string(), "b.json".to_string()]);
         assert!(fs::read_to_string(d.join("a.json")).unwrap().contains("\"x\": 1"));
         assert!(!fs::read_to_string(d.join("a.json")).unwrap().contains("\"y\""));
@@ -835,6 +1128,75 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+    /// v0.0.49 (item 8): usage-video.mp4 is data-dir media, not
+    /// backup data. (1) A fresh snapshot never contains it.
+    /// (2) An OLD backup folder that DOES contain it (and whose
+    /// manifest lists it, as pre-v0.0.49 backups did) restores
+    /// successfully. (3) A backup folder with a genuinely
+    /// disallowed file still fails, and changes nothing.
+    /// (4) The same exemption holds for zips.
+    #[test]
+    fn usage_video_exempt_from_backup_and_restore() {
+        let d = tmp_data();
+        write(&d, "admindash4.json", "{\"x\": 1}\n");
+        write(&d, "usage-video.mp4", "not a real video");
+        // (1) fresh backups exclude the video.
+        let names: Vec<String> = data_files(&d).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["admindash4.json".to_string()], "data_files excludes the video: {names:?}");
+        let p = snapshot_system(&d).unwrap();
+        assert!(!p.join("usage-video.mp4").exists(), "fresh snapshot folder has no video");
+        let (zip_bytes, m) = download_zip(&d).unwrap();
+        assert!(m.files.iter().all(|f| f.name != "usage-video.mp4"), "download zip manifest excludes the video");
+        validate_backup_zip(&zip_bytes).unwrap();
+
+        // (2) an old-style folder backup WITH the video restores.
+        write(&d, "admindash4.json", "{\"x\": 2}\n");
+        let old_dir = backups_dir(&d).join("20260101-000000-000");
+        fs::create_dir_all(&old_dir).unwrap();
+        let payload = "{\"x\": 1}\n";
+        fs::write(old_dir.join("admindash4.json"), payload).unwrap();
+        fs::write(old_dir.join("usage-video.mp4"), "not a real video").unwrap();
+        let manifest = serde_json::json!({
+            "app_version": "0.0.48", "timestamp": "2026-01-01T00:00:00Z",
+            "files": [
+                {"name": "admindash4.json", "size": payload.len(), "mtime_secs": 0, "mtime_nanos": 0},
+                {"name": "usage-video.mp4", "size": 15, "mtime_secs": 0, "mtime_nanos": 0}
+            ],
+            "minidiff": []
+        });
+        fs::write(old_dir.join("manifest.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+        let (restored, _safety) = restore_backup_folder(&d, "20260101-000000-000").unwrap();
+        assert_eq!(restored, vec!["admindash4.json".to_string()], "only the dataset file is restored");
+        assert!(fs::read_to_string(d.join("admindash4.json")).unwrap().contains("\"x\": 1"), "restore applied the backup payload");
+        assert_eq!(fs::read_to_string(d.join("usage-video.mp4")).unwrap(), "not a real video", "the live video file is untouched");
+
+        // (3) a genuinely disallowed file still refuses, changing nothing.
+        let bad_dir = backups_dir(&d).join("20260102-000000-000");
+        fs::create_dir_all(&bad_dir).unwrap();
+        fs::write(bad_dir.join("admindash4.json"), payload).unwrap();
+        fs::write(bad_dir.join("evil.txt"), "x").unwrap();
+        fs::write(bad_dir.join("manifest.json"), serde_json::to_string(&manifest).unwrap()).unwrap();
+        let before = fs::read_to_string(d.join("admindash4.json")).unwrap();
+        let err = restore_backup_folder(&d, "20260102-000000-000").unwrap_err();
+        assert!(format!("{err}").contains("evil.txt"), "the protective error names the disallowed file: {err}");
+        assert_eq!(fs::read_to_string(d.join("admindash4.json")).unwrap(), before, "a refused restore changes nothing");
+
+        // (4) a zip carrying the video validates + restores.
+        let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        w.start_file("manifest.json", opts).unwrap();
+        w.write_all(serde_json::to_string(&manifest).unwrap().as_bytes()).unwrap();
+        w.start_file("admindash4.json", opts).unwrap();
+        w.write_all(payload.as_bytes()).unwrap();
+        w.start_file("usage-video.mp4", opts).unwrap();
+        w.write_all(b"not a real video").unwrap();
+        let zip = w.finish().unwrap().into_inner();
+        validate_backup_zip(&zip).unwrap();
+        let (restored, _safety) = restore_backup(&d, &zip).unwrap();
+        assert_eq!(restored, vec!["admindash4.json".to_string()]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn minidiff_is_capped() {
         let prev: HashMap<String, String> =
@@ -869,7 +1231,7 @@ mod tests {
         // Restoring the legacy zip brings a.json back to x=1.
         let legacy = entries.iter().find(|e| !e.is_folder).unwrap();
         let zip_bytes = fs::read(dir.join(&legacy.name)).unwrap();
-        let restored = restore_backup(&d, &zip_bytes).unwrap();
+        let (restored, _safety) = restore_backup(&d, &zip_bytes).unwrap();
         assert_eq!(restored, vec!["a.json".to_string()]);
         assert!(fs::read_to_string(d.join("a.json")).unwrap().contains("\"x\": 1"));
         let _ = fs::remove_dir_all(&d);
@@ -969,6 +1331,108 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+    /// v0.0.52 (item 6) — the standing NODE FIELD-MATRIX
+    /// guard: a node with EVERY field populated (site tree
+    /// and My Bookmarks, incl. children and an unknown
+    /// forward-compat key in `extra`) must come back
+    /// field-identical through (a) snapshot → restore folder
+    /// and (b) ZIP download → restore, and must survive the
+    /// Node struct round-trip (serialize → deserialize →
+    /// serialize) without losing a field. If a future change
+    /// drops or renames a node field anywhere on the
+    /// create → backup → restore path, this test fails.
+    #[test]
+    fn node_field_matrix_survives_backup_restore_and_zip() {
+        use crate::model::{Node, NodeKind};
+        // One node with every field set to a non-default
+        // value. `extra` carries an unknown key on purpose:
+        // forward-compatible fields must ride along too.
+        let mut full = Node::new("Matrix Node");
+        full.id = "matrix01".into();
+        full.kind = NodeKind::Link;
+        full.url = Some("https://matrix.example:8443/ui".into());
+        full.new_window = false;
+        full.open_in_iframe = true;
+        full.in_navbar = false;
+        full.in_cards = false;
+        full.tags = vec!["matrix".into(), "audit".into()];
+        full.keywords = vec!["mx".into(), "fieldmatrix".into()];
+        full.comments = "matrix comment".into();
+        full.secret = "matrixuser/matrixpass".into();
+        full.icon = Some("server".into());
+        full.custom_icon = Some("/uploads/icons/matrix.png".into());
+        full.widget_id = Some("matrixwidget".into());
+        full.html = "<p>matrix</p>".into();
+        full.css = ".mx { color: red; }".into();
+        full.js = "console.log('matrix');".into();
+        full.updated_at = "2026-12-07T01:02:03Z".into();
+        full.is_new = true;
+        full.new_set_at = "2026-12-07T00:00:00Z".into();
+        full.new_duration_hours = 72;
+        full.extra.insert("matrix_extra".into(), serde_json::json!({"nested": true, "n": 42}));
+        let mut child = Node::new("Matrix Child");
+        child.id = "matrix02".into();
+        child.url = Some("https://child.example/".into());
+        child.open_in_iframe = true;
+        full.children = vec![child];
+
+        let full_json = serde_json::to_value(&full).unwrap();
+        let data = serde_json::json!({
+            "schema_version": crate::schema::current_version(crate::schema::AD4_STEPS),
+            "tree": { "nodes": [full_json.clone()] },
+            "admin_bookmarks": { "lists": [{
+                "id": "default", "username": "alice", "name": "My Bookmarks",
+                "nodes": [full_json.clone()],
+            }]},
+        });
+        let original = serde_json::to_string(&data).unwrap();
+
+        // Extract the two matrix nodes from a parsed data
+        // file and demand canonical-JSON identity with the
+        // original, field by field (the failure message
+        // names the first differing field).
+        let assert_matrix = |text: &str, stage: &str| {
+            let v: serde_json::Value = serde_json::from_str(text).unwrap();
+            for (where_, node) in [
+                ("site tree", &v["tree"]["nodes"][0]),
+                ("My Bookmarks", &v["admin_bookmarks"]["lists"][0]["nodes"][0]),
+            ] {
+                let want = full_json.as_object().unwrap();
+                let got = node.as_object().unwrap();
+                for (k, wv) in want {
+                    assert_eq!(got.get(k), Some(wv), "{stage}: {where_} node field `{k}` changed");
+                }
+                assert_eq!(got.len(), want.len(), "{stage}: {where_} node gained/lost fields: {got:?}");
+                // The struct round-trip: deserialize → the
+                // typed fields → serialize must be identical.
+                let typed: Node = serde_json::from_value(node.clone()).unwrap();
+                assert!(typed.open_in_iframe, "{stage}: {where_} open_in_iframe lost in struct");
+                assert_eq!(typed.children.len(), 1, "{stage}: {where_} child lost");
+                assert!(typed.children[0].open_in_iframe, "{stage}: {where_} child open_in_iframe lost");
+                assert_eq!(
+                    serde_json::to_value(&typed).unwrap(),
+                    *node,
+                    "{stage}: {where_} node changed across the struct round-trip"
+                );
+            }
+        };
+
+        let d = tmp_data();
+        write(&d, "admindash4.json", &original);
+        // (a) snapshot → wipe → restore folder.
+        let snap = snapshot_system(&d).unwrap();
+        let snap_name = snap.file_name().unwrap().to_string_lossy().into_owned();
+        write(&d, "admindash4.json", "{\"schema_version\": 30}\n");
+        restore_backup_folder(&d, &snap_name).unwrap();
+        assert_matrix(&fs::read_to_string(d.join("admindash4.json")).unwrap(), "folder restore");
+        // (b) ZIP download → wipe → restore ZIP bytes.
+        let (zip_bytes, _manifest) = download_zip(&d).unwrap();
+        write(&d, "admindash4.json", "{\"schema_version\": 30}\n");
+        restore_backup(&d, &zip_bytes).unwrap();
+        assert_matrix(&fs::read_to_string(d.join("admindash4.json")).unwrap(), "zip restore");
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn list_backups_carries_app_version() {
         // §6 (v3.4): every row knows which app version wrote it.
@@ -982,6 +1446,10 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 }
+
+
+
+
 
 
 

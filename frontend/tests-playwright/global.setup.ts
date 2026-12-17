@@ -1,3 +1,5 @@
+
+
 // Global setup: runs once per suite run, AFTER the webServer is
 // up (Playwright starts webServer before globalSetup). Logs in as
 // admin + editor through the real POST /login and saves the
@@ -51,3 +53,7 @@ export default async function globalSetup(config: FullConfig) {
   await loginAs(baseURL, "admin", "admin", join(AUTH_DIR, "admin.json"));
   await loginAs(baseURL, "editor", "editor", join(AUTH_DIR, "editor.json"));
 }
+
+
+
+

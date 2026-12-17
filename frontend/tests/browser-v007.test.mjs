@@ -1,3 +1,5 @@
+
+
 // admindash4 v0.0.7 browser checks — real Chromium via Puppeteer.
 // Home search open on load (+ restored query), left-mode two-line
 // brand, no top search on /admin/tree, fit-based icon-only nav on
@@ -182,6 +184,10 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\nbrowser-v007: all passed");
+
+
+
+
 
 
 

@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env bash
 # Checks that every icon the code references exists as a <symbol> in
 # the vendored sprite (frontend/static/icons.svg). Fails (non-zero
@@ -162,6 +164,10 @@ if problems:
 
 print(f"check-icons: OK — {len(refs)} referenced names, {len(manifest)} manifest entries, all present as {len(sprite)} symbols in the sprite ({len(manifest)} icon files + favicon.ico + favicon.png verified)")
 PYEOF
+
+
+
+
 
 
 

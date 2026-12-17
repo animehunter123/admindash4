@@ -1,3 +1,5 @@
+
+
 // Message Board as admin (admin project).
 //
 // New posts through the Tiptap composer, and drag reorder with the
@@ -124,3 +126,7 @@ test("admin can delete their own post from the edit composer", async ({ page, ad
   await page.locator("#confirm-ok").click();
   await expect(page.locator("#board-list .post-title", { hasText: title })).toHaveCount(0);
 });
+
+
+
+

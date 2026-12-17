@@ -1,3 +1,5 @@
+
+
 // Headless test for the CopyPasta key handler (v0.0.2).
 //
 // No jsdom, no browser: the built dist/copypasta.js is loaded in
@@ -409,6 +411,10 @@ check("paste: empty clipboard yields no files", ed.extractPastedFiles(null, null
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+
 
 
 

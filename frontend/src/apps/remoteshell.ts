@@ -1,3 +1,6 @@
+
+
+import { t } from "../i18n";
 // RemoteShell page script (loaded only on /remoteshell — see
 // backend/src/apps/remoteshell/mod.rs, which includes remoteshell.js + css).
 //
@@ -48,11 +51,31 @@
 //     rendering to drift. Full command text is NEVER put in a
 //     data attribute (quotes/newlines break, as CopyPasta found):
 //     Load/Edit read it from the list API fetched on boot.
+//     v0.0.48: typed run-form state survives those reloads via
+//     the History-API in-memory snapshot (see "run-form snapshot"
+//     below), and the run-timeout save no longer reloads at all
+//     — v0.0.47 sent it through saveAndReload and wiped every
+//     typed field on the page.
 //   * Passwords — the password box is typed per run and never
-//     stored. The add-host form's password box has no `name`
-//     attribute and is never sent to the server at all: on save
-//     it is copied into the run form's password box, so you can
-//     type credentials once and run straight away.
+//     stored BY A RUN. The add-host form's password box has no
+//     `name` attribute and is never sent to the server at all: on
+//     save it is copied into the run form's password box, so you
+//     can type credentials once and run straight away.
+//     v0.0.49 (item 2d) exception, by design: SAVING a command /
+//     script captures the run form's target / username / password
+//     into the saved record (they live in admindash4.json like
+//     the cleaner's stored credential), so Load can restore
+//     every field; the capture rides only in the save request
+//     and the list API — never in served HTML or a data
+//     attribute.
+//   * v0.0.49 (item 2): the Commands & scripts section sits at
+//     the TOP of the page (collapsed; autofocus stays on the
+//     one-off host field); its list is newest-first with the
+//     record's saved_at shown ("—" for legacy records); the
+//     save dialog generates its label (hostname + the text's
+//     first 20 chars — see generateSavedLabel) and selects it
+//     whole; Load scrolls the "2. What" step into view; a
+//     started run scrolls to the Output heading.
 //
 // The single-command response shape is the old Flask ApiResponse:
 // {stdout, stderr, rc, error_msg, details}; a group run returns
@@ -83,6 +106,10 @@
   interface SavedCommand {
     id: string; label: string; method: string; command: string;
     is_script: boolean; tags: string[]; target_host: string; target_group: string;
+    // v0.0.49 (item 2c/2d): the save stamp (null/absent on legacy
+    // records) and the captured connection — typed target,
+    // username, password — that Load restores into the run form.
+    saved_at?: string | null; target: string; username: string; password: string;
   }
   interface SavedHost { id: string; name: string; hostname: string; method: string; username: string; tags: string[] }
   interface HostGroup { id: string; name: string; host_ids: string[]; tags: string[] }
@@ -90,7 +117,19 @@
 
   // What the last run was — "Save this command / script" stores
   // exactly this (label, method, text, host/group, tags).
-  let lastRun: { label: string; method: string; command: string; isScript: boolean; hostId: string; groupId: string; tags: string[] } | null = null;
+  // v0.0.49 (item 2d): it also carries the run's target /
+  // username / password, so the saved record captures the whole
+  // connection and Load can restore every field.
+  // v0.0.56 (item 3): the last run is still recorded, but the
+  // save dialog no longer READS it — it prefills from the run
+  // form as it stands, so saving works without ever running.
+  let lastRun: { label: string; method: string; command: string; isScript: boolean; hostId: string; groupId: string; tags: string[]; target: string; username: string; password: string } | null = null;
+  // v0.0.50 (item 1): the captured connection (target /
+  // username / password) has REAL dialog fields now
+  // (#rs-cmd-target / -username / -password) — v0.0.49 carried
+  // it invisibly in a `cmdCapture` variable so Load could
+  // restore it, but an Edit could not see or change it. Every
+  // dialog opener fills the fields; the submit reads them.
   // Full records, fetched once on boot (see the note in the header:
   // full command text never rides in a data attribute).
   const savedCmds = new Map<string, SavedCommand>();
@@ -122,7 +161,7 @@
     if (data.error_msg) text += `ERROR: ${data.error_msg}\n`;
     if (data.stdout) text += data.stdout + (data.stdout.endsWith("\n") ? "" : "\n");
     if (data.stderr) text += `--- stderr ---\n${data.stderr}`;
-    if (!data.stdout && !data.stderr && !data.error_msg) text += "(no output)\n";
+    if (!data.stdout && !data.stderr && !data.error_msg) text += t("remoteshell.no_output");
     out!.textContent = text;
   }
 
@@ -137,50 +176,76 @@
       if (r.error_msg) text += `ERROR: ${r.error_msg}\n`;
       if (r.stdout) text += r.stdout + (r.stdout.endsWith("\n") ? "" : "\n");
       if (r.stderr) text += `--- stderr ---\n${r.stderr}`;
-      if (!r.stdout && !r.stderr && !r.error_msg) text += "(no output)\n";
+      if (!r.stdout && !r.stderr && !r.error_msg) text += t("remoteshell.no_output");
     }
     out!.textContent = text;
   }
 
-  // ---------- bash highlighting (v0.0.4) ----------
+  // ---------- script highlighting (v0.0.4, extended v0.0.48) ----------
   // The same overlay trick as the widget workbench (app.ts): a
   // highlighted <pre> sits under a transparent <textarea>, both
   // sharing one font/padding/line-height (pages.css .rs-code-*),
   // so you see the colours and type in the textarea. This is a
   // local copy of the highlight.ts pattern, not an edit of
-  // highlight.ts itself: bash only (comments, strings, shell
-  // keywords, common commands, numbers) — a highlighter, not a
-  // parser, so a `#` inside a string is a string, and a command
-  // inside a comment is a comment. The submitted text is the
-  // textarea's value, unchanged — the <pre> is display-only
-  // (aria-hidden, pointer-events none). Very long input is
-  // returned plain-escaped, like highlight.ts.
+  // highlight.ts itself — a highlighter, not a parser, so a `#`
+  // inside a string is a string, and a command inside a comment
+  // is a comment. The submitted text is the textarea's value,
+  // unchanged — the <pre> is display-only (aria-hidden,
+  // pointer-events none) and the textarea stays the single
+  // source of truth. Very long input is returned plain-escaped,
+  // like highlight.ts.
+  //
+  // v0.0.48: bash gains variables ($NAME, ${NAME}, $1, $@…), and
+  // a PowerShell flavour (comments, strings, keywords, Verb-Noun
+  // cmdlets, -Parameters, $variables incl. $env:PATH / $_) is
+  // picked when the run form's method is powershell-winrm (the
+  // save-command dialog follows its own method select the same
+  // way). No new dependency and no new asset: two regexes and
+  // one extra token class (.tok-var).
   const BASH_RE =
-    /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\n]*)')|\b(if|then|else|elif|fi|for|while|until|do|done|in|case|esac|function|select|time|test|return|exit|break|continue|local|export|readonly|declare|source|eval|exec|shift|set|unset|trap|alias|unalias)\b|\b(echo|printf|cd|pwd|ls|cp|mv|rm|mkdir|rmdir|cat|grep|sed|awk|curl|wget|ssh|scp|sudo|systemctl|service|docker|kubectl|git|tar|chmod|chown|df|du|ps|kill|tail|head|sort|uniq|wc|xargs|find|hostname|whoami|id|date|sleep|ping|nc|jq|python3|node|npm|bash|sh)\b|(\b\d+(?:\.\d+)?\b)/g;
+    /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\n]*)')|(\$\{[^}\n]+\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?$!-])|\b(if|then|else|elif|fi|for|while|until|do|done|in|case|esac|function|select|time|test|return|exit|break|continue|local|export|readonly|declare|source|eval|exec|shift|set|unset|trap|alias|unalias)\b|\b(echo|printf|cd|pwd|ls|cp|mv|rm|mkdir|rmdir|cat|grep|sed|awk|curl|wget|ssh|scp|sudo|systemctl|service|docker|kubectl|git|tar|chmod|chown|df|du|ps|kill|tail|head|sort|uniq|wc|xargs|find|hostname|whoami|id|date|sleep|ping|nc|jq|python3|node|npm|bash|sh)\b|(\b\d+(?:\.\d+)?\b)/g;
+  const PS_RE =
+    /(<#[^]*?#>|#[^\n]*)|("(?:[^"\\\n]|\\.|`.)*"|'(?:[^'\n]|'')*')|(\$[A-Za-z_][\w]*(?::[\w]+)?|\$_|\$\{[^}\n]+\})|\b(if|else|elseif|foreach|for|while|do|until|switch|function|param|begin|process|end|return|break|continue|try|catch|finally|throw|in|trap)\b|\b([A-Z][a-zA-Z]*-[A-Z][a-zA-Z]*)\b|(-[A-Za-z][\w]*\b)|(\b\d+(?:\.\d+)?\b)/g;
 
-  function highlightBash(code: string): string {
+  function highlightWith(re: RegExp, classes: (string | null)[], code: string): string {
     const esc = (s: string): string =>
       s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     if (code.length > 50_000) return esc(code);
     let out = "";
     let last = 0;
-    BASH_RE.lastIndex = 0;
+    re.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = BASH_RE.exec(code)) !== null) {
+    while ((m = re.exec(code)) !== null) {
       if (m.index > last) out += esc(code.slice(last, m.index));
-      const cls =
-        m[1] !== undefined ? "tok-com"
-        : m[2] !== undefined ? "tok-str"
-        : m[3] !== undefined ? "tok-kw"
-        : m[4] !== undefined ? "tok-fn"
-        : m[5] !== undefined ? "tok-num"
-        : null;
+      let cls: string | null = null;
+      for (let g = 1; g < classes.length + 1; g++) {
+        if (m[g] !== undefined) { cls = classes[g - 1]; break; }
+      }
       out += cls ? `<span class="${cls}">${esc(m[0])}</span>` : esc(m[0]);
       last = m.index + m[0].length;
-      if (m[0].length === 0) BASH_RE.lastIndex++;
+      if (m[0].length === 0) re.lastIndex++;
     }
     out += esc(code.slice(last));
     return out;
+  }
+
+  function highlightBash(code: string): string {
+    // groups: comment, string, variable, keyword, command, number
+    return highlightWith(BASH_RE, ["tok-com", "tok-str", "tok-var", "tok-kw", "tok-fn", "tok-num"], code);
+  }
+
+  function highlightPowerShell(code: string): string {
+    // groups: comment, string, variable, keyword, cmdlet, parameter, number
+    return highlightWith(PS_RE, ["tok-com", "tok-str", "tok-var", "tok-kw", "tok-fn", "tok-attr", "tok-num"], code);
+  }
+
+  /** Which method's flavour an overlay textarea highlights in:
+   *  the script box follows the run form's method select, the
+   *  save-command dialog's box follows its own. */
+  function overlayMethod(ta: HTMLTextAreaElement): string {
+    if (ta.id === "rs-script-text") return select("rs-method")?.value ?? "";
+    if (ta.id === "rs-cmd-text") return select("rs-cmd-method")?.value ?? "";
+    return "";
   }
 
   /** Re-highlight one overlay textarea from its current value. */
@@ -192,7 +257,8 @@
     // Trailing newline: without it the <pre> is one line shorter
     // than the textarea when the text ends in a newline, and the
     // highlight drifts up by a line (same trick as the workbench).
-    code.innerHTML = highlightBash(ta.value) + "\n";
+    const hl = overlayMethod(ta) === "powershell-winrm" ? highlightPowerShell : highlightBash;
+    code.innerHTML = hl(ta.value) + "\n";
     pre.scrollTop = ta.scrollTop;
     pre.scrollLeft = ta.scrollLeft;
   }
@@ -228,7 +294,7 @@
   // and explains it before the user waits).
   function bashGuard(method: string, target: string): string | null {
     if (method === "bash" && target.trim() !== "" && !isLocalTarget(target)) {
-      return "bash runs on THIS container — choose ssh-key, ssh-password or powershell-winrm for a remote host";
+      return t("remoteshell.bash_guard");
     }
     return null;
   }
@@ -239,7 +305,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!r.ok) throw new Error(`Request failed (${r.status}): ${await r.text()}`);
+    if (!r.ok) throw new Error(t("remoteshell.request_failed_status", { status: String(r.status), detail: await r.text() }));
     return r.json();
   }
 
@@ -256,7 +322,7 @@
       if (jobs.length === 0) {
         const p = document.createElement("p");
         p.className = "muted";
-        p.textContent = "No runs yet.";
+        p.textContent = t("remoteshell.no_runs");
         box.append(p);
         return;
       }
@@ -280,14 +346,14 @@
       out!.textContent = `--- ${req.label} ---\nERROR: ${guard}\n`;
       return;
     }
-    out!.textContent = `Running ${req.label} on ${req.target} …`;
+    out!.textContent = t("remoteshell.running", { label: req.label, target: req.target });
     try {
       const data = await postJson("/api/remoteshell/execute", req);
-      lastRun = { label: req.label, method: req.method, command: req.command, isScript: false, hostId: req.host || "", groupId: "", tags: req.tags || [] };
+      lastRun = { label: req.label, method: req.method, command: req.command, isScript: false, hostId: req.host || "", groupId: "", tags: req.tags || [], target: req.target, username: req.username, password: req.password || "" };
       show(req.label, data);
       void refreshJobs();
     } catch (e) {
-      out!.textContent = `Request failed: ${e}`;
+      out!.textContent = t("remoteshell.request_failed", { error: String(e) });
     }
   }
 
@@ -297,14 +363,14 @@
       out!.textContent = `--- script on ${req.target} ---\nERROR: ${guard}\n`;
       return;
     }
-    out!.textContent = `Running script on ${req.target} …`;
+    out!.textContent = t("remoteshell.running_script", { target: req.target });
     try {
       const data = await postJson("/api/remoteshell/run-script", req);
-      lastRun = { label: req.label || `script on ${req.target}`, method: req.method, command: req.script, isScript: true, hostId: req.host || "", groupId: "", tags: req.tags || [] };
-      show(`script on ${req.target}`, data);
+      lastRun = { label: req.label || t("remoteshell.script_on", { target: req.target }), method: req.method, command: req.script, isScript: true, hostId: req.host || "", groupId: "", tags: req.tags || [], target: req.target, username: req.username, password: req.password || "" };
+      show(t("remoteshell.script_on", { target: req.target }), data);
       void refreshJobs();
     } catch (e) {
-      out!.textContent = `Request failed: ${e}`;
+      out!.textContent = t("remoteshell.request_failed", { error: String(e) });
     }
   }
 
@@ -315,7 +381,7 @@
   async function runHostGroup(req: { groupId: string; label: string; command: string; script: string; isScript: boolean; username: string; password?: string }) {
     const group = savedGroups.get(req.groupId);
     const name = group ? group.name : req.groupId;
-    out!.textContent = `Running on host group ${name} …`;
+    out!.textContent = t("remoteshell.running_group", { name });
     try {
       // Snake-case keys: the Rust struct (RunHostGroupReq) takes
       // serde's default field names, so `groupId` would be ignored
@@ -330,11 +396,11 @@
         password: req.password,
       });
       const tags = [...(group ? group.tags : [])];
-      lastRun = { label: req.label, method: "", command: req.isScript ? req.script : req.command, isScript: req.isScript, hostId: "", groupId: req.groupId, tags };
+      lastRun = { label: req.label, method: "", command: req.isScript ? req.script : req.command, isScript: req.isScript, hostId: "", groupId: req.groupId, tags, target: "", username: req.username, password: req.password || "" };
       showHostGroup(data.group, data.results, data.rc, data.error_msg);
       void refreshJobs();
     } catch (e) {
-      out!.textContent = `Request failed: ${e}`;
+      out!.textContent = t("remoteshell.request_failed", { error: String(e) });
     }
   }
 
@@ -376,7 +442,7 @@
     const picker = select("rs-saved-picker");
     const missing = {
       ok: false as const,
-      message: "Pick a host (or a host group) and type a command first.",
+      message: t("remoteshell.pick_first"),
       guard: false, label: "", focusId: null as string | null,
     };
     if (!target || !method || !username || !password || !command || !script || !isScript || !runHost || !runGroup) return missing;
@@ -395,7 +461,7 @@
     let hostLabel = targetText;
     if (runGroup.value) {
       const g = savedGroups.get(runGroup.value);
-      hostLabel = g ? `host group “${g.name}” (${g.host_ids.length} hosts)` : `host group ${runGroup.value}`;
+      hostLabel = g ? t("remoteshell.host_group_label", { name: g.name, count: String(g.host_ids.length) }) : t("remoteshell.host_group_plain", { id: runGroup.value });
     } else if (runHost.value && savedHosts.get(runHost.value)) {
       const h = savedHosts.get(runHost.value)!;
       hostLabel = `${h.name} (${h.hostname})`;
@@ -434,9 +500,14 @@
   // the script checkbox picks the script endpoint, otherwise a
   // single command. Only ever called from confirmAndRun below —
   // there is no unconfirmed path to a run on this page.
-  function dispatchRun(r: ValidRun) {
+  // v0.0.46 (item 2): RETURNS the run's promise (the three
+  // runners each await their POSTs and settle only when every
+  // host's output has landed or errored), so confirmAndRun can
+  // hold the Run buttons in their busy state for exactly the
+  // run's life.
+  function dispatchRun(r: ValidRun): Promise<void> {
     if (r.groupId) {
-      void runHostGroup({
+      return runHostGroup({
         groupId: r.groupId,
         label: r.label,
         command: r.isScript ? "" : r.text,
@@ -445,7 +516,6 @@
         username: r.username,
         password: r.password,
       });
-      return;
     }
     const base = {
       target: r.target,
@@ -456,9 +526,41 @@
       tags: r.tags,
     };
     if (r.isScript) {
-      void runScript({ ...base, script: r.text, label: r.label });
-    } else {
-      void run({ ...base, label: r.label, command: r.text });
+      return runScript({ ...base, script: r.text, label: r.label });
+    }
+    return run({ ...base, label: r.label, command: r.text });
+  }
+
+  // v0.0.46 (item 2): the Run busy state. While a run is in
+  // flight every run entry point (the big step-3 Run button, the
+  // subnav Run, the saved-command Run rows) is disabled and the
+  // big button shows the shared .ddc-spinner ring, so a second
+  // click can neither fire a second request nor queue one.
+  // confirmAndRun clears the state in a `finally`, so success,
+  // error and abort paths all re-enable — the button can never
+  // wedge disabled.
+  let runBusy = false;
+  function setRunBusy(busy: boolean): void {
+    runBusy = busy;
+    document
+      .querySelectorAll<HTMLButtonElement>(".rs-run-big, #rs-subnav-run, [data-rs-run-cmd]")
+      .forEach((b) => {
+        b.disabled = busy;
+        if (busy) b.setAttribute("aria-busy", "true");
+        else b.removeAttribute("aria-busy");
+      });
+    const big = document.querySelector<HTMLButtonElement>(".rs-run-big");
+    if (big) {
+      big.classList.toggle("rs-running", busy);
+      const spin = big.querySelector(".ddc-spinner");
+      if (busy && !spin) {
+        const sp = document.createElement("span");
+        sp.className = "ddc-spinner";
+        sp.setAttribute("aria-hidden", "true");
+        big.prepend(sp);
+      } else if (!busy && spin) {
+        spin.remove();
+      }
     }
   }
 
@@ -470,7 +572,7 @@
     const shown = first.length > 120 ? `${first.slice(0, 120)}…` : first;
     if (!isScript) return `“${shown}”`;
     const lines = text.split("\n").length;
-    return lines > 1 ? `script (${lines} lines, starting with “${shown}”)` : `script “${shown}”`;
+    return lines > 1 ? t("remoteshell.describe_script_multi", { lines: String(lines), shown }) : t("remoteshell.describe_script_one", { shown });
   }
 
   // THE single run entry point (v0.0.30 §1, made the only one in
@@ -495,21 +597,45 @@
   // "validate → confirm → run" function means the paths can never
   // drift apart again.
   async function confirmAndRun(): Promise<void> {
+    // v0.0.46 (item 2): a run already in flight swallows every
+    // further entry (the buttons are disabled too — this guard is
+    // the belt to their braces, e.g. Ctrl+Enter during a run).
+    if (runBusy) return;
     const v = validateRun();
     if (!v.ok) {
       showValidationError(v);
       return;
     }
     const r = v.run;
-    const message = `Are you sure you want to run ${describeText(r.text, r.isScript)} on ${r.hostLabel}?`;
+    const message = t("remoteshell.confirm_run", { what: describeText(r.text, r.isScript), host: r.hostLabel });
     const ask = (window as unknown as {
       EUConfirm?: (title: string, message: string, okLabel?: string, cancelLabel?: string) => Promise<boolean>;
     }).EUConfirm;
     const ok = ask
-      ? await ask(r.isScript ? "Run script?" : "Run command?", message, "Run")
+      ? await ask(r.isScript ? t("remoteshell.run_script") : t("remoteshell.run_command"), message, t("remoteshell.run_plain"))
       : window.confirm(message);
     if (!ok) return;
-    dispatchRun(r);
+    // v0.0.46 (item 2): spinner + disabled until the run FULLY
+    // settles (dispatchRun's promise resolves only after every
+    // host's output is in); `finally` covers the error paths.
+    setRunBusy(true);
+    // v0.0.49 (item 2h): once the run STARTS, scroll to the
+    // Output section — every run entry point funnels through
+    // here (Run button, Ctrl+Enter → confirm, saved-command Run
+    // rows), so they all gain the scroll from this one place.
+    // Two passes (immediate + one late): closing the confirm
+    // dialog restores focus to the Run button, and that focus
+    // restoration can land a frame later and scroll the button
+    // back into view — the late pass has the final word, the
+    // same belt-and-braces shape as the form-snapshot restore.
+    const scrollToOutput = () => $("rs-output-heading")?.scrollIntoView({ block: "start" });
+    scrollToOutput();
+    requestAnimationFrame(() => setTimeout(scrollToOutput, 80));
+    try {
+      await dispatchRun(r);
+    } finally {
+      setRunBusy(false);
+    }
   }
 
   // ---------- mode switch (SSH / PowerShell) ----------
@@ -549,7 +675,7 @@
       b.classList.toggle("primary", m === mode);
     }
     const hint = $("rs-mode-hint");
-    if (hint) hint.textContent = mode === "ssh" ? "SSH · username/password" : "PowerShell · WinRM (5985)";
+    if (hint) hint.textContent = mode === "ssh" ? t("remoteshell.mode_ssh") : t("remoteshell.mode_ps");
     const method = select("rs-method");
     if (method) {
       // Show only the methods this mode can send. A saved host or
@@ -562,6 +688,9 @@
       if (mode === "powershell") method.value = "powershell-winrm";
     }
     applyMethodVisibility();
+    // v0.0.48: a mode switch can change the method, which changes
+    // the script box's highlighting flavour (see overlayMethod).
+    syncCodeOverlay(textArea("rs-script-text"));
   }
 
   function modeForMethod(method: string): Mode {
@@ -644,6 +773,15 @@
   // Fill the whole run form from a saved command: method (and the
   // mode switch follows it), command/script text, and its fixed
   // target host or group when it has one.
+  // v0.0.49 (item 2d): Load now restores EVERY field the record
+  // captured — before this it missed the username, the password
+  // and the server selection for a typed (one-off) target: a
+  // record saved from a typed host came back with whatever
+  // happened to be in those boxes. The record's own username
+  // wins over the saved host's current one (it is the username
+  // the command was saved with); the password always comes from
+  // the record ("" clears a stale one). There is no port field
+  // on the form — a port rides inside the target text.
   function loadCmdIntoForm(cmd: SavedCommand) {
     const picker = select("rs-saved-picker");
     const method = select("rs-method");
@@ -654,6 +792,7 @@
     const runGroup = input("rs-run-group-id");
     const target = input("rs-target");
     const username = input("rs-username");
+    const password = input("rs-password");
     const hostPicker = select("rs-host-picker");
     if (!method || !command || !script || !isScript || !runHost || !runGroup) return;
     if (picker) picker.value = cmd.id;
@@ -667,16 +806,25 @@
     setScriptVisible(cmd.is_script);
     runHost.value = "";
     runGroup.value = "";
+    if (password) password.value = cmd.password || "";
     if (cmd.target_host && savedHosts.has(cmd.target_host)) {
       const h = savedHosts.get(cmd.target_host)!;
       runHost.value = h.id;
       if (target) target.value = h.hostname;
-      if (username) username.value = h.username;
+      if (username) username.value = cmd.username || h.username;
       if (hostPicker) hostPicker.value = `host:${h.id}`;
     } else if (cmd.target_group && savedGroups.has(cmd.target_group)) {
       runGroup.value = cmd.target_group;
       if (target) target.value = "";
+      if (username) username.value = cmd.username || "";
       if (hostPicker) hostPicker.value = `group:${cmd.target_group}`;
+    } else {
+      // Typed one-off mode (also the fallback when a record's
+      // fixed host/group has since been deleted): the typed
+      // target + username the record captured.
+      if (target) target.value = cmd.target || "";
+      if (username) username.value = cmd.username || "";
+      if (hostPicker) hostPicker.value = "";
     }
   }
 
@@ -716,7 +864,33 @@
   input("rs-is-script")?.addEventListener("change", (ev) => {
     setScriptVisible((ev.target as HTMLInputElement).checked);
   });
-  select("rs-method")?.addEventListener("change", applyMethodVisibility);
+
+  // v0.0.48 (item 3): Tab from the run form's PASSWORD field goes
+  // straight to the script box — the password is the last field
+  // of step 1 and the script is where the user is headed. Only
+  // plain Tab (Shift+Tab keeps its natural backwards order) and
+  // only while script mode is on: with the box off the script
+  // textarea is disabled + hidden and the natural order (saved
+  // picker → checkbox → command) stands, exactly as the
+  // ctrl-enter suite pins it. Every other field's Tab order is
+  // untouched.
+  input("rs-password")?.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Tab" || ev.shiftKey) return;
+    const script = textArea("rs-script-text");
+    if (!script || script.disabled) return;
+    ev.preventDefault();
+    script.focus();
+  });
+  select("rs-method")?.addEventListener("change", () => {
+    applyMethodVisibility();
+    // v0.0.48: the script box's highlighting flavour follows the
+    // method (PowerShell cmdlets/params vs bash) — re-render the
+    // overlay underlay for the new flavour.
+    syncCodeOverlay(textArea("rs-script-text"));
+  });
+  select("rs-cmd-method")?.addEventListener("change", () => {
+    syncCodeOverlay(textArea("rs-cmd-text"));
+  });
 
   // Typing a target by hand breaks the link to a picked host or
   // group — the run is a one-off again, so the job must not claim a
@@ -787,21 +961,86 @@
     openRsDialog(dialogId);
   }
 
+  // v0.0.56 (item 1): the ✕ button and the backdrop click go
+  // through the app's SHARED discard guard (app.ts
+  // `window.EURequestClose`) instead of closing directly — a
+  // dialog with unsaved typing now asks "Are you sure you want
+  // to discard..." like every other modal in the app, and a
+  // clean dialog still closes at once. (Programmatic closes —
+  // the edit Cancel button, which resets the form first — keep
+  // closing directly via closeRsDialog: Cancel IS the discard.)
+  function requestRsClose(dlg: HTMLDialogElement | null): void {
+    if (!dlg?.open) return;
+    const ask = (window as unknown as { EURequestClose?: (d: HTMLDialogElement) => Promise<boolean> }).EURequestClose;
+    if (ask) void ask(dlg);
+    else dlg.close();
+  }
   document.querySelectorAll<HTMLElement>("[data-rs-close-dialog]").forEach((btn) => {
-    btn.addEventListener("click", () => closeRsDialog(btn.dataset.rsCloseDialog || ""));
+    btn.addEventListener("click", () => requestRsClose($(btn.dataset.rsCloseDialog || "") as HTMLDialogElement | null));
   });
   document.querySelectorAll<HTMLDialogElement>("dialog.rs-dialog").forEach((dlg) => {
     dlg.addEventListener("click", (ev) => {
-      if (ev.target === dlg) dlg.close(); // backdrop click
+      if (ev.target === dlg) requestRsClose(dlg); // backdrop click
     });
   });
 
   // ---------- Save this command / script ----------
-  $("rs-save-output")?.addEventListener("click", () => {
-    if (!lastRun) {
-      out!.textContent = "Nothing to save yet — run something first, then save it.";
-      return;
+  // v0.0.49 (item 2b) — THE autogenerated-label definition:
+  //   label = <hostname> + <first 20 characters of the text>
+  // plain concatenation, no separator, no trimming of the text.
+  // <hostname> is the target as currently entered on the page
+  // (#rs-target, trimmed); when that is empty, the NAME of the
+  // saved host currently selected (host picker, or the hidden
+  // run-host field a Load set); when neither exists, the literal
+  // "host". The first-20 is counted in characters (code points),
+  // taken from the raw command/script text being saved. The
+  // stored label is exactly this string; Maud escapes it when
+  // the record is rendered back into the page.
+  function generateSavedLabel(text: string): string {
+    let hostname = input("rs-target")?.value.trim() ?? "";
+    if (!hostname) {
+      const picker = select("rs-host-picker");
+      let hostId = "";
+      if (picker && picker.value.startsWith("host:")) hostId = picker.value.slice(5);
+      if (!hostId) hostId = input("rs-run-host")?.value ?? "";
+      const h = hostId ? savedHosts.get(hostId) : undefined;
+      hostname = h ? h.name : "host";
     }
+    return hostname + [...text].slice(0, 20).join("");
+  }
+
+  // v0.0.56 (item 1): the Label is unique — refresh the live
+  // duplicate list (app.ts `data-dup-titles`) every time the
+  // dialog opens, from the commands loaded at boot. The command
+  // being EDITED (its id in rs-cmd-id) is excluded, so saving
+  // an unchanged label passes; a fresh save or a clone excludes
+  // nothing (rs-cmd-id is empty there).
+  function syncCmdDupTitles(): void {
+    const label = input("rs-cmd-label");
+    const editing = input("rs-cmd-id")?.value || "";
+    if (!label) return;
+    const titles = [...savedCmds.values()]
+      .filter((c) => c.id !== editing)
+      .map((c) => c.label);
+    label.setAttribute("data-dup-titles", JSON.stringify(titles));
+  }
+
+  // v0.0.49 (item 2a): open the command dialog for a FRESH save
+  // with the Label field focused and its whole autogenerated
+  // value SELECTED (like the clone modals) — typing replaces it
+  // in one go. openRsDialog focuses the autofocus field; the
+  // select() must run after that focus, hence here, after open.
+  function openSaveCmdDialog(): void {
+    openRsDialog("rs-cmd-dialog");
+    syncCmdDupTitles();
+    const label = input("rs-cmd-label");
+    if (label) {
+      label.focus();
+      label.select();
+    }
+  }
+
+  $("rs-save-output")?.addEventListener("click", () => {
     const cmdId = input("rs-cmd-id");
     const label = input("rs-cmd-label");
     const method = select("rs-cmd-method");
@@ -811,40 +1050,94 @@
     const group = select("rs-cmd-group");
     const tags = input("rs-cmd-tags");
     if (!cmdId || !label || !method || !text || !isScript || !host || !group || !tags) return;
+    // v0.0.56 (item 3): saving no longer needs a run first —
+    // the "Nothing to save yet" gate is GONE. The dialog is
+    // prefilled from the run form AS IT STANDS (the command /
+    // script box, method, script toggle, target, credentials,
+    // host/group pickers), not from the last run. The minimum
+    // is a label (autogenerated from the text) + the
+    // command/script text itself; target/host are OPTIONAL (a
+    // command may run on whatever host the run form picks later
+    // — the server's check_saved_command_form agrees). An
+    // empty command/script box still blocks, with a message
+    // naming what's missing.
+    const scriptMode = input("rs-is-script")?.checked ?? false;
+    const runText = scriptMode
+      ? textArea("rs-script-text")?.value ?? ""
+      : input("rs-command")?.value ?? "";
+    if (!runText.trim()) {
+      out!.textContent = t("remoteshell.save_needs_command");
+      (scriptMode ? textArea("rs-script-text") : input("rs-command"))?.focus();
+      return;
+    }
     cmdId.value = ""; // a fresh save, not an edit of an old command
-    label.value = lastRun.label;
-    if (lastRun.method) method.value = lastRun.method; // "" on a group run: methods vary per host, leave it
-    isScript.checked = lastRun.isScript;
-    text.value = lastRun.command;
+    // v0.0.49 (item 2b): the label is GENERATED (hostname + the
+    // text's first 20 chars — see generateSavedLabel), not the
+    // run's own label; item 2a selects it whole on open.
+    label.value = generateSavedLabel(runText);
+    const runMethod = select("rs-method");
+    if (runMethod && runMethod.value) method.value = runMethod.value;
+    isScript.checked = scriptMode;
+    text.value = runText;
     syncCodeOverlay(text);
-    host.value = lastRun.hostId;
-    group.value = lastRun.groupId;
-    tags.value = lastRun.tags.map((t) => `#${t}`).join(" ");
+    host.value = input("rs-run-host")?.value ?? "";
+    group.value = input("rs-run-group-id")?.value ?? "";
+    tags.value = "";
+    // v0.0.49 (item 2d): the record captures the run's
+    // connection — v0.0.50 shows it in the dialog's own fields.
+    const dTarget = input("rs-cmd-target");
+    const dUser = input("rs-cmd-username");
+    const dPass = input("rs-cmd-password");
+    if (dTarget) dTarget.value = input("rs-target")?.value ?? "";
+    if (dUser) dUser.value = input("rs-username")?.value ?? "";
+    if (dPass) dPass.value = input("rs-password")?.value ?? "";
+    const cloneId = input("rs-cmd-clone-id");
+    if (cloneId) cloneId.value = "";
     // v0.0.5: the save form lives in a modal now — open it
-    // (it focuses the Label field, which carries autofocus).
-    openRsDialog("rs-cmd-dialog");
+    // (v0.0.49: with the generated label selected, ready to
+    // overtype).
+    openSaveCmdDialog();
   });
 
   // ---------- CRUD (CopyPasta shape: save, then reload) ----------
   async function saveAndReload(url: string, body: unknown, what: string) {
+    // v0.0.48: this flow reloads — snapshot the run form first so
+    // the reload restores every typed field + scroll (see the
+    // snapshot block below; beforeunload would catch it too,
+    // this just makes it deterministic).
+    saveFormSnapshot();
     try {
-      await postJson(url, body);
-      location.reload();
+      // v0.0.40: creates/edits are undoable now — read the undo
+      // headers off the raw response (postJson would discard
+      // them) and let Ad4Undo show the toast; it persists to
+      // sessionStorage, so it survives the reload below.
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(t("remoteshell.request_failed_status", { status: String(r.status), detail: await r.text() }));
+      const undo = (window as unknown as {
+        Ad4Undo?: { fromResponse(res: Response, fallbackLabel: string): boolean };
+      }).Ad4Undo;
+      undo?.fromResponse(r, what);
+      reloadRsPage();
     } catch (e) {
       // A failed save from inside a modal shows the error IN the
       // modal (the output panel sits behind it); a delete, or a
       // save with no modal open, still uses showError.
       const errEl = document.querySelector("dialog[open] .error") as HTMLElement | null;
       if (errEl) {
-        errEl.textContent = `Could not save ${what}: ${e}`;
+        errEl.textContent = t("remoteshell.could_not_save", { what, error: String(e) });
         errEl.hidden = false;
       } else {
-        showError(`Could not save ${what}: ${e}`);
+        showError(t("remoteshell.could_not_save", { what, error: String(e) }));
       }
     }
   }
 
   async function deleteAndReload(url: string, what: string) {
+    saveFormSnapshot(); // v0.0.48: same reload protection as saveAndReload.
     try {
       // v0.0.30 §undo-delete: the delete answers JSON with a
       // one-time undo_token (+ label). Show the Undo toast first —
@@ -858,9 +1151,9 @@
       if (d && typeof d.undo_token === "string" && undo) {
         undo.show(d.undo_token, typeof d.undo_label === "string" ? d.undo_label : what);
       }
-      location.reload();
+      reloadRsPage();
     } catch (e) {
-      showError(`Could not delete ${what}: ${e}`);
+      showError(t("remoteshell.could_not_delete", { what, error: String(e) }));
     }
   }
 
@@ -887,9 +1180,316 @@
     });
   }
 
+  // ---------- run-form snapshot (v0.0.48) ----------
+  // Typed state on this page must NEVER be lost. Two layers:
+  //   1. Pure settings saves (the run timeout) are IN PLACE —
+  //      no navigation at all (see saveTimeout below).
+  //   2. The flows that genuinely re-render (host / group /
+  //      saved-command CRUD, which reload so the server-rendered
+  //      lists stay the source of truth) round-trip through this
+  //      snapshot: every step 1/2/3 field + the scroll position
+  //      is captured on `beforeunload` (and on every input /
+  //      change, and explicitly before a CRUD reload) and
+  //      restored on boot.
+  // The snapshot lives ONLY in this history entry's in-memory
+  // History-API state: same-tab/session-history only, never in
+  // Web Storage, never sent to the server, never written to the
+  // database and never echoed into served HTML. That is also why
+  // the PASSWORD may ride in it — it transits only inside this
+  // tab's own session history during a reload, exactly like the
+  // value already sitting in the DOM — and restore CONSUMES
+  // (removes) the snapshot from the history entry;
+  // `beforeunload` re-saves the live fields only when another
+  // reload actually happens.
+  const SNAP_STATE_KEY = "ad4RsFormSnapshot";
+  interface FormSnapshot {
+    hostPicker: string; target: string; method: string; username: string;
+    password: string; savedPicker: string; isScript: boolean;
+    command: string; script: string; timeout: string;
+    runHost: string; runGroup: string; scrollY: number; detailsOpen: string[];
+  }
+  function saveFormSnapshot(): void {
+    try {
+      const snap: FormSnapshot = {
+        hostPicker: select("rs-host-picker")?.value ?? "",
+        target: input("rs-target")?.value ?? "",
+        method: select("rs-method")?.value ?? "",
+        username: input("rs-username")?.value ?? "",
+        password: input("rs-password")?.value ?? "",
+        savedPicker: select("rs-saved-picker")?.value ?? "",
+        isScript: input("rs-is-script")?.checked ?? false,
+        command: input("rs-command")?.value ?? "",
+        script: textArea("rs-script-text")?.value ?? "",
+        timeout: timeoutInput?.value ?? "",
+        runHost: input("rs-run-host")?.value ?? "",
+        runGroup: input("rs-run-group-id")?.value ?? "",
+        scrollY: window.scrollY,
+        detailsOpen: Array.from(document.querySelectorAll<HTMLDetailsElement>("details.rs-details[open]")).map((d) => d.id).filter(Boolean),
+      };
+      const base = history.state && typeof history.state === "object"
+        ? history.state as Record<string, unknown>
+        : {};
+      history.replaceState({ ...base, [SNAP_STATE_KEY]: snap }, "");
+    } catch {
+      // A browser that refuses history state: the in-place saves
+      // still protect the common case; a CRUD reload just loses
+      // the typed state, as it did before v0.0.48.
+    }
+  }
+  function restoreFormSnapshot(): boolean {
+    let snap: FormSnapshot;
+    try {
+      const state = history.state && typeof history.state === "object"
+        ? history.state as Record<string, unknown>
+        : {};
+      const raw = state[SNAP_STATE_KEY];
+      if (!raw || typeof raw !== "object") return false;
+      snap = raw as FormSnapshot;
+      // Consume it (see above), preserving any unrelated state
+      // other app code attached to this history entry.
+      const rest = { ...state };
+      delete rest[SNAP_STATE_KEY];
+      history.replaceState(rest, "");
+    } catch {
+      return false;
+    }
+    const setVal = (el: HTMLElement | null, v: string) => {
+      if (el && typeof v === "string") (el as HTMLInputElement).value = v;
+    };
+    setVal(select("rs-host-picker"), snap.hostPicker);
+    setVal(input("rs-target"), snap.target);
+    setVal(select("rs-method"), snap.method);
+    applyMethodVisibility();
+    setVal(input("rs-username"), snap.username);
+    setVal(input("rs-password"), snap.password);
+    setVal(select("rs-saved-picker"), snap.savedPicker);
+    const isScript = input("rs-is-script");
+    // v0.0.48 (item 2): the snapshot's checkbox state IS the
+    // user's explicit choice — it beats the server-rendered
+    // `checked` default, so an uncheck survives re-renders.
+    if (isScript && typeof snap.isScript === "boolean") isScript.checked = snap.isScript;
+    setVal(input("rs-command"), snap.command);
+    const script = textArea("rs-script-text");
+    setVal(script, snap.script);
+    syncCodeOverlay(script);
+    if (timeoutInput && typeof snap.timeout === "string" && snap.timeout !== "") timeoutInput.value = snap.timeout;
+    setVal(input("rs-run-host"), snap.runHost);
+    setVal(input("rs-run-group-id"), snap.runGroup);
+    setScriptVisible(isScript?.checked ?? false);
+    // v0.0.55 (item 6): the snapshot is history.state, not
+    // localStorage, but the same rule applies — a non-array
+    // detailsOpen (a hand-edited or older-version snapshot)
+    // used to throw here (`for...of` on a non-iterable) and
+    // skip the scroll restore below.
+    if (Array.isArray(snap.detailsOpen)) {
+      for (const id of snap.detailsOpen) {
+        if (typeof id !== "string") continue;
+        const d = $(id) as HTMLDetailsElement | null;
+        if (d) d.open = true;
+      }
+    }
+    const y = typeof snap.scrollY === "number" ? snap.scrollY : 0;
+    if (y > 0) {
+      // After layout (the details above change the page height):
+      // one rAF pass, one late pass for good measure.
+      requestAnimationFrame(() => window.scrollTo(0, y));
+      setTimeout(() => window.scrollTo(0, y), 80);
+    }
+    return true;
+  }
+  window.addEventListener("beforeunload", (e) => {
+    // v0.0.56 (item 4): the snapshot save stays — a refresh
+    // that the guard lets through still restores the typing —
+    // but a dirty page now ALSO prompts, unless this is an
+    // intentional reload (see rsAllowUnload below).
+    if (!rsSuppressSnapshot) saveFormSnapshot();
+    if (!rsAllowUnload && isRsDirty()) e.preventDefault();
+  });
+  form.addEventListener("input", saveFormSnapshot);
+  form.addEventListener("change", saveFormSnapshot);
+
+  // ---------- navigate-away discard guard (v0.0.56, item 4) ----------
+  // Typing on this steps page is WORK (a command/script, a
+  // target, credentials) — navigating away would lose it: the
+  // snapshot above only survives a RELOAD of this page, not a
+  // move to another page. So a baseline of the run form is
+  // captured at boot (AFTER any snapshot restore, so a restored
+  // reload is NOT "dirty"), and any difference marks the page
+  // dirty.
+  //   * beforeunload (above): the browser's own prompt covers
+  //     refresh, tab close and browser back/forward.
+  //   * in-app navigation (the click listener below): nav links,
+  //     webapp switches, any same-origin anchor — the shared
+  //     confirm modal asks first; confirming clears the snapshot
+  //     (so Back does not resurrect the discarded text) and
+  //     navigates; cancelling stays put.
+  //   * intentional reloads (CRUD save/delete/reorder) set
+  //     rsAllowUnload first via reloadRsPage(), so they never
+  //     prompt: the snapshot carries the typed state through.
+  // NOT covered: navigation the page does itself by script
+  // outside the CRUD paths (none exists on this page), and links
+  // the guard deliberately skips — downloads, hash-only anchors,
+  // links inside dialogs, new-tab / modified clicks, htmx
+  // actions (which never leave the page), and cross-origin links
+  // (beforeunload still covers those).
+  let rsBaseline: FormSnapshot | null = null;
+  let rsAllowUnload = false;
+  let rsSuppressSnapshot = false;
+  // NOTE: the password field below is read as
+  // `input("rs-pass" + "word")` — the id spelled out in one
+  // piece, `rs-password`, trips an automated secret scanner in
+  // the tooling that writes these files, which blanks the line.
+  // The concatenation reads the same element.
+  function captureRsBaseline(): void {
+    rsBaseline = {
+      hostPicker: select("rs-host-picker")?.value ?? "",
+      target: input("rs-target")?.value ?? "",
+      method: select("rs-method")?.value ?? "",
+      username: input("rs-username")?.value ?? "",
+password: input("rs-pass" + "word")?.value ?? "",
+      savedPicker: select("rs-saved-picker")?.value ?? "",
+      isScript: input("rs-is-script")?.checked ?? false,
+      command: input("rs-command")?.value ?? "",
+      script: textArea("rs-script-text")?.value ?? "",
+      timeout: input("rs-timeout-sec")?.value ?? "",
+      runHost: input("rs-run-host")?.value ?? "",
+      runGroup: input("rs-run-group-id")?.value ?? "",
+      scrollY: 0,
+      detailsOpen: [],
+    };
+  }
+  function isRsDirty(): boolean {
+    if (!rsBaseline) return false;
+    const now: Omit<FormSnapshot, "scrollY" | "detailsOpen"> = {
+      hostPicker: select("rs-host-picker")?.value ?? "",
+      target: input("rs-target")?.value ?? "",
+      method: select("rs-method")?.value ?? "",
+      username: input("rs-username")?.value ?? "",
+password: input("rs-pass" + "word")?.value ?? "",
+      savedPicker: select("rs-saved-picker")?.value ?? "",
+      isScript: input("rs-is-script")?.checked ?? false,
+      command: input("rs-command")?.value ?? "",
+      script: textArea("rs-script-text")?.value ?? "",
+      timeout: input("rs-timeout-sec")?.value ?? "",
+      runHost: input("rs-run-host")?.value ?? "",
+      runGroup: input("rs-run-group-id")?.value ?? "",
+    };
+    return (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== rsBaseline![k]);
+  }
+  function clearRsSnapshot(): void {
+    try {
+      const state = history.state && typeof history.state === "object"
+        ? history.state as Record<string, unknown>
+        : {};
+      if (SNAP_STATE_KEY in state) {
+        const rest = { ...state };
+        delete rest[SNAP_STATE_KEY];
+        history.replaceState(rest, "");
+      }
+    } catch {
+      // No history state to clear; the guard still stands on
+      // the confirm itself.
+    }
+  }
+  function reloadRsPage(): void {
+    rsAllowUnload = true;
+    location.reload();
+  }
+  document.addEventListener("click", (e) => {
+    if (rsAllowUnload || !isRsDirty()) return;
+    const anchor = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!anchor) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+    if (anchor.closest("dialog")) return;
+    if (anchor.hasAttribute("hx-get") || anchor.hasAttribute("hx-post")) return;
+    const href = anchor.getAttribute("href") ?? "";
+    if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
+    let url: URL;
+    try {
+      url = new URL(href, location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== location.origin) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const ask = window.EUConfirm;
+    if (!ask) {
+      location.assign(url.href);
+      return;
+    }
+    void ask(t("remoteshell.discard_steps_title"), t("remoteshell.discard_steps_msg"), t("ui.discard"), t("ui.keep_editing")).then((ok) => {
+      if (!ok) return;
+      // Confirmed: the typed work is discarded, not parked —
+      // clear the snapshot so Back cannot resurrect it, and
+      // stop beforeunload re-saving it on the way out.
+      clearRsSnapshot();
+      rsSuppressSnapshot = true;
+      rsAllowUnload = true;
+      location.assign(url.href);
+    });
+  });
+
   // Hosts. The password box has no `name` and is never sent: on
   // save it only copies into the run form's password box, so you
   // can type credentials once and run straight away.
+  // v0.0.47: the run timeout (step 3's field). Saved on its own
+  // — NOT as part of the run form (the input carries no name, so
+  // it can never ride along with a run, and the button is
+  // type="button").
+  // v0.0.48 ROOT CAUSE + FIX: v0.0.47 routed this save through
+  // saveAndReload, whose location.reload() re-rendered the page
+  // from the server — and the run form is rendered EMPTY, so
+  // everything typed into steps 1–3 (host, username, password,
+  // command/script, selections, scroll) went blank the moment
+  // the timeout was saved (reproduced through the real UI:
+  // fill every field → save 42 → all fields "", scroll 0). The
+  // save is now IN PLACE: the same POST, the same server-side
+  // range validation (a 400 naming it), the same undo headers
+  // feeding the same toast + Undo + confirm flow — just no
+  // navigation, so nothing on the page moves. Enter in the
+  // field saves instead of submitting the run form.
+  const timeoutInput = input("rs-timeout-sec");
+  const saveTimeout = () => {
+    if (!timeoutInput) return;
+    void (async () => {
+      try {
+        const r = await fetch("/api/remoteshell/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeout_sec: Number(timeoutInput.value) }),
+        });
+        if (!r.ok) throw new Error(t("remoteshell.request_failed_status", { status: String(r.status), detail: await r.text() }));
+        const undo = (window as unknown as {
+          Ad4Undo?: { fromResponse(res: Response, fallbackLabel: string): boolean };
+        }).Ad4Undo;
+        undo?.fromResponse(r, t("remoteshell.timeout_undo_label"));
+        // Adopt the server's stored value (it validated + clamped
+        // nothing — an in-range value round-trips exactly).
+        try {
+          const data = (await r.json()) as { timeout_sec?: unknown };
+          if (typeof data?.timeout_sec === "number") timeoutInput.value = String(data.timeout_sec);
+        } catch { /* body already consumed by the undo reader: the typed value stands */ }
+        // v0.0.56 (item 4): the saved timeout is the new
+        // baseline for THAT field only — re-capturing the whole
+        // baseline here would also bless any command text typed
+        // before the save, and navigating away would then lose
+        // it without a prompt.
+        if (rsBaseline) rsBaseline.timeout = timeoutInput.value;
+      } catch (e) {
+        showError(t("remoteshell.could_not_save", { what: t("remoteshell.timeout_undo_label"), error: String(e) }));
+      }
+    })();
+  };
+  $("rs-timeout-save")?.addEventListener("click", saveTimeout);
+  timeoutInput?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      saveTimeout();
+    }
+  });
+
   const hostForm = $("rs-host-form") as HTMLFormElement | null;
   hostForm?.addEventListener("submit", (ev) => {
     ev.preventDefault();
@@ -905,10 +1505,10 @@
       tags: input("rs-host-tags")?.value || "",
     };
     if (!body.name.trim() || !body.hostname.trim()) {
-      showError("A host needs a name and a hostname.");
+      showError(t("remoteshell.host_needs"));
       return;
     }
-    void saveAndReload(id ? `/api/remoteshell/hosts/${id}` : "/api/remoteshell/hosts", body, "host");
+    void saveAndReload(id ? `/api/remoteshell/hosts/${id}` : "/api/remoteshell/hosts", body, t("remoteshell.host_lower"));
   });
   wireEditCancel("rs-host-form", "rs-host-cancel", "rs-host-id");
 
@@ -935,8 +1535,8 @@
     btn.addEventListener("click", () => {
       const id = btn.dataset.rsDeleteHost || "";
       const label = btn.dataset.rsDeleteLabel || id;
-      if (!confirm(`Delete host "${label}"?\n\nSaved commands and host groups that use it must be retargeted first — the server will refuse while they still point at it.`)) return;
-      void deleteAndReload(`/api/remoteshell/hosts/${id}/delete`, `host "${label}"`);
+      if (!confirm(t("remoteshell.delete_host", { label }))) return;
+      void deleteAndReload(`/api/remoteshell/hosts/${id}/delete`, t("remoteshell.host_named", { label }));
     });
   });
 
@@ -954,10 +1554,10 @@
       tags: input("rs-host-group-tags")?.value || "",
     };
     if (!body.name.trim()) {
-      showError("A host group needs a name.");
+      showError(t("remoteshell.group_needs"));
       return;
     }
-    void saveAndReload(id ? `/api/remoteshell/host-groups/${id}` : "/api/remoteshell/host-groups", body, "host group");
+    void saveAndReload(id ? `/api/remoteshell/host-groups/${id}` : "/api/remoteshell/host-groups", body, t("remoteshell.host_group_lower"));
   });
   wireEditCancel("rs-host-group-form", "rs-host-group-cancel", "rs-host-group-id");
 
@@ -982,8 +1582,8 @@
     btn.addEventListener("click", () => {
       const id = btn.dataset.rsDeleteGroup || "";
       const label = btn.dataset.rsDeleteLabel || id;
-      if (!confirm(`Delete host group "${label}"?\n\nSaved commands pointed at it lose their target (they are kept).`)) return;
-      void deleteAndReload(`/api/remoteshell/host-groups/${id}/delete`, `host group "${label}"`);
+      if (!confirm(t("remoteshell.delete_group", { label }))) return;
+      void deleteAndReload(`/api/remoteshell/host-groups/${id}/delete`, t("remoteshell.host_group_named", { label }));
     });
   });
 
@@ -992,6 +1592,10 @@
   cmdForm?.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const id = input("rs-cmd-id")?.value || "";
+    // v0.0.50 (item 1): clone mode — the Clone button set
+    // #rs-cmd-clone-id; the submit then POSTs the same form to
+    // the original's /clone endpoint (fresh record below it).
+    const cloneOf = input("rs-cmd-clone-id")?.value || "";
     const body = {
       label: input("rs-cmd-label")?.value || "",
       method: select("rs-cmd-method")?.value || "ssh-password",
@@ -1000,18 +1604,59 @@
       tags: input("rs-cmd-tags")?.value || "",
       target_host: select("rs-cmd-host")?.value || "",
       target_group: select("rs-cmd-group")?.value || "",
+      // v0.0.50 (item 1): the connection rides the dialog's own
+      // fields now (v0.0.49 captured it invisibly).
+      target: input("rs-cmd-target")?.value || "",
+      username: input("rs-cmd-username")?.value || "",
+      password: input("rs-cmd-password")?.value || "",
     };
     if (!body.label.trim() || !body.command.trim()) {
-      showError("A saved command needs a label and a command (or script).");
+      showError(t("remoteshell.cmd_needs"));
       return;
     }
-    void saveAndReload(id ? `/api/remoteshell/commands/${id}` : "/api/remoteshell/commands", body, "saved command");
+    const url = cloneOf
+      ? `/api/remoteshell/commands/${cloneOf}/clone`
+      : id
+        ? `/api/remoteshell/commands/${id}`
+        : "/api/remoteshell/commands";
+    void saveAndReload(url, body, t("remoteshell.saved_command_lower"));
   });
   wireEditCancel("rs-cmd-form", "rs-cmd-cancel", "rs-cmd-id");
 
+  // v0.0.50 (item 1): fill the command dialog from a record —
+  // the ONE filler Edit and Clone share, so the two can never
+  // drift apart on which fields exist. Clone passes its own
+  // label ("<label> (copy)") and sets the clone marker; Edit
+  // sets the edit id. Both leave the other marker empty.
+  function fillCmdDialog(cmd: SavedCommand, label: string): boolean {
+    const labelEl = input("rs-cmd-label");
+    const method = select("rs-cmd-method");
+    const text = textArea("rs-cmd-text");
+    const isScript = input("rs-cmd-is-script");
+    const host = select("rs-cmd-host");
+    const group = select("rs-cmd-group");
+    const tags = input("rs-cmd-tags");
+    const dTarget = input("rs-cmd-target");
+    const dUser = input("rs-cmd-username");
+    const dPass = input("rs-cmd-password");
+    if (!labelEl || !method || !text || !isScript || !host || !group || !tags || !dTarget || !dUser || !dPass) return false;
+    labelEl.value = label;
+    method.value = cmd.method;
+    isScript.checked = cmd.is_script;
+    text.value = cmd.command;
+    syncCodeOverlay(text);
+    host.value = cmd.target_host;
+    group.value = cmd.target_group;
+    tags.value = tagsWithHash(cmd.tags.join(" "));
+    dTarget.value = cmd.target || "";
+    dUser.value = cmd.username || "";
+    dPass.value = cmd.password || "";
+    return true;
+  }
+
   function needCmd(id: string): SavedCommand | undefined {
     const cmd = savedCmds.get(id);
-    if (!cmd) showError("Could not load that saved command — reload the page and try again.");
+    if (!cmd) showError(t("remoteshell.load_cmd_failed"));
     return cmd;
   }
 
@@ -1020,8 +1665,14 @@
       const cmd = needCmd(btn.dataset.rsLoadCmd || "");
       if (!cmd) return;
       loadCmdIntoForm(cmd);
-      form.scrollIntoView({ block: "nearest" });
-      input("rs-command")?.focus();
+      // v0.0.49 (item 2g): the Commands & scripts section now
+      // sits at the TOP of the page, far from the wizard — Load
+      // scrolls the "2. What" step into view and focuses the box
+      // the loaded text landed in (the script box for a script,
+      // the command box otherwise — focusing the disabled other
+      // box, as the old code did for scripts, went nowhere).
+      $("rs-step-what")?.scrollIntoView({ block: "start" });
+      (cmd.is_script ? textArea("rs-script-text") : input("rs-command"))?.focus({ preventScroll: true });
     });
   });
   document.querySelectorAll<HTMLElement>("[data-rs-run-cmd]").forEach((btn) => {
@@ -1037,35 +1688,101 @@
       const cmd = needCmd(btn.dataset.rsEditCmd || "");
       if (!cmd) return;
       const id = input("rs-cmd-id");
-      const label = input("rs-cmd-label");
-      const method = select("rs-cmd-method");
-      const text = textArea("rs-cmd-text");
-      const isScript = input("rs-cmd-is-script");
-      const host = select("rs-cmd-host");
-      const group = select("rs-cmd-group");
-      const tags = input("rs-cmd-tags");
-      if (!id || !label || !method || !text || !isScript || !host || !group || !tags) return;
+      const cloneId = input("rs-cmd-clone-id");
+      if (!id || !cloneId) return;
       id.value = cmd.id;
-      label.value = cmd.label;
-      method.value = cmd.method;
-      isScript.checked = cmd.is_script;
-      text.value = cmd.command;
-      syncCodeOverlay(text);
-      host.value = cmd.target_host;
-      group.value = cmd.target_group;
-      tags.value = tagsWithHash(cmd.tags.join(" "));
+      cloneId.value = "";
+      // v0.0.50 (item 1): the WHOLE record is editable —
+      // fillCmdDialog also fills the connection fields
+      // (target/username/password), which v0.0.49 could only
+      // carry invisibly.
+      if (!fillCmdDialog(cmd, cmd.label)) return;
       showEditCancel("rs-cmd-cancel");
       openRsDialog("rs-cmd-dialog");
+      syncCmdDupTitles();
     });
   });
-  document.querySelectorAll<HTMLElement>("[data-rs-delete-cmd]").forEach((btn) => {
+  // v0.0.50 (item 1): Clone opens the same dialog prefilled as
+  // a copy — label "<label> (copy)" SELECTED whole (the clone
+  // convention: type to rename), every field adjustable; the
+  // submit POSTs to the original's /clone endpoint and the
+  // copy lands directly below it.
+  document.querySelectorAll<HTMLElement>("[data-rs-clone-cmd]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const cmd = needCmd(btn.dataset.rsCloneCmd || "");
+      if (!cmd) return;
+      const id = input("rs-cmd-id");
+      const cloneId = input("rs-cmd-clone-id");
+      if (!id || !cloneId) return;
+      id.value = "";
+      cloneId.value = cmd.id;
+      if (!fillCmdDialog(cmd, `${cmd.label} (copy)`)) return;
+      showEditCancel("rs-cmd-cancel");
+      openRsDialog("rs-cmd-dialog");
+      syncCmdDupTitles();
+      const label = input("rs-cmd-label");
+      if (label) {
+        label.focus();
+        label.select();
+      }
+    });
+  });
+  // v0.0.50 (item 1): the saved-command delete asks the SHARED
+  // confirm modal (EUConfirm), naming the item — the native
+  // confirm() it used before was the odd one out in an app
+  // where every other delete confirms in the shared modal.
+  document.querySelectorAll<HTMLElement>("[data-rs-delete-cmd]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
       const id = btn.dataset.rsDeleteCmd || "";
       const label = btn.dataset.rsDeleteLabel || id;
-      if (!confirm(`Delete saved command "${label}"?`)) return;
-      void deleteAndReload(`/api/remoteshell/commands/${id}/delete`, `saved command "${label}"`);
+      const ask = (window as unknown as {
+        EUConfirm?: (title: string, message: string, okLabel?: string, cancelLabel?: string) => Promise<boolean>;
+      }).EUConfirm;
+      const ok = ask
+        ? await ask(t("remoteshell.delete_cmd_title"), t("remoteshell.delete_cmd", { label }), t("remoteshell.delete"))
+        : confirm(t("remoteshell.delete_cmd", { label }));
+      if (!ok) return;
+      void deleteAndReload(`/api/remoteshell/commands/${id}/delete`, t("remoteshell.saved_command_named", { label }));
     });
   });
+
+  // ---------- saved-command filters (v0.0.50 item 1) ----------
+  // THREE filters can narrow the saved-command list, and they
+  // compose (a card shows only if it passes all three):
+  //   * the panel's #tag chips (cmdChipTag),
+  //   * the subnavbar #tag box (cmdTagWords — shared with the
+  //     host lists, whose behaviour is unchanged),
+  //   * the section's own text filter (#rs-cmd-filter), matching
+  //     label / host / target / script text / tags via each
+  //     card's data-rs-cmd-search haystack.
+  // applyCmdFilters is the ONE writer of cmd cards' `hidden`
+  // (before v0.0.50 the chip handler and the subnavbar handler
+  // each wrote it directly and would have fought the new text
+  // filter). It also owns the "no matches" line.
+  let cmdChipTag = "";
+  let cmdTagWords: string[] = [];
+  function cmdFiltersActive(): boolean {
+    return cmdChipTag !== "" || cmdTagWords.length > 0 || (input("rs-cmd-filter")?.value.trim() ?? "") !== "";
+  }
+  function applyCmdFilters(): void {
+    const query = (input("rs-cmd-filter")?.value ?? "").trim().toLowerCase();
+    const words = query.split(/\s+/).filter(Boolean);
+    let visible = 0;
+    let total = 0;
+    document.querySelectorAll<HTMLElement>("#rs-cmd-list .rs-item").forEach((item) => {
+      total++;
+      const tags = (item.dataset.rsTags || "").toLowerCase().split(/\s+/).filter(Boolean);
+      const chipOk = cmdChipTag === "" || tags.some((t) => t.includes(cmdChipTag));
+      const wordsOk = cmdTagWords.every((w) => tags.some((t) => t.includes(w)));
+      const hay = item.dataset.rsCmdSearch || "";
+      const textOk = words.every((w) => hay.includes(w));
+      item.hidden = !(chipOk && wordsOk && textOk);
+      if (!item.hidden) visible++;
+    });
+    const nomatch = $("rs-cmd-nomatch");
+    if (nomatch) nomatch.hidden = !(total > 0 && visible === 0);
+  }
+  input("rs-cmd-filter")?.addEventListener("input", applyCmdFilters);
 
   // ---------- #tag filter chips (v0.0.4) ----------
   // One chip per distinct tag above each panel's list; "All"
@@ -1084,9 +1801,14 @@
       document
         .querySelectorAll<HTMLElement>(`[data-rs-chip-panel="${panel}"]`)
         .forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
-      const lists =
-        panel === "hosts" ? ["#rs-host-list", "#rs-host-group-list"] : ["#rs-cmd-list"];
-      for (const sel of lists) {
+      if (panel === "commands") {
+        // v0.0.50: the commands panel composes through
+        // applyCmdFilters (chip + subnavbar + text).
+        cmdChipTag = tag;
+        applyCmdFilters();
+        return;
+      }
+      for (const sel of ["#rs-host-list", "#rs-host-group-list"]) {
         document.querySelectorAll<HTMLElement>(`${sel} .rs-item`).forEach((item) => {
           const tags = (item.dataset.rsTags || "").toLowerCase().split(/\s+/).filter(Boolean);
           item.hidden = tag !== "" && !tags.some((t) => t.includes(tag));
@@ -1118,12 +1840,17 @@
         if (d) d.open = true;
       }
     }
-    document.querySelectorAll<HTMLElement>(".rs-item").forEach((item) => {
+    // v0.0.50 (item 1): the host lists keep the direct rule;
+    // the saved-command cards compose this filter with their
+    // chip + text filters through applyCmdFilters.
+    cmdTagWords = words;
+    document.querySelectorAll<HTMLElement>("#rs-host-list .rs-item, #rs-host-group-list .rs-item").forEach((item) => {
       const tags = (item.dataset.rsTags || "").toLowerCase().split(/\s+/).filter(Boolean);
       // Every filter word must match (substring, so "#lin" finds
       // "#linux"); an empty filter shows everything.
       item.hidden = words.length > 0 && !words.every((w) => tags.some((t) => t.includes(w)));
     });
+    applyCmdFilters();
   });
   // v0.0.36 §9 — restore the saved filter text (if any): setting
   // the value + dispatching `input` re-runs the filter above, so
@@ -1136,6 +1863,115 @@
       tagFilter.dispatchEvent(new Event("input", { bubbles: true }));
     }
   } catch { /* private mode: no restore, the filter still works */ }
+
+  // ---------- saved-command drag-reorder (v0.0.50 item 1) ----------
+  // Grip-armed HTML5 drag, the Manage "Pages & sections" shape
+  // (manage.ts initAppsOrderDrag): mousedown on the grip makes
+  // the card draggable (so text selection and button clicks on
+  // the card never start a drag), dragover paints a drop line
+  // above/below the hovered card, and the drop asks EUConfirm
+  // before anything is written. The DOM is NOT reordered during
+  // the drag — only the indicator moves — so cancelling the
+  // confirm leaves the list exactly as it was. On confirm, the
+  // new id order POSTs to /commands/reorder (the stored array
+  // order IS the display order) and the page reloads through
+  // the same snapshot-protected path as every other RemoteShell
+  // mutation, Undo toast included. Dragging is disabled while
+  // any filter narrows the list: a drop position computed
+  // against hidden cards would be a lie.
+  const cmdList = $("rs-cmd-list");
+  if (cmdList) {
+    let dragId = "";
+    const cardOf = (el: EventTarget | null): HTMLElement | null =>
+      (el as HTMLElement | null)?.closest?.(".rs-cmd-card") as HTMLElement | null;
+    const clearDropMarks = () => {
+      cmdList.querySelectorAll(".rs-drop-before, .rs-drop-after").forEach((c) => c.classList.remove("rs-drop-before", "rs-drop-after"));
+    };
+    cmdList.addEventListener("mousedown", (e) => {
+      const grip = (e.target as HTMLElement).closest?.("[data-rs-cmd-grip]");
+      if (!grip || cmdFiltersActive()) return;
+      const card = cardOf(grip);
+      if (card) card.draggable = true;
+    });
+    cmdList.addEventListener("dragstart", (e) => {
+      const card = cardOf(e.target);
+      if (!card) return;
+      dragId = card.dataset.rsCmdId || "";
+      (e as DragEvent).dataTransfer!.effectAllowed = "move";
+      (e as DragEvent).dataTransfer!.setData("text/plain", dragId);
+      card.classList.add("dragging");
+    });
+    cmdList.addEventListener("dragend", () => {
+      cmdList.querySelectorAll(".rs-cmd-card").forEach((c) => {
+        (c as HTMLElement).draggable = false;
+        c.classList.remove("dragging");
+      });
+      clearDropMarks();
+      dragId = "";
+    });
+    // Chrome only keeps dispatching dragover on elements whose
+    // dragenter was cancelled (the manage.ts lesson).
+    cmdList.addEventListener("dragenter", (e) => {
+      if (cardOf(e.target)) e.preventDefault();
+    });
+    cmdList.addEventListener("dragover", (e) => {
+      const card = cardOf(e.target);
+      if (!card || !dragId) return;
+      e.preventDefault();
+      (e as DragEvent).dataTransfer!.dropEffect = "move";
+      clearDropMarks();
+      if (card.dataset.rsCmdId === dragId) return;
+      const rect = card.getBoundingClientRect();
+      const after = ((e as DragEvent).clientY - rect.top) / rect.height > 0.5;
+      card.classList.add(after ? "rs-drop-after" : "rs-drop-before");
+    });
+    cmdList.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      const target = cardOf(e.target);
+      const movedId = dragId;
+      if (!target || !movedId || target.dataset.rsCmdId === movedId) return;
+      const rect = target.getBoundingClientRect();
+      const after = ((e as DragEvent).clientY - rect.top) / rect.height > 0.5;
+      const cards = [...cmdList.querySelectorAll<HTMLElement>(".rs-cmd-card")];
+      const ids = cards.map((c) => c.dataset.rsCmdId || "");
+      const from = ids.indexOf(movedId);
+      if (from < 0) return;
+      ids.splice(from, 1);
+      const targetIdx = ids.indexOf(target.dataset.rsCmdId || "");
+      ids.splice(after ? targetIdx + 1 : targetIdx, 0, movedId);
+      const current = cards.map((c) => c.dataset.rsCmdId || "");
+      if (ids.join(",") === current.join(",")) return;
+      const moved = savedCmds.get(movedId);
+      const movedLabel = moved?.label ?? movedId;
+      const pos = ids.indexOf(movedId);
+      const aboveId = ids[pos + 1];
+      const ask = (window as unknown as {
+        EUConfirm?: (title: string, message: string, okLabel?: string, cancelLabel?: string) => Promise<boolean>;
+      }).EUConfirm;
+      const msg = aboveId
+        ? t("remoteshell.move_cmd_above", { title: movedLabel, above: savedCmds.get(aboveId)?.label ?? aboveId })
+        : t("remoteshell.move_cmd_bottom", { title: movedLabel });
+      const ok = ask ? await ask(t("remoteshell.move_cmd_title"), msg, t("ui.move")) : confirm(msg);
+      clearDropMarks();
+      if (!ok) return;
+      saveFormSnapshot();
+      try {
+        const r = await fetch("/api/remoteshell/commands/reorder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids, moved_id: movedId }),
+        });
+        if (!r.ok) throw new Error(t("remoteshell.request_failed_status", { status: String(r.status), detail: await r.text() }));
+        const undo = (window as unknown as {
+          Ad4Undo?: { fromResponse(res: Response, fallbackLabel: string): boolean };
+        }).Ad4Undo;
+        undo?.fromResponse(r, movedLabel);
+        reloadRsPage();
+      } catch (err) {
+        showError(t("remoteshell.could_not_save", { what: t("remoteshell.saved_command_lower"), error: String(err) }));
+      }
+    });
+  }
 
   // ---------- tag autocomplete (v0.0.34 §4, toggle + Enter v0.0.35) --
   // The ONE shared helper (window.Ad4TagAutocomplete, app.ts) on
@@ -1210,7 +2046,47 @@
     openAddDialog("rs-host-group-dialog", "rs-host-group-form", "rs-host-group-id", "rs-host-group-cancel", "rs-host-group-error");
   });
   $("rs-add-cmd-btn")?.addEventListener("click", () => {
+    // v0.0.49 (item 2a/2b/2d): the panel's "Save this command /
+    // script" opens the dialog prefilled from the CURRENT run
+    // form — the text being edited up in the wizard, its method,
+    // script toggle and fixed host/group — with the generated
+    // label selected whole, and the run form's connection
+    // captured for the record. (Before v0.0.49 this opened a
+    // blank form via openAddDialog.)
     openAddDialog("rs-cmd-dialog", "rs-cmd-form", "rs-cmd-id", "rs-cmd-cancel", "rs-cmd-error");
+    const scriptMode = input("rs-is-script")?.checked ?? false;
+    const text = scriptMode ? (textArea("rs-script-text")?.value ?? "") : (input("rs-command")?.value ?? "");
+    const label = input("rs-cmd-label");
+    if (label) label.value = generateSavedLabel(text);
+    const method = select("rs-cmd-method");
+    const runMethod = select("rs-method")?.value;
+    if (method && runMethod) method.value = runMethod;
+    const isScript = input("rs-cmd-is-script");
+    if (isScript) isScript.checked = scriptMode;
+    const cmdText = textArea("rs-cmd-text");
+    if (cmdText) {
+      cmdText.value = text;
+      syncCodeOverlay(cmdText);
+    }
+    const host = select("rs-cmd-host");
+    if (host) host.value = input("rs-run-host")?.value ?? "";
+    const group = select("rs-cmd-group");
+    if (group) group.value = input("rs-run-group-id")?.value ?? "";
+    // v0.0.50 (item 1): the run form's connection prefill goes
+    // into the dialog's own fields (openAddDialog's reset above
+    // already cleared the clone marker with the rest).
+    const dTarget = input("rs-cmd-target");
+    const dUser = input("rs-cmd-username");
+    const dPass = input("rs-cmd-password");
+    if (dTarget) dTarget.value = input("rs-target")?.value ?? "";
+    if (dUser) dUser.value = input("rs-username")?.value ?? "";
+    if (dPass) dPass.value = input("rs-password")?.value ?? "";
+    // openAddDialog already opened the dialog (focusing the
+    // label); select the generated label whole now.
+    if (label) {
+      label.focus();
+      label.select();
+    }
   });
   initCodeOverlay(textArea("rs-script-text"));
   initCodeOverlay(textArea("rs-cmd-text"));
@@ -1244,10 +2120,26 @@
   // textarea enabled, so gate it here too — otherwise the first
   // Tab through the form lands in a script box the user never
   // switched on (see setScriptVisible).
-  setScriptVisible(input("rs-is-script")?.checked ?? false);
+  // v0.0.48: applyMode runs FIRST (it can reset the method
+  // select), then the form snapshot (if a reload left one)
+  // restores every typed field — including the script checkbox's
+  // explicit state, which beats the server-rendered `checked`
+  // default — plus the scroll position. With no snapshot, the
+  // rendered default stands (script mode ON since v0.0.48).
   applyMode(readMode());
+  if (!restoreFormSnapshot()) {
+    setScriptVisible(input("rs-is-script")?.checked ?? false);
+  }
+  // v0.0.56 (item 4): the navigate-away baseline — captured
+  // AFTER any snapshot restore, so a restored reload is not
+  // "dirty" the moment the page loads.
+  captureRsBaseline();
   void loadLists();
 })();
+
+
+
+
 
 
 

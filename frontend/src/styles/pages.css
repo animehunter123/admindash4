@@ -1,3 +1,5 @@
+
+
 /* ButtonBoard (home) + CopyPasta + RemoteShell page styles.
    These reuse the dashboard's own variables from app.css, so the
    pages follow the current theme exactly like the panels do.
@@ -97,6 +99,14 @@
    (copypasta.ts placeSubnav); 52px is only the first-paint guess.
    v0.0.20: denser ~90% sizing so the toolbar does not wrap at 100% zoom. */
 .cp-subnav { position: sticky; top: 52px; z-index: 30; display: flex; flex-wrap: wrap; gap: .3rem .55rem; align-items: center; justify-content: space-between; padding: .35rem .65rem; margin-bottom: .85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+/* v0.0.60 (item 5): the age-off warning, directly under the subnav
+ * at the top of the CopyPasta page. Bold red on a red tint in
+ * every theme (--bad is red in dark, light and all accent themes),
+ * with a 2px red border — impossible to miss, visible to everyone
+ * (the markup is unconditional: no login gate, no toggle, no
+ * collapse). It does not scroll away with the list: it sits above
+ * the instructions paragraph, so it is on screen at first paint. */
+.cp-age-warning { font-weight: 800; font-size: 1rem; line-height: 1.45; color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border: 2px solid var(--bad); border-radius: 8px; padding: .6rem .8rem; margin: 0 0 .85rem; }
 .cp-nav-group { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: center; min-width: 0; }
 .cp-title { margin: 0; font-size: 1.05rem; cursor: pointer; white-space: nowrap; }
 .cp-title:hover { color: var(--accent); }
@@ -351,6 +361,37 @@ a.cp-card-btn[download]:hover, .cp-card-btn[data-cp-delete]:hover, .cp-card-btn[
 .rs-panel { margin-bottom: 1.25rem; }
 .rs-panel-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
 .rs-panel-head h2 { margin: 0; }
+/* v0.0.50 (item 1): the saved-command list's slim cards. One
+   card = two lines: grip + "<label> <method> · <kind>" +
+   actions, then a muted meta line (saved stamp, preview, host,
+   tags). The old cards stacked five block rows (label, stamp,
+   tags, host, actions) with inline padding; this keeps a long
+   list scannable and drag-friendly. The grip arms the drag
+   (remoteshell.ts); the drop line is an inset accent shadow so
+   it never shifts layout mid-drag. */
+.rs-cmd-filter-row { margin: .5rem 0 .25rem; }
+.rs-cmd-filter-row input { width: 100%; box-sizing: border-box; }
+.rs-cmd-card { border: 1px solid var(--border); border-radius: 8px; padding: .45rem .6rem; background: var(--surface); }
+.rs-cmd-card.dragging { opacity: .55; }
+.rs-cmd-card.rs-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.rs-cmd-card.rs-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.rs-cmd-line { display: flex; align-items: center; gap: .5rem; }
+.rs-cmd-grip { flex: none; display: inline-flex; align-items: center; color: var(--muted); cursor: grab; padding: .15rem .1rem; }
+.rs-cmd-grip:active { cursor: grabbing; }
+.rs-cmd-grip .ic { width: 1rem; height: 1rem; }
+.rs-cmd-main { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-cmd-actions { flex: none; }
+.rs-cmd-actions .actions-right { display: inline-flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+.rs-cmd-meta { margin-top: .2rem; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-cmd-meta code { font-size: .85em; }
+.rs-cmd-tags { color: var(--muted); margin-left: .4rem; }
+@media (max-width: 640px) {
+  /* Phone widths: the actions wrap under the label line
+     instead of crushing it; the meta line still truncates. */
+  .rs-cmd-line { flex-wrap: wrap; }
+  .rs-cmd-actions { flex-basis: 100%; }
+  .rs-cmd-actions .actions-right { justify-content: flex-start; }
+}
 .rs-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
 .rs-chip { padding: .2rem .6rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; }
 .rs-chip:hover { background: var(--hover); color: var(--text); }
@@ -419,6 +460,16 @@ body.nav-left .cp-subnav, body.nav-left .rs-subnav { top: 8px; }
    in some browsers, so pin it to the same width as the other
    small dialogs (app.css sizes .link-dialog the same way). */
 dialog.rs-dialog { width: min(560px, 94vw); }
+/* v0.0.50 (item 1): the command dialog gained the connection
+   row (target/username/password), which pushed the Tags field
+   under the sticky dialog footer at common viewport heights —
+   the footer's solid bar covered the input's centre, so a
+   click there landed on the footer instead of the field (the
+   tag-toggle suite caught it). The dialog's code editor is a
+   touch shorter than the run form's so the whole form fits
+   without scrolling at desktop heights; the textarea still
+   scrolls internally for long scripts. */
+dialog.rs-dialog .rs-code-wrap { height: 7.5rem; }
 
 /* Top apps navbar (layout.rs) */
 
@@ -471,6 +522,10 @@ dialog.rs-dialog { width: min(560px, 94vw); }
 .rs-subnav .ic, .rs-subnav svg {
   width: 16px; height: 16px; display: block;
 }
+
+
+
+
 
 
 

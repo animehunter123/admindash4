@@ -1,0 +1,662 @@
+
+{
+  "track": "javascript/beginner",
+  "lang": "javascript",
+  "title": "JavaScript — Beginner",
+  "blurb": "A second fifty for beginners: deeper array and object tools, dates, timers, storage, promises, classes, and small projects that pull it all together. Hint-only, in learning order.",
+  "exercises": [
+    {
+      "n": 51,
+      "slug": "reduce-the-pizza-bill",
+      "title": "Reduce the Pizza Bill",
+      "concept": "Array.prototype.reduce() folds an array into one value using an accumulator and a starting value.",
+      "task": "A pizza night got out of hand. Given an array of slice prices, use reduce() to total the bill, then use reduce() again to count how many slices cost more than 3.",
+      "starter": "const slices = [2.5, 4, 3.5, 5, 2, 4.5];\n// TODO: total the prices with reduce\n// TODO: count the slices over 3 with reduce",
+      "hints": [
+        "reduce takes a callback and a second argument: the accumulator's starting value.",
+        "In the callback, the first parameter is the running total and the second is the current item.",
+        "For counting, your accumulator is just a number you add 1 to when the test passes."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "sort-the-leaderboard",
+      "title": "Sort the Leaderboard",
+      "concept": "Array.prototype.sort() sorts in place and needs a comparator function to sort numbers correctly.",
+      "task": "A game leaderboard is upside down and the scores sort as text ('100' before '9'). Sort the scores numerically high to low, and sort an array of player names alphabetically without mutating the original names array.",
+      "starter": "const scores = [42, 100, 9, 77, 15];\nconst names = ['Zoe', 'amy', 'Karl', 'bob'];\n// TODO: sort scores descending\n// TODO: sort a copy of names A-Z, case-insensitively",
+      "hints": [
+        "A comparator returning a - b sorts ascending; flip it for descending.",
+        "sort() mutates, so spread the array into a copy first when the original must survive.",
+        "localeCompare() handles alphabetical order and case better than < and >."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "find-the-missing-cat",
+      "title": "Find the Missing Cat",
+      "concept": "Array.prototype.find() returns the first matching item and findIndex() returns its position, or -1.",
+      "task": "The shelter's cat list is an array of objects with name and adopted flags. Find the first cat not yet adopted, and find the index of the cat named 'Miso' so staff can update her record.",
+      "starter": "const cats = [\n  { name: 'Miso', adopted: true },\n  { name: 'Bean', adopted: false },\n  { name: 'Pip', adopted: false }\n];\n// TODO: find the first unadopted cat\n// TODO: find Miso's index",
+      "hints": [
+        "find and findIndex both take a test function, like filter does.",
+        "find returns undefined when nothing matches — check for that before using the result.",
+        "The test receives each cat object, so test a property on it, not the object itself."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "some-or-every-snack",
+      "title": "Some or Every Snack?",
+      "concept": "some() is true if at least one item passes a test; every() is true only if all items pass.",
+      "task": "A vending machine array holds snacks with price and inStock fields. Answer two questions with code: is there any snack under 1.00, and is every snack in stock? Print both answers as friendly sentences.",
+      "starter": "const snacks = [\n  { name: 'Chips', price: 1.5, inStock: true },\n  { name: 'Gum', price: 0.75, inStock: true },\n  { name: 'Bar', price: 2.0, inStock: false }\n];\n// TODO: any snack under 1.00?\n// TODO: every snack in stock?",
+      "hints": [
+        "some and every both take the same kind of test function filter uses.",
+        "every() on an empty array is true; some() on an empty array is false.",
+        "Store each boolean first, then build your sentences from them."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "flatten-the-nested-drawers",
+      "title": "Flatten the Nested Drawers",
+      "concept": "flat() unwraps nested arrays one level (or more), and flatMap() maps then flattens in one step.",
+      "task": "Your junk drawers are arrays inside an array. Flatten them into one list of items, then use flatMap() on an array of sentences to get one flat array of every word.",
+      "starter": "const drawers = [['keys', 'tape'], ['pens'], ['coins', 'string']];\nconst sentences = ['hi there', 'good morning all'];\n// TODO: flatten drawers into one array\n// TODO: flatMap sentences into words",
+      "hints": [
+        "flat() with no argument flattens one level; pass a number for deeper nesting.",
+        "flatMap's callback should return an array for each item — split() does that for a sentence.",
+        "Both methods return new arrays; the originals stay nested."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "slice-versus-splice",
+      "title": "Slice versus Splice",
+      "concept": "slice() copies a portion without mutating; splice() inserts/removes in place and returns what it removed.",
+      "task": "A playlist array needs surgery: copy the middle three songs with slice() (playlist unchanged), then use splice() to remove the second song and insert 'New Jam' in its place, logging what was removed.",
+      "starter": "const playlist = ['Intro', 'Old Song', 'Mid A', 'Mid B', 'Mid C', 'Finale'];\n// TODO: slice out the three Mid songs\n// TODO: splice-replace 'Old Song' with 'New Jam'",
+      "hints": [
+        "slice(start, end) stops before end and never mutates.",
+        "splice(start, deleteCount, ...items) — the items after deleteCount get inserted.",
+        "Log the playlist before and after each step to prove which one mutated it."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "join-the-chant",
+      "title": "Join the Chant",
+      "concept": "Array.prototype.join() turns an array into one string with a separator you choose.",
+      "task": "A crowd chant is stored as an array of words. Join it with spaces for a banner, with '-' for a URL slug, and with no separator at all just to see the mess. Then rebuild the slug version in lowercase.",
+      "starter": "const chant = ['We', 'Love', 'JavaScript'];\n// TODO: join with spaces\n// TODO: join with '-' and lowercase it\n// TODO: join with ''",
+      "hints": [
+        "join() with no argument uses commas — pass the separator explicitly.",
+        "Chain toLowerCase() onto the joined string, not onto the array.",
+        "join returns a string, so array methods stop working after it."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "keys-values-entries-tour",
+      "title": "Keys, Values, Entries Tour",
+      "concept": "Object.keys(), Object.values() and Object.entries() turn an object into arrays you can loop over.",
+      "task": "A tiny shop's stock is one object mapping item names to counts. Print each item and count from entries, total the stock from values, and list just the item names from keys, sorted.",
+      "starter": "const stock = { pens: 12, mugs: 4, hats: 7 };\n// TODO: loop entries and print 'pens: 12' style lines\n// TODO: total the values\n// TODO: sorted list of keys",
+      "hints": [
+        "Object.entries gives [key, value] pairs — destructure each pair in the loop.",
+        "Object.values returns an array, so reduce works on it directly.",
+        "Object.keys returns an array too, so sort() is available on the result."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "merge-the-profile",
+      "title": "Merge the Profile",
+      "concept": "Object.assign() and object spread merge properties, with later sources winning on conflicts.",
+      "task": "A user profile is split across defaults, account, and preferences objects. Merge them into one profile where preferences beat account and account beats defaults — without mutating any of the three originals.",
+      "starter": "const defaults = { theme: 'light', lang: 'en', ads: true };\nconst account = { name: 'Figa', lang: 'de' };\nconst prefs = { theme: 'dark' };\n// TODO: merge into one new object, prefs winning",
+      "hints": [
+        "Spread the objects into a fresh { } in order from weakest to strongest.",
+        "Object.assign({}, a, b) does the same — the empty object is the safe target.",
+        "Check the result: theme should be 'dark' and name should survive."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "has-and-freeze",
+      "title": "Has It? Freeze It",
+      "concept": "Object.hasOwn() checks for an own property, and Object.freeze() makes an object immutable (shallowly).",
+      "task": "A config object must not be 'helpfully' edited by other code. Check whether it has its own 'debug' property (not one inherited from a prototype you add), freeze it, then try to change a value and observe what happens in strict mode versus not.",
+      "starter": "'use strict';\nconst config = { port: 3000, host: 'localhost' };\n// TODO: check for an own 'debug' property\n// TODO: freeze config, then attempt a change inside try/catch",
+      "hints": [
+        "Object.hasOwn(obj, key) is the modern, safe way — no prototype surprises.",
+        "In strict mode, writing to a frozen object throws; without it, it silently fails.",
+        "freeze is shallow: nested objects inside config can still change."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "unpack-the-suitcase-arrays",
+      "title": "Unpack the Suitcase (Arrays)",
+      "concept": "Array destructuring assigns elements to variables by position, with skipping and defaults.",
+      "task": "A packed trip array is ['passport', 'socks', 'charger', 'book']. Unpack the first item into its own variable, skip the socks, give the last slot a default of 'snacks' for a shorter test array, and print all three results.",
+      "starter": "const trip = ['passport', 'socks', 'charger', 'book'];\nconst shortTrip = ['passport'];\n// TODO: destructure trip: first item, skip one, third item\n// TODO: destructure shortTrip with a default for the missing item",
+      "hints": [
+        "An empty slot between commas skips that position.",
+        "Defaults use = inside the pattern and only apply when the value is undefined.",
+        "The pattern goes on the left of = and mirrors the array's shape."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "unpack-the-profile-objects",
+      "title": "Unpack the Profile (Objects)",
+      "concept": "Object destructuring pulls properties by name, with renaming and defaults.",
+      "task": "From a hero object, pull out name and level, rename the 'hp' property to health as you unpack it, and give a missing 'title' property the default 'Rookie'. Print a character sheet line.",
+      "starter": "const hero = { name: 'Ada', level: 5, hp: 42 };\n// TODO: destructure name, level, hp as health, title with default",
+      "hints": [
+        "Renaming uses a colon: { hp: health }.",
+        "Defaults combine with renaming: { title = 'Rookie' } for a plain name.",
+        "Property order does not matter in object patterns — names do."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "spread-the-copycat",
+      "title": "Spread the Copycat",
+      "concept": "The spread syntax copies arrays and objects shallowly into new ones.",
+      "task": "A shopping list array and a settings object both need safe copies you can edit. Copy each with spread, add one item/setting to each copy, and prove the originals did not change by logging them.",
+      "starter": "const list = ['milk', 'eggs'];\nconst settings = { sound: true, music: false };\n// TODO: copy list, push 'bread' onto the copy only\n// TODO: copy settings, flip music on the copy only",
+      "hints": [
+        "Spread inside [ ] makes a new array; inside { } makes a new object.",
+        "Adding while you spread works too: [...list, 'bread'].",
+        "Shallow means nested objects are still shared — note it, don't fix it yet."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "rest-the-leftovers",
+      "title": "Rest the Leftovers",
+      "concept": "Rest parameters collect remaining arguments into a real array inside a function.",
+      "task": "Write a shout(first, ...rest) function for a roll-call app: it greets the first name normally and returns the rest as an array it can count and join. Call it with four names and print both parts.",
+      "starter": "function shout(first, ...rest) {\n  // TODO: return an object or message using first and rest\n}\n// TODO: call shout with four names and log the result",
+      "hints": [
+        "...rest must be the last parameter and becomes a genuine array.",
+        "rest has full array methods — length, join, map all work.",
+        "With only one argument, rest is simply an empty array, not undefined."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "replace-all-the-typos",
+      "title": "Replace All the Typos",
+      "concept": "replace() changes the first match; replaceAll() changes every match (or use a global regex).",
+      "task": "A sign painter typed 'teh' three times in one slogan. Fix only the first with replace() to see the difference, then fix them all with replaceAll(), and finally swap every space for an underscore for the stencil version.",
+      "starter": "const slogan = 'teh best teh coffee on teh street';\n// TODO: replace first 'teh'\n// TODO: replaceAll 'teh'\n// TODO: replaceAll spaces with '_'",
+      "hints": [
+        "Both methods return a new string; the original never changes.",
+        "replaceAll with a string pattern needs no regex flags.",
+        "Log all three versions side by side to see exactly what each call did."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "pad-the-receipt",
+      "title": "Pad the Receipt",
+      "concept": "padStart()/padEnd() stretch a string to a target length, and repeat() duplicates a string.",
+      "task": "Print a tiny receipt: item names padded on the right to 12 characters, prices (as strings) padded on the left to 6, and a divider line made by repeating '-' 20 times.",
+      "starter": "const items = [['Tea', '3.50'], ['Cake', '4.25']];\n// TODO: print each line with padded name and price\n// TODO: print a divider using repeat",
+      "hints": [
+        "padStart/padEnd work on strings — convert numbers with String() or toString() first.",
+        "The number you pass is the total final length, not how many characters to add.",
+        "If the string is already longer than the target, padding does nothing."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "split-the-sentence-stats",
+      "title": "Split the Sentence Stats",
+      "concept": "split() breaks a string into an array on a separator, enabling word-level statistics.",
+      "task": "Given a messy sentence with extra spaces, split it into clean words, count them, find the longest word, and report the average word length rounded to one decimal.",
+      "starter": "const sentence = '  the quick  brown fox naps  ';\n// TODO: get a clean array of words\n// TODO: count, longest word, average length",
+      "hints": [
+        "trim() first, then split on a single space — and watch for empty strings from double spaces.",
+        "filter can drop empty strings from the split result.",
+        "Longest word is a reduce or a simple loop keeping the current champion."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "math-toolbox-min-max-pow",
+      "title": "Math Toolbox: Min, Max, Power",
+      "concept": "Math.min/Math.max take any number of arguments (or a spread array); Math.pow and Math.sqrt handle powers and roots.",
+      "task": "A weather station logged five temperatures. Find the coldest and warmest with Math.min/Math.max, compute 2 to the 10th power, and find the square root of 144 — then print a one-line station report.",
+      "starter": "const temps = [4, 9, -2, 14, 7];\n// TODO: min and max of temps\n// TODO: 2 ** 10 or Math.pow, and Math.sqrt(144)",
+      "hints": [
+        "Math.max does not take an array — spread the array into the call.",
+        "The ** operator and Math.pow do the same job; try both.",
+        "Math.abs is handy if you also want the temperature swing as a positive number."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "meet-the-date-object",
+      "title": "Meet the Date Object",
+      "concept": "new Date() creates a date; getters like getFullYear, getMonth (0-based!) and getDate read its parts.",
+      "task": "Create a Date for your next birthday and one for right now. Print the birthday as YYYY-MM-DD built from its getters, and print today's weekday name from an array of names indexed by getDay().",
+      "starter": "const now = new Date();\nconst birthday = new Date(2027, 0, 15); // careful: months!\n// TODO: format birthday as YYYY-MM-DD\n// TODO: print today's weekday name",
+      "hints": [
+        "getMonth() is 0-based, so add 1 when displaying — the constructor is 0-based too.",
+        "padStart(2, '0') fixes single-digit months and days in your format.",
+        "getDay() returns 0 for Sunday; index a names array with it."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "countdown-in-days",
+      "title": "Countdown in Days",
+      "concept": "Subtracting two Dates gives milliseconds; dividing converts to days, and Math.ceil/floor decide rounding.",
+      "task": "A rocket launch Date is fixed in the future. Compute how many whole days remain from now, and also break the remaining time into days, hours and minutes with a small calculation chain.",
+      "starter": "const launch = new Date(Date.now() + 1000 * 60 * 60 * 49 + 1000 * 60 * 90);\n// TODO: whole days remaining\n// TODO: days, hours, minutes breakdown",
+      "hints": [
+        "dateA - dateB is milliseconds; there are 1000*60*60*24 ms in a day.",
+        "Use Math.floor for whole units, then subtract and repeat for the next unit down.",
+        "Keep a remainder variable you whittle down instead of recomputing from scratch."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "json-pretty-and-deep",
+      "title": "JSON, Pretty and Deep",
+      "concept": "JSON.stringify(value, null, indent) pretty-prints, and JSON.parse restores nested structures as plain objects/arrays.",
+      "task": "A game save object has nested inventory arrays. Pretty-print it with 2-space indent for a debug view, parse it back, and change the parsed copy's gold amount — then show the original string did not change.",
+      "starter": "const save = { player: 'Ada', gold: 120, bag: ['rope', 'torch'] };\n// TODO: pretty-print save\n// TODO: parse it back, change gold, log both",
+      "hints": [
+        "The second stringify argument can be null when you only want indentation.",
+        "parse returns a fresh object — mutating it cannot reach the original string.",
+        "JSON cannot hold functions or undefined; note what happens if you add one."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "select-them-all",
+      "title": "Select Them All",
+      "concept": "querySelectorAll() returns a NodeList of every match, which has forEach but not full array methods.",
+      "task": "On a page with several .price elements, select them all, add a 'sale' class to each, and compute the total of their text contents parsed as numbers. Log how many prices you found.",
+      "starter": "<!-- prices exist as <span class=\"price\">9</span> etc. -->\nconst prices = document.querySelectorAll('.price');\n// TODO: add 'sale' class to each\n// TODO: total their numeric text",
+      "hints": [
+        "NodeList has forEach, so you can loop without converting — but map needs a real array.",
+        "Spread or Array.from turns a NodeList into an array when you need array methods.",
+        "textContent gives strings; wrap with Number() before adding."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "build-elements-from-scratch",
+      "title": "Build Elements from Scratch",
+      "concept": "document.createElement(), textContent and append()/appendChild() build DOM nodes in code.",
+      "task": "Given an array of errands, build a <ul> in code: one <li> per errand with its text, plus a small 'x' button inside each li. Append the finished list to a #app div.",
+      "starter": "const errands = ['Post letter', 'Buy milk', 'Water plants'];\nconst app = document.querySelector('#app');\n// TODO: create ul, li and button elements and assemble them",
+      "hints": [
+        "Create the parent once, then create children inside the loop and append each.",
+        "Set text with textContent so errand text can never become markup.",
+        "Append the ul to the page once at the end, not on every iteration."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "remove-and-replace-nodes",
+      "title": "Remove and Replace Nodes",
+      "concept": "element.remove() deletes a node, and replaceWith() swaps a node for another in place.",
+      "task": "A notice board page has an outdated #old-notice paragraph and three .ad divs. Remove all the ads, and replace the old notice with a freshly built paragraph announcing the new opening hours.",
+      "starter": "const oldNotice = document.querySelector('#old-notice');\nconst ads = document.querySelectorAll('.ad');\n// TODO: remove every ad\n// TODO: build a new paragraph and replaceWith it",
+      "hints": [
+        "You can call remove() on each element of a NodeList with forEach.",
+        "Build the replacement fully (text included) before swapping it in.",
+        "After replaceWith, the old variable still points at the detached node — it is just off the page."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "dataset-treasure-hunt",
+      "title": "Dataset Treasure Hunt",
+      "concept": "data-* attributes are read and written via element.dataset, with kebab-case names becoming camelCase.",
+      "task": "Product cards carry data-price and data-item-id attributes. On button click, read the clicked card's price and item id from dataset, log a 'bought' line, and set a data-sold attribute on the card.",
+      "starter": "<!-- <article class=\"card\" data-price=\"19\" data-item-id=\"a7\">... -->\nconst card = document.querySelector('.card');\n// TODO: read price and itemId from card.dataset\n// TODO: set card.dataset.sold = 'yes'",
+      "hints": [
+        "data-item-id in HTML is dataset.itemId in JavaScript.",
+        "Dataset values are always strings — convert price before doing maths.",
+        "Writing dataset creates the matching data-* attribute in the HTML."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "walk-the-dom-tree",
+      "title": "Walk the DOM Tree",
+      "concept": "parentElement, children, firstElementChild and nextElementSibling navigate between related nodes.",
+      "task": "Starting from a single highlighted <li> in a list, highlight its parent list with a border, colour its next sibling, and report how many children the list has — all by walking relationships, no extra selectors for the relatives.",
+      "starter": "const start = document.querySelector('li.active');\n// TODO: style start.parentElement\n// TODO: style start.nextElementSibling\n// TODO: log the parent's children count",
+      "hints": [
+        "parentElement climbs one level; children is a live collection of element children only.",
+        "nextElementSibling skips text nodes, unlike nextSibling.",
+        "Guard the sibling step: the last item has no next sibling and will be null."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "mouse-events-menagerie",
+      "title": "Mouse Events Menagerie",
+      "concept": "mouseenter/mouseleave fire per element without bubbling; mouseover/mouseout bubble from children too.",
+      "task": "Build a hover zoo: a box that logs 'enter'/'leave' as the pointer crosses its border, and a counter showing how many times mouseover fires when moving across its child elements — feel the bubbling difference in your own log.",
+      "starter": "const box = document.querySelector('#zoo');\nlet overCount = 0;\n// TODO: mouseenter/mouseleave loggers on box\n// TODO: mouseover counter on box",
+      "hints": [
+        "Attach both pairs to the same box and move slowly across nested children.",
+        "mouseenter/leave are the pair you usually want for hover styling.",
+        "event.target tells you which descendant the pointer is actually over."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "bubbling-and-the-bouncer",
+      "title": "Bubbling and the Bouncer",
+      "concept": "Events bubble up through ancestors; stopPropagation() prevents ancestors from receiving an event.",
+      "task": "A card has a Delete button inside it, and clicking anywhere on the card opens it. Make the button log 'deleted' without triggering the card's 'opened' log, using stopPropagation, and log the bubble order when clicking the card itself.",
+      "starter": "const card = document.querySelector('.card');\nconst del = document.querySelector('.card button');\n// TODO: card click logs 'opened'\n// TODO: button click logs 'deleted' and stops bubbling",
+      "hints": [
+        "The button's handler runs first because events start at the target and bubble up.",
+        "stopPropagation goes in the inner element's handler, not the outer one.",
+        "Both handlers receive the same event object as it travels."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "form-controls-roundup",
+      "title": "Form Controls Roundup",
+      "concept": "Checkboxes expose .checked, radio groups share a name with one .checked, and selects expose .value of the chosen option.",
+      "task": "A picnic form has a 'vegetarian' checkbox, size radios (S/M/L), and a drink <select>. On submit, build a summary object from all three control types and print it — no page reload allowed.",
+      "starter": "const form = document.querySelector('#picnic');\n// TODO: on submit, read checkbox, checked radio, and select value\n// TODO: preventDefault and log the summary object",
+      "hints": [
+        "A radio group is queried with a selector like input[name=\"size\"]:checked.",
+        "checkbox.checked is a boolean; checkbox.value is not what you want here.",
+        "Read control values inside the submit handler, at submit time, not on page load."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "settimeout-surprise",
+      "title": "setTimeout Surprise",
+      "concept": "setTimeout(fn, ms) schedules one delayed call and returns an id that clearTimeout() can cancel.",
+      "task": "A 'surprise' message is scheduled to appear after 3 seconds, but a Cancel button gives the user cold feet. Wire both: schedule the message, and make Cancel clear the timer so nothing appears.",
+      "starter": "const msg = document.querySelector('#msg');\nconst cancelBtn = document.querySelector('#cancel');\n// TODO: schedule msg.textContent change after 3000ms, keep the id\n// TODO: cancel button clears that timer",
+      "hints": [
+        "Store the return value of setTimeout — it is the only handle for cancelling.",
+        "Delays are in milliseconds, and they are a minimum wait, not a promise.",
+        "Code after setTimeout runs immediately; only the callback waits."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "interval-clock-that-stops",
+      "title": "An Interval Clock That Stops",
+      "concept": "setInterval(fn, ms) repeats until clearInterval(id) stops it.",
+      "task": "Build a seconds counter that ticks up in the page every second, and a Stop button that freezes it. Bonus discipline: make sure pressing a Start button twice does not create two racing intervals.",
+      "starter": "let seconds = 0;\nlet timerId = null;\nconst out = document.querySelector('#clock');\n// TODO: start button begins one interval\n// TODO: stop button clears it and resets timerId",
+      "hints": [
+        "Guard the start: only create an interval when timerId is null.",
+        "clearInterval needs the exact id setInterval returned.",
+        "Set timerId back to null after clearing so Start works again."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "localstorage-first-steps",
+      "title": "localStorage First Steps",
+      "concept": "localStorage.setItem/getItem/removeItem store string key-value pairs that survive reloads.",
+      "task": "A theme preference page saves the visitor's name: on Save, store the input value under 'visitorName'; on page load, greet them by the stored name if one exists, and add a Forget button that removes it.",
+      "starter": "const nameInput = document.querySelector('#name');\n// TODO: on load, read 'visitorName' and greet if present\n// TODO: save button stores it; forget button removes it",
+      "hints": [
+        "getItem returns null when the key was never set — check before greeting.",
+        "localStorage only stores strings; that's fine for a name.",
+        "Test by reloading the page: the greeting should persist, then vanish after Forget."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "localstorage-stores-objects-via-json",
+      "title": "Storing Objects in localStorage",
+      "concept": "Objects are stored in localStorage by JSON.stringify on the way in and JSON.parse on the way out.",
+      "task": "A high-score keeper stores { name, score } in localStorage under 'bestScore'. Save a new score only if it beats the stored one, and on load display the current champion — handling the very first visit gracefully.",
+      "starter": "function loadBest() {\n  // TODO: read and parse 'bestScore', or return null\n}\nfunction saveBest(name, score) {\n  // TODO: compare, then stringify and store if better\n}",
+      "hints": [
+        "Wrap the parse in a null check: parse(null) would throw your flow off, so branch first.",
+        "Compare against the loaded object before overwriting — storage is your only memory here.",
+        "JSON round-tripping loses functions; plain data like this is exactly what it is for."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "fetch-post-a-guestbook-entry",
+      "title": "POST a Guestbook Entry",
+      "concept": "fetch with method POST and a JSON body sends data; headers declare the content type.",
+      "task": "A guestbook form must POST { name, message } as JSON to https://jsonplaceholder.typicode.com/posts and display the id the server returns. Show a friendly failure line if the request does not succeed.",
+      "starter": "async function signGuestbook(name, message) {\n  // TODO: fetch POST with JSON body\n  // TODO: check response.ok, parse and return the data\n}",
+      "hints": [
+        "The body must be a string — JSON.stringify your object.",
+        "Set the header 'Content-Type': 'application/json' so the server reads it as JSON.",
+        "jsonplaceholder echoes your post back with a fake id of 101."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "fetch-and-render-a-list",
+      "title": "Fetch and Render a List",
+      "concept": "Fetched arrays are commonly rendered by mapping data to DOM elements built in code.",
+      "task": "Fetch the first page of posts from https://jsonplaceholder.typicode.com/posts, take just the first five, and render each as an article with its title in an h2 and body in a paragraph inside #feed.",
+      "starter": "const feed = document.querySelector('#feed');\n// TODO: fetch posts, slice the first 5\n// TODO: build an article per post and append",
+      "hints": [
+        "Reuse your createElement skills from earlier — build nodes, don't inject raw HTML strings.",
+        "slice(0, 5) on the parsed array limits the flood to five posts.",
+        "Put a 'Loading…' placeholder in #feed first and replace it when data arrives."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "promise-intro-coin-flip",
+      "title": "Promise Intro: Coin Flip",
+      "concept": "A Promise is created with resolve/reject callbacks and consumed with .then() and .catch().",
+      "task": "Write flipCoin() returning a promise that resolves 'heads' or rejects with an Error('tails — you lose') after a short setTimeout, based on Math.random. Call it and log the win in .then and the loss in .catch.",
+      "starter": "function flipCoin() {\n  return new Promise((resolve, reject) => {\n    // TODO: setTimeout, then resolve or reject by chance\n  });\n}\n// TODO: call flipCoin with .then and .catch",
+      "hints": [
+        "Only the first settle counts — resolve and reject are rivals, not partners.",
+        "The executor function runs immediately; the delay belongs inside it.",
+        ".catch receives whatever you passed to reject — an Error carries a message."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "promise-chains-and-finally",
+      "title": "Promise Chains and finally",
+      "concept": "Each .then returns a new promise carrying the previous return value; .finally runs either way.",
+      "task": "Chain a three-step smoothie promise: start with 'fruit', then add '-blended', then add '-served', logging each transformation, and use .finally to log 'cleanup' no matter what. Then make step two sometimes reject and watch the chain skip to .catch.",
+      "starter": "const start = Promise.resolve('fruit');\n// TODO: chain two .then steps transforming the string\n// TODO: add .catch and .finally",
+      "hints": [
+        "Whatever a .then callback returns becomes the next step's input.",
+        "A rejection skips every following .then until a .catch catches it.",
+        "finally's callback receives no value — it is for cleanup, not data."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "async-await-first-taste",
+      "title": "async/await First Taste",
+      "concept": "An async function returns a promise; await pauses it until a promise resolves, reading top-to-bottom.",
+      "task": "Rewrite your coin-flip caller as an async function using await instead of .then, and rewrite a fetch of one post (id 1) from jsonplaceholder with await response.json(). Log both results in order.",
+      "starter": "async function playAndRead() {\n  // TODO: await flipCoin() from the earlier exercise (recreate it if needed)\n  // TODO: await fetch for post 1 and log its title\n}\nplayAndRead();",
+      "hints": [
+        "await only works inside an async function (or a module's top level).",
+        "The value await gives you is the resolved value, not the promise.",
+        "Lines after an await run after the promise settles — order your logs to prove it."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "async-await-error-handling",
+      "title": "async/await Error Handling",
+      "concept": "In async functions, a rejected await throws, so try/catch handles async errors like sync ones.",
+      "task": "An async loadUser(id) fetches a user from jsonplaceholder; for id 9999 the body is empty and response.ok is fine but the data is useless. Handle both a network failure and the empty-user case with try/catch plus an explicit check, always logging 'done' at the end.",
+      "starter": "async function loadUser(id) {\n  // TODO: try { fetch, check, log user name }\n  // TODO: catch { log a friendly error }\n  // TODO: finally-style 'done' log\n}",
+      "hints": [
+        "fetch does not reject on 404 — check response.ok or the shape of the data yourself.",
+        "try/catch/finally in an async function mirrors the promise chain you already know.",
+        "Return a fallback value from catch so callers always get something usable."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "classes-intro-pet",
+      "title": "Classes Intro: A Pet",
+      "concept": "A class defines a constructor for state and methods shared by all instances created with new.",
+      "task": "Write a Pet class whose constructor takes name and species, with a speak() method returning a species-appropriate sound and a describe() method. Create two pets and print their descriptions.",
+      "starter": "class Pet {\n  // TODO: constructor(name, species)\n  // TODO: speak() and describe() methods\n}\n// TODO: create two pets and log describe()",
+      "hints": [
+        "Inside the class, instance state is assigned as this.name = name in the constructor.",
+        "Methods are written without the function keyword inside a class body.",
+        "new Pet(...) runs the constructor and returns the new instance."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "class-extends-intro-dog",
+      "title": "A Dog Is a Pet (extends Intro)",
+      "concept": "extends creates a subclass that inherits methods; super() calls the parent constructor.",
+      "task": "Extend your Pet class with a Dog class that adds a breed property and overrides speak() to always bark, while describe() still works from the parent. Create a Dog and a plain Pet and compare their output.",
+      "starter": "class Pet { constructor(name, species) { this.name = name; this.species = species; }\n  speak() { return '...'; } describe() { return this.name + ' the ' + this.species; } }\nclass Dog extends Pet {\n  // TODO: constructor with breed, calling super\n  // TODO: override speak()\n}",
+      "hints": [
+        "super(name, species) must run before you use this in the subclass constructor.",
+        "Overriding is just writing a method with the same name in the subclass.",
+        "The Dog still has describe() even though you never wrote it there."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "modules-intro-split-the-file",
+      "title": "Modules Intro: Split the File",
+      "concept": "export shares values from a module file; import brings them into another file by name or as a default.",
+      "task": "Split a tiny greeting app into two files: greet.js exports a named greet(name) function and a default farewell(name); main.js imports both and logs their results. Run main.js as a module and note what breaks if you forget type=\"module\" or the .js extension.",
+      "starter": "// greet.js\n// TODO: export function greet(name) { ... }\n// TODO: export default function farewell(name) { ... }\n// main.js\n// TODO: import both and log greet('Figa') and farewell('Figa')",
+      "hints": [
+        "Named imports use braces and must match the exported names exactly.",
+        "A default import needs no braces and can be given any local name.",
+        "Browser modules need <script type=\"module\"> and relative paths starting with ./"
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "debugging-console-toolkit",
+      "title": "Debugging: The Console Toolkit",
+      "concept": "console.table, console.warn/error, console.group and console.time/timeEnd inspect state better than lone log lines.",
+      "task": "Given an array of three order objects, print them with console.table, time a loop of 100,000 additions with console.time, and group a set of validation messages under one collapsible 'Validation' group with a warn inside.",
+      "starter": "const orders = [{ id: 1, total: 9 }, { id: 2, total: 15 }, { id: 3, total: 4 }];\n// TODO: console.table(orders)\n// TODO: time a big loop\n// TODO: group validation messages",
+      "hints": [
+        "console.table renders arrays of objects as a readable grid.",
+        "console.time('label') and console.timeEnd('label') must share the exact label string.",
+        "console.group starts a group and console.groupEnd closes it — indentation shows the structure."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "debugging-bug-hunt",
+      "title": "Debugging: Bug Hunt",
+      "concept": "Systematic debugging: reproduce, read the error, inspect values at the failure point, fix one thing at a time.",
+      "task": "The provided cart total function returns NaN and sometimes throws. Using console logs or breakpoints at each step, find the two distinct bugs (a string price sneaking in, and a missing property) and fix them so the total is correct and robust.",
+      "starter": "function total(cart) {\n  let sum = 0;\n  for (const item of cart) { sum += item.price * item.qty; }\n  return sum;\n}\nconst cart = [{ price: 5, qty: 2 }, { price: '3', qty: 1 }, { price: 4 }];\nconsole.log(total(cart)); // expect 17",
+      "hints": [
+        "Log typeof each price inside the loop — one of these things is not a number.",
+        "NaN poisons every later addition; find where it first appears, not where it surfaces.",
+        "A missing qty is undefined, and number * undefined is the second NaN source — default it."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "project-counter-app",
+      "title": "Project: Counter App",
+      "concept": "A small project combining state, DOM updates and multiple event listeners.",
+      "task": "Build a counter page: a big number, + and - buttons, and a Reset button. The number turns red when negative and green above 10, and the count survives reload via localStorage.",
+      "starter": "<!-- <p id=\"count\">0</p> buttons #inc #dec #reset -->\nlet count = 0; // TODO: load from localStorage instead\n// TODO: one render() that updates text, colour and storage\n// TODO: wire the three buttons",
+      "hints": [
+        "Keep one render() function as the single place that touches the DOM.",
+        "Buttons should only change the variable, then call render().",
+        "Colour is a class or style change inside render(), driven by the current value."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "project-dice-roller",
+      "title": "Project: Dice Roller",
+      "concept": "A small project combining random numbers, DOM updates and a history array.",
+      "task": "Build a dice roller: a Roll button rolls two dice, shows both faces and their total, announces 'Doubles!' when they match, and keeps a rolling history list of the last five results on the page.",
+      "starter": "const history = [];\nfunction rollDie() { /* TODO: return 1-6 */ }\n// TODO: roll button handler: roll two, render, update history (max 5)",
+      "hints": [
+        "Math.floor(Math.random() * 6) + 1 gives a fair die face.",
+        "unshift adds the newest result to the front; trim the array to length 5.",
+        "Rebuild the history list's DOM from the array each roll — state first, view second."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "project-pocket-calculator",
+      "title": "Project: Pocket Calculator Logic",
+      "concept": "A small project combining a state object, a switch on an operator, and careful input parsing.",
+      "task": "Build the logic for a four-function calculator: two number inputs, an operator select (+ - * /), and a result line. Guard division by zero and non-numeric input with clear messages instead of NaN.",
+      "starter": "function calculate(a, op, b) {\n  // TODO: switch on op, return the result\n  // TODO: division by zero returns a message, not Infinity\n}\n// TODO: wire inputs: parse with Number(), validate, display",
+      "hints": [
+        "Validate inputs before calculating: Number('') is 0 and Number('abc') is NaN — treat both deliberately.",
+        "A switch on the operator string keeps the four cases tidy.",
+        "Return either a number or an error string, and let the display code handle both."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "project-shopping-cart-total",
+      "title": "Project: Shopping Cart Total",
+      "concept": "A small project chaining filter, map and reduce over an array of item objects.",
+      "task": "A cart array holds items with name, price, qty and inStock. Compute the bill for in-stock items only, apply a 10% discount when the subtotal passes 50, and print an itemised receipt using your padding skills.",
+      "starter": "const cart = [\n  { name: 'Tea', price: 3.5, qty: 2, inStock: true },\n  { name: 'Cake', price: 4.25, qty: 1, inStock: true },\n  { name: 'Mug', price: 30, qty: 2, inStock: false }\n];\n// TODO: filter in-stock, total with qty, discount rule, receipt lines",
+      "hints": [
+        "Chain: filter first, then reduce using price * qty per item.",
+        "Apply the discount to the subtotal once, after the reduce — not per item.",
+        "Receipt lines can reuse padEnd/padStart from the earlier exercise."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "project-countdown-timer",
+      "title": "Project: Countdown Timer",
+      "concept": "A small project combining setInterval, date arithmetic and DOM rendering.",
+      "task": "Build a countdown to a target time 90 seconds from page load: display mm:ss, update every second, stop cleanly at zero with a 'Time!' message, and never display negative seconds if the tab sleeps past the deadline.",
+      "starter": "const target = Date.now() + 90 * 1000;\n// TODO: tick(): compute remaining, format mm:ss, render\n// TODO: setInterval(tick, 1000); stop at zero",
+      "hints": [
+        "Recompute remaining from Date.now() each tick instead of decrementing — it survives tab sleep.",
+        "Math.max(0, remaining) clamps the display at zero.",
+        "clearInterval inside tick when remaining hits zero, then show the final message once."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "project-bookmark-manager-capstone",
+      "title": "Capstone: Bookmark Manager",
+      "concept": "A capstone combining DOM rendering from state, events, and localStorage persistence.",
+      "task": "Build a bookmark manager: a form adds {title, url} bookmarks to a list rendered from an array, each row has a delete button (event delegation encouraged), the list persists in localStorage, and an empty-state message shows when there are no bookmarks.",
+      "starter": "let bookmarks = []; // TODO: load from localStorage 'bookmarks'\n// TODO: render() builds the list from the array\n// TODO: form submit adds; list click deletes by data-id\n// TODO: save() after every change",
+      "hints": [
+        "Render from the array every time it changes — never edit the list DOM directly.",
+        "Give each bookmark a stable id (Date.now() works) and put it in data-id on the row.",
+        "One delegated click listener on the list handles all current and future delete buttons."
+      ]
+    }
+  ],
+  "path": "javascript/beginner"
+}
+
+

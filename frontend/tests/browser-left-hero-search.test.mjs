@@ -1,3 +1,5 @@
+
+
 // admindash4 v0.0.8 browser checks — real Chromium via Puppeteer.
 // Left-mode hero search: the ONE #search-wrap lives in the hero in
 // <main> (full main width, results in-flow pushing the panels down,
@@ -243,6 +245,10 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\nbrowser-left-hero-search: all passed");
+
+
+
+
 
 
 

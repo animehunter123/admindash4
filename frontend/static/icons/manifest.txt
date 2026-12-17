@@ -1,3 +1,5 @@
+
+
 # Lucide icons (MIT, https://lucide.dev) for the v3.4 icon picker.
 # One name per line; scripts/download-assets.sh downloads each one
 # into frontend/static/icons/<name>.svg and assembles the
@@ -203,5 +205,9 @@ layout-grid
 message-square
 layout-template
 columns-3
+
+
+
+
 
 

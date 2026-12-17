@@ -1,3 +1,6 @@
+
+
+import { t } from "../i18n";
 // Manage-page scripts (v0.0.5 §9 search, v0.0.6 §1–§4).
 //
 // This file loads ONLY on /admin/tree (admin.rs) — the global app.js
@@ -18,14 +21,15 @@
 //       so form fields, buttons and existing markup are never
 //       touched: only plain text nodes get <mark> wrappers, and
 //       clearing unwraps them again.
-//   §1  Combined Theme picker: app.ts already applies a pick to
-//       THIS browser live (POST /prefs/theme); this file saves the
-//       same pick as the site-wide default for new visitors (POST
-//       /admin/theme) when the viewer is an admin
-//       (#theme-form[data-admin="1"]). Editors get the browser half
-//       only. A failed default save toasts + shows inline, and the
-//       browser theme still applies — the two halves fail
-//       independently.
+//   §1  Combined Theme picker: picking a theme asks the shared
+//       confirm modal first ("are you sure you want to change
+//       theme"), then the pick becomes a pending Manage change —
+//       the floating Save bar appears and the theme only applies
+//       when it is saved (the browser half POSTs /prefs/theme,
+//       the site-default half POSTs /admin/theme for admins).
+//       Editors get the browser half only. A failed default save
+//       toasts + shows inline, and the browser theme still applies
+//       — the two halves fail independently.
 //   §3  Fetch-submit for the Manage section forms
 //       (form[data-manage-fetch]): a plain POST used to navigate
 //       away to a bare 400 error page and swallow the message. Now
@@ -41,8 +45,9 @@
 //       then calls form.submit(), which bypasses submit listeners;
 //       its errors surface as a ?restore_error= banner instead (see
 //       admin.rs backup_restore). The theme form is not intercepted
-//       either (app.ts owns its change path; the no-JS fallback is
-//       the plain POST to /prefs/theme).
+//       either — it saves through the floating bar / submitManageForm
+//       (§3) like every other dirty-tracked form, and the no-JS
+//       fallback is the plain POST to /prefs/theme).
 //   §4  Floating Save / Revert bar (#manage-floating-bar): appears
 //       when any dirty-tracked form (form[data-manage-dirty])
 //       differs from its page-load values. Save submits every dirty
@@ -53,12 +58,17 @@
 //       same modal as the delete/restore confirms — never
 //       window.confirm) and resets every dirty form to its server
 //       values. The per-section Save buttons stay and keep working.
-//       Two things are NOT dirty-tracked, on purpose: the theme
-//       picker (it saves live, §1) and the navbar-position radios
-//       (app.ts saves them the moment one is picked, so they are
-//       already server state — tracking them would offer a Revert
-//       that lies, and resetting them would desync the page from
-//       the server).
+//       Two things are NOT dirty-tracked, on purpose: the
+//       navbar-position radios (app.ts saves them the moment one is
+//       picked, so they are already server state — tracking them
+//       would offer a Revert that lies, and resetting them would
+//       desync the page from the server). v0.0.57 (item 5 audit):
+//       the radios are the ONE Manage control that still applies
+//       immediately with no confirm — a deliberate live-layout
+//       preview (picking a card moves the navbar at once, and
+//       picking the other card puts it straight back); see the
+//       audit table in notes/changelogs/CHANGELOG-v0.0.57.md §5. The theme picker
+//       used to be the second one; it is dirty-tracked now (§1).
 
 // Shared helpers owned by app.ts (v0.0.4 §2/§3): the ONE toast and
 // the shared confirm modal. app.js loads deferred, in document
@@ -140,9 +150,23 @@ function clearFormError(form: HTMLFormElement): void {
     slot.textContent = "";
     slot.hidden = true;
   }
-  form
-    .querySelectorAll(".field-error")
-    .forEach((el) => el.classList.remove("field-error"));
+  form.querySelectorAll(".field-error").forEach((el) => {
+    // v0.0.56 (item 1): app.ts's live duplicate check marks its
+    // inputs .field-error too — and this listener (the §4 refresh)
+    // runs AFTER app.ts's on every keystroke, so a plain remove
+    // here would wipe the red border the moment it appears
+    // (the red message survived, the border didn't — caught by
+    // the v0.0.56 browser pass on the tree rename form). Only
+    // clear the Manage form's own error marks (the shortcut Key
+    // field); a dup input's mark is app.ts's to own.
+    if (
+      el instanceof HTMLInputElement &&
+      (el.hasAttribute("data-dup-titles") || el.hasAttribute("data-dup-urls"))
+    ) {
+      return;
+    }
+    el.classList.remove("field-error");
+  });
 }
 
 // ------------------------------------------------------------------
@@ -183,8 +207,16 @@ function stashFlash(key: string, ms: number): void {
   try {
     if (typeof sessionStorage === "undefined") return;
     const raw = sessionStorage.getItem(FLASH_STORE_KEY);
-    const entries: Array<{ key: string; until: number }> = raw
-      ? (JSON.parse(raw) as Array<{ key: string; until: number }>)
+    // v0.0.55 (item 6): the stored value is VALIDATED now — a
+    // hand-edited value that parses to a non-array (or an array
+    // of non-objects) used to throw in the filter below
+    // (`e.until` on null) and lose the flash entirely.
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const entries: Array<{ key: string; until: number }> = Array.isArray(parsed)
+      ? parsed.filter((e): e is { key: string; until: number } =>
+          typeof e === "object" && e !== null &&
+          typeof (e as { key: unknown }).key === "string" &&
+          typeof (e as { until: unknown }).until === "number")
       : [];
     const now = Date.now();
     const kept = entries.filter((e) => e.until > now && e.key !== key);
@@ -267,9 +299,20 @@ function restoreFlashes(): void {
   let entries: Array<{ key: string; until: number }>;
   try {
     if (typeof sessionStorage === "undefined") return;
-    entries = JSON.parse(
+    // v0.0.55 (item 6): the stored value is VALIDATED now — a
+    // hand-edited value that parses to a non-array (or an array
+    // of non-objects) used to throw in the loop BELOW the try
+    // (`entry.until` on null), breaking the rest of Manage
+    // init. A bad value now reads as "no flashes".
+    const parsed: unknown = JSON.parse(
       sessionStorage.getItem(FLASH_STORE_KEY) ?? "[]",
-    ) as Array<{ key: string; until: number }>;
+    );
+    entries = Array.isArray(parsed)
+      ? parsed.filter((e): e is { key: string; until: number } =>
+          typeof e === "object" && e !== null &&
+          typeof (e as { key: unknown }).key === "string" &&
+          typeof (e as { until: unknown }).until === "number")
+      : [];
     sessionStorage.removeItem(FLASH_STORE_KEY);
   } catch {
     return;
@@ -418,52 +461,98 @@ if (input) {
 }
 
 // ------------------------------------------------------------------
-// §1 — Combined Theme picker: save the site default too
+// §1 — Combined Theme picker: confirm, then save via the bar
 // ------------------------------------------------------------------
+//
+// v0.0.57 (item 5): picking a theme NO LONGER applies it on the
+// spot. The old flow (app.ts setTheme + POST /prefs/theme on the
+// change event, and this file POSTing /admin/theme right after)
+// switched the whole page to Forest the moment the dropdown
+// moved — no prompt, no save step, and the floating Save bar
+// never appeared. Now the picker is a dirty-tracked Manage field
+// like every other one (admin.rs: #theme-form carries
+// data-manage-dirty):
+//
+//   1. Change -> the shared confirm modal asks "are you sure you
+//      want to change theme" (EUConfirm, the app's own modal —
+//      never window.confirm). While the modal is open the picker
+//      is parked back on the current theme, so nothing — not even
+//      the floating bar — moves before the answer.
+//   2. Cancel -> nothing changes; the picker already shows the
+//      old theme again.
+//   3. Confirm -> the new value is put back in the picker and the
+//      floating Save bar appears (the form is dirty against its
+//      page-load baseline, §4). The theme is still NOT applied.
+//   4. Save (floating bar, or a per-section save) -> submitManageForm
+//      (§3) POSTs the browser half (/prefs/theme), then the
+//      site-default half for admins (POST /admin/theme, with the
+//      Undo toast), and the reload applies the new theme. A failed
+//      default save keeps the bar up and reports the error — the
+//      two halves fail independently, as they always have.
+//   5. Revert -> the picker resets to its page-load value (§4),
+//      which also resets `themeConfirmedValue` below.
+//
+// Editors get the browser half only (no /admin/theme POST —
+// there is no default for them to save, so a 403 here would only
+// be noise). The wheel-over-picker path in app.ts dispatches the
+// same change event, so it goes through the same confirm; while
+// a confirm is already open a further change is parked back
+// instead of stacking modals.
 
 const themeForm = document.getElementById("theme-form") as HTMLFormElement | null;
 const themePicker = document.getElementById("theme-picker") as HTMLSelectElement | null;
 
+// The theme the picker showed when the page loaded, or the last
+// value the user confirmed — the "before" for the confirm's
+// Cancel (restore) path, and the value the bar's Revert resets to.
+let themeConfirmedValue = themePicker?.value ?? "";
+let themeConfirmPending = false;
+
 if (themeForm && themePicker) {
   themePicker.addEventListener("change", () => {
-    // Editors get the browser half only (app.ts setTheme, POST
-    // /prefs/theme) — there is no default for them to save, so a
-    // 403 here would only be noise.
-    if (themeForm.dataset.admin !== "1") return;
-    const url = themeForm.dataset.saveDefault ?? "/admin/theme";
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ theme: themePicker.value }),
-    })
-      .then(async (r) => {
-        if (r.ok) {
-          clearFormError(themeForm);
-          // v0.0.7 §6b: the theme pick saves live with no reload, so
-          // the flash shows its full 5s here. The picker lives in
-          // the Site settings section — flash that section.
-          const section = themeForm.closest("section.manage-section") as HTMLElement | null;
-          flashChanged(
-            section ?? themeForm,
-            section?.id ? { key: `section:${section.id}` } : {},
-          );
-          return;
-        }
-        let msg = "";
-        try {
-          msg = (await r.text()).trim();
-        } catch {
-          // Ignore — the fallback below names the status instead.
-        }
-        const detail = msg || `Save failed (${r.status}).`;
-        showFormError(themeForm, detail);
-        showToast(`Theme applied in this browser, but the site default did not save: ${detail}`, "error");
-      })
-      .catch(() => {
-        const detail = "Could not reach the server — the site default was not saved.";
-        showFormError(themeForm, detail);
-        showToast(`Theme applied in this browser, but the site default did not save: ${detail}`, "error");
-      });
+    const next = themePicker.value;
+    if (next === themeConfirmedValue) return;
+    if (themeConfirmPending) {
+      // A confirm is already open (a fast second change, or a
+      // wheel step while the modal is up): park the picker back
+      // instead of stacking another modal.
+      themePicker.value = themeConfirmedValue;
+      return;
+    }
+    const ask = appWindow.EUConfirm;
+    if (typeof ask !== "function") {
+      showToast(t("ui.confirm_unavailable"), "error");
+      themePicker.value = themeConfirmedValue;
+      return;
+    }
+    // Park the picker on the current theme until the answer: the
+    // floating bar (§4 refresh, on the bubbling change) must not
+    // appear for a change the user has not confirmed yet. The
+    // picked label is read FIRST — after the park, the selected
+    // option is the old theme again. (options?. — a fake input
+    // in the manage-save harness has no options list; a real
+    // <select> always does, and the value is the fallback.)
+    const pickedLabel =
+      themePicker.options?.[themePicker.selectedIndex]?.textContent?.trim() ?? next;
+    themePicker.value = themeConfirmedValue;
+    themeConfirmPending = true;
+    void ask(
+      t("manage.theme_change_title"),
+      t("manage.theme_change_msg", { theme: pickedLabel }),
+      t("manage.theme_change_ok"),
+      t("ui.cancel"),
+    ).then((ok) => {
+      themeConfirmPending = false;
+      if (!ok) return; // picker already shows the old theme again
+      themeConfirmedValue = next;
+      themePicker.value = next;
+      // The dirty tracker (§4) is snapshot-based: the value set
+      // above is enough, and updateBar() re-reads it — no
+      // re-dispatched change event needed. (An earlier version
+      // re-dispatched one here; a direct call does the same work
+      // without depending on the Event constructor.)
+      updateBar();
+    });
   });
 }
 
@@ -485,13 +574,32 @@ async function submitManageForm(
   form: HTMLFormElement,
   opts: { reload: boolean } = { reload: true },
 ): Promise<boolean> {
-  const label = form.dataset.manageLabel ?? "Settings";
-  const okText = form.dataset.manageOk ?? `${label} saved ✓`;
+  const label = form.dataset.manageLabel ?? t("manage.settings");
+  const okText = form.dataset.manageOk ?? t("manage.saved_ok", { label });
   // v0.0.30 §undo-delete: whether this is a delete form (the
   // shortcut delete) — its fetch follows the redirect (below) so
   // the undo token reaches the success path, instead of the
   // manual-redirect path every other Manage form takes.
   const isDeleteForm = (form.getAttribute("action") || "").includes("/delete");
+  // v0.0.40: the site save, the Pages & sections save and the
+  // shortcut create/edit forms are undoable too — their 303s
+  // carry the token the same way, so they follow the redirect
+  // and share the undo success path below.
+  // v0.0.56 (item 10): the expand-defaults save joins them — its
+  // 303 carries the Undo token too, and a "manual" fetch would
+  // swallow it (the Location header is unreadable), leaving only
+  // a plain saved toast. Following keeps the Undo toast after a
+  // floating-bar or per-form save. (The tree rename / clone saves
+  // were here too until v0.0.57 item 3 replaced the inline forms
+  // with modal buttons — the modals POST plainly, not by fetch.)
+  const formAction = form.getAttribute("action") || "";
+  const isUndoableSaveForm =
+    formAction === "/admin/site" ||
+    formAction === "/admin/apps" ||
+    formAction === "/admin/shortcuts" ||
+    formAction === "/admin/trees/expand-defaults" ||
+    /^\/admin\/shortcuts\/[^/]+$/.test(formAction);
+  const followsUndoRedirect = isDeleteForm || isUndoableSaveForm;
   // "Backup now" is the one form whose success is a navigation, not
   // a reload: the redirect target carries the ?backed_up= banner.
   const navigate = form.dataset.manageNavigate === "1";
@@ -550,12 +658,12 @@ async function submitManageForm(
       // sessionStorage, so the toast is still there on the fresh
       // page. A followed GET that 404s is still a failure here,
       // exactly as before.
-      redirect: actionUrl.includes("/delete") ? "follow" : "manual",
+      redirect: followsUndoRedirect ? "follow" : "manual",
     });
   } catch {
-    const detail = "Could not reach the server — nothing was saved. Try again.";
+    const detail = t("manage.no_server_nothing_saved");
     showFormError(form, detail);
-    showToast(`${label}: ${detail}`, "error");
+    showToast(t("manage.label_detail", { label, detail }), "error");
     return false;
   }
   // 0 = opaque opaque-redirect in some browsers; 3xx = Redirect success.
@@ -581,11 +689,61 @@ async function submitManageForm(
     const detail =
       msg ||
       (r.status === 404
-        ? "Save failed (404) — the server that answered has no such address. This page is out of date: reload it and try again; if it still fails, the server is running an older build than this page."
-        : `Save failed (${r.status}).`);
+        ? t("manage.save_failed_404")
+        : t("manage.save_failed_status", { status: String(r.status) }));
     showFormError(form, detail);
-    showToast(`${label}: ${detail}`, "error");
+    showToast(t("manage.label_detail", { label, detail }), "error");
     return false;
+  }
+  // v0.0.57 (item 5): the theme form's SECOND half — the site
+  // default for admins (POST /admin/theme). The generic POST above
+  // already saved the browser half (/prefs/theme, the form's
+  // action). A failed default save reports and returns false, so
+  // the floating bar stays up and the page does NOT reload: the
+  // theme is not applied yet. The Undo toast rides the JSON answer
+  // (v0.0.40), exactly as the old change-time save showed it.
+  // Editors skip this half — there is no default for them to save.
+  if (form.id === "theme-form" && form.dataset.admin === "1") {
+    const url = form.dataset.saveDefault ?? "/admin/theme";
+    const picked = form.querySelector<HTMLSelectElement>("#theme-picker")?.value ?? "";
+    let r2: Response;
+    try {
+      r2 = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ theme: picked }),
+      });
+    } catch {
+      const detail = t("manage.no_server_default");
+      showFormError(form, detail);
+      showToast(t("manage.theme_default_not_saved", { detail }), "error");
+      return false;
+    }
+    if (!r2.ok) {
+      let msg = "";
+      try {
+        msg = (await r2.text()).trim();
+      } catch {
+        // Ignore — the fallback below names the status instead.
+      }
+      const detail = msg || t("manage.save_failed_status", { status: String(r2.status) });
+      showFormError(form, detail);
+      showToast(t("manage.theme_default_not_saved", { detail }), "error");
+      return false;
+    }
+    try {
+      const d = (await r2.clone().json()) as { undo_token?: string; undo_label?: string };
+      if (d.undo_token && appWindow.Ad4Undo) {
+        (appWindow.Ad4Undo.show as (t: string, l: string, e?: number, o?: { verb?: string }) => void)(
+          d.undo_token,
+          d.undo_label || t("ui.site_settings"),
+          undefined,
+          { verb: "Edited" },
+        );
+      }
+    } catch {
+      /* the flash below still confirms the save */
+    }
   }
   // v0.0.7 §6b: the changed row (or its section — see
   // flashTargetFor) flashes blue for 5s. This runs BEFORE the
@@ -601,9 +759,11 @@ async function submitManageForm(
   // instead of the plain saved toast. show() records the pending
   // undo in sessionStorage, so the toast survives the reload below
   // (and the 900 ms beat gives the user a first glimpse of it).
-  // `isDeleteForm` is the form's own action (the fetch's
-  // actionUrl is try-scoped, so it is not visible down here).
-  if (isDeleteForm && appWindow.Ad4Undo) {
+  // v0.0.40: the undoable SAVE forms (site / apps / shortcuts)
+  // take the same path — `followsUndoRedirect` is computed from
+  // the form's own action (the fetch's actionUrl is try-scoped,
+  // so it is not visible down here).
+  if (followsUndoRedirect && appWindow.Ad4Undo) {
     try {
       const followed = new URL(r.url, window.location.href).searchParams;
       const token = followed.get("undo");
@@ -614,7 +774,28 @@ async function submitManageForm(
         } catch {
           /* keep the form label */
         }
-        appWindow.Ad4Undo.show(token, undoLabel);
+        // v0.0.40: a SAVE's undo toast must not say "Deleted" —
+        // pass the verb for the redirect's undo_action.
+        // v0.0.56 (item 10): "rename" maps to "Renamed" (the
+        // tree rename's undo_action) instead of falling through
+        // to "Edited".
+        const action = followed.get("undo_action");
+        const verb =
+          action === "add"
+            ? "Added"
+            : action === "clone"
+              ? "Cloned"
+              : action === "rename"
+                ? "Renamed"
+                : action
+                  ? "Edited"
+                  : undefined;
+        (appWindow.Ad4Undo.show as (t: string, l: string, e?: number, o?: { verb?: string }) => void)(
+          token,
+          undoLabel,
+          undefined,
+          verb ? { verb } : undefined,
+        );
         markClean(form);
         if (opts.reload) scheduleReload();
         return true;
@@ -624,7 +805,27 @@ async function submitManageForm(
     }
   }
   if (navigate) {
-    window.location.href = r.url;
+    // v0.0.42: do NOT navigate to r.url. For the Backup-now form
+    // the fetch runs with redirect:"manual", so r.url is the
+    // POST's own URL (/admin/backups/now — a POST-only route,
+    // i.e. the dead page Figa landed on) or empty for an opaque
+    // redirect. The server now answers a fetch with JSON
+    // {ok, name, next}: toast the success, then go to `next`
+    // (the unified History & backups page's Backups section,
+    // banner + the new backup highlighted in the History list).
+    // Any failure to parse falls back to that section itself —
+    // never to the POST URL.
+    let next = "/admin/history#backups";
+    try {
+      const j = (await r.clone().json()) as { next?: string };
+      if (j && typeof j.next === "string" && j.next) next = j.next;
+    } catch {
+      /* keep the fallback */
+    }
+    showToast(okText, "success");
+    window.setTimeout(() => {
+      window.location.href = next;
+    }, 350);
     return true;
   }
   showToast(okText, "success");
@@ -638,6 +839,29 @@ document
   .forEach((form) => {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
+      // v0.0.57 (item 5 audit): the shortcut DELETE form deleted
+      // the moment it was clicked — no confirm, unlike every other
+      // delete on the Manage page (tree items, users, trees,
+      // restore, resets). A delete is undoable (the Undo toast),
+      // but the click still asks first now, naming the shortcut.
+      if ((form.getAttribute("action") || "").includes("/delete")) {
+        const ask = appWindow.EUConfirm;
+        const keyInput = form.closest("tr")?.querySelector<HTMLInputElement>('input[name="key"]');
+        void (async () => {
+          if (typeof ask !== "function") {
+            showToast(t("ui.confirm_unavailable"), "error");
+            return;
+          }
+          const ok = await ask(
+            t("manage.shortcut_delete_title"),
+            t("manage.shortcut_delete_msg", { key: keyInput?.value ?? "" }),
+            t("admin.delete"),
+            t("ui.cancel"),
+          );
+          if (ok) void submitManageForm(form);
+        })();
+        return;
+      }
       void submitManageForm(form);
     });
   });
@@ -696,12 +920,12 @@ document
     );
     if (master && master.checked) {
       showToast(
-        "Save “Enable Active Directory / DNS tools” first, then you can turn the cleaner on.",
+        t("manage.gated_save_first"),
         "error",
       );
     } else {
       showToast(
-        "Turn on “Enable Active Directory / DNS tools” in Site settings first, then you can turn the cleaner on.",
+        t("manage.gated_turn_on_first"),
         "error",
       );
     }
@@ -846,7 +1070,7 @@ document
       const grip = document.createElement("span");
       grip.className = GRIP_CLASS;
       grip.textContent = "⠿";
-      grip.title = "Drag to move this item";
+      grip.title = t("manage.drag_to_move");
       grip.setAttribute("aria-hidden", "true");
       r.insertBefore(grip, r.firstChild);
     });
@@ -1016,24 +1240,24 @@ document
     if (slot.mode === "into") {
       parentId = slot.row.dataset.id!;
       beforeId = null;
-      destName = `into “${rowTitle(slot.row)}”`;
+      destName = t("manage.move_into", { title: rowTitle(slot.row) });
     } else {
       parentId = parentIdOf(slot.row);
       const sibs = siblingsOf(slot.row);
       const idx = sibs.indexOf(slot.row);
       if (slot.mode === "before") {
         beforeId = slot.row.dataset.id!;
-        destName = `above “${rowTitle(slot.row)}”`;
+        destName = t("manage.move_above", { title: rowTitle(slot.row) });
       } else {
         beforeId = idx + 1 < sibs.length ? sibs[idx + 1].dataset.id! : null;
         destName = beforeId
-          ? `below “${rowTitle(sibs[idx + 1])}”`
-          : "at the end";
+          ? t("manage.move_below", { title: rowTitle(sibs[idx + 1]) })
+          : t("manage.move_end");
       }
     }
     // Confirm first — cancelling leaves the tree exactly as it was.
     const ok = appWindow.EUConfirm
-      ? await appWindow.EUConfirm("Move item?", `Are you sure you want to move “${srcTitle}” ${destName}?`, "Move")
+      ? await appWindow.EUConfirm(t("manage.move_item_title"), t("manage.move_item_msg", { title: srcTitle, dest: destName }), t("ui.move"))
       : true;
     if (!ok) return;
     const q = location.search; // keeps ?tree=admin / ?tree=clone:…
@@ -1058,17 +1282,27 @@ document
       }
       flashChanged(moved.querySelector(":scope > div.row") as HTMLElement | null, { key: `tree:${srcId}` });
     };
+    // v0.0.40: place/down are undoable now — read the undo
+    // headers off the response before the body is consumed.
+    const showMoveUndo = (res: Response): void => {
+      const undo = (window as unknown as {
+        Ad4Undo?: { fromResponse(r: Response, fallbackLabel: string): boolean };
+      }).Ad4Undo;
+      undo?.fromResponse(res, srcTitle);
+    };
     const postPlace = async (parent: string | null, index: number): Promise<void> => {
       const fd = new URLSearchParams();
       fd.set("parent", parent ?? "");
       fd.set("index", String(index));
       const res = await fetch(`/admin/nodes/${encodeURIComponent(srcId)}/place${q}`, { method: "POST", body: fd });
       if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `HTTP ${res.status}`);
+      showMoveUndo(res);
       await swapTree(await res.text());
     };
     const postDown = async (): Promise<void> => {
       const res = await fetch(`/admin/nodes/${encodeURIComponent(srcId)}/down${q}`, { method: "POST" });
       if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `HTTP ${res.status}`);
+      showMoveUndo(res);
       await swapTree(await res.text());
     };
     try {
@@ -1094,9 +1328,9 @@ document
           await postPlace(parentId, beforeId === null ? 999999 : beforePre);
         }
       }
-      showToast("Item moved", "success");
+      showToast(t("manage.item_moved"), "success");
     } catch (err) {
-      showToast(`Could not move that item: ${err instanceof Error ? err.message : String(err)}`, "error");
+      showToast(t("manage.move_item_failed", { detail: err instanceof Error ? err.message : String(err) }), "error");
     }
   }
 })();
@@ -1232,14 +1466,14 @@ floatingRevert?.addEventListener("click", () => {
     if (dirty.length === 0) return;
     const ask = appWindow.EUConfirm;
     if (typeof ask !== "function") {
-      showToast("The confirm dialog is not available yet — please try again in a moment.", "error");
+      showToast(t("ui.confirm_unavailable"), "error");
       return;
     }
     const ok = await ask(
-      "Discard unsaved Manage changes?",
-      "Revert every changed Manage section to its saved values? The navigation position is not reverted — it saves the moment you pick it.",
-      "Revert",
-      "Keep editing",
+      t("manage.revert_title"),
+      t("manage.revert_msg"),
+      t("manage.revert"),
+      t("ui.keep_editing"),
     );
     if (!ok) return;
     for (const form of dirty) {
@@ -1258,12 +1492,16 @@ floatingRevert?.addEventListener("click", () => {
             r.checked = r.value === navValue;
           });
       }
+      // v0.0.57 (item 5): a reverted theme picker is back on its
+      // page-load value — the confirm flow's "before" must match,
+      // or the next change would offer to restore the wrong theme.
+      if (form === themeForm && themePicker) themeConfirmedValue = themePicker.value;
       clearFormError(form);
       baselines.set(form, snapshotForm(form));
       fieldBaselines.set(form, captureFieldBaseline(form));
     }
     updateBar();
-    showToast("Unsaved Manage changes reverted.");
+    showToast(t("manage.reverted"));
   })();
 });
 
@@ -1285,7 +1523,7 @@ function initSiteFaviconPicker(): void {
   const setUrl = (url: string, label?: string) => {
     field.value = url;
     preview.src = url;
-    if (nameEl) nameEl.textContent = label || (url === "/static/favicon.png" ? "Default dashboard icon" : url.split("/").pop() || url);
+    if (nameEl) nameEl.textContent = label || (url === "/static/favicon.png" ? t("manage.default_icon") : url.split("/").pop() || url);
     grid.querySelectorAll<HTMLElement>(".icon-picker-item").forEach((btn) => {
       btn.classList.toggle("selected", btn.dataset.favicon === url);
     });
@@ -1315,8 +1553,8 @@ function initSiteFaviconPicker(): void {
     });
   });
   resetBtn?.addEventListener("click", () => {
-    setUrl("/static/favicon.png", "Default dashboard icon");
-    if (status) status.textContent = "Reset to the built-in favicon. Save Site settings to apply.";
+    setUrl("/static/favicon.png", t("manage.default_icon"));
+    if (status) status.textContent = t("manage.favicon_reset");
   });
   form.addEventListener("reset", () => {
     queueMicrotask(() => {
@@ -1331,7 +1569,7 @@ function initSiteFaviconPicker(): void {
     const file = upload.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      if (status) status.textContent = "That image is larger than 2 MB.";
+      if (status) status.textContent = t("manage.image_too_big");
       upload.value = "";
       return;
     }
@@ -1339,17 +1577,17 @@ function initSiteFaviconPicker(): void {
     const body = new FormData();
     body.append("subdir", "favicons");
     body.append("file", file);
-    if (status) status.textContent = `Uploading favicon (${kb} KB)…`;
+    if (status) status.textContent = t("manage.uploading_favicon", { kb: String(kb) });
     fetch("/api/uploads", { method: "POST", body, credentials: "same-origin" })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({})) as { url?: string; error?: string; message?: string };
-        if (!response.ok || !payload.url) throw new Error(payload.error || payload.message || `Upload failed (${response.status})`);
-        setUrl(payload.url, `Custom upload (${kb} KB)`);
-        const sizeNote = kb > 200 ? ` — tip: under ~200 KB loads faster for every visitor.` : "";
-        if (status) status.textContent = `Uploaded ${file.name} (${kb} KB). Save Site settings to apply it.${sizeNote}`;
+        if (!response.ok || !payload.url) throw new Error(payload.error || payload.message || t("manage.upload_failed_status", { status: String(response.status) }));
+        setUrl(payload.url, t("manage.custom_upload", { kb: String(kb) }));
+        const sizeNote = kb > 200 ? t("manage.size_tip") : "";
+        if (status) status.textContent = t("manage.favicon_uploaded", { name: file.name, kb: String(kb), note: sizeNote });
       })
       .catch((error: unknown) => {
-        if (status) status.textContent = error instanceof Error ? error.message : "Favicon upload failed.";
+        if (status) status.textContent = error instanceof Error ? error.message : t("manage.favicon_upload_failed");
       })
       .finally(() => { upload.value = ""; });
   });
@@ -1357,7 +1595,190 @@ function initSiteFaviconPicker(): void {
 
 initSiteFaviconPicker();
 
+// ------------------------------------------------------------------
+// §9 (v0.0.42) — a navbar tree/app reorder lands while THIS page
+// is open: app.ts fires `ad4:changed` (the same event the History
+// page live-refresh rides), and the two order-driven lists on
+// this page — the "Pages & sections" rows and the tree-switcher
+// tabs — re-order themselves from GET /admin/nav-order. Only the
+// ROW ORDER moves: no field value is read or written (the hidden
+// app_order is rewritten from the new row order, exactly what
+// the drag-and-submit sync would write), so an admin mid-edit
+// loses nothing.
+// ------------------------------------------------------------------
+let navOrderSyncBusy = false;
+async function syncManageNavOrder(): Promise<void> {
+  if (navOrderSyncBusy) return;
+  navOrderSyncBusy = true;
+  try {
+    const res = await fetch("/admin/nav-order", {
+      headers: { "X-Requested-With": "fetch" },
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { trees?: string[]; apps?: string[] };
+    if (Array.isArray(data.apps)) {
+      const form = document.getElementById("manage-apps-form");
+      const firstRow = form?.querySelector<HTMLElement>("tr[data-app-row]");
+      const parent = firstRow?.parentElement;
+      if (form && parent) {
+        const byId = new Map<string, HTMLElement>();
+        form
+          .querySelectorAll<HTMLElement>("tr[data-app-row]")
+          .forEach((r) => byId.set(r.dataset.appRow ?? "", r));
+        for (const id of data.apps) {
+          const row = byId.get(id);
+          if (row) parent.appendChild(row);
+        }
+        const hidden = document.getElementById(
+          "manage-apps-order",
+        ) as HTMLInputElement | null;
+        if (hidden) {
+          hidden.value = Array.from(
+            form.querySelectorAll<HTMLElement>("tr[data-app-row]"),
+          )
+            .map((r) => r.dataset.appRow ?? "")
+            .filter(Boolean)
+            .join(",");
+        }
+      }
+    }
+    if (Array.isArray(data.trees)) {
+      const switcher = document.querySelector(".tree-switch");
+      if (switcher) {
+        const idOf = (a: HTMLElement): string | null => {
+          const href = a.getAttribute("href") ?? "";
+          const clone = /[?&]tree=clone:([^#&]+)/.exec(href);
+          if (clone) return decodeURIComponent(clone[1]);
+          if (/[?&]tree=admin(?:#|&|$)/.test(href)) return "admin";
+          if (/[?&]tree=my(?:#|&|$)/.test(href)) return null; // fixed last
+          if (href.startsWith("/admin/tree")) return "bookmarks";
+          return null;
+        };
+        const byId = new Map<string, HTMLElement>();
+        switcher
+          .querySelectorAll<HTMLElement>("a.tree-switch-tab")
+          .forEach((a) => {
+            const id = idOf(a);
+            if (id) byId.set(id, a);
+          });
+        // Re-append in registry order; the My Bookmarks tab (id
+        // null) is never in the map, and appendChild moves the
+        // registry tabs ahead of it only if it came first — it
+        // renders last and appends preserve that: registry tabs
+        // move among themselves, My stays after them because
+        // each append puts the tab after all current children
+        // EXCEPT later appends… so re-append My last explicitly.
+        const myTab = Array.from(
+          switcher.querySelectorAll<HTMLElement>("a.tree-switch-tab"),
+        ).find((a) => idOf(a) === null);
+        for (const id of data.trees) {
+          const tab = byId.get(id);
+          if (tab) switcher.appendChild(tab);
+        }
+        if (myTab) switcher.appendChild(myTab);
+      }
+    }
+  } catch {
+    /* a failed sync just leaves the page as rendered */
+  } finally {
+    navOrderSyncBusy = false;
+  }
+}
+// app.ts dispatches ad4:changed ON document (non-bubbling), so
+// the listener lives on document too — a window listener would
+// never see it (the History refresh in app.ts listens the same
+// way).
+document.addEventListener("ad4:changed", () => {
+  void syncManageNavOrder();
+});
 
 
 
 
+
+
+
+
+
+// ------------------------------------------------------------------
+// §5  "Filter items" as-you-type (v0.0.56, item 6).
+//
+// The cleanup filter used to need Enter: a plain GET that
+// reloaded the whole page. Now typing in either filter field
+// narrows the list below after a 250 ms pause (the board-search
+// debounce in app.ts) — the form's GET URL is fetched, the
+// #manage-tree-list region is taken out of the returned page
+// and swapped in place, the input keeps focus (the form itself
+// is never re-rendered), and history.replaceState keeps the URL
+// in step so a refresh lands on the same filter. Enter still
+// does the full GET (the form's native submit is untouched),
+// and the Clear link — always rendered now, hidden when no
+// filter is active — is toggled here. A failed fetch leaves the
+// current list exactly as it was; the next keystroke retries.
+{
+  const filterForm = document.querySelector<HTMLFormElement>("form.cleanup-filter");
+  const listRegion = document.getElementById("manage-tree-list");
+  if (filterForm && listRegion) {
+    let timer = 0;
+    let seq = 0;
+    const runFilter = () => {
+      const params = new URLSearchParams(new FormData(filterForm) as unknown as URLSearchParams);
+      const url = `${filterForm.action}?${params.toString()}`;
+      const mySeq = ++seq;
+      void fetch(url, { headers: { Accept: "text/html" } })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+        .then((html) => {
+          if (mySeq !== seq) return; // a newer keystroke already superseded this one
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const fresh = doc.getElementById("manage-tree-list");
+          if (!fresh) return;
+          listRegion.innerHTML = fresh.innerHTML;
+          history.replaceState(null, "", url);
+          const clear = filterForm.querySelector<HTMLElement>("[data-filter-clear]");
+          if (clear) {
+            const cq = (filterForm.querySelector<HTMLInputElement>('input[name="cq"]')?.value ?? "").trim();
+            const ctag = (filterForm.querySelector<HTMLInputElement>('input[name="ctag"]')?.value ?? "").trim();
+            clear.hidden = cq === "" && ctag === "";
+          }
+        })
+        .catch(() => {
+          // Leave the current list alone; the next keystroke retries.
+        });
+    };
+    filterForm.querySelectorAll<HTMLInputElement>('input[name="cq"], input[name="ctag"]').forEach((inp) => {
+      inp.addEventListener("input", () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(runFilter, 250);
+      });
+    });
+  }
+}
+
+// ------------------------------------------------------------------
+// v0.0.66 — storage mode switch confirm (Manage → Site
+// settings). The sync helpers that lived here in v0.0.65 moved
+// to pages/sync.ts with the Sync page. Switching storage is
+// confirmed in the shared modal, naming what happens: current
+// dataset copied into the other store (replacing the older
+// copy there), safety backup first, nothing deleted. Without
+// JS the plain form posts as-is.
+(() => {
+  const form = document.querySelector<HTMLFormElement>("form[data-storage-switch]");
+  if (!form) return;
+  form.addEventListener("submit", (e) => {
+    if (form.dataset.storageConfirmed === "1") return;
+    e.preventDefault();
+    const ask = appWindow.EUConfirm;
+    if (typeof ask !== "function") {
+      form.dataset.storageConfirmed = "1";
+      form.submit();
+      return;
+    }
+    void ask(t("admin.storage_confirm_title"), t("admin.storage_confirm")).then((go) => {
+      if (go) {
+        form.dataset.storageConfirmed = "1";
+        form.submit();
+      }
+    });
+  });
+})();

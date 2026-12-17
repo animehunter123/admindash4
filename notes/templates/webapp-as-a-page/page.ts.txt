@@ -1,0 +1,62 @@
+
+// TODO: mything page bundle. Becomes frontend/src/apps/mything.ts;
+// add it to the entry points in frontend/build.mjs and load it from
+// the page's markup. Replace `mything` throughout.
+//
+// House rules this skeleton follows:
+//  * confirms go through window.EUConfirm — never a second modal;
+//  * feedback goes through window.Ad4Toast;
+//  * deletes surface the undo toast via Ad4Undo.fromResponse;
+//  * form posts are URL-encoded (a JSON body to a Form handler is
+//    the classic 415 bug — see notes/RUNBOOK.md).
+
+// The shell globals are declared in src/app.ts; reference the ones
+// you use defensively — a half-loaded shell must fail closed for
+// destructive actions.
+type ShellGlobals = {
+  EUConfirm?: (title: string, message: string, okLabel?: string, cancelLabel?: string) => Promise<boolean>;
+  Ad4Toast?: (message: string) => void;
+  Ad4Undo?: { fromResponse: (res: Response) => void };
+};
+const shell = window as unknown as ShellGlobals;
+
+async function deleteItem(id: string, label: string): Promise<void> {
+  // Fail closed when EUConfirm is unavailable.
+  if (!shell.EUConfirm) return;
+  const ok = await shell.EUConfirm("Delete item?", `Delete “${label}”? You can undo this for a few seconds.`, "Delete");
+  if (!ok) return;
+
+  const res = await fetch(`/mything/items/${encodeURIComponent(id)}/delete`, {
+    method: "POST",
+    // Form handler on the server: URL-encoded body (even an empty
+    // one), never JSON.
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(),
+  });
+  if (!res.ok) {
+    shell.Ad4Toast?.(`Delete failed (${res.status}).`);
+    return;
+  }
+  // Shows the Undo toast from the x-ad4-undo-* response headers.
+  shell.Ad4Undo?.fromResponse(res);
+  // TODO: refresh the list — re-fetch the fragment and swap it in,
+  // or let htmx do it (hx-post/hx-target on the button) and delete
+  // this fetch entirely. Prefer the htmx shape when one exists.
+}
+
+function init(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-mything-delete]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      void deleteItem(btn.dataset.mythingDelete ?? "", btn.dataset.label ?? "item");
+    });
+  });
+  // TODO: the rest of the page's behaviour.
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}
+
+

@@ -1,5 +1,8 @@
+
+
 // admindash4 v0.0.27 §11 tree rename + clone browser checks — real Chromium via Puppeteer.
-// 1. Clone Bookmarks (empty name) -> "Bookmarks2" appears as a tab in
+// 1. Clone Bookmarks (Manage > Trees > Clone tree button -> modal,
+//    suggested name) -> "Bookmarks2" appears as a tab in
 //    Manage Trees and as a dropdown in the nav.
 // 2. Rename Bookmarks -> "Links" via the pencil next to the tree name in
 //    the sidebar -> the nav (top + left) shows "Links"; the clone keeps
@@ -110,17 +113,28 @@ try {
     });
   }
 
-  // --- 1. Clone Bookmarks (empty name -> default "Bookmarks2").
+  // --- 1. Clone Bookmarks (modal, suggested name "Bookmarks2").
+  // v0.0.57 (item 3): the inline clone form is gone — the Clone
+  // tree button in the .tree-admin group opens the same modal the
+  // navbar header uses, prefilled with the suggested name.
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "networkidle0" });
   const cloneTabBefore = await page.evaluate(() => [...document.querySelectorAll(".tree-switch-tab")].map((e) => e.textContent.trim()));
   check("manage: starts with Bookmarks + Administrative + My Bookmarks tabs", cloneTabBefore.includes("Bookmarks tree") && cloneTabBefore.includes("Administrative tree") && cloneTabBefore.includes("My Bookmarks tree"), JSON.stringify(cloneTabBefore));
   await page.evaluate(() => {
-    const form = document.querySelector("form.tree-clone");
-    if (!form) throw new Error("no clone form on the Bookmarks tab");
-    form.querySelector('input[name="name"]').value = "";
-    form.requestSubmit();
+    const btn = [...document.querySelectorAll(".tree-admin button")].find((b) => b.textContent.trim() === "Clone tree");
+    if (!btn) throw new Error("no Clone tree button in .tree-admin");
+    btn.click();
   });
-  await page.waitForFunction(() => location.search.includes("tree=clone:"));
+  await page.waitForFunction(() => {
+    const dlg = document.querySelector("#modal");
+    return dlg?.open && !!document.querySelector('#modal-body input[name="name"]');
+  });
+  const cloneSuggested = await page.evaluate(() => document.querySelector('#modal-body input[name="name"]').value);
+  check("clone modal: opens pre-filled with the suggested name", cloneSuggested === "Bookmarks2", `value=${cloneSuggested}`);
+  await Promise.all([
+    page.waitForFunction(() => location.search.includes("tree=clone:")),
+    page.evaluate(() => { document.querySelector('#modal-body button[type="submit"]').click(); }),
+  ]);
   const cloneUrl = await page.evaluate(() => location.href);
   const cloneId = new URL(cloneUrl).searchParams.get("tree").replace("clone:", "");
   check("clone: redirect lands on the new tree's tab", cloneId.length > 0, cloneUrl);
@@ -182,14 +196,20 @@ try {
   await page.goto(`${BASE}/admin/tree?tree=clone:${cloneId}#manage-tree`, { waitUntil: "networkidle0" });
   const deleteBtn = await page.evaluate(() => {
     const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Delete tree");
-    if (!btn) return null;
-    btn.click();
-    return true;
+    return !!btn;
   });
   check("manage: Delete tree button present on the clone tab", deleteBtn === true);
+  // v0.0.57 (item 3): "Delete tree" is a plain button in the
+  // .tree-admin group now — the mouseover flyout is gone. The
+  // button itself asks the confirm modal.
+  await page.evaluate(() => { document.querySelector(".tree-admin button[hx-post$='/delete']")?.click(); });
   await page.waitForFunction(() => document.querySelector("#confirm-modal")?.open);
   const confirmText = await page.evaluate(() => document.querySelector("#confirm-message")?.textContent ?? "");
-  check("delete: confirm modal asks 'Are you sure'-style", /cannot be undone/i.test(confirmText), confirmText);
+  // v0.0.38: the old wording claimed "cannot be undone" — false
+  // since tree delete stashes an undo snapshot. The confirm now
+  // names the tree and says the Undo toast can bring it back;
+  // assert THAT (the modal asking first is what matters).
+  check("delete: confirm modal asks first (names tree + Undo recovery)", /Delete the .+ tree and all of its items\?/.test(confirmText) && /Undo toast/i.test(confirmText), confirmText);
   await page.click("#confirm-ok");
   await page.waitForFunction(() => !location.search.includes("tree=clone:"));
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "networkidle0" });
@@ -210,3 +230,7 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\ntree-rename-clone: all passed");
+
+
+
+

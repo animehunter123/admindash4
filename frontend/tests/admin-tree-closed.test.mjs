@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the Administrative tree closed by
 // default (v0.0.34 §7).
 //
@@ -96,6 +98,19 @@ try {
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
     page.keyboard.press("Enter"),
   ]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await sleep(1000);
@@ -133,3 +148,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

@@ -1,0 +1,662 @@
+
+{
+  "track": "python/advanced",
+  "lang": "python",
+  "title": "Python — Advanced",
+  "blurb": "A second fifty for advanced Python: decorators, generators, context managers, dataclasses, typing, collections, itertools, concurrency, sqlite, testing, packaging, regex, profiling and larger projects. Several builds echo real tooling work — JSON data files, idempotent merges and backups — like a certain import script for a Rust web app.",
+  "exercises": [
+    {
+      "n": 51,
+      "slug": "decorator-timing-retry",
+      "title": "Retry It, Decorator Style",
+      "concept": "A decorator can wrap a call in a retry loop, re-invoking the function when it raises a chosen exception.",
+      "task": "Write a @retry(times=3) decorator factory that retries a flaky function which fails twice before succeeding (use a counter to simulate the flakiness), preserving the original function's name.",
+      "starter": "import functools\nattempts = {'n': 0}\n# TODO: define retry(times) decorator\n# TODO: decorate a flaky() that fails twice, then call it\nprint(attempts)",
+      "hints": [
+        "retry is a factory: it returns the actual decorator, which returns the wrapper.",
+        "Catch Exception inside the wrapper loop and re-raise after the last attempt.",
+        "Use @functools.wraps(func) on the wrapper."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "decorator-stacked-order",
+      "title": "Stacked Decorators, Loud and Proud",
+      "concept": "Stacked decorators apply bottom-up: the decorator closest to the function wraps it first.",
+      "task": "Write @shout (uppercases a returned string) and @bracket (wraps a result in [ ]) decorators, stack them both ways on two greeting functions, and print the four combinations to prove order matters.",
+      "starter": "import functools\n# TODO: define shout and bracket decorators\ndef greet():\n    return 'hello'\nprint(greet())",
+      "hints": [
+        "Each wrapper should call the wrapped function, transform its string result, and return it.",
+        "The bottom decorator in the stack runs its transformation first.",
+        "Keep greet itself unchanged; make two differently stacked copies."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "generator-yield-from-pipeline",
+      "title": "yield from and the Snack Pipeline",
+      "concept": "yield from delegates to another generator, flattening nested iteration into one stream.",
+      "task": "Write generators for starters, mains and desserts (two dishes each), then a menu() generator that uses yield from to stream all six dishes as one sequence, and print them numbered.",
+      "starter": "def starters():\n    yield 'soup'\n    yield 'salad'\n# TODO: mains(), desserts(), and menu() using yield from\nprint(list(starters()))",
+      "hints": [
+        "Inside menu(), write yield from starters() instead of a loop over it.",
+        "menu() is lazy — nothing cooks until you iterate it.",
+        "enumerate(menu(), 1) gives the numbering."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "generator-send-interactive",
+      "title": "Talking Back with generator.send()",
+      "concept": "A value passed to generator.send(x) becomes the result of the yield expression inside the generator.",
+      "task": "Build an accumulator generator that yields its running total and accepts numbers via send() to add to it, drive it through a short scripted conversation, and close it cleanly.",
+      "starter": "def accumulator():\n    total = 0\n    while True:\n        sent = yield total\n        total += sent or 0\n# TODO: prime it, send 5, send 7, print the totals",
+      "hints": [
+        "Prime a send-generator with next(gen) before the first real send.",
+        "Each send returns the next yielded total.",
+        "Watch the starter: the first yield happens before any number is added."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "custom-iterable-paginator",
+      "title": "A Custom Iterable Paginator",
+      "concept": "A class with __iter__ returning a fresh iterator (often itself a generator method) can be looped over repeatedly.",
+      "task": "Write a Paginator class that takes a list and a page size and yields pages (lists) when iterated, so the same paginator can be looped twice with identical results.",
+      "starter": "class Paginator:\n    def __init__(self, items, size):\n        self.items, self.size = items, size\n    # TODO: implement __iter__ yielding pages\nprint(Paginator(list(range(7)), 3))",
+      "hints": [
+        "Make __iter__ a generator method using yield and slicing.",
+        "Slice items[i:i+size] with i stepping by size.",
+        "A generator method gives a fresh iterator on every iter() call."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "context-manager-timer-class",
+      "title": "A Timer as a Context Manager Class",
+      "concept": "A class-based context manager implements __enter__ and __exit__, running setup and teardown around a with block.",
+      "task": "Write a Timer class usable as 'with Timer() as t:' that records elapsed seconds on exit, then time a deliberately slow loop and print the elapsed time from the instance afterwards.",
+      "starter": "import time\nclass Timer:  # TODO: add elapsed attr, __enter__ and __exit__\n    pass\nwith Timer() as t:\n    sum(range(100000))\nprint(t.elapsed)",
+      "hints": [
+        "Store time.perf_counter() in __enter__ and return self.",
+        "Compute elapsed in __exit__; its three exception arguments can be ignored here.",
+        "__exit__ returning None (falsy) means exceptions are not suppressed."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "contextlib-exitstack-files",
+      "title": "ExitStack Opens the Whole Drawer",
+      "concept": "contextlib.ExitStack enters many context managers dynamically and closes them all, even ones decided at runtime.",
+      "task": "Use ExitStack to open three output files at once (names from a list), write a line to each, and rely on the stack to close them all; verify by reading one file back.",
+      "starter": "from contextlib import ExitStack\nnames = ['a.txt', 'b.txt', 'c.txt']\n# TODO: open all three with ExitStack and write a line to each\nprint(names)",
+      "hints": [
+        "stack.enter_context(open(name, 'w')) returns the file object to keep.",
+        "Use the stack inside a single with ExitStack() as stack: block.",
+        "Files close in reverse order when the with block exits."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "dataclass-frozen-slots-config",
+      "title": "Frozen, Slotted Dataclass Config",
+      "concept": "@dataclass(frozen=True, slots=True) creates an immutable, memory-lean value object with no per-instance dict.",
+      "task": "Model an app Config (host, port, debug) as a frozen slotted dataclass, show that changing a field raises an error, and show that adding a brand-new attribute is also refused.",
+      "starter": "from dataclasses import dataclass\n# TODO: define Config with frozen=True and slots=True\ncfg = Config('localhost', 8000, False)\nprint(cfg)",
+      "hints": [
+        "Pass both options in the decorator: @dataclass(frozen=True, slots=True).",
+        "Frozen raises FrozenInstanceError on assignment; slots raises AttributeError for new attributes.",
+        "Catch both errors in try/except blocks to demo them without crashing."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "dataclass-post-init-validation",
+      "title": "post_init: Validate on Birth",
+      "concept": "__post_init__ runs after a dataclass's generated __init__, making it the place for validation and derived fields.",
+      "task": "Write a Bookmark dataclass (title, url, tags list) whose __post_init__ raises ValueError for a URL not starting with http, lowercases all tags, and derives a domain field from the URL.",
+      "starter": "from dataclasses import dataclass, field\n# TODO: define Bookmark with __post_init__ validation\nprint(Bookmark('Python', 'https://python.org', ['Docs']))",
+      "hints": [
+        "Use field(init=False) for the derived domain field.",
+        "Parse the domain with url.split('/')[2] or urllib.parse.",
+        "With frozen=False you can assign inside __post_init__ normally."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "typing-typeddict-bookmark",
+      "title": "TypedDict for Bookmark Data",
+      "concept": "TypedDict describes the shape of a dict with known string keys, giving editors and checkers something to verify.",
+      "task": "Define a BookmarkDict TypedDict (title: str, url: str, tags: list[str], pinned: NotRequired[bool]), write a function that formats one, and call it with a bookmark that omits the optional key.",
+      "starter": "from typing import TypedDict, NotRequired\n# TODO: define BookmarkDict and format_bookmark(b)\nb = {'title': 'Python', 'url': 'https://python.org', 'tags': []}\nprint(b)",
+      "hints": [
+        "NotRequired[bool] marks pinned as optional (Python 3.11+).",
+        "Access values with b['title'] — TypedDict is still a plain dict at runtime.",
+        "Annotate the function parameter as BookmarkDict."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "typing-literal-callable",
+      "title": "Literal Modes and Callable Sorters",
+      "concept": "Literal[...] restricts a value to named choices; Callable[[Args], Result] types a function passed as an argument.",
+      "task": "Write apply_sort(items, strategy) where strategy is a Callable, plus a mode parameter typed Literal['asc', 'desc'], and demonstrate both strategies and both modes on a word list.",
+      "starter": "from typing import Callable, Literal\n# TODO: define apply_sort(items, key_fn, mode)\nwords = ['banana', 'fig', 'cherry']\nprint(words)",
+      "hints": [
+        "Annotate key_fn as Callable[[str], object] or similar.",
+        "Use reverse=(mode == 'desc') inside sorted().",
+        "Literal is documentation for checkers; Python itself will not stop a bad mode."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "collections-namedtuple-chainmap",
+      "title": "namedtuple Points and ChainMap Layers",
+      "concept": "namedtuple gives immutable records with named fields; ChainMap layers dicts so earlier maps win lookups.",
+      "task": "Use a Point namedtuple to compute the distance between two points, then use a ChainMap of user settings over defaults to show an override winning while untouched defaults still show through.",
+      "starter": "from collections import namedtuple, ChainMap\nPoint = namedtuple('Point', ['x', 'y'])\ndefaults = {'theme': 'light', 'size': 12}\nuser = {'theme': 'dark'}\n# TODO: distance between points; layered settings lookup\nprint(Point(0, 0), user)",
+      "hints": [
+        "Distance uses math.hypot(p2.x - p1.x, p2.y - p1.y).",
+        "ChainMap(user, defaults)['theme'] checks user first.",
+        "ChainMap does not copy or merge the dicts — it is a live view."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "collections-counter-arithmetic",
+      "title": "Counter Arithmetic at the Market",
+      "concept": "Counters support +, - and & operations and .elements() to expand counts back into items.",
+      "task": "Combine two market-stall stock Counters, subtract what was sold, print the remaining stock with zero/negative counts removed, and list every remaining item once per unit via elements().",
+      "starter": "from collections import Counter\nstock = Counter(apples=5, pears=3)\ndelivery = Counter(apples=2, plums=4)\nsold = Counter(apples=4, pears=3)\n# TODO: combine, subtract, clean up, expand\nprint(stock)",
+      "hints": [
+        "stock + delivery adds counts; subtracting can leave zero or negative counts.",
+        "Counter subtraction via - already drops non-positive counts — verify that.",
+        "list(counter.elements()) repeats each item its count times."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "itertools-product-permutations",
+      "title": "product, permutations, combinations",
+      "concept": "itertools.product builds Cartesian products, permutations orderings, and combinations unordered selections.",
+      "task": "For a tiny tournament: use product to list every home/away fixture pairing of three teams (excluding self-play), combinations for the two-player doubles pairings, and permutations to count trophy-stand orderings.",
+      "starter": "from itertools import product, combinations, permutations\nteams = ['A', 'B', 'C']\n# TODO: fixtures, pairings, ordering count\nprint(teams)",
+      "hints": [
+        "Filter product pairs where home == away.",
+        "combinations(teams, 2) needs no filtering — order does not repeat.",
+        "len(list(permutations(teams))) counts the orderings; for 3 teams expect 6."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "itertools-accumulate-groupby",
+      "title": "accumulate Balances, groupby Runs",
+      "concept": "itertools.accumulate yields running reductions; groupby groups consecutive equal keys, so data must be sorted by that key first.",
+      "task": "Use accumulate to turn daily bank changes into running balances, then sort a list of (level, message) log pairs by level and use groupby to print each level with its messages.",
+      "starter": "from itertools import accumulate, groupby\nchanges = [100, -30, -20, 50]\nlogs = [('INFO', 'boot'), ('ERROR', 'disk'), ('INFO', 'ready')]\n# TODO: running balances; group logs by level\nprint(changes)",
+      "hints": [
+        "accumulate(changes) defaults to running sums.",
+        "Sort logs by the level key before groupby or groups will split.",
+        "Each groupby group is itself an iterator — convert it to a list to print it twice."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "functools-cached-property-singledispatch",
+      "title": "cached_property and singledispatch",
+      "concept": "functools.cached_property computes an attribute once per instance; singledispatch picks an implementation by the type of the first argument.",
+      "task": "Write a Report class whose expensive summary is a cached_property (prove it computes once with a print inside), and a render() singledispatch function with different implementations for str, list and dict inputs.",
+      "starter": "from functools import cached_property, singledispatch\n# TODO: Report class and render() with register()ed variants\nprint(render('hi'), render([1, 2]))",
+      "hints": [
+        "cached_property needs a normal instance __dict__ — no slots on this class.",
+        "@render.register(list) stacks on the base @singledispatch function.",
+        "The base implementation should handle or reject unknown types clearly."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "threading-pool-executor",
+      "title": "ThreadPoolExecutor Errands",
+      "concept": "concurrent.futures.ThreadPoolExecutor.map runs a function across items in threads and returns results in order.",
+      "task": "Simulate fetching five pages (a function that sleeps a random tenth of a second and returns a fake size), fetch them with a pool of three workers, and print total time versus the sum of the sleeps to show the overlap.",
+      "starter": "import time\nfrom concurrent.futures import ThreadPoolExecutor\ndef fetch(name):\n    time.sleep(0.1); return len(name)\n# TODO: run fetch over 5 names in a pool and time it",
+      "hints": [
+        "Use the executor as a context manager: with ThreadPoolExecutor(3) as ex:",
+        "list(ex.map(fetch, names)) waits for all results, in input order.",
+        "Time with time.perf_counter() around the pool block."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "threading-lock-queue",
+      "title": "Locks, Queues and One Shared Till",
+      "concept": "threading.Lock prevents interleaved updates to shared state; queue.Queue hands work items safely between threads.",
+      "task": "Have ten threads each add 1 to a shared counter 1000 times under a Lock (final answer must be exactly 10000), then use a Queue to pass five jobs to a single worker thread that records results.",
+      "starter": "import threading, queue\ncounter = 0\nlock = threading.Lock()\n# TODO: threaded increments, then a queue-fed worker\nprint(counter)",
+      "hints": [
+        "Wrap only the increment in 'with lock:' — small critical sections are best.",
+        "Start threads, then join them all before printing the counter.",
+        "queue.Queue with .put()/.get() and a sentinel or task_done() ends the worker cleanly."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "asyncio-gather-tasks",
+      "title": "asyncio.gather Tea Round",
+      "concept": "asyncio.gather runs several coroutines concurrently and returns their results in order; asyncio.create_task schedules one immediately.",
+      "task": "Write an async brew(drink, seconds) using asyncio.sleep, brew three drinks concurrently with gather, print the results in order, and show the total time is close to the slowest drink, not the sum.",
+      "starter": "import asyncio, time\nasync def brew(drink, secs):\n    await asyncio.sleep(secs)\n    return drink\n# TODO: async main() gathering three brews; asyncio.run it\nprint('kettle on')",
+      "hints": [
+        "await asyncio.gather(brew('tea', 0.3), brew('coffee', 0.1), ...) inside main.",
+        "asyncio.run(main()) is the entry point — no manual loop handling.",
+        "Results come back in argument order, not finish order."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "asyncio-timeout-semaphore",
+      "title": "Timeouts and a Semaphore Door",
+      "concept": "asyncio.wait_for raises TimeoutError after a limit; asyncio.Semaphore caps how many coroutines run a section at once.",
+      "task": "Guard a slow coroutine with wait_for so it times out gracefully, then run six quick jobs through a Semaphore(2) while tracking and printing the maximum number ever inside the guarded section at once.",
+      "starter": "import asyncio\nactive = {'now': 0, 'max': 0}\n# TODO: slow() with wait_for timeout; jobs under Semaphore(2)\nprint(active)",
+      "hints": [
+        "async with semaphore: marks the guarded section.",
+        "Increment active['now'] on entry, update max, decrement in a finally.",
+        "Catch asyncio.TimeoutError (TimeoutError in 3.11+) around wait_for."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "sqlite-transactions-executemany",
+      "title": "Transactions and executemany",
+      "concept": "sqlite3 connections are context managers for transactions: the block commits on success and rolls back on exception; executemany runs one statement for many rows.",
+      "task": "Create a players table, insert four players with executemany inside a transaction, then deliberately raise an error during a second insert batch and show that batch rolled back while the first survived.",
+      "starter": "import sqlite3\nconn = sqlite3.connect(':memory:')\nconn.execute('CREATE TABLE players (name TEXT, score INT)')\n# TODO: executemany insert, then a failing batch, then SELECT all\nprint('db ready')",
+      "hints": [
+        "Use 'with conn:' around each batch to get commit/rollback behaviour.",
+        "executemany takes a list of tuples matching the ? placeholders.",
+        "Trigger the rollback with a real error, like inserting into a missing table, inside the with block."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "sqlite-joins-foreign-keys",
+      "title": "Joins and Foreign Keys",
+      "concept": "FOREIGN KEY links a child row to a parent; a JOIN query combines them, and PRAGMA foreign_keys=ON makes SQLite enforce the links.",
+      "task": "Create authors and books tables with a foreign key, insert two authors and three books, enable foreign-key enforcement, print each book with its author via a JOIN, and show that inserting a book for a nonexistent author now fails.",
+      "starter": "import sqlite3\nconn = sqlite3.connect(':memory:')\n# TODO: pragma, tables, inserts, join query, bad insert\nprint('library open')",
+      "hints": [
+        "Run conn.execute('PRAGMA foreign_keys = ON') before relying on enforcement.",
+        "JOIN syntax: FROM books JOIN authors ON books.author_id = authors.id.",
+        "Catch sqlite3.IntegrityError around the orphan insert."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "sqlite-row-factory-bookmarks",
+      "title": "row_factory: Rows as Dicts",
+      "concept": "Setting conn.row_factory = sqlite3.Row makes query results accessible by column name and convertible with dict(row).",
+      "task": "Build a small bookmarks table (title, url, tags), query it with row_factory set, print each bookmark as a real dict, and write a helper that returns all bookmarks as a list of dicts ready for json.dump.",
+      "starter": "import sqlite3, json\nconn = sqlite3.connect(':memory:')\n# TODO: table, inserts, row_factory query, dict export\nprint('bookmarks db')",
+      "hints": [
+        "Set row_factory before executing the SELECT.",
+        "dict(row) works because sqlite3.Row supports keys() and indexing by name.",
+        "json.dumps the list of dicts to prove it is export-ready."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "unittest-testcase-basics",
+      "title": "unittest TestCase Essentials",
+      "concept": "unittest organises tests as methods on a TestCase subclass with assertion methods like assertEqual and assertRaises.",
+      "task": "Write a small slugify(text) function (lowercase, spaces to hyphens) and a TestCase with at least four tests: a normal case, an empty string, mixed case input, and an assertRaises check on a second function that rejects empty input.",
+      "starter": "import unittest\ndef slugify(text):\n    return text.lower().replace(' ', '-')\n# TODO: TestCase with four test methods\nif __name__ == '__main__':\n    unittest.main()",
+      "hints": [
+        "Test methods must start with test_ and take self.",
+        "Use self.assertEqual(actual, expected) — expected first reads better in failures.",
+        "assertRaises works as a context manager: with self.assertRaises(ValueError):"
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "pytest-fixtures-parametrize",
+      "title": "pytest Fixtures and Parametrize",
+      "concept": "pytest fixtures supply set-up objects to tests by parameter name; @pytest.mark.parametrize runs one test over many input/expected pairs.",
+      "task": "Write pytest tests for a word-count function: a fixture providing a temp text file with known contents, and a parametrized test covering at least four slug or word-count cases in a table.",
+      "starter": "import pytest\ndef count_words(text):\n    return len(text.split())\n# TODO: a tmp_path-based fixture test and a parametrize table\nprint(count_words('one two'))",
+      "hints": [
+        "The built-in tmp_path fixture gives a fresh temp directory per test.",
+        "Decorate with @pytest.mark.parametrize('text,expected', [...]) and name the test parameters to match.",
+        "Run it with python3 -m pytest on the file."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "mocking-patch-boundaries",
+      "title": "Mocking at the Boundary",
+      "concept": "unittest.mock.patch replaces an object where it is looked up, letting tests control external calls like network fetches or the clock.",
+      "task": "Write a function that fetches a page title via urllib (do not call it for real), then test it with patch replacing the fetch helper with a Mock returning canned HTML, asserting both the parsed title and that the mock was called once with the right URL.",
+      "starter": "from unittest.mock import patch, Mock\ndef get_title(url, fetch=None):\n    pass  # TODO: use fetch or a default urllib fetch, extract <title>\n# TODO: test with a Mock fetch\nprint('mock ready')",
+      "hints": [
+        "Injecting fetch as a parameter is the simplest seam — no patch path headaches.",
+        "mock_fetch.return_value configures what the mock hands back.",
+        "mock_fetch.assert_called_once_with(url) verifies the interaction."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "packaging-pyproject-layout",
+      "title": "Package It: pyproject and src Layout",
+      "concept": "A pyproject.toml with a [project] table plus a src/ layout makes a package installable with pip install -e .",
+      "task": "Sketch a complete tiny package on disk: pyproject.toml declaring name/version/requires-python, a src/linktools/__init__.py exposing a slugify function, and a test that imports it — then describe (or run) the editable install that makes the import work.",
+      "starter": "# pyproject.toml would declare [build-system] and [project]\n# src/linktools/__init__.py would define slugify\n# TODO: write out the three files' full contents as comments/strings\nprint('package sketch')",
+      "hints": [
+        "requires-python like '>=3.10' belongs under [project].",
+        "An editable install (pip install -e .) is what puts src/ on the path without copying.",
+        "Keep __init__.py small: import and re-export the public function."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "regex-named-groups-lookahead",
+      "title": "Named Groups and a Lookahead",
+      "concept": "Named groups (?P<name>...) label captured parts; a lookahead (?=...) requires what follows without consuming it.",
+      "task": "Parse log lines like '2027-01-15 ERROR disk full' with one compiled pattern using named groups for date, level and message, and use a lookahead in a second pattern to find words that are immediately followed by '!' in a shouty sentence.",
+      "starter": "import re\nline = '2027-01-15 ERROR disk full'\npattern = None  # TODO: compiled pattern with named groups\n# TODO: parse the line and a lookahead search\nprint(line)",
+      "hints": [
+        "Access captures with match.group('level') or match.groupdict().",
+        "Compile once with re.compile and reuse the pattern object.",
+        "r'\\w+(?=!)' matches the word but not the exclamation mark itself."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "regex-sub-function-flags",
+      "title": "re.sub with a Function, Verbose Flags",
+      "concept": "re.sub accepts a function as the replacement, called per match; re.VERBOSE lets a pattern span lines with comments and re.IGNORECASE relaxes case.",
+      "task": "Censor every number in a chat log by replacing it with '#' repeated to the same length using a sub function, and write the pattern in VERBOSE form with a comment per part, matching 'secret' in any case for a second redaction pass.",
+      "starter": "import re\nlog = 'call 5551234 or 42 at noon, SECRET plan'\ndef censor(match):\n    pass  # TODO: return '#' * len(match.group())\n# TODO: re.sub for numbers, verbose pattern for secret\nprint(log)",
+      "hints": [
+        "re.sub(pattern, censor, log) calls censor(match) for each match.",
+        "In VERBOSE mode, literal spaces in the pattern are ignored — use \\s or [ ].",
+        "Combine flags with |, as in re.VERBOSE | re.IGNORECASE."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "profiling-timeit-cprofile",
+      "title": "Profile It Before You Optimise It",
+      "concept": "timeit measures a snippet's speed reliably; cProfile reports how many times each function ran and how long it took.",
+      "task": "Take two ways of building a word-frequency count (a manual loop and a Counter) over a repeated paragraph, time both with timeit, then run the slower-looking one under cProfile and identify its hottest function from the output.",
+      "starter": "import timeit\nfrom collections import Counter\ntext = 'the quick brown fox jumps ' * 200\n# TODO: timeit both counting approaches; cProfile one\nprint(len(text.split()))",
+      "hints": [
+        "timeit.timeit(callable, number=100) avoids string-code quoting pain.",
+        "Use cProfile.run('count_manual(text)') or a Profile object for a report.",
+        "Read the ncalls and cumtime columns before declaring a winner."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "performance-data-structure-choice",
+      "title": "Pick the Right Structure, Prove It",
+      "concept": "Membership tests are O(1) average in sets/dicts but O(n) in lists; measuring both makes the asymptotic difference visible.",
+      "task": "Benchmark membership testing for 10,000 lookups in a 50,000-item list versus the same data as a set, print both timings and their ratio, and write one sentence in a comment explaining when the list would still be the right choice.",
+      "starter": "import timeit, random\ndata = list(range(50000))\nlookups = [random.randrange(50000) for _ in range(10000)]\n# TODO: time 'x in data' loop vs 'x in set(data)' loop\nprint('benchmark ready')",
+      "hints": [
+        "Build the set once, outside the timed code, or you measure conversion too.",
+        "timeit with a lambda wrapping a small loop keeps the snippet honest.",
+        "Order preservation and duplicates are the list's counter-arguments."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "argparse-subcommands-tool",
+      "title": "argparse Subcommands: One Tool, Three Verbs",
+      "concept": "add_subparsers() gives a CLI verb-style subcommands, each with its own arguments and a handler chosen via set_defaults(func=...).",
+      "task": "Build a notes CLI with subcommands add (text), list, and clear, storing notes in a JSON file, and dispatch to small handler functions; --help should work at both the top level and per verb.",
+      "starter": "import argparse\nparser = argparse.ArgumentParser(prog='notes')\nsubs = parser.add_subparsers(dest='cmd')\n# TODO: add/list/clear subparsers, handlers, dispatch\nprint(parser.format_help())",
+      "hints": [
+        "Each subparser gets its own add_argument calls and set_defaults(func=handler).",
+        "Call args.func(args) after parse_args() — and handle cmd being None.",
+        "Test with --help, add --help, and a real add/list round trip."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "project-idempotent-json-merge",
+      "title": "Project: Idempotent JSON Merge",
+      "concept": "An idempotent merge keyed by a stable identity (like a lowercased title or URL) can be run repeatedly with the same result as running it once.",
+      "task": "Write merge_bookmarks(target, incoming) in the spirit of an admindash3 import script: merge incoming bookmark dicts into a target list keyed by lowercased URL, updating tags on a match instead of duplicating, and prove running the merge twice changes nothing the second time.",
+      "starter": "import copy, json\ntarget = [{'title': 'Python', 'url': 'https://python.org', 'tags': ['docs']}]\nincoming = [{'title': 'Python', 'url': 'HTTPS://python.org', 'tags': ['reference']}]\n# TODO: define merge_bookmarks and run it twice, comparing\nprint(target)",
+      "hints": [
+        "Key the lookup by url.lower() — URLs in the wild disagree about case.",
+        "Build an index dict of existing entries first instead of scanning per item.",
+        "Compare a deepcopy snapshot after run one and run two to prove idempotence."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "project-backup-before-write",
+      "title": "Project: Backup Before You Write",
+      "concept": "Copying a data file to a timestamped .bak before modifying it makes a destructive script safe to re-run and easy to undo.",
+      "task": "Write save_with_backup(path, data) that, when the JSON file already exists, first copies it to a sibling backup named with a timestamp, then writes the new data with indent=2; demo it by saving twice and listing the backups created.",
+      "starter": "import json, shutil\nfrom pathlib import Path\nfrom datetime import datetime\nSTORE = Path('data.json')\n# TODO: define save_with_backup and demo two saves\nprint(STORE)",
+      "hints": [
+        "Build the backup name from path.name plus datetime.now().strftime('%Y%m%d-%H%M%S').",
+        "Only back up when the file exists — the first save has nothing to lose.",
+        "shutil.copy preserves the old bytes exactly; do not re-serialise the old data."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "project-csv-to-sqlite-importer",
+      "title": "Project: CSV to SQLite Importer",
+      "concept": "Combining csv.DictReader, parameterised INSERTs and a transaction imports a file into a database safely and atomically.",
+      "task": "Write an importer that reads an orders CSV (item, qty, price), creates an orders table, inserts all rows in one transaction with ? placeholders (never string-formatting values into SQL), and prints a per-item revenue summary from a GROUP BY query.",
+      "starter": "import csv, sqlite3\nfrom pathlib import Path\nPath('orders.csv').write_text('item,qty,price\\npen,2,1.5\\nmug,1,8\\n')\n# TODO: import into :memory: db, then GROUP BY summary\nprint('csv ready')",
+      "hints": [
+        "Convert qty/price while building the row tuples for executemany.",
+        "GROUP BY item with SUM(qty * price) does the summary in SQL.",
+        "Placeholders protect you even when an item name contains a quote."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "project-streaming-log-analyser",
+      "title": "Project: Streaming Log Analyser",
+      "concept": "Processing a file as a generator pipeline keeps memory flat no matter how large the log grows.",
+      "task": "Write generator functions that lazily read a log file line by line, parse each line into (level, message) with a compiled regex, filter to errors only, and count them by message — then show the pipeline works on a file you generate with 10,000 lines without ever building a list of all lines.",
+      "starter": "import re\nfrom collections import Counter\nLINE = re.compile(r'(?P<level>\\w+) (?P<msg>.*)')\n# TODO: read_lines, parse, errors_only generators; count errors\nprint('pipeline ready')",
+      "hints": [
+        "Each stage is a generator function taking an iterable and yielding transformed items.",
+        "Iterating an open file object already streams lines — do not .read() it.",
+        "Feed the final generator straight into Counter."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "project-decorator-toolkit",
+      "title": "Project: A Small Decorator Toolkit",
+      "concept": "A module of reusable decorators (timed, counted, memoised-by-hand) shares cross-cutting behaviour across many functions.",
+      "task": "Build a toolkit module with @counted (tracks call counts in a dict), @timed (prints elapsed time) and @once (runs the function only the first time, caching its result), and demonstrate all three on small example functions, including stacking two of them.",
+      "starter": "import functools, time\ncall_counts = {}\n# TODO: define counted, timed, once\n# TODO: demo each, then stack two on one function\nprint(call_counts)",
+      "hints": [
+        "All three need @functools.wraps to stay composable when stacked.",
+        "@once can store its result in a closure variable or an attribute on the wrapper.",
+        "Stacking order changes what gets counted — note which in a comment."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "project-async-link-checker-sim",
+      "title": "Project: Async Link Checker (Simulated)",
+      "concept": "asyncio with a semaphore models a polite concurrent link checker: many checks in flight, few at a time, each with a timeout.",
+      "task": "Simulate checking 12 bookmark URLs: an async fake_fetch sleeps a random short time and occasionally 'fails', a semaphore limits concurrency to 3, wait_for enforces a timeout, and the final report lists each URL as ok, failed or timed out — no real network allowed.",
+      "starter": "import asyncio, random\nurls = [f'https://example.com/{i}' for i in range(12)]\nasync def fake_fetch(url):\n    await asyncio.sleep(random.uniform(0.05, 0.4)); return 200\n# TODO: check_all with semaphore + timeout; print report",
+      "hints": [
+        "Make fake_fetch raise for a couple of chosen URLs so failure paths are exercised.",
+        "gather(..., return_exceptions=True) collects failures instead of cancelling siblings.",
+        "Keep the semaphore shared across all check tasks, created inside the async function."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "project-config-loader-dataclass",
+      "title": "Project: Config Loader with Dataclasses",
+      "concept": "Layering defaults, a JSON file and environment variables into a validated dataclass is how real tools build configuration.",
+      "task": "Write load_config() that builds an AppConfig dataclass from built-in defaults, overrides from an optional config.json, then overrides from APP_ environment variables, validating the port range in __post_init__ and printing the final config as a dict.",
+      "starter": "import json, os\nfrom dataclasses import dataclass, asdict\n@dataclass\nclass AppConfig:\n    host: str = 'localhost'; port: int = 8000\n# TODO: load_config layering defaults < file < env; print asdict result",
+      "hints": [
+        "Apply layers in order: construct defaults, update from file dict, then from os.environ.",
+        "Environment values are strings — convert port with int().",
+        "Filter file/env keys to known field names so typos do not crash the loader."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "project-atomic-file-write",
+      "title": "Project: Atomic File Writes",
+      "concept": "Writing to a temporary file in the same directory and then os.replace()-ing it over the target makes saves crash-safe: readers never see a half-written file.",
+      "task": "Write atomic_write_json(path, data) using a temp file in the target's directory plus os.replace, use it inside a context manager or helper that cleans up the temp file on failure, and demo it saving a bookmarks list, including a simulated failure mid-write.",
+      "starter": "import json, os\nfrom pathlib import Path\ndef atomic_write_json(path, data):\n    pass  # TODO: temp file in same dir, write, os.replace\natomic_write_json(Path('out.json'), {'ok': True})\nprint(Path('out.json').read_text())",
+      "hints": [
+        "The temp file must live in the same directory as the target for replace to be atomic.",
+        "Use tempfile.NamedTemporaryFile(dir=path.parent, delete=False) or a fixed '.tmp' sibling name.",
+        "Wrap the write in try/finally to unlink a leftover temp file after a failure."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "project-threaded-word-counter",
+      "title": "Project: Threaded Multi-File Word Counter",
+      "concept": "A ThreadPoolExecutor over independent files plus a shared Counter guarded appropriately (or merged per-file results) parallelises I/O-bound text work.",
+      "task": "Generate five small text files, count words per file in a thread pool returning per-file Counters, merge them into one total Counter on the main thread, and print the top five words overall plus each file's total.",
+      "starter": "from collections import Counter\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n# TODO: create files, count per file in pool, merge, report\nprint('counter ready')",
+      "hints": [
+        "Merging Counters with + on the main thread avoids locks entirely.",
+        "Executor.map preserves file order for the per-file report.",
+        "Per-file counting is CPU-light here, but the pattern is the point — note that in a comment."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "project-bookmark-store-sqlite-cli",
+      "title": "Project: Bookmark Store CLI on SQLite",
+      "concept": "argparse subcommands over a sqlite table (with a UNIQUE url column) build a durable, duplicate-resistant bookmark tool.",
+      "task": "Build a bookmark CLI backed by a bookmarks.db file: add (title, url, tags) rejecting duplicate URLs via the UNIQUE constraint, search by word across title and tags, and list; store tags as a comma-joined string and handle the duplicate error with a friendly message.",
+      "starter": "import argparse, sqlite3\nDB = 'bookmarks.db'\nSCHEMA = 'CREATE TABLE IF NOT EXISTS bookmarks (title TEXT, url TEXT UNIQUE, tags TEXT)'\n# TODO: add/search/list handlers and subparsers\nprint(SCHEMA)",
+      "hints": [
+        "Catch sqlite3.IntegrityError on add — the database enforces uniqueness for you.",
+        "Search with LIKE parameters: WHERE title LIKE ? with ('%word%',), never f-string SQL.",
+        "Open a fresh connection per command and close it (or use with closing())."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "project-test-the-merge",
+      "title": "Project: Test the Merge Tool",
+      "concept": "Testing a data-merge function means asserting idempotence, duplicate handling and input immutability with tmp files and fixtures.",
+      "task": "Take (or rewrite) an idempotent bookmark-merge function and write a pytest suite for it: merging into empty, merging a duplicate URL with new tags, running the merge twice, and confirming the incoming list was not mutated; use tmp_path for a file-based save/load round-trip test.",
+      "starter": "import copy, json\nimport pytest\ndef merge(target, incoming):\n    pass  # TODO: simple URL-keyed merge\n# TODO: four tests plus a tmp_path round trip\nprint('suite ready')",
+      "hints": [
+        "Assert second_run == first_run (deep-compared) for the idempotence test.",
+        "Snapshot inputs with copy.deepcopy before the call to test immutability.",
+        "Keep merge deliberately small — the tests are the exercise."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "project-regex-url-deduper",
+      "title": "Project: URL Validator and Deduper",
+      "concept": "A compiled regex validates URL shape while normalisation (scheme/host case, trailing slash) defines when two URLs count as the same bookmark.",
+      "task": "Write normalise_url(url) that lowercases scheme and host and strips a single trailing slash, validate URLs with a regex, then dedupe a messy bookmark list (mixed case hosts, trailing slashes, one invalid entry) reporting what was dropped and why.",
+      "starter": "import re\nURL_RE = re.compile(r'^https?://[^\\s/]+\\.[^\\s]+', re.I)\nurls = ['HTTPS://Example.com/', 'https://example.com', 'notaurl']\n# TODO: normalise_url, validate, dedupe with report\nprint(urls)",
+      "hints": [
+        "Split the URL at '://' to normalise the host part separately from the path.",
+        "Keep a seen-set of normalised URLs; the first occurrence wins.",
+        "Collect dropped entries with a reason string instead of silently skipping."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "project-typed-data-pipeline",
+      "title": "Project: A Typed Data Pipeline",
+      "concept": "Annotating a small pipeline (parse, transform, summarise) with TypedDict, Callable and generics makes data flow checkable end to end.",
+      "task": "Build a pipeline over raw order dicts: a TypedDict for the raw and cleaned shapes, a transform function typed dict-to-dict, and a summarise step; annotate everything, use a TypeVar-based first() helper for lists, and print the summary for sample data.",
+      "starter": "from typing import TypedDict, TypeVar\nT = TypeVar('T')\n# TODO: RawOrder/CleanOrder TypedDicts, transform, summarise, first()\nraw = [{'item': 'pen', 'qty': '2', 'price': '1.5'}]\nprint(raw)",
+      "hints": [
+        "def first(items: list[T]) -> T | None works for any list type.",
+        "The transform converts qty/price strings to numbers — that is the shape change.",
+        "Annotations do not run at runtime; optionally note how mypy would be invoked."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "project-generator-csv-cleaner",
+      "title": "Project: Lazy CSV Cleaner",
+      "concept": "Chaining generator stages over csv.DictReader cleans a large CSV row by row: strip fields, drop blanks, convert types, and write out incrementally.",
+      "task": "Write a cleaner that streams a messy people CSV (extra spaces, blank rows, age as text) through generator stages into a clean CSV, counting rows kept and dropped, and never holds more than one row in memory at a time by design.",
+      "starter": "import csv\nfrom pathlib import Path\nPath('messy.csv').write_text('name, age\\n Ada , 30\\n\\nBo,25\\n')\n# TODO: read, clean stages, write clean.csv, report counts\nprint('messy.csv written')",
+      "hints": [
+        "DictReader is already an iterator — wrap it in generator functions per stage.",
+        "csv.DictWriter can write each cleaned row as it arrives.",
+        "Count kept/dropped in the stage that makes the decision, via a mutable counter dict."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "project-context-manager-db-session",
+      "title": "Project: A Database Session Context Manager",
+      "concept": "Wrapping a sqlite connection in a context manager class guarantees commit-or-rollback and close, whatever the block does.",
+      "task": "Write a DbSession class usable as 'with DbSession(path) as cur:' that commits on success, rolls back on exception and always closes, then demo it with a successful insert and a failing one, verifying the table contents after each.",
+      "starter": "import sqlite3\nclass DbSession:\n    def __init__(self, path):\n        self.path = path\n    # TODO: __enter__ returns a cursor; __exit__ commits/rolls back/closes\nprint('session ready')",
+      "hints": [
+        "__enter__ should create the connection, store it on self, and return conn.cursor() or the connection.",
+        "__exit__ receives exception info: commit if exc_type is None, else rollback.",
+        "Use ':memory:' carefully — each new connection is a fresh database; a temp file shows persistence better."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "project-benchmark-sort-search",
+      "title": "Project: Benchmark Report — Sort and Search",
+      "concept": "Combining timeit, statistics and a formatted report turns hunches about algorithms into measured comparisons.",
+      "task": "Benchmark linear search versus binary search (bisect) on sorted lists of three sizes, take the median of several repeats for each, and print a small table of size versus both timings with a one-line conclusion under it.",
+      "starter": "import bisect, statistics, timeit\ndef bench(fn, repeats=5):\n    times = timeit.repeat(fn, number=200, repeat=repeats)\n    return statistics.median(times)\n# TODO: build sorted lists, bench both searches, print table\nprint('bench ready')",
+      "hints": [
+        "Search for an element near the end so linear search does its worst typical work.",
+        "bisect needs the list sorted — that set-up cost stays outside the timing.",
+        "Format the table with the f-string alignment specs you already know."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "project-mini-template-engine",
+      "title": "Project: Mini Template Engine with Regex",
+      "concept": "re.sub with a replacement function over a {{placeholder}} pattern, plus a dict of values, is the core of every template engine.",
+      "task": "Write render(template, values) that replaces {{name}} placeholders (allowing spaces inside the braces), supports dotted lookups like {{user.name}} into nested dicts, leaves unknown placeholders untouched with a warning list, and demo it on an invitation template.",
+      "starter": "import re\nPLACEHOLDER = re.compile(r'{{\\s*([\\w.]+)\\s*}}')\n# TODO: render(template, values) with dotted lookup and warnings\nprint(render if False else 'engine ready')",
+      "hints": [
+        "Walk dotted names by splitting on '.' and indexing step by step with .get().",
+        "The replacement function receives a match; return str(value) or the original text.",
+        "Collect unknown names in a list the caller can inspect — a second return value works."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-import-tool-admindash-style",
+      "title": "Capstone Project: Import Tool, admindash Style",
+      "concept": "A production-shaped import tool combines safe loading, backup-first writes, an idempotent keyed merge, a dry-run mode and tests — the full arc of this track in one script.",
+      "task": "Build import_bookmarks.py in the spirit of scripts/import_admindash3.py: it loads a source JSON file of bookmarks and a target data JSON file, merges idempotently by normalised URL into the target's bookmark list, writes a timestamped .bak of the target before saving (unless --dry-run prints the planned changes instead), reports added/updated/skipped counts, handles missing or corrupt files with clear errors, and ships with a short pytest file covering the merge and the dry-run path.",
+      "starter": "import argparse, json, shutil, sys\nfrom pathlib import Path\n# TODO: load_json, normalise_url, merge, main with --dry-run\n# TODO: companion test file sketch in comments\nprint('import tool skeleton')",
+      "hints": [
+        "Structure it as small pure functions (load, merge, summarise) plus a thin main() — that is what makes it testable.",
+        "Dry-run must compute the same counts as a real run while touching no files, not even the backup.",
+        "Exit non-zero with the error on stderr for corrupt JSON; a traceback is not a user interface."
+      ]
+    }
+  ],
+  "path": "python/advanced"
+}
+
+

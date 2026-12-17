@@ -1,3 +1,5 @@
+
+
 // DNS/DHCP Cleaner — log noise (v0.0.31 item 4d). Boots the real
 // server twice and reads what it actually logs:
 //
@@ -95,7 +97,7 @@ async function bootAndFetch(rustLog, label) {
     await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
     await page.evaluate(async () => {
       const form = document.querySelector("#manage-apps-form");
-      form.querySelector('input[name="nav_loggedin_dns-dhcp-cleaner"]').checked = true;
+      form.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_user"]').checked = true;
       await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
     });
     await page.evaluate(async () => {
@@ -149,3 +151,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

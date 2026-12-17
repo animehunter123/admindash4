@@ -1,3 +1,5 @@
+
+
 // Tree drag-and-drop (§13, v0.0.27): the Trees editor had Move
 // up/down/add buttons but no drag. This harness runs the REAL
 // initTreeDrag out of frontend/src/pages/manage.ts (extracted and
@@ -159,10 +161,21 @@ window.Element.prototype.getBoundingClientRect = function () {
   const height = this.matches?.("div.row") ? 30 : 30;
   return { top, left: 0, bottom: top + height, right: 100, width: 100, height, x: 0, y: top, toJSON() { return {}; } };
 };
+// v0.0.44 harness repair: the extracted manage.ts code resolves
+// UI text through the i18n catalog; the sandbox supplies t()
+// backed by the real catalog's English values (this harness's
+// pages are en), with {name} interpolation.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let v = __catalog[key]?.en ?? key;
+  if (args) for (const [k, val] of Object.entries(args)) v = v.replaceAll(`{${k}}`, String(val));
+  return v;
+}
 const sandbox = {
   window,
   document: window.document,
   fetch: fakeFetch,
+  t: __t,
   setTimeout,
   clearTimeout,
   console,
@@ -356,3 +369,7 @@ check("grips injected on every row", [...window.document.querySelectorAll("#tree
 
 console.log(failures === 0 ? "tree-drag-move: all passed" : `tree-drag-move: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

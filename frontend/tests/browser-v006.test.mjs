@@ -1,3 +1,5 @@
+
+
 // admindash4 v0.0.6 browser checks — real Chromium via Puppeteer.
 // Topbar brand->toggle gap at 1440/1024, no search flash, "/" focus on a
 // cold page, sticky offsets in both nav modes, left-mode search gap.
@@ -105,19 +107,33 @@ try {
   const page = await browser.newPage();
 
   // ---- top mode: brand -> toggle gap at 1440 and 1024
+  // v0.0.46 (item 10): the Button Board quick toggle now sits
+  // BETWEEN the brand and #nav-toggle (it moved out of the
+  // right-hand cluster), so the old brand->toggle direct-adjacency
+  // measurement is stale by design. What must still hold is the
+  // .6rem flex-gap rhythm across the whole left cluster: brand ->
+  // BB toggle and BB toggle -> mode switch are each exactly the
+  // 10-layout-px gap, and the mode switch keeps its 32px box.
   for (const w of [1440, 1024]) {
     await page.setViewport({ width: w, height: 900 });
     await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
     const gap = await page.evaluate(() => {
       const brand = document.querySelector(".topbar .brand");
+      const bb = document.querySelector(".topbar .bb-local-toggle");
       const toggle = document.querySelector(".topbar #nav-toggle");
-      if (!brand || !toggle) return null;
-      const b = brand.getBoundingClientRect(), t = toggle.getBoundingClientRect();
-      return { boxGap: Math.round(t.left - b.right), toggleSize: Math.round(t.width), glyphGap: Math.round(t.left + (t.width - 20) / 2 - b.right) };
+      if (!brand || !bb || !toggle) return null;
+      const b = brand.getBoundingClientRect(), k = bb.getBoundingClientRect(), t = toggle.getBoundingClientRect();
+      // v0.0.44: getBoundingClientRect reports VISUAL px under the
+      // app's built-in html zoom (0.8). Divide by the measured zoom
+      // to assert the original layout-space values unchanged (the
+      // .6rem gap is 9.6 layout px -> 10 rounded; the toggle is a
+      // 32 layout px box). At zoom 1 this is a no-op.
+      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      return { brandToBb: Math.round((k.left - b.right) / zoom), bbToToggle: Math.round((t.left - k.right) / zoom), toggleSize: Math.round(t.width / zoom), zoom };
     });
-    check(`top mode ${w}px: brand->toggle box gap is the .6rem flex gap (10px)`,
-      gap && gap.boxGap === 10, JSON.stringify(gap));
-    check(`top mode ${w}px: toggle is 32px (v0.0.6 fix, was 40px)`,
+    check(`top mode ${w}px: brand->BB-toggle and BB-toggle->mode-switch gaps are the .6rem flex gap (10 layout px)`,
+      gap && gap.brandToBb === 10 && gap.bbToToggle === 10, JSON.stringify(gap));
+    check(`top mode ${w}px: toggle is 32 layout px (v0.0.6 fix, was 40px)`,
       gap && gap.toggleSize === 32, JSON.stringify(gap));
   }
 
@@ -266,6 +282,10 @@ try {
 
 console.log(failures.length ? `\n${failures.length} FAILURES: ${failures.join("; ")}` : "\nALL BROWSER CHECKS PASSED");
 process.exit(failures.length ? 1 : 0);
+
+
+
+
 
 
 

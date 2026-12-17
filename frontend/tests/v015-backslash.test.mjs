@@ -1,3 +1,5 @@
+
+
 // v0.0.15 — the `\` login toggle must work ANYWHERE (Lock: "on the
 // page anywhere, press \ and it toggles the login modal — it is
 // not working now"). The old global handler returned early for ANY
@@ -74,6 +76,10 @@ globalThis.document = {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     getAttribute() { return null; },
     setAttribute() {},
+    // v0.0.53 (item 2): the hover unit listens for mouseleave
+    // on <html> to close menus when the pointer leaves the
+    // window — the stub just needs the method to exist.
+    addEventListener() {},
   },
   head: { appendChild() {} },
   addEventListener(type, fn) { if (type === "keydown") keydownHandlers.push(fn); },
@@ -88,7 +94,11 @@ globalThis.document = {
   createElement() { return elStub(); },
 };
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
-globalThis.fetch = () => Promise.reject(new Error("offline"));
+// v0.0.64: the login form is fetched on first open
+// (GET /login/fragment) — serve it here; anything else is offline.
+globalThis.fetch = (url) => String(url).includes("/login/fragment")
+  ? Promise.resolve({ ok: true, text: async () => '<form method="post" action="/login"></form>' })
+  : Promise.reject(new Error("offline"));
 globalThis.location = { pathname: "/", assign() {}, reload() {} };
 globalThis.history = { replaceState() {} };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -157,6 +167,10 @@ check("other shortcuts still do not fire from fields", loginDlg.open === false);
 
 console.log(failures === 0 ? "v015-backslash: all passed" : `${failures} failure(s)`);
 process.exit(failures ? 1 : 0);
+
+
+
+
 
 
 

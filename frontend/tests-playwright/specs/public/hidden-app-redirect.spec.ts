@@ -1,3 +1,5 @@
+
+
 // Hidden-app redirect (public project, anonymous) — v0.0.29 §3 (W1).
 //
 // A webapp marked as not shown to the public redirects to the home
@@ -54,3 +56,7 @@ test("anon visiting /dns-dhcp-cleaner lands home with a toast + the login modal"
   await expect(page.locator("#toasts")).toContainText(/login/i);
   await expect(page.locator("#login-modal")).toHaveJSProperty("open", true);
 });
+
+
+
+

@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.8 left-mode hero search:
 //
 //   * the sidebar search slot is GONE (no #sidebar-search-slot, no
@@ -58,7 +60,20 @@ function extract(src, startMarker, endMarker) {
 const helpers = extract(appSrc, "const $ = ", "window.Ad4Toast = toast;");
 const placementFns = extract(appSrc, "function searchWrap()", "// Navigation position (v0.0.3");
 const appJs = transformSync(`${helpers}\nwindow.Ad4Toast = toast;\n${placementFns}`, { loader: "ts" }).code;
-const searchJs = transformSync(searchSrc, { loader: "ts" }).code;
+const searchJs = transformSync(searchSrc.replace(/^import \{ t \} from "\.\/i18n";$/m, ""), { loader: "ts" }).code;
+// v0.0.44 harness repair: the source under test now resolves UI text
+// through the i18n catalog (import { t } from "…/i18n"). The vm
+// sandbox cannot run ES imports, so the import line is stripped
+// from the transformed code and the sandbox supplies t() backed by
+// the real catalog's English values (these harnesses run en pages),
+// with {name} interpolation — the same contract as src/i18n.ts.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let s = __catalog[key]?.en ?? key;
+  if (args) for (const [k, v] of Object.entries(args)) s = s.replaceAll(`{${k}}`, String(v));
+  return s;
+}
+
 
 let failures = 0;
 function check(name, cond, extra = "") {
@@ -185,6 +200,7 @@ function makePage({ mode = "left", restoredQuery = "", home = true, width = 1440
     clearTimeout,
     console,
     URL,
+    t: __t,
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
@@ -384,6 +400,10 @@ function heroChain(window) {
 
 console.log(failures === 0 ? "left-hero-search: all passed" : `left-hero-search: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

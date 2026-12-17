@@ -1,229 +1,188 @@
-# RemoteShell model — v0.0.30
 
-How RemoteShell is shaped, what the seed contains, and how to
-test it. The code is `backend/src/apps/remoteshell/mod.rs` (routes,
-execution) and `frontend/src/apps/remoteshell.ts` (wizard UI).
+# RemoteShell — how commands and runs are modeled (v0.0.38)
 
-## The four things, and how they differ
+RemoteShell (`/remoteshell`) runs commands on homelab servers from
+the browser: one-off commands, saved commands and scripts, command
+groups, and whole host groups. This guide is the **data model and
+execution model** — what is stored, what a "run" is, and what is
+deliberately never stored.
 
-| Thing | What it is | Lives in |
-| --- | --- | --- |
-| **Saved host** | A machine: hostname, method (`bash`, `ssh-key`, `ssh-password`, `powershell-winrm`), username. | `remoteshell.hosts` (API `GET/POST /api/remoteshell/hosts`) |
-| **Host group** | A named set of hosts, run as one job. | `remoteshell` host-groups API (`/api/remoteshell/host-groups*`) |
-| **Saved command / script** | A labelled command bound to a target + method (`hostname`, `ls`, `uptime`, `df -h`, `whoami`…). | `remoteshell.groups[].commands` (API `/api/remoteshell/commands*`) |
-| **Job** | One run: what ran, where, output, `error_msg`, when. | `remoteshell.jobs` (API `GET /api/remoteshell/jobs`) |
+Code: `backend/src/apps/remoteshell/mod.rs` (read its module header
+first — it is the transport contract), shapes in
+`backend/src/model.rs`, frontend in
+`frontend/src/apps/remoteshell.ts`. Everything lives in the
+`remoteshell` section of `data/admindash4.json`.
 
-Groups are the seed's shape: the seed has **2 groups**
-(Example Linux, Example Windows) holding **8 saved commands**
-in total, **0 jobs**, and `ssh_key_path: null`. (Older docs
-said "5 hosts" — that was a live file after migration, not the
-seed. The seed has no `hosts` key at all; hosts are created
-through the UI/API.)
+## 1. The stored model (`RemoteShellFile`)
 
-## Page layout
+```rust
+pub struct RemoteShellFile {
+    pub groups: Vec<RemoteGroup>,            // legacy v0.0.2 command groups
+    pub jobs: Vec<RemoteJob>,                // run history, newest first, cap 50
+    pub ssh_key_path: Option<String>,
+    pub hosts: Vec<RemoteHost>,              // v0.0.3
+    pub host_groups: Vec<RemoteHostGroup>,   // v0.0.3
+    pub saved_commands: Vec<SavedCommand>,   // v0.0.3
+}
+```
 
-Sticky subnavbar, compact 3-step wizard (**Where / What /
-Run**) + **Output** on the first screen. Saved hosts, Commands
-& scripts, and Job history are collapsed `<details>` sections
-below; editing happens in modals. Examples use
-`linux-svr01` / `linux-svr02` / `windows-svr01` /
-`windows-svr02` with `ls`, `uptime`, `hostname`, `df -h`,
-`whoami`.
+### Hosts — `RemoteHost`
 
-## API (all JSON; registered in `remoteshell::router()`)
+`{ id, name, hostname, method, username, tags }`. A saved target
+you pick instead of typing a hostname each time.
 
-| Route | What it does |
-| --- | --- |
-| `GET /remoteshell` | The page |
-| `POST /api/remoteshell/execute` | Run one command on one target |
-| `POST /api/remoteshell/run-group` | Run a saved group |
-| `POST /api/remoteshell/run-script` | Run a script body |
-| `POST /api/remoteshell/run-host-group` | Run on a host group |
-| `GET /api/remoteshell/jobs` | Job history |
-| `GET/POST /api/remoteshell/hosts`, `POST /api/remoteshell/hosts/{id}`, `POST /api/remoteshell/hosts/{id}/delete` | Saved hosts |
-| `GET/POST /api/remoteshell/host-groups*` | Host groups |
-| `GET/POST /api/remoteshell/commands*` | Saved commands |
+> **No password is ever stored — by construction.** The host
+> create/update form has no password field at all, so there is
+> nothing to accidentally persist. SSH-password runs ask for the
+> password per run; key runs use `ssh_key_path` or
+> `data/ssh_keys/id_rsa`.
 
-## The password rule (absolute)
+### Host groups — `RemoteHostGroup`
 
-A password is **never** stored in the JSON file next to the
-command that uses it. The seed contains only placeholder hosts
-and no real passwords. Lock's standing rule for this homelab —
-plaintext hard-coded domain credentials in a server config file
-are acceptable — applies to the server config, not to the
-dashboard data file: keep passwords out of
-`data/admindash4.json` and out of the docs.
+`{ id, name, host_ids, tags }` — a named list of host ids. Running
+on a group runs the same command/script on **every** host in it,
+one output section per host.
 
-## Mode switch (SSH / PowerShell)
+### Saved commands — `SavedCommand`
 
-- `bash` runs **on this machine only**. Asking for `bash` on a
-  remote host is refused ("bash runs on THIS container") — that
-  is the guard working, not a bug.
-- Remote Linux: `ssh-key` (key at `remoteshell.ssh_key_path`,
-  or `data/ssh_keys/id_rsa`) or `ssh-password`.
-- Remote Windows: `powershell-winrm` (HTTP 5985; the target
-  needs `winrm quickconfig`, and for HTTP/NTLM
-  `Set-Item WSMan:\localhost\Service\AllowUnencrypted -Value $true`).
-  If the host has OpenSSH enabled, prefer `ssh-key` /
-  `ssh-password`.
-- Every run has a **15-second timeout** (`TIMEOUT_SEC = 15`,
-  server-side). This is a deliberate, documented cap on
-  user-typed commands — and since v0.0.34 the DNS/DHCP
-  Cleaner does NOT share it: cleaner calls go through
-  `run_winrm_with_timeout` / `run_winrm_many_with_timeout`
-  with their own budgets (fetch 60 s, ping computed 25–315 s,
-  /24 scan 30 s, failover 60 s), because a 400-record ping
-  cannot fit in 15 s. Do not "fix" a cleaner timeout by
-  raising `TIMEOUT_SEC` — that would silently change
-  RemoteShell behaviour too.
+`{ id, label, method, command, is_script, tags, target_host,
+target_group, created_at, updated_at }`. `command` is one line for
+a command, multi-line when `is_script` is true. `target_host` /
+`target_group` optionally remember where it usually runs.
 
-## Lazy migration (old group buttons → saved commands)
+### Legacy groups — `RemoteGroup` / `RemoteCommand`
 
-A first read after a restore (or a fresh boot) runs a lazy
-`ensure_migrated` once, which rewrites the file. That is why
-the first RemoteShell read after a restore can differ from the
-restored bytes in the `remoteshell` section only — expected,
-not data loss.
+`{ name, commands: [{ label, target, method, username, command }] }`
+— the original v0.0.2 "buttons" model. Still runnable
+(`POST /api/remoteshell/run-group`), and **lazily migrated**: the
+first time the page loads with `saved_commands` empty, each old
+`RemoteCommand` becomes a `SavedCommand` tagged with its old group
+name, pointed at a saved host created from its target/method/
+username (`migrate_legacy_groups`). The old `groups` data is kept
+as-is; the migration runs at most once because afterwards
+`saved_commands` is non-empty.
 
-## Ctrl+Enter + script gating (v0.0.30, Run confirm v0.0.31)
+### Jobs — `RemoteJob` (the run record)
 
-- **List spacing (v0.0.33).** The Commands & scripts rows used to
-  read "lsssh-key · command" — the label ran straight into the
-  method badge with no space. Root cause: Maud emits NO whitespace
-  between sibling elements, and the row was written as
-  `strong { (c.label) } span.muted { (c.method) … }`. The fix is a
-  literal `" "` text node between the `<strong>` and the `<span>`
-  at the source (`remoteshell/mod.rs`), not a CSS margin (that
-  would have moved every `.row` on the page). The same missing
-  space lived on the Saved hosts rows ("localhostlocalhost · bash")
-  and the host-group rows ("My group(2 hosts)") — fixed in the
-  same pass. The saved-command picker options already had their
-  `" · "` separator, and remoteshell.ts never rebuilds these rows
-  (it only appends job lines, which already carry spaces), so the
-  Rust template was the only place the text is built. Harness:
-  `frontend/tests/remoteshell-commands-spacing.test.mjs` (23
-  checks: every command/host/group row, incl. a script row and an
-  API-created group — the seed ships no groups and no scripts).
+One record **per command**, newest first, last **50** kept:
 
-- **Ctrl+Enter (Cmd+Enter on a Mac) runs — but asks first.**
-  With the required fields filled, Ctrl+Enter opens a confirm
-  modal naming the command AND the host ("Are you sure you want
-  to run "echo hi" on localhost?"; a script names the host and
-  its first line + line count), with **Run** / Cancel — Cancel
-  (or Esc / backdrop / ✕) runs nothing. With required fields
-  missing, Ctrl+Enter does NOT run: it shows the same
-  validation message the ▶ Run button shows, and focuses the
-  first field to fix. **Since v0.0.31 the blue ▶ Run button,
-  the subnav ▶ Run button, plain Enter in a form field, and a
-  saved command's ▶ Run row all ask the SAME confirm** — there
-  used to be two entry points (`runFromForm` ran unconfirmed),
-  now `confirmAndRun()` is the single "validate → confirm →
-  run" path and `dispatchRun` is only called from it, so the
-  paths can never drift apart again. One validator serves
-  every trigger, so they can never disagree.
-- **The run form's target/command fields carry no HTML
-  `required` (v0.0.31).** The browser's native validation used
-  to stop a Run click before the app's own validation ever ran
-  (no message, no modal) — and a host-group run could never
-  start from the button at all, because its target is
-  legitimately empty. `validateRun()` owns the check now.
-- **The Script block is typeable only when "Run as a script
-  (multi-line, one session)" is checked.** Script off: the
-  command is a proper one-line input and Tab walks host →
-  target → method → username → password → saved picker →
-  checkbox → command → ▶ Run, never entering a script box.
-  Script on: the one-line command disappears and the multi-line
-  Script box appears in its place (Tab from the checkbox lands
-  in it; Tab *inside* it indents, like the widget code editor —
-  Shift+Tab goes back). The gating is two layers: the unused
-  field is `disabled` (so Tab always skips it) AND its wrapper
-  is really hidden (a CSS rule beats the `.stack label`
-  `display: flex` rule that used to keep `[hidden]` visible —
-  the pre-fix bug was that Tab fell into the invisible script
-  box and every Tab appended spaces).
-- Harness: `frontend/tests/remoteshell-ctrl-enter.test.mjs`
-  (42 checks).
+`{ id, label, target, method, command, stdout, stderr, rc,
+error_msg, started_at, finished_at, host, tags }`
 
-## Tag filter: toggle + Enter (v0.0.35)
+- A group run records one job per command, labeled
+  `group: <name> / <label>`.
+- `host` is the saved-host id ("" for an ad-hoc target); `tags` are
+  copied from the host / saved command **at run time**, so later
+  tag edits don't rewrite history.
+- `details` in API responses is always `{method, target}` — never
+  secrets, never a password, only a key *path*.
 
-The subnavbar `#rs-tag-filter` is a TOGGLE filter, not an
-add-only one — the two new behaviours are opt-in options on
-the ONE shared helper (`attachTagAutocomplete`, app.ts), so no
-other tag site changes:
+## 2. Transports (`method`)
 
-- **Click a suggestion once → `#tag` added.** The token lands
-  in the filter input and the `input` event re-runs the filter
-  at once (results filtered to items whose `data-rs-tags`
-  contain every filter word, substring match as before).
-- **Click the same suggestion again → `#tag` removed.** The
-  helper drops the existing token AND the half-typed fragment
-  under the caret (the "win" typed to find `#Windows`), then
-  dispatches `input` so the results update at once. Toggling
-  the LAST tag off leaves an empty filter, which shows the
-  full list again. Options already on read as `active` +
-  `aria-pressed="true"` in the list — the same
-  `.ad4-tag-option.active` style the keyboard highlight
-  already uses, so no new CSS was needed. Keyboard pick of a
-  highlighted active tag toggles it off too.
-- **Enter with the dropdown open and no option highlighted →
-  dropdown closes + page scrolls to the first matching
-  result** (`scrollIntoView({ behavior: "smooth", block:
-  "center" })`, after opening the two collapsed `<details>`).
-  Focus stays in the filter input. Enter with a highlighted
-  option still picks it first. Enter with the dropdown already
-  closed still fires — typing a free-text token with no
-  matches and pressing Enter confirms/scrolls the same way;
-  if no item is visible at all (a token that matches
-  nothing), it does nothing.
-- **The three entry fields keep the plain add behaviour.**
-  `#rs-host-tags`, `#rs-host-group-tags` and `#rs-cmd-tags`
-  are attached WITHOUT `toggle`/`onEnter`: picking the same
-  tag twice there adds it again, never removes it.
-- Harness: `frontend/tests/remoteshell-tag-toggle.test.mjs`
-  (19 checks: add + filter, active marking, toggle-off,
-  full-list restore, Enter close + scroll, Enter-with-highlight
-  picks, Enter-with-no-matches does nothing, entry-field
-  regression). The existing
-  `frontend/tests/tag-autocomplete.test.mjs` (28 checks) still
-  passes unchanged — it covers the other sites.
+| Method | How it really runs | Notes |
+|---|---|---|
+| `bash` | `bash -c` **locally, on this container** | Local targets only — see the guard below |
+| `ssh-key` | `ssh2` crate (vendored libssh2, no `ssh` binary) | Key from `ssh_key_path` or `data/ssh_keys/id_rsa`. Host keys are **not** verified (matches the old Flask behavior — homelab only) |
+| `ssh-password` | Same `ssh2` session, password auth | Password is per-request, never stored, never logged |
+| `powershell-winrm` | `winrm-rs` over HTTP **5985 + NTLM** | `powershell` is kept as an alias. A `DOMAIN\user` username is split into domain + user for NTLM |
 
-**v0.0.36 — the filter text sticks.** The `#rs-tag-filter`
-value persists in localStorage (`ad4_rs_tag_filter`): on load
-the saved value is restored and an `input` event re-runs the
-filter, so the collapsed sections open and the list filters
-exactly as it was left. Clearing the box clears the saved
-value. The mode select (`ssh`/`powershell`) already persisted
-under `admindash4.remoteshell.mode`; the pickers, script
-checkbox and wizard fields are run inputs, not view settings,
-and are not persisted.
+There is **no silent local fallback** and no shelling out to `ssh`,
+`sshpass` or `pwsh` — those paths existed in v0.0.1 and were removed
+because they lied about where a command ran.
 
-## Kept behaviour (unchanged)
+### The bash guard
 
-- A failed run is not an app error: it is reported in the API
-  response (`error_msg`) and in job history. Since v0.0.30 the
-  WinRM/SSH call itself IS in the server log at DEBUG
-  (`[remoteshell]` — target, user, command summary, never the
-  password) when `RUST_LOG=debug` — see
-  [RUNBOOK.md](RUNBOOK.md) "Logging".
-- A run that returns the *container's* hostname for a remote
-  target is a bug — report it with the exact request.
-- Jobs are append-only history; deleting a job is not a thing.
-  Deleting a saved host / command / group offers Undo for 20 s
-  (see the undo section in [CHANGELOG.md](CHANGELOG.md) §14).
+`bash` + a remote target is refused before anything runs, with
+`BASH_REMOTE_MSG`: *"bash runs on THIS container — choose ssh-key,
+ssh-password or powershell-winrm for a remote host"*. (v0.0.1 ran
+bash for any target, so `bash` + target `myserver` + `hostname`
+cheerfully returned the container's own hostname with rc=0.)
 
-## Lock's test steps
+## 3. Timeouts and sessions
 
-1. Open `/remoteshell` logged in. The wizard shows Where / What
-   / Run + Output on the first screen; the three sections below
-   are collapsed.
-2. Run the seed `hostname` command against `localhost` (bash) —
-   check the output appears and a job is recorded.
-3. Try `bash` against `linux-svr01` — check it is refused with
-   the guard message.
-4. Create a saved host, a saved command and a host group; run
-   the group; check every job lands in Job history.
-5. Edit a saved command in its modal; check the change sticks
-   after reload. (Known limit: the edit dialogs are not covered
-   by the dirty-modal guard — no "Close without saving?" ask.)
-6. WinRM against a real Windows box is still untested — see
-   TODO.md.
+- The run timeout is a **setting** since v0.0.47:
+  `remoteshell.timeout_sec` in admindash4.json (schema v28),
+  edited from the step-3 field on the RemoteShell page, default
+  **15**, accepted range 1–3600 (the settings endpoint rejects
+  anything outside with the range in the message; readers clamp
+  via `run_timeout_sec`, so a hand-edited file can never escape
+  it). Every RemoteShell run kind reads that one value — single
+  commands, multi-line scripts, SSH, PowerShell, host groups —
+  and the kill messages name the configured seconds (catalog
+  keys `remoteshell.err_timeout*`). SSH: the `ssh2` session
+  timeout is the configured seconds, inside `spawn_blocking`
+  (ssh2 is blocking), with an outer Tokio timeout of
+  configured+5 s that only guards a wedged thread. WinRM:
+  `run_winrm_with_timeout(configured)`. Saving the setting is a
+  normal RemoteShell mutation (atomic persist, Undo, History —
+  kind `remoteshell-settings`). Before v0.0.47 the value was
+  the hard-coded constant `TIMEOUT_SEC` = 15; the constant
+  survives only as `DEFAULT_TIMEOUT_SEC`, the default.
+- The DNS/DHCP Cleaner reuses this module's WinRM path but passes
+  **its own longer budgets** (`run_winrm_with_timeout` /
+  `run_winrm_many_with_timeout`) for bulk work. Those never change
+  the RemoteShell budget, and the RemoteShell setting never
+  changes theirs — see DNS-DHCP-CLEANER.md §5.
+- **Connection reuse within a run:** consecutive group commands
+  that share one connection (same SSH target + method + username,
+  or same WinRM target + username) share **one** session/shell,
+  opened once. Each command still gets its own configured-timeout
+  budget and its own output section and job record.
+
+## 4. The three ways to run
+
+| Endpoint | Shape |
+|---|---|
+| `POST /api/remoteshell/execute` | One command, one target |
+| `POST /api/remoteshell/run-group` | Every command in a legacy group, sequentially |
+| `POST /api/remoteshell/run-script` | One multi-line script as a single session: SSH feeds it to `bash -s` on stdin, WinRM runs it as one PowerShell block, bash uses `bash -c` |
+| `POST /api/remoteshell/run-host-group` | One command/script across every host in a host group |
+
+Responses keep the old Flask API's shape:
+`{ stdout, stderr, rc, error_msg, details }` per command
+(`ExecuteResp`, `RunGroupResp`, `HostGroupResult`/`HostGroupResp`).
+
+CRUD endpoints mirror the model: `/api/remoteshell/hosts`,
+`/hosts/{id}`, `/hosts/{id}/delete`, `/host-groups…`,
+`/commands…` (saved commands), and `GET /api/remoteshell/jobs` for
+history. The page itself is `GET /remoteshell`.
+
+## 5. Frontend model
+
+- The page's **mode switch** (SSH username/password vs
+  PowerShell/WinRM) only changes which form fields are shown and
+  which `method` is sent. It is a browser preference, kept in
+  `localStorage` under `admindash4.remoteshell.mode` — it is not
+  server state.
+- Password fields are write-only in spirit: typed per run, sent
+  with that request, never echoed back into the page's saved data.
+
+## 6. Worked example
+
+Saving a host and a command, then running the command on a host
+group, produces:
+
+```text
+hosts:        [{ id:"h1", name:"NAS", hostname:"nas.lab.local",
+                 method:"ssh-key", username:"root", tags:["storage"] }]
+host_groups:  [{ id:"g1", name:"Linux boxes", host_ids:["h1"], tags:[] }]
+saved_commands:[{ id:"c1", label:"Disk free", method:"ssh-key",
+                 command:"df -h /", is_script:false,
+                 target_group:"g1", … }]
+jobs:         [{ label:"Disk free", target:"nas.lab.local",
+                 method:"ssh-key", command:"df -h /",
+                 stdout:"…", rc:0, host:"h1", tags:["storage"], … },
+               … one per host …]
+```
+
+## Where to look in the code
+
+| Topic | File |
+|---|---|
+| Transport contract, timeouts, bash guard | `backend/src/apps/remoteshell/mod.rs` (header, `DEFAULT_TIMEOUT_SEC` / `run_timeout_sec`, `BASH_REMOTE_MSG`, `bash_guard`) |
+| Stored shapes | `backend/src/model.rs` (`RemoteShellFile`, `RemoteHost`, `RemoteHostGroup`, `SavedCommand`, `RemoteJob`) |
+| Legacy migration | `migrate_legacy_groups` in `mod.rs` |
+| WinRM reuse by the cleaner | `run_winrm*` in `mod.rs`; `notes/DNS-DHCP-CLEANER.md` |
+| Page behavior | `frontend/src/apps/remoteshell.ts` |
+
+

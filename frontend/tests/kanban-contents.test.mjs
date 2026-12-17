@@ -1,3 +1,5 @@
+
+
 // Kanban Contents + colour + history (v0.0.30): the card
 // "Description" is now "Contents" — rich text in the shared
 // Tiptap editor (bold, text colour, lists, links, images), the
@@ -154,7 +156,12 @@ try {
   });
   check("Ctrl+Enter closes the modal", modalClosed);
   const toast = await page.evaluate(() => document.getElementById("toasts")?.textContent || "");
-  check("save toasts Card saved", toast.includes("Card saved"), toast);
+  // v0.0.40: the save toast is the shared UNDO toast now
+  // ("Added "…"") — kanban.ts used to show its own "Card saved"
+  // and discard the undo headers (Figa's missing-Undo bug). The
+  // guard now asserts the new contract, including the button.
+  check("save toasts the undo toast (was: Card saved)", toast.includes("Added"), toast);
+  check("save toast carries an Undo button", await page.evaluate(() => !!document.querySelector("#toasts .toast .undo-btn")));
 
   // Rich text renders on the card: bold + coloured span.
   let card = await cardEl(TITLE);
@@ -211,17 +218,19 @@ try {
   check("picker colour shows as the card accent", card?.borderLeft === "rgb(18, 52, 86)", `borderLeft=${card?.borderLeft}`);
   check("Contents survive the colour edits", (card?.html || "").includes("<strong>Bold red text</strong>"));
 
-  // History restore: the newest system backup holds the card
-  // (with its contents + colour). Capture its name, delete the
-  // card, restore the backup, and the card must come back whole.
-  const backupName = await page.evaluate(async () => {
-    const r = await fetch("/admin/history");
-    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
-    const forms = [...doc.querySelectorAll('form[action="/admin/history/restore-backup"]')];
-    return forms[0]?.querySelector('input[name="name"]')?.value ?? null;
-  });
-  console.log("newest system backup:", backupName);
-  check("a system backup exists holding the card", !!backupName);
+  // History restore: delete the card, then restore the
+  // DELETE's own system backup — it holds the state from
+  // BEFORE the delete, i.e. the card whole (contents +
+  // colour) — and the card must come back whole.
+  // v0.0.41 semantics change: the backup used to be captured
+  // BEFORE the delete, when the newest backup was the
+  // post-colour-edit snapshot holding the card. Backups are
+  // PRE-change since v0.0.41 (that is the restore fix), so
+  // the pre-delete capture now holds the state before the
+  // colour edit (the card in palette Blue) — the backup that
+  // undoes the DELETE is the delete's own, captured after
+  // the delete below. Same assertion strength: the restored
+  // card must be whole, with the picker colour.
   await page.evaluate((t) => {
     [...document.querySelectorAll("#kanban-board .kanban-card")]
       .find((c) => c.querySelector(".kanban-card-title")?.textContent.trim() === t)
@@ -232,6 +241,17 @@ try {
   await sleep(1000);
   const gone = await cardEl(TITLE);
   check("card is deleted", gone === null);
+  // The delete's own backup (newest on the History page)
+  // holds the card whole — capture it now (see the v0.0.41
+  // note above).
+  const backupName = await page.evaluate(async () => {
+    const r = await fetch("/admin/history");
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const forms = [...doc.querySelectorAll('form[action="/admin/history/restore-backup"]')];
+    return forms[0]?.querySelector('input[name="name"]')?.value ?? null;
+  });
+  console.log("newest system backup (the delete's):", backupName);
+  check("a system backup exists holding the card", !!backupName);
   const restored = await page.evaluate(async (name) => {
     const fd = new URLSearchParams();
     fd.set("name", name);
@@ -259,3 +279,7 @@ try {
 
 console.log(failures === 0 ? "kanban-contents: all passed" : `kanban-contents: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

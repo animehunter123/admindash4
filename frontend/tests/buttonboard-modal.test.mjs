@@ -1,4 +1,8 @@
-// admindash4 v0.0.27 browser checks — ButtonBoard modal + search + open-full.
+
+
+// admindash4 v0.0.27 browser checks — ButtonBoard modal + search.
+// (The §7 open-full checks were rewritten in v0.0.45: the setting
+// is retired and the home board is always the full grouped board.)
 // Real Chromium via Puppeteer (same pattern as browser-v008.test.mjs).
 //
 // What it proves, against the seed data (temp DATA_DIR):
@@ -10,11 +14,11 @@
 //   §9 search — logged in, the search box is on /buttonboard in BOTH
 //     nav modes (top-bar slot in top mode, hero in left mode); logged
 //     out there is none; Manage still has none (v0.0.7 rule).
-//   §7 open-full — the home Button Board section shows every button
-//     by default (the 15th tile, Extra H, is visible — the harness
-//     seeds 8 extra links so the board exceeds the 12/6 cut);
-//     turning the Manage setting off collapses the extras into a
-//     closed "Show all" control, and back on restores them.
+//   §7 home board — the home Button Board section shows the FULL
+//     boards grouped per tree (the 15th tile, Extra H, is visible —
+//     the harness seeds 8 extra links). v0.0.45 retired the old
+//     open-full setting + "Show all" collapse: the board is always
+//     full, and the Manage checkbox is gone.
 //
 // Usage: node frontend/tests/buttonboard-modal.test.mjs (from the project root)
 import { spawn } from "node:child_process";
@@ -31,16 +35,15 @@ fs.copyFileSync(path.join(ROOT, "backend/seed/admindash4.json"), path.join(DATA,
 {
   // Baseline: top nav, and the Button Board home section ON (its seed
   // default is homepage off — without this there is no home panel to
-  // check §7 against). The open-full setting itself is left at its
-  // shipped default (field absent = on, model.rs default_true).
+  // check §7 against). The write below uses the OLD single `homepage`
+  // key on purpose: the file is schema 11, and the v27 migration
+  // splits it into both audiences on boot.
   const d0 = JSON.parse(fs.readFileSync(path.join(DATA, "admindash4.json"), "utf-8"));
   d0.site.navbar_position = "top";
   const bb = d0.apps.find((a) => a.id === "buttonboard");
   if (bb) bb.visibility.homepage = true;
-  // §7 needs a board bigger than the 12/6 cut to tell open-full ON
-  // from OFF: the seed's Bookmarks list has only 7 top-level nodes
-  // (and every Administrative top-level node is a folder, which the
-  // home panel renders as no tile at all). Eight extra leaf links
+  // §7 wants a board bigger than the old 12/6 cut: the seed's
+  // Bookmarks list has only 7 top-level nodes. Eight extra leaf links
   // make 15: the first 12 show when OFF, Extra F/G/H hide in the
   // closed "Show all" control, and all 15 show when ON.
   for (let i = 1; i <= 8; i++) {
@@ -170,6 +173,19 @@ try {
   await page.type('input[name="username"]', "admin");
   await page.type('input[name="password"]', "admin");
   await Promise.all([page.click('button[type="submit"]'), page.waitForNavigation({ waitUntil: "networkidle0" })]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
   // --- §9, logged IN, top mode: search in the top-bar slot.
   await page.evaluate(() => localStorage.setItem("ad4_nav_position", "top"));
@@ -255,22 +271,20 @@ try {
   check("logged in left: no live top bar", await page.evaluate(() => !document.querySelector("header.topbar")));
   await page.evaluate(() => localStorage.setItem("ad4_nav_position", "top"));
 
-  // --- §7 + v0.0.7: Manage has no top search; the setting is on.
+  // --- §7 + v0.0.7: Manage has no top search.
+  // v0.0.45: the "Open full Board by default" setting is RETIRED
+  // — the home section renders the full board(s) grouped per
+  // tree (only Bookmarks at home since v0.0.70, no env var
+  // here; every board on /buttonboard), so the checkbox is
+  // gone from Manage and the stored field (kept in the JSON
+  // for compat) changes nothing.
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "networkidle0" });
   check("Manage: no search box (v0.0.7 rule holds)", await page.evaluate(() => !document.querySelector("#q")));
   check(
-    "Manage: Open-full checkbox present and checked by default",
-    await page.evaluate(() => {
-      const el = document.querySelector('input[name="buttonboard_open_full_default"]');
-      return !!el && el.checked;
-    }),
+    "Manage: the retired Open-full checkbox is gone (v0.0.45)",
+    await page.evaluate(() => !document.querySelector('input[name="buttonboard_open_full_default"]')),
   );
 
-  // Home tiles: "visible" means actually painted. Closed
-  // <details> content keeps layout boxes (offsetParent and
-  // getClientRects still report it), so only checkVisibility()
-  // tells hidden from shown — measured on a bare <details> in
-  // this Chromium (see pages.rs home_buttonboard_panel).
   const homeTiles = async () =>
     page.evaluate(() =>
       [...document.querySelectorAll("#panel-buttonboard .bb-btn-label")]
@@ -279,39 +293,26 @@ try {
     );
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   const tilesOn = await homeTiles();
-  check("home open-full ON: Extra H (15th tile) is visible", tilesOn.includes("Extra H"), JSON.stringify(tilesOn));
-
-  // Turn the setting OFF via the real Site form post, reload, re-check.
-  async function setOpenFull(on) {
-    await page.goto(`${BASE}/admin/tree`, { waitUntil: "networkidle0" });
-    await page.evaluate((wantOn) => {
-      const form = document.getElementById("manage-site-form");
-      const fd = new FormData(form);
-      if (wantOn) fd.set("buttonboard_open_full_default", "1");
-      else fd.delete("buttonboard_open_full_default");
-      return fetch("/admin/site", { method: "POST", body: new URLSearchParams(fd) });
-    }, on);
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  await setOpenFull(false);
-  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
-  const tilesOff = await homeTiles();
-  const detailsClosed = await page.evaluate(() => {
-    const d = document.querySelector("details.bb-home-more");
-    return !!d && !d.open;
-  });
-  check("home open-full OFF: Extra H is hidden", !tilesOff.includes("Extra H"), JSON.stringify(tilesOff));
-  check("home open-full OFF: extras sit in a closed Show-all control", detailsClosed);
+  check("home board: Extra H (15th tile) is visible — always the full board", tilesOn.includes("Extra H"), JSON.stringify(tilesOn));
   check(
-    "home open-full OFF: the control names the hidden count",
-    await page.evaluate(() => (document.querySelector("details.bb-home-more summary")?.textContent ?? "").includes("more")),
+    "home board: only the Bookmarks section (v0.0.70, no env var)",
+    await page.evaluate(() =>
+      !!document.querySelector('#panel-buttonboard [data-bb-section="bookmarks"]') &&
+      !document.querySelector('#panel-buttonboard [data-bb-section="admin"]')),
   );
-
-  // And back ON again: the tile returns.
-  await setOpenFull(true);
-  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
-  const tilesBackOn = await homeTiles();
-  check("home open-full back ON: Extra H is visible again", tilesBackOn.includes("Extra H"), JSON.stringify(tilesBackOn));
+  await page.goto(`${BASE}/buttonboard`, { waitUntil: "networkidle0" });
+  check(
+    "buttonboard page: grouped per tree (bookmarks + admin sections)",
+    await page.evaluate(() =>
+      !!document.querySelector('.bb-page [data-bb-section="bookmarks"]') &&
+      !!document.querySelector('.bb-page [data-bb-section="admin"]')),
+  );
+  check(
+    "home board: no Show-all <details> and no Open-full-board link",
+    await page.evaluate(() =>
+      !document.querySelector("details.bb-home-more") &&
+      !document.querySelector('#panel-buttonboard a[href="/buttonboard"]')),
+  );
 } finally {
   await browser.close();
   server.kill();
@@ -319,3 +320,7 @@ try {
 
 console.log(`\n${passes} passed, ${failures.length} failed${failures.length ? ": " + failures.join("; ") : ""}`);
 process.exit(failures.length ? 1 : 0);
+
+
+
+

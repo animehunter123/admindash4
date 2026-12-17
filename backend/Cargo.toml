@@ -1,6 +1,8 @@
+
+
 [package]
 name = "admindash4"
-version = "0.0.36"
+version = "0.0.78"
 edition = "2024"
 rust-version = "1.85"
 
@@ -24,11 +26,40 @@ ammonia = "4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "4", default-features = false, features = ["deflate"] }
-ssh2 = "0.9"
+# v0.0.62 (item 1) — vendored OpenSSL, Lock's choice: ssh2 links the
+# OpenSSL sources vendored by openssl-src instead of the host's
+# libssl.so, so the binary has NO libssl/libcrypto NEEDED entries
+# at all — no more .so.3 vs .so.4. Chain: ssh2/vendored-openssl
+# -> libssh2-sys/vendored-openssl -> openssl-sys/vendored ->
+# openssl-src (the OpenSSL sources, built with cc at compile
+# time). Honest history: v0.0.60 measured vendored OpenSSL and
+# REJECTED it — on a glibc build it kept the SAME glibc coupling
+# (__isoc23_strtol@GLIBC_2.38 from the build host's headers), so
+# it bought nothing. This round pairs it with the musl build
+# (item 2): a musl static binary has no glibc at all, so vendored
+# OpenSSL + musl = no system libssl AND no system libc at runtime.
+# Costs, measured: the vendored OpenSSL build needs perl + make +
+# a C compiler (musl-gcc for the musl target) and takes minutes
+# on first build; it also needs the network once to fetch the
+# openssl-src crate (after that the offline `--locked --offline`
+# builds work from the cargo cache). The v0.0.61 REMEMBER reminder
+# (recompile on Rocky) is SUPERSEDED by the musl binary — see the
+# changelog — and is replaced in the scripts by a check that the
+# binary really has no libssl NEEDED entries.
+ssh2 = { version = "0.9", features = ["vendored-openssl"] }
 winrm-rs = "1.4"
 # Excel export of the message board (v0.0.13): writes real .xlsx
 # (embedded images included) without a runtime dependency.
 rust_xlsxwriter = "0.79"
+
+# v0.0.66: SQLite storage mode (store.rs). `bundled` compiles the
+# SQLite amalgamation from source with cc, exactly like the vendored
+# OpenSSL above: no system libsqlite3 to match, and the musl static
+# binary stays static (musl-gcc is already required for the build).
+# rusqlite is the thin, synchronous wrapper; no async sqlx, no pool —
+# the store already serialises writes with its own lock and opens a
+# short-lived connection per write.
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [profile.release]
 opt-level = 3
@@ -47,6 +78,10 @@ path = "src/bin/admindash4-migrate.rs"
 # Only for the HTTP-level shortcut test (admin.rs): driving the
 # real router with tower's oneshot.
 tower = { version = "0.5", features = ["util"] }
+
+
+
+
 
 
 

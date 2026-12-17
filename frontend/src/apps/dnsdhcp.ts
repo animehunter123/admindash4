@@ -1,3 +1,6 @@
+
+
+import { t } from "../i18n";
 // DNS/DHCP Cleaner page script (v0.0.29) — loaded only on
 // /dns-dhcp-cleaner (see backend/src/apps/dnsdhcp/mod.rs, which
 // includes dnsdhcp.js). Self-contained: no imports, no exports.
@@ -102,9 +105,9 @@
     10: ["dns"],
   };
   const PREREQ_LABEL: Record<string, string> = {
-    dns: "fetched DNS",
-    dhcp: "fetched DHCP",
-    subnet: "a subnet to ping",
+    dns: t("cleaner.prereq_dns"),
+    dhcp: t("cleaner.prereq_dhcp"),
+    subnet: t("cleaner.prereq_subnet"),
   };
 
   // Shared draft config: Step 0 (Connect) and Settings edit the
@@ -136,7 +139,7 @@
       });
     } catch (e) {
       if (e instanceof DOMException && e.name === "TimeoutError") {
-        throw new Error("The request timed out after 120 seconds — the server did not answer. Nothing was changed; retry the step.");
+        throw new Error(t("cleaner.timeout"));
       }
       throw e;
     }
@@ -148,6 +151,17 @@
       throw new Error(typeof msg === "string" ? msg : `HTTP ${r.status}`);
     }
     return data;
+  }
+
+  /** v0.0.40: surface the Undo toast for a JSON answer carrying
+   *  an undo_token (config save, review marks). */
+  function showUndoIfAny(data: unknown, fallbackLabel: string): void {
+    const d = data as { undo_token?: string; undo_label?: string } | null;
+    if (!d?.undo_token) return;
+    const undo = (window as unknown as {
+      Ad4Undo?: { show(token: string, label: string, e?: number, o?: { verb?: string }): void };
+    }).Ad4Undo;
+    undo?.show(d.undo_token, d.undo_label || fallbackLabel, undefined, { verb: "Edited" });
   }
 
   function setStatus(step: number, text: string): void {
@@ -203,9 +217,9 @@
     if (missing.length === 0) return "";
     const zones = b.dns_zones ?? [];
     const found = zones.length === 0
-      ? "no forward zones were found on the server"
-      : `fetched the ${zones.length} zone${zones.length === 1 ? "" : "s"} that do exist: ${zones.join(", ")}`;
-    return ` — ⚠ configured zone${missing.length === 1 ? "" : "s"} ${missing.join(", ")} ${missing.length === 1 ? "was" : "were"} not found on the server — ${found}`;
+      ? t("cleaner.no_zones_found")
+      : t(zones.length === 1 ? "cleaner.zones_found_one" : "cleaner.zones_found_many", { count: String(zones.length), zones: zones.join(", ") });
+    return t(missing.length === 1 ? "cleaner.zones_missing_one" : "cleaner.zones_missing_many", { zones: missing.join(", "), found });
   }
 
   // Totals AND the per-zone breakdown — the same format as
@@ -216,22 +230,22 @@
   // would drop the "8 A records" text the page always showed.
   function baselineDnsLine(b: Baseline): string {
     const aPart = (b.dns_a_records?.length ?? 0) > 0
-      ? `${b.dns_a} A records (${countBy(b.dns_a_records!, "zone").map(([z, n]) => `${z}: ${n}`).join(", ")})`
-      : `${b.dns_a} A records`;
+      ? t("cleaner.a_records_detail", { count: String(b.dns_a), breakdown: countBy(b.dns_a_records!, "zone").map(([z, n]) => `${z}: ${n}`).join(", ") })
+      : t("cleaner.a_records", { count: String(b.dns_a) });
     const ptrPart = (b.ptr_records?.length ?? 0) > 0
-      ? `${b.ptr} PTR records (${countBy(b.ptr_records!, "zone").map(([z, n]) => `${z}: ${n}`).join(", ")})`
-      : `${b.ptr} PTR records`;
-    return `Fetched ✓ — ${aPart}; ${ptrPart} · ${b.dns_fetched_at}${missingZonesWarning(b)}`;
+      ? t("cleaner.ptr_records_detail", { count: String(b.ptr), breakdown: countBy(b.ptr_records!, "zone").map(([z, n]) => `${z}: ${n}`).join(", ") })
+      : t("cleaner.ptr_records", { count: String(b.ptr) });
+    return t("cleaner.fetched_line", { a: aPart, ptr: ptrPart, at: b.dns_fetched_at }) + missingZonesWarning(b);
   }
 
   function baselineDhcpLine(b: Baseline): string {
     const resPart = (b.reservation_records?.length ?? 0) > 0
-      ? `${b.reservations} reservations (${countBy(b.reservation_records!, "scope").map(([s, n]) => `${s || "(no scope)"}: ${n}`).join(", ")})`
-      : `${b.reservations} reservations`;
+      ? t("cleaner.reservations_detail", { count: String(b.reservations), breakdown: countBy(b.reservation_records!, "scope").map(([s, n]) => `${s || t("cleaner.no_scope")}: ${n}`).join(", ") })
+      : t("cleaner.reservations", { count: String(b.reservations) });
     const leasesPart = (b.lease_records?.length ?? 0) > 0
-      ? `${b.leases} leases (${countBy(b.lease_records!, "scope").map(([s, n]) => `${s || "(no scope)"}: ${n}`).join(", ")})`
-      : `${b.leases} leases`;
-    return `Fetched ✓ — ${resPart}; ${leasesPart} · ${b.dhcp_fetched_at}`;
+      ? t("cleaner.leases_detail", { count: String(b.leases), breakdown: countBy(b.lease_records!, "scope").map(([s, n]) => `${s || t("cleaner.no_scope")}: ${n}`).join(", ") })
+      : t("cleaner.leases", { count: String(b.leases) });
+    return t("cleaner.fetched_line", { a: resPart, ptr: leasesPart, at: b.dhcp_fetched_at });
   }
 
   // -- Persistent error banner (v0.0.30) --------------------------
@@ -258,8 +272,8 @@
     const close = document.createElement("button");
     close.type = "button";
     close.className = "btn small ddc-error-close";
-    close.textContent = "× Dismiss";
-    close.setAttribute("aria-label", "Dismiss this error");
+    close.textContent = t("cleaner.dismiss");
+    close.setAttribute("aria-label", t("cleaner.dismiss_error"));
     close.addEventListener("click", () => clearCleanerError());
     banner.appendChild(text);
     banner.appendChild(close);
@@ -285,7 +299,7 @@
     dhcp_export: string; dns_export: string; backup_before: string; backup_after: string;
   };
   function snapshotLine(s: Snapshot): string {
-    return `Snapshot taken ${s.taken_at} — DNS ${s.dns_a} A / ${s.ptr} PTR, DHCP ${s.reservations} reservations / ${s.leases} leases. Backups: before ${s.backup_before || "(none)"}${s.backup_after ? ` → after ${s.backup_after}` : " (after-backup pending)"}.`;
+    return t("cleaner.snapshot_line", { at: s.taken_at, a: String(s.dns_a), ptr: String(s.ptr), res: String(s.reservations), leases: String(s.leases), before: s.backup_before || t("cleaner.none"), after: s.backup_after ? t("cleaner.after_backup", { stamp: s.backup_after }) : t("cleaner.after_pending") });
   }
 
   // -- Backup before/after every cleaner change (v0.0.30) ---------
@@ -398,20 +412,20 @@
     const dnsEl = $("#ddc-fetch-dns-status");
     if (dnsEl) {
       dnsEl.textContent = fetchErrors.dns
-        ?? (dnsFetched(c) ? baselineDnsLine(c.baseline) : "Not fetched yet — needs the required fields above.");
+        ?? (dnsFetched(c) ? baselineDnsLine(c.baseline) : t("cleaner.not_fetched"));
     }
     const dhcpEl = $("#ddc-fetch-dhcp-status");
     if (dhcpEl) {
       dhcpEl.textContent = fetchErrors.dhcp
-        ?? (dhcpFetched(c) ? baselineDhcpLine(c.baseline) : "Not fetched yet — needs the required fields above.");
+        ?? (dhcpFetched(c) ? baselineDhcpLine(c.baseline) : t("cleaner.not_fetched"));
     }
     // The Excel button's status line: ready only when BOTH halves
     // of the baseline exist — the export is fail-closed.
     const xlEl = $("#ddc-excel-status");
     if (xlEl) {
       xlEl.textContent = dnsFetched(c) && dhcpFetched(c)
-        ? "Exports the stored baseline (DNS A + PTR, DHCP reservations + leases, summary) — download it before step 3 writes anything."
-        : "Needs Fetch DNS + Fetch DHCP first — the export comes from the stored baseline, never an empty workbook.";
+        ? t("cleaner.excel_ready")
+        : t("cleaner.excel_needs_fetch");
     }
   }
 
@@ -421,13 +435,13 @@
     if (!c || !list) return;
     const site = activeSite(c);
     const items: [boolean, string, boolean?][] = [
-      [c.domain.trim() !== "", "Domain filled in (e.g. example.local)"],
-      [validHostname(site.dns_server), "DNS server filled in (the domain controller)"],
-      [validHostname(site.dhcp_server), "DHCP server filled in"],
-      [subnetConfigured(c), "Subnet to ping filled in (a CIDR range, e.g. 10.0.1.0/24)"],
-      [credsValid(c), "Admin test account: AD service account, or a typed username + password"],
-      [testOk.has(`dns:${site.dns_server}`), "Test connection to the DNS server — recommended, not required", true],
-      [testOk.has(`dhcp:${site.dhcp_server}`), "Test connection to the DHCP server — recommended, not required", true],
+      [c.domain.trim() !== "", t("cleaner.check_domain")],
+      [validHostname(site.dns_server), t("cleaner.check_dns")],
+      [validHostname(site.dhcp_server), t("cleaner.check_dhcp")],
+      [subnetConfigured(c), t("cleaner.check_subnet")],
+      [credsValid(c), t("cleaner.check_account")],
+      [testOk.has(`dns:${site.dns_server}`), t("cleaner.check_test_dns"), true],
+      [testOk.has(`dhcp:${site.dhcp_server}`), t("cleaner.check_test_dhcp"), true],
     ];
     list.innerHTML = items.map(([ok, text, optional]) =>
       `<li class="${ok ? "ddc-check-ok" : optional ? "ddc-check-optional" : "ddc-check-missing"}">${ok ? "✓" : "○"} ${esc(text)}</li>`).join("");
@@ -435,8 +449,8 @@
     const summary = $("#ddc-connect-summary");
     if (summary) {
       summary.textContent = connectFieldsValid(c)
-        ? "Required fields done ✓ — you can fetch the baseline data below."
-        : `Fill in the required fields above (${requiredDone} of 5 done). The Fetch buttons unlock when the required fields are valid.`;
+        ? t("cleaner.required_done")
+        : t("cleaner.required_progress", { done: String(requiredDone) });
     }
   }
 
@@ -458,15 +472,15 @@
       if (reasonEl) {
         reasonEl.classList.toggle("ddc-prereq-blocked", missing.length > 0);
         if (missing.length > 0) {
-          reasonEl.textContent = `This step needs ${missing.map((k) => PREREQ_LABEL[k]).join(" + ")} first — fill in Step 0 (Connect), then Fetch DNS / Fetch DHCP below.`;
+          reasonEl.textContent = t("cleaner.step_needs", { needs: missing.map((k) => PREREQ_LABEL[k]).join(" + ") });
         } else if (step === 3) {
           reasonEl.textContent = dryRunDone
-            ? "Dry-run done ✓ — review the plan below, then confirm (type the scope + backup checkbox)."
-            : "Ready ✓ — dry-run first; nothing is created until you review the plan and confirm (type the scope + backup checkbox).";
+            ? t("cleaner.step3_dryrun_done")
+            : t("cleaner.step3_ready");
         } else if (step === 0) {
-          reasonEl.textContent = "Ready ✓ — runs steps 1, 2, 4–10 in order.";
+          reasonEl.textContent = t("cleaner.step0_ready");
         } else {
-          reasonEl.textContent = "Ready ✓";
+          reasonEl.textContent = t("cleaner.ready");
         }
       }
       const btn = (step === 0 ? $("#ddc-run-all") : step === 3 ? $("#ddc-dryrun-3") : $(`#ddc-run-${step}`)) as HTMLButtonElement | null;
@@ -507,8 +521,10 @@
   }
 
   async function saveConfig(): Promise<void> {
-    if (!cfg) throw new Error("Settings have not loaded yet.");
-    await api("/dns-dhcp-cleaner/api/config", cfg);
+    if (!cfg) throw new Error(t("cleaner.settings_not_loaded"));
+    const saved = (await api("/dns-dhcp-cleaner/api/config", cfg)) as { undo_token?: string; undo_label?: string };
+    // v0.0.40: config saves are undoable — show the Undo toast.
+    showUndoIfAny(saved, t("cleaner.settings_label"));
     // v0.0.33 — a save happened: the Excel attention highlight
     // may now show (it also needs both tests passed + a baseline).
     settingsSaved = true;
@@ -539,10 +555,10 @@
   function friendlyFetchError(kind: "dns" | "dhcp", raw: string): string {
     const label = kind === "dns" ? "DNS" : "DHCP";
     if (/invalid type|expected a string|expected an? [a-z ]+ at line|serde/i.test(raw)) {
-      return `Fetch ${label} failed: one record from the server could not be read (a field had an unexpected value). Nothing was saved — the steps still use the previous baseline. Retry the fetch; if it keeps failing, check the server log.`;
+      return t("cleaner.fetch_failed_unreadable", { label });
     }
     if (/fetch failed/i.test(raw)) return raw;
-    return `Fetch ${label} failed: ${raw}. Nothing was saved — the steps still use the previous baseline. Retry the fetch, or check the server log.`;
+    return t("cleaner.fetch_failed_detail", { label, raw });
   }
 
   // The last fetch error per kind (v0.0.31 item 4c): the status
@@ -567,7 +583,7 @@
   async function downloadExcel(): Promise<boolean> {
     const statusEl = $("#ddc-excel-status");
     if (!cfg || !dnsFetched(cfg) || !dhcpFetched(cfg)) {
-      const msg = "No baseline yet — Fetch DNS and Fetch DHCP first, then download the Excel backup. Nothing was exported.";
+      const msg = t("cleaner.no_baseline");
       if (statusEl) statusEl.textContent = msg;
       showCleanerError(msg, "excel");
       return false;
@@ -575,7 +591,7 @@
     try {
       const r = await fetch("/dns-dhcp-cleaner/api/excel", { signal: AbortSignal.timeout(120000) });
       if (!r.ok) {
-        const msg = `Excel download failed (${r.status}) — ${await r.text()}`;
+        const msg = t("cleaner.excel_failed_status", { status: String(r.status), detail: await r.text() });
         if (statusEl) statusEl.textContent = msg;
         showCleanerError(msg, "excel");
         return false;
@@ -590,7 +606,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      if (statusEl) statusEl.textContent = "Excel backup downloaded ✓ — DNS A + PTR, DHCP reservations + leases, summary.";
+      if (statusEl) statusEl.textContent = t("cleaner.excel_downloaded");
       clearCleanerError("excel");
       // v0.0.33 — the file is in hand: stop highlighting the
       // button (it was the next thing to do; now it is done).
@@ -598,7 +614,7 @@
       refreshExcelHighlight();
       return true;
     } catch (e) {
-      const msg = `Excel download failed — ${e instanceof Error ? e.message : String(e)}`;
+      const msg = t("cleaner.excel_failed", { detail: e instanceof Error ? e.message : String(e) });
       if (statusEl) statusEl.textContent = msg;
       showCleanerError(msg, "excel");
       return false;
@@ -620,7 +636,7 @@
   // highlight, which is exactly the rule Lock asked for).
   let settingsSaved = false;
   let excelDownloaded = false;
-  const EXCEL_BTN_LABEL = "Phase 1: Before starting — Download Excel backup (.xlsx)";
+  const EXCEL_BTN_LABEL = t("cleaner.excel_btn_label");
   function refreshExcelHighlight(): void {
     const btn = $("#ddc-excel-download") as HTMLButtonElement | null;
     const badge = $("#ddc-excel-attention");
@@ -630,7 +646,7 @@
     const show = testsOk && settingsSaved && dnsFetched(cfg) && dhcpFetched(cfg) && !excelDownloaded;
     btn.classList.toggle("ddc-excel-attention", show);
     badge.hidden = !show;
-    btn.textContent = show ? `★ Save this first — ${EXCEL_BTN_LABEL}` : EXCEL_BTN_LABEL;
+    btn.textContent = show ? t("cleaner.save_this_first", { label: EXCEL_BTN_LABEL }) : EXCEL_BTN_LABEL;
     // v0.0.34 — the floating nav's Phase 1 button mirrors the
     // body button's highlight (same class, same amber pulse /
     // static glow under reduced motion), so the "do this first"
@@ -652,14 +668,14 @@
   // button pulses while there is something new to download.
   let phase2Key = "";
   let phase2DownloadedKey: string | null = null;
-  const SUGGESTIONS_BTN_LABEL = "Phase 2: After running — Download DNS/DHCP Recommendations (.xlsx)";
+  const SUGGESTIONS_BTN_LABEL = t("cleaner.suggestions_btn_label");
   function refreshPhase2Highlight(coveredSteps: number[]): void {
     const btn = $("#ddc-suggestions-download") as HTMLButtonElement | null;
     const navBtn = $("#ddc-nav-suggestions-download") as HTMLButtonElement | null;
     if (!btn) return;
     const show = coveredSteps.length > 0 && phase2Key !== phase2DownloadedKey;
     btn.classList.toggle("ddc-excel-attention", show);
-    btn.textContent = show ? `★ New results — ${SUGGESTIONS_BTN_LABEL}` : SUGGESTIONS_BTN_LABEL;
+    btn.textContent = show ? t("cleaner.new_results", { label: SUGGESTIONS_BTN_LABEL }) : SUGGESTIONS_BTN_LABEL;
     if (navBtn) navBtn.classList.toggle("ddc-excel-attention", show);
   }
 
@@ -681,7 +697,7 @@
     try {
       const r = await fetch("/dns-dhcp-cleaner/api/suggestions", { signal: AbortSignal.timeout(120000) });
       if (!r.ok) {
-        const msg = `Suggestions download failed (${r.status}) — ${await r.text()}`;
+        const msg = t("cleaner.suggestions_failed_status", { status: String(r.status), detail: await r.text() });
         if (statusEl) statusEl.textContent = msg;
         showCleanerError(msg, "suggestions");
         return false;
@@ -696,7 +712,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      if (statusEl) statusEl.textContent = "Suggestions downloaded ✓ — one sheet per step with findings, plus a Summary of every recommendation. Tick Reviewed as you work through the list.";
+      if (statusEl) statusEl.textContent = t("cleaner.suggestions_downloaded");
       clearCleanerError("suggestions");
       // The file in hand matches the runs that produced it: stop
       // highlighting until a step is re-run (which changes the key).
@@ -704,7 +720,7 @@
       refreshPhase2Highlight(coveredStepsFromKey(phase2Key));
       return true;
     } catch (e) {
-      const msg = `Suggestions download failed — ${e instanceof Error ? e.message : String(e)}`;
+      const msg = t("cleaner.suggestions_failed", { detail: e instanceof Error ? e.message : String(e) });
       if (statusEl) statusEl.textContent = msg;
       showCleanerError(msg, "suggestions");
       return false;
@@ -739,18 +755,18 @@
       }
       const covered = [...latest.keys()].sort((a, b) => a - b);
       phase2Key = covered.length === 0 ? "" : `${covered.join(",")}|${covered.map((s) => latest.get(s)!.id).join(",")}`;
-      const coversText = covered.length === 0 ? "" : `Covers steps ${covered.join(", ")}`;
+      const coversText = covered.length === 0 ? "" : t("cleaner.covers_steps", { steps: covered.join(", ") });
       const ready = covered.length > 0;
       btn.disabled = !ready;
       if (navBtn) {
         navBtn.disabled = !ready;
-        navBtn.title = ready ? `${coversText} — download the recommendations for the steps that have run.` : "Disabled until at least one step has run.";
+        navBtn.title = ready ? t("cleaner.nav_suggestions_title", { covers: coversText }) : t("cleaner.disabled_until_run");
       }
       btn.dataset.covers = covered.join(",");
       if (statusEl) {
         statusEl.textContent = ready
-          ? `Ready — ${coversText}. The file reflects the latest run of each step; re-download after re-running a step.`
-          : "Disabled until at least one step has run — run a step (or Run all) first.";
+          ? t("cleaner.suggestions_ready", { covers: coversText })
+          : t("cleaner.disabled_until_run_long");
       }
       refreshPhase2Highlight(covered);
     } catch {
@@ -770,7 +786,7 @@
         // Save the draft first, so the fetch runs against what is
         // on screen (the required fields the user just typed).
         await saveConfig();
-        if (statusEl) statusEl.textContent = kind === "dns" ? "Fetching DNS…" : "Fetching DHCP…";
+        if (statusEl) statusEl.textContent = kind === "dns" ? t("cleaner.fetching_dns") : t("cleaner.fetching_dhcp");
         await api("/dns-dhcp-cleaner/api/fetch", { kind });
         // The baseline is server-recorded; re-read so the counts +
         // timestamps survive a reload and the steps unlock. Sync
@@ -825,15 +841,15 @@
     const head = document.createElement("p");
     head.className = "muted";
     head.textContent = total === 0
-      ? "No findings — nothing to clean up here."
-      : `${total} finding${total === 1 ? "" : "s"}${findings.length < total ? ` (showing ${findings.length})` : ""}. Tick Reviewed as you work through the list.`;
+      ? t("cleaner.no_findings")
+      : t(total === 1 ? "cleaner.findings_one" : "cleaner.findings_many", { total: String(total), showing: findings.length < total ? t("cleaner.showing_count", { count: String(findings.length) }) : "" });
     container.appendChild(head);
     if (findings.length === 0) return;
-    const filter = filterInput("Filter by hostname, IP, MAC, zone or scope…");
+    const filter = filterInput(t("cleaner.filter_findings"));
     container.appendChild(filter);
     const table = document.createElement("table");
     table.className = "history";
-    table.innerHTML = `<thead><tr><th>Hostname</th><th>IP</th><th>MAC</th><th>Zone</th><th>Scope</th><th>Detail</th><th>Reviewed</th></tr></thead>`;
+    table.innerHTML = `<thead><tr><th>${t("cleaner.th_hostname")}</th><th>${t("cleaner.th_ip")}</th><th>${t("cleaner.th_mac")}</th><th>${t("cleaner.th_zone")}</th><th>${t("cleaner.th_scope")}</th><th>${t("cleaner.th_detail")}</th><th>${t("cleaner.th_reviewed")}</th></tr></thead>`;
     const tbody = document.createElement("tbody");
     table.appendChild(tbody);
     for (const f of findings) {
@@ -844,11 +860,11 @@
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.checked = !!f.reviewed;
-        cb.setAttribute("aria-label", `Mark ${f.hostname || f.ip} reviewed`);
+        cb.setAttribute("aria-label", t("cleaner.mark_reviewed", { name: f.hostname || f.ip }));
         cb.addEventListener("change", () => {
           void api(`/dns-dhcp-cleaner/api/runs/${encodeURIComponent(f.run_id)}/reviewed`, {
             index: f.run_index, reviewed: cb.checked,
-          }).catch(() => { cb.checked = !cb.checked; });
+          }).then((d) => showUndoIfAny(d, t("cleaner.review_mark"))).catch(() => { cb.checked = !cb.checked; });
         });
         reviewedCell.appendChild(cb);
       }
@@ -869,13 +885,13 @@
     container.innerHTML = "";
     const head = document.createElement("p");
     head.innerHTML = planned.length === 0
-      ? "<strong>Dry-run: nothing to create.</strong> Every DNS entry already has a DHCP reservation."
-      : `<strong>Dry-run: ${planned.length} reservation${planned.length === 1 ? "" : "s"} would be created.</strong> Nothing has been created yet — review the list, then confirm below.`;
+      ? t("cleaner.dryrun_none")
+      : t(planned.length === 1 ? "cleaner.dryrun_some_one" : "cleaner.dryrun_some_many", { count: String(planned.length) });
     container.appendChild(head);
     if (planned.length === 0) return;
     const table = document.createElement("table");
     table.className = "history";
-    table.innerHTML = `<thead><tr><th>Hostname</th><th>IP</th><th>MAC</th><th>Scope</th><th>Description</th><th>Failover target</th><th>Result</th></tr></thead>`;
+    table.innerHTML = `<thead><tr><th>${t("cleaner.th_hostname")}</th><th>${t("cleaner.th_ip")}</th><th>${t("cleaner.th_mac")}</th><th>${t("cleaner.th_scope")}</th><th>${t("cleaner.th_description")}</th><th>${t("cleaner.th_failover")}</th><th>${t("cleaner.th_result")}</th></tr></thead>`;
     const tbody = document.createElement("tbody");
     for (const p of planned) {
       const tr = document.createElement("tr");
@@ -888,12 +904,12 @@
     const targets = [...new Set(planned.map((p) => p.failover_target))].sort().join(", ");
     const note = document.createElement("p");
     note.className = "muted";
-    note.textContent = `Confirming will create these ${planned.length} reservation(s) one by one, then run Invoke-DhcpServerv4FailoverReplication once (target: ${targets || "—"}). A failure stops the batch and the replication does not run. Scope(s) to type: ${scopes || "(none configured — fix Settings first)"}.`;
+    note.textContent = t("cleaner.confirm_note", { count: String(planned.length), targets: targets || "—", scopes: scopes || t("cleaner.no_scopes") });
     container.appendChild(note);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn warn";
-    btn.textContent = "Review & confirm creation…";
+    btn.textContent = t("cleaner.review_confirm");
     btn.addEventListener("click", () => void confirmExecute(container, planned, dryRunId, scopes));
     const wrap = document.createElement("div");
     wrap.className = "actions";
@@ -907,24 +923,22 @@
       dlg.className = "modal";
       dlg.id = "ddc-confirm-dialog";
       dlg.innerHTML = `
-        <div class="modal-head"><h3>Confirm step 3 — create ${planned.length} DHCP reservation(s)</h3></div>
+        <div class="modal-head"><h3>${t("cleaner.confirm_title", { count: String(planned.length) })}</h3></div>
         <div class="stack">
-          <p>This will create ${planned.length} DHCP reservation(s) on the configured DHCP server, one by one, then run
-          <code>Invoke-DhcpServerv4FailoverReplication</code> once at the end. If any creation fails the batch stops
-          at that item and the replication does <strong>not</strong> run.</p>
-          <p><strong>Back up / snapshot DHCP &amp; DNS first.</strong> There is no undo for a created reservation other than deleting it by hand. A backup downloads automatically BEFORE the change runs and again AFTER it completes (the before/after pair) — and the server takes a snapshot + system backups too, recorded on the run below.</p>
-          <p><strong>Download the Excel backup first.</strong> The .xlsx holds the DNS + DHCP records as they are right now — you need that file in hand before the first reservation is created, so you can see what changed. The confirm button below stays blocked until the download has happened.</p>
-          <div class="actions"><button type="button" class="btn" id="ddc-confirm-excel">Download Excel backup (.xlsx)</button></div>
+          <p>${t("cleaner.confirm_body1", { count: String(planned.length), cmd: "<code>Invoke-DhcpServerv4FailoverReplication</code>" })}</p>
+          <p>${t("cleaner.confirm_body2")}</p>
+          <p>${t("cleaner.confirm_body3")}</p>
+          <div class="actions"><button type="button" class="btn" id="ddc-confirm-excel">${t("cleaner.download_excel_btn")}</button></div>
           <p class="muted" id="ddc-confirm-excel-status" role="status"></p>
-          <label>Type the scope(s) to confirm: <code>${esc(scopes || "(none)")}</code>
+          <label>${t("cleaner.type_scopes")} <code>${esc(scopes || t("cleaner.none"))}</code>
             <input id="ddc-confirm-scope" type="text" autocomplete="off" placeholder="${esc(scopes)}" />
           </label>
-          <label><input id="ddc-confirm-backup" type="checkbox" /> I have a backup/snapshot of DHCP &amp; DNS</label>
+          <label><input id="ddc-confirm-backup" type="checkbox" /> ${t("cleaner.backup_checkbox")}</label>
           <p class="muted" id="ddc-confirm-backup-status" role="status"></p>
           <p class="muted" id="ddc-confirm-error" role="alert"></p>
           <div class="actions"><span class="actions-right">
-            <button type="button" class="btn" id="ddc-confirm-cancel">Cancel</button>
-            <button type="button" class="btn warn" id="ddc-confirm-ok">Create ${planned.length} reservation(s)</button>
+            <button type="button" class="btn" id="ddc-confirm-cancel">${t("ui.cancel")}</button>
+            <button type="button" class="btn warn" id="ddc-confirm-ok">${t("cleaner.create_reservations", { count: String(planned.length) })}</button>
           </span></div>
         </div>`;
       document.body.appendChild(dlg);
@@ -934,11 +948,11 @@
       let excelDownloaded = false;
       ($("#ddc-confirm-excel", dlg) as HTMLButtonElement).addEventListener("click", async () => {
         const xlEl = $("#ddc-confirm-excel-status", dlg) as HTMLElement;
-        xlEl.textContent = "Downloading Excel backup…";
+        xlEl.textContent = t("cleaner.downloading_excel");
         excelDownloaded = await downloadExcel();
         xlEl.textContent = excelDownloaded
-          ? "Excel backup downloaded ✓ — you can confirm below."
-          : "The Excel download did not happen — check the message above the page and try again (a blocked download leaves the confirm closed).";
+          ? t("cleaner.excel_downloaded_confirm")
+          : t("cleaner.excel_not_downloaded");
       });
       const close = () => { dlg.close(); dlg.remove(); resolve(); };
       ($("#ddc-confirm-cancel", dlg) as HTMLButtonElement).addEventListener("click", close);
@@ -948,9 +962,9 @@
         const backup = ($("#ddc-confirm-backup", dlg) as HTMLInputElement).checked;
         const errEl = $("#ddc-confirm-error", dlg) as HTMLElement;
         const backupEl = $("#ddc-confirm-backup-status", dlg) as HTMLElement;
-        if (!excelDownloaded) { errEl.textContent = "Download the Excel backup (.xlsx) above first — you need the current DNS/DHCP records in hand before the first reservation is created."; return; }
-        if (typed !== scopes) { errEl.textContent = `Type the scope(s) exactly: ${scopes}`; return; }
-        if (!backup) { errEl.textContent = "Check “I have a backup/snapshot of DHCP & DNS” to confirm."; return; }
+        if (!excelDownloaded) { errEl.textContent = t("cleaner.err_excel_first"); return; }
+        if (typed !== scopes) { errEl.textContent = t("cleaner.err_type_scopes", { scopes }); return; }
+        if (!backup) { errEl.textContent = t("cleaner.err_backup_check"); return; }
         errEl.textContent = "";
         try {
           // v0.0.30 — backup BEFORE the change runs (forced
@@ -958,16 +972,16 @@
           // no backup, no change. The server ALSO snapshots
           // (fresh export + system backup) inside the execute
           // itself, so there are two independent before-records.
-          backupEl.textContent = "Downloading backup (before)…";
+          backupEl.textContent = t("cleaner.downloading_before");
           const beforeOk = await downloadBackup("before");
           if (!beforeOk) {
-            const msg = "The before-backup download failed — nothing was created. Download a backup from Manage → Backup and try again.";
+            const msg = t("cleaner.before_backup_failed");
             errEl.textContent = msg;
-            showCleanerError(`Step 3 refused: ${msg}`, "backup");
+            showCleanerError(t("cleaner.step3_refused", { msg }), "backup");
             backupEl.textContent = "";
             return;
           }
-          backupEl.textContent = "Backup saved ✓ (before) — creating reservations…";
+          backupEl.textContent = t("cleaner.backup_saved_before");
           const data = await api("/dns-dhcp-cleaner/api/step3/execute", {
             dry_run_id: dryRunId, typed_scope: typed, backup_confirmed: backup,
           }) as { status: string; planned: Planned[]; stopped_at?: number; snapshot?: Snapshot };
@@ -975,23 +989,23 @@
           // download, even on a stopped/failed run — some
           // reservations may already exist). A failed after-
           // download only warns: the change already happened.
-          backupEl.textContent = "Downloading backup (after)…";
+          backupEl.textContent = t("cleaner.downloading_after");
           const afterOk = await downloadBackup("after");
           // Re-render the planned table with per-item results.
           renderPlanned(container, data.planned, dryRunId);
           const note = document.createElement("p");
           note.className = data.status === "done" ? "banner" : "banner error";
           note.textContent = data.status === "done"
-            ? `Done — ${data.planned.length} reservation(s) created and failover replication ran.`
+            ? t("cleaner.execute_done", { count: String(data.planned.length) })
             : data.status === "stopped"
-              ? `Stopped at item ${(data.stopped_at ?? 0) + 1} of ${data.planned.length} — the failover replication did NOT run.`
-              : "Execute failed — see the per-item results above.";
+              ? t("cleaner.execute_stopped", { at: String((data.stopped_at ?? 0) + 1), total: String(data.planned.length) })
+              : t("cleaner.execute_failed");
           container.appendChild(note);
           const backupNote = document.createElement("p");
           backupNote.className = afterOk ? "banner" : "banner error";
           backupNote.textContent = afterOk
-            ? "Backups saved ✓ — before + after downloads are in your Downloads folder."
-            : "Backup (before) saved ✓, but the AFTER-backup download failed — download it from Manage → Backup.";
+            ? t("cleaner.backups_saved")
+            : t("cleaner.after_backup_failed_note");
           container.appendChild(backupNote);
           if (data.snapshot) {
             const snap = document.createElement("p");
@@ -1000,14 +1014,14 @@
             snap.textContent = snapshotLine(data.snapshot);
             container.appendChild(snap);
           }
-          if (!afterOk) showCleanerError("Step 3 ran, but the AFTER-backup download failed — download a backup from Manage → Backup.", "backup");
+          if (!afterOk) showCleanerError(t("cleaner.after_backup_failed_error"), "backup");
           else clearCleanerError("backup");
-          setStatus(3, data.status === "done" ? `done (${data.planned.length} created)` : data.status);
+          setStatus(3, data.status === "done" ? t("cleaner.done_created", { count: String(data.planned.length) }) : data.status);
           close();
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           errEl.textContent = msg;
-          showCleanerError(`Step 3 execute failed: ${msg}`, "run");
+          showCleanerError(t("cleaner.step3_execute_failed", { msg }), "run");
         }
       });
       dlg.showModal();
@@ -1026,8 +1040,8 @@
     for (;;) {
       await new Promise((r) => setTimeout(r, 1000));
       if (Date.now() - started > timeoutMs) {
-        setStatus(step, "failed: polling timed out after 10 minutes — the job may still be running on the server; check the run history.");
-        throw new Error("Polling timed out after 10 minutes — the job may still be running on the server; check the run history.");
+        setStatus(step, t("cleaner.poll_timeout_status"));
+        throw new Error(t("cleaner.poll_timeout"));
       }
       let job: {
         status: string; progress: number; total: number; elapsed_secs: number;
@@ -1036,29 +1050,29 @@
       try {
         job = await api(`/dns-dhcp-cleaner/api/jobs/${encodeURIComponent(jobId)}`) as typeof job;
       } catch (e) {
-        setStatus(step, `polling failed: ${e instanceof Error ? e.message : String(e)}`);
+        setStatus(step, t("cleaner.polling_failed", { msg: e instanceof Error ? e.message : String(e) }));
         return;
       }
       const elapsed = job.elapsed_secs || Math.floor((Date.now() - started) / 1000);
       if (job.status === "running") {
         setStatus(step, job.progress_detail
-          ? `running — ${job.progress_detail} · ${elapsed}s elapsed`
-          : `running — ${job.progress}/${job.total || "?"} · ${elapsed}s elapsed`);
+          ? t("cleaner.running_detail", { detail: job.progress_detail, elapsed: String(elapsed) })
+          : t("cleaner.running_progress", { progress: String(job.progress), total: String(job.total || "?"), elapsed: String(elapsed) }));
         if (onProgress) onProgress(job);
         continue;
       }
       if (cancelBtn) cancelBtn.hidden = true;
       if (job.status === "done") {
-        setStatus(step, `done — ${job.findings.length} finding(s) · ${elapsed}s`);
+        setStatus(step, t("cleaner.done_findings", { count: String(job.findings.length), elapsed: String(elapsed) }));
         renderFindings(container, job.findings, job.findings.length);
         // v0.0.33 — a finished run may have produced findings:
         // the suggestions button appears now, if it was hidden.
         void refreshSuggestionsButton();
       } else if (job.status === "cancelled") {
-        setStatus(step, `cancelled after ${elapsed}s — partial results were not recorded as a run`);
+        setStatus(step, t("cleaner.cancelled_after", { elapsed: String(elapsed) }));
       } else {
-        setStatus(step, `failed: ${job.error || "unknown error"}`);
-        container.innerHTML = `<p class="banner error">${esc(job.error || "The step failed.")}</p>`;
+        setStatus(step, t("cleaner.failed_prefix", { error: job.error || t("cleaner.unknown_error") }));
+        container.innerHTML = `<p class="banner error">${esc(job.error || t("cleaner.step_failed_default"))}</p>`;
       }
       return;
     }
@@ -1081,18 +1095,18 @@
             if (jobId) await api(`/dns-dhcp-cleaner/api/jobs/${encodeURIComponent(jobId)}/cancel`, {}).catch(() => undefined);
           };
         }
-        setStatus(step, "starting…");
-        container.innerHTML = `<p class="muted">Running step ${step}…</p>`;
+        setStatus(step, t("cleaner.starting"));
+        container.innerHTML = `<p class="muted">${t("cleaner.running_step", { step: String(step) })}</p>`;
         try {
           const data = await api("/dns-dhcp-cleaner/api/run", { step }) as
             | { job_id: string }
             | { run_id: string; findings: Finding[]; finding_total: number };
           if ("job_id" in data) {
             btn.dataset.jobId = data.job_id;
-            setStatus(step, "running — 0/?");
+            setStatus(step, t("cleaner.running_zero"));
             await pollJob(data.job_id, step, container, cancelBtn);
           } else {
-            setStatus(step, `done — ${data.finding_total} finding(s)`);
+            setStatus(step, t("cleaner.done_finding_total", { count: String(data.finding_total) }));
             renderFindings(container, data.findings, data.finding_total);
             // v0.0.33 — a finished run may have produced findings:
             // the suggestions button appears now, if it was hidden.
@@ -1100,9 +1114,9 @@
           }
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          setStatus(step, `failed: ${msg}`);
+          setStatus(step, t("cleaner.failed_msg", { msg }));
           container.innerHTML = `<p class="banner error">${esc(msg)}</p>`;
-          showCleanerError(`Step ${step} failed: ${msg}`, "run");
+          showCleanerError(t("cleaner.step_failed", { step: String(step), msg }), "run");
         } finally {
           setSpinner(step, false);
           runningSteps.delete(step);
@@ -1130,7 +1144,7 @@
         for (const s of batch) {
           runningSteps.add(s);
           setSpinner(s, true);
-          setStatus(s, "running… (run-all)");
+          setStatus(s, t("cleaner.running_runall"));
         }
         // v0.0.33 — the progress bar + "Batch step N of 9" line:
         // the spinner alone was the whole progress signal, and
@@ -1141,8 +1155,8 @@
         // carries the ping batch detail while steps 1–2 run.
         if (progressWrap) progressWrap.hidden = false;
         if (progressBar) progressBar.style.width = "0%";
-        if (progressText) progressText.textContent = "Batch step 1 of 9 running…";
-        if (statusBox) statusBox.innerHTML = `<p class="muted">Running read-only steps 1, 2, 4–10 in order (step 3 never runs as part of a batch)…</p>`;
+        if (progressText) progressText.textContent = t("cleaner.batch_first");
+        if (statusBox) statusBox.innerHTML = `<p class="muted">${t("cleaner.runall_intro")}</p>`;
         try {
           const data = await api("/dns-dhcp-cleaner/api/run", { step: 0 }) as { job_id: string };
           const container = document.createElement("div");
@@ -1151,7 +1165,7 @@
           await pollJob(data.job_id, 0, container, null, 600000, (job) => {
             const doneSteps = (job.run_ids?.length ?? 0);
             for (let i = 0; i < doneSteps && i < batch.length; i++) {
-              setStatus(batch[i], "done (run-all)");
+              setStatus(batch[i], t("cleaner.done_runall"));
               setSpinner(batch[i], false);
             }
             // Bar: each batch step is 1/9; inside a step the
@@ -1163,20 +1177,20 @@
             if (progressText) {
               const current = Math.min(doneSteps + 1, batch.length);
               progressText.textContent = job.progress_detail
-                ? `Batch step ${current} of 9 running — ${job.progress_detail} · ${pct}%`
-                : `Batch step ${current} of 9 running — ${job.progress}/${job.total || "?"} · ${pct}%`;
+                ? t("cleaner.batch_step_detail", { current: String(current), detail: job.progress_detail, pct: String(pct) })
+                : t("cleaner.batch_step_progress", { current: String(current), progress: String(job.progress), total: String(job.total || "?"), pct: String(pct) });
             }
           });
-          for (const s of batch) setStatus(s, "done (run-all)");
+          for (const s of batch) setStatus(s, t("cleaner.done_runall"));
           if (progressBar) progressBar.style.width = "100%";
-          if (progressText) progressText.textContent = "Run-all done — 9 of 9 batch steps finished.";
+          if (progressText) progressText.textContent = t("cleaner.runall_done");
           clearCleanerError("run");
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (statusBox) statusBox.innerHTML = `<p class="banner error">${esc(msg)}</p>`;
-          for (const s of batch) setStatus(s, "failed (run-all)");
-          if (progressText) progressText.textContent = `Run-all failed — ${msg}`;
-          showCleanerError(`Run-all failed: ${msg}`, "run");
+          for (const s of batch) setStatus(s, t("cleaner.failed_runall"));
+          if (progressText) progressText.textContent = t("cleaner.runall_failed_text", { msg });
+          showCleanerError(t("cleaner.runall_failed", { msg }), "run");
         } finally {
           for (const s of batch) {
             setSpinner(s, false);
@@ -1198,12 +1212,12 @@
         dryBtn.disabled = true;
         runningSteps.add(3);
         setSpinner(3, true);
-        setStatus(3, "dry-run running…");
-        container.innerHTML = `<p class="muted">Fetching DNS + DHCP data and computing the plan…</p>`;
+        setStatus(3, t("cleaner.dryrun_running"));
+        container.innerHTML = `<p class="muted">${t("cleaner.dryrun_intro")}</p>`;
         try {
           const data = await api("/dns-dhcp-cleaner/api/step3/dry-run", {}) as
             { dry_run_id: string; planned: Planned[] };
-          setStatus(3, `dry-run — ${data.planned.length} planned, nothing created`);
+          setStatus(3, t("cleaner.dryrun_done_status", { count: String(data.planned.length) }));
           dryRunDone = true;
           renderPlanned(container, data.planned, data.dry_run_id);
           // v0.0.33 — a dry-run plans stubs: the suggestions
@@ -1211,9 +1225,9 @@
           void refreshSuggestionsButton();
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          setStatus(3, `dry-run failed: ${msg}`);
+          setStatus(3, t("cleaner.dryrun_failed", { msg }));
           container.innerHTML = `<p class="banner error">${esc(msg)}</p>`;
-          showCleanerError(`Step 3 dry-run failed: ${msg}`, "run");
+          showCleanerError(t("cleaner.step3_dryrun_failed", { msg }), "run");
         } finally {
           setSpinner(3, false);
           runningSteps.delete(3);
@@ -1242,7 +1256,7 @@
     lab.appendChild(span);
     const req = document.createElement("span");
     req.className = "ddc-required-mark";
-    req.textContent = "* required";
+    req.textContent = t("cleaner.required_mark");
     lab.appendChild(req);
     return lab;
   }
@@ -1272,7 +1286,7 @@
     const domain = textInput(c.domain, "example.local");
     domain.id = "ddc-c-domain";
     const domainErr = fieldErr("ddc-c-domain-err");
-    const domainLab = requiredLabel("Domain");
+    const domainLab = requiredLabel(t("cleaner.domain"));
     domainLab.appendChild(domain);
     form.appendChild(domainLab);
     form.appendChild(domainErr);
@@ -1280,7 +1294,7 @@
     const dns = textInput(site.dns_server, "dc01.example.local");
     dns.id = "ddc-c-dns";
     const dnsErr = fieldErr("ddc-c-dns-err");
-    const dnsLab = requiredLabel("DNS server (the domain controller)");
+    const dnsLab = requiredLabel(t("cleaner.dns_server_dc"));
     dnsLab.appendChild(dns);
     form.appendChild(dnsLab);
     form.appendChild(dnsErr);
@@ -1288,7 +1302,7 @@
     const dhcp = textInput(site.dhcp_server, "dhcp01.example.local");
     dhcp.id = "ddc-c-dhcp";
     const dhcpErr = fieldErr("ddc-c-dhcp-err");
-    const dhcpLab = requiredLabel("DHCP server");
+    const dhcpLab = requiredLabel(t("cleaner.dhcp_server"));
     dhcpLab.appendChild(dhcp);
     form.appendChild(dhcpLab);
     form.appendChild(dhcpErr);
@@ -1296,13 +1310,13 @@
     const subnet = textInput(c.scan_ranges[0] ?? "", site.network || "10.0.1.0/24");
     subnet.id = "ddc-c-subnet";
     const subnetErr = fieldErr("ddc-c-subnet-err");
-    const subnetLab = requiredLabel("Subnet to ping (step 2 scan range)");
+    const subnetLab = requiredLabel(t("cleaner.subnet_label"));
     subnetLab.appendChild(subnet);
     form.appendChild(subnetLab);
     form.appendChild(subnetErr);
     const subnetHint = document.createElement("p");
     subnetHint.className = "muted";
-    subnetHint.textContent = "One CIDR range. Step 2 sweeps it for live devices with no DNS entry — one WinRM call per /24, so a /16 sweeps 256 chunks and takes a while; a single /24 is the usual test. If this is empty, step 2 falls back to the site network in Settings.";
+    subnetHint.textContent = t("cleaner.subnet_hint");
     form.appendChild(subnetHint);
 
     // Admin test account: the AD service account, or a typed
@@ -1310,21 +1324,21 @@
     // when the AD box is off — that is the "add a domain admin
     // (test credentials)" step of the flow.
     const credHead = document.createElement("h3");
-    credHead.textContent = "Admin test account";
+    credHead.textContent = t("cleaner.admin_account");
     form.appendChild(credHead);
     const credHint = document.createElement("p");
     credHint.className = "muted";
-    credHint.textContent = "The cleaner talks to the DC/DHCP server over WinRM as this account. Either reuse the AD service account from /admin/ad, or type a test domain-admin username + password here (stored in plain text — homelab rule, same as the AD service account).";
+    credHint.textContent = t("cleaner.cred_hint");
     form.appendChild(credHint);
     const useAd = document.createElement("input");
     useAd.type = "checkbox";
     useAd.id = "ddc-c-use-ad";
     useAd.checked = !!c.creds.use_ad_service_account;
-    form.appendChild(labeled("Use the AD service account from /admin/ad", useAd));
+    form.appendChild(labeled(t("cleaner.use_ad_account"), useAd));
     const user = textInput(c.creds.username, "testadmin@example.local");
     user.id = "ddc-c-user";
     const userErr = fieldErr("ddc-c-user-err");
-    const userLab = requiredLabel("Override username (only when the box above is off)");
+    const userLab = requiredLabel(t("cleaner.override_username_label"));
     userLab.appendChild(user);
     form.appendChild(userLab);
     form.appendChild(userErr);
@@ -1333,24 +1347,24 @@
     pass.id = "ddc-c-pass";
     pass.value = c.creds.password;
     pass.autocomplete = "new-password";
-    pass.placeholder = "override password";
+    pass.placeholder = t("cleaner.override_password_ph");
     const passErr = fieldErr("ddc-c-pass-err");
-    const passLab = requiredLabel("Override password (only when the box above is off)");
+    const passLab = requiredLabel(t("cleaner.override_password_label"));
     passLab.appendChild(pass);
     form.appendChild(passLab);
     form.appendChild(passErr);
 
     const validateConnect = (): void => {
       const s = activeSite(c);
-      mark(domain, domainErr, c.domain.trim() !== "", "Domain is required — e.g. example.local.");
-      mark(dns, dnsErr, validHostname(s.dns_server), "Enter a plain hostname, e.g. dc01.example.local.");
-      mark(dhcp, dhcpErr, validHostname(s.dhcp_server), "Enter a plain hostname, e.g. dhcp01.example.local.");
-      mark(subnet, subnetErr, subnetConfigured(c), "Enter a CIDR range, e.g. 10.0.1.0/24 — or leave it empty and set the site network in Settings.");
+      mark(domain, domainErr, c.domain.trim() !== "", t("cleaner.err_domain"));
+      mark(dns, dnsErr, validHostname(s.dns_server), t("cleaner.err_dns_host"));
+      mark(dhcp, dhcpErr, validHostname(s.dhcp_server), t("cleaner.err_dhcp_host"));
+      mark(subnet, subnetErr, subnetConfigured(c), t("cleaner.err_subnet"));
       const override = !c.creds.use_ad_service_account;
       user.disabled = !override;
       pass.disabled = !override;
-      mark(user, userErr, !override || c.creds.username.trim() !== "", "Username is required when not using the AD service account.");
-      mark(pass, passErr, !override || c.creds.password !== "", "Password is required when not using the AD service account.");
+      mark(user, userErr, !override || c.creds.username.trim() !== "", t("cleaner.err_username"));
+      mark(pass, passErr, !override || c.creds.password !== "", t("cleaner.err_password"));
     };
 
     const onInput = (): void => { validateConnect(); refreshGates(); };
@@ -1371,7 +1385,7 @@
     testRow.className = "actions";
     const onTest = async (kind: "dns" | "dhcp", server: string, btn: HTMLButtonElement): Promise<void> => {
       btn.disabled = true;
-      btn.textContent = "Testing…";
+      btn.textContent = t("cleaner.testing");
       try {
         // v0.0.30 — the test-connection fix: the Test button sends
         // the credentials CURRENTLY ON THE PAGE (the draft form
@@ -1385,7 +1399,7 @@
           use_ad_service_account: c.creds.use_ad_service_account,
           username: c.creds.username, password: c.creds.password,
         }) as { ok: boolean; detail: string };
-        btn.textContent = r.ok ? `OK — ${r.detail}` : `Failed — ${r.detail}`;
+        btn.textContent = r.ok ? t("cleaner.test_ok", { detail: r.detail }) : t("cleaner.test_failed", { detail: r.detail });
         if (r.ok) {
           testOk.add(`${kind}:${server}`);
           clearCleanerError("test");
@@ -1395,29 +1409,29 @@
         } else {
           // Persistent, not just the button text (which reverts
           // after 8 s): the failure stays up top until dismissed.
-          showCleanerError(`Test connection (${kind.toUpperCase()}, ${server}) failed — ${r.detail}`, "test");
+          showCleanerError(t("cleaner.test_conn_failed", { kind: kind.toUpperCase(), server, detail: r.detail }), "test");
         }
         updateChecklist();
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        btn.textContent = `Failed — ${msg}`;
-        showCleanerError(`Test connection (${kind.toUpperCase()}, ${server}) failed — ${msg}`, "test");
+        btn.textContent = t("cleaner.test_failed", { detail: msg });
+        showCleanerError(t("cleaner.test_conn_failed", { kind: kind.toUpperCase(), server, detail: msg }), "test");
       } finally {
         btn.disabled = false;
-        setTimeout(() => { btn.textContent = "Test connection"; }, 8000);
+        setTimeout(() => { btn.textContent = t("cleaner.test_connection"); }, 8000);
       }
     };
     const testDnsBtn = document.createElement("button");
     testDnsBtn.type = "button";
     testDnsBtn.id = "ddc-c-test-dns";
     testDnsBtn.className = "btn small";
-    testDnsBtn.textContent = "Test connection (DNS)";
+    testDnsBtn.textContent = t("cleaner.test_connection_dns");
     testDnsBtn.addEventListener("click", () => void onTest("dns", site.dns_server, testDnsBtn));
     const testDhcpBtn = document.createElement("button");
     testDhcpBtn.type = "button";
     testDhcpBtn.id = "ddc-c-test-dhcp";
     testDhcpBtn.className = "btn small";
-    testDhcpBtn.textContent = "Test connection (DHCP)";
+    testDhcpBtn.textContent = t("cleaner.test_connection_dhcp");
     testDhcpBtn.addEventListener("click", () => void onTest("dhcp", site.dhcp_server, testDhcpBtn));
     testRow.appendChild(testDnsBtn);
     testRow.appendChild(testDhcpBtn);
@@ -1440,19 +1454,19 @@
     save.type = "button";
     save.id = "ddc-c-save";
     save.className = "btn primary";
-    save.textContent = "Save connection settings";
+    save.textContent = t("cleaner.save_connection");
     save.addEventListener("click", async () => {
       save.disabled = true;
-      saveMsg.textContent = "Saving…";
+      saveMsg.textContent = t("cleaner.saving");
       try {
         await saveConfig();
-        saveMsg.textContent = "Saved ✓ — written to data/admindash4.json (dns_dhcp section). Now fetch the baseline data below.";
+        saveMsg.textContent = t("cleaner.saved_connect");
         // Settings edits the same draft object, but its form was
         // rendered from the old values — rebuild it so the two
         // forms never disagree.
         void renderSettings();
       } catch (e) {
-        saveMsg.textContent = `Save failed: ${e instanceof Error ? e.message : String(e)}`;
+        saveMsg.textContent = t("cleaner.save_failed", { detail: e instanceof Error ? e.message : String(e) });
       } finally {
         save.disabled = false;
       }
@@ -1511,20 +1525,20 @@
         name.addEventListener("input", () => { s.name = name.value; });
         row.appendChild(name);
         if (withFailover) {
-          const fg = textInput(s.failover_group, "failover group (e.g. dhcp-failover)");
+          const fg = textInput(s.failover_group, t("cleaner.failover_group_ph"));
           fg.addEventListener("input", () => { s.failover_group = fg.value; });
           row.appendChild(fg);
         }
         const testBtn = document.createElement("button");
         testBtn.type = "button";
         testBtn.className = "btn small";
-        testBtn.textContent = "Test connection";
+        testBtn.textContent = t("cleaner.test_connection");
         testBtn.addEventListener("click", () => onTest(s.name, testBtn));
         row.appendChild(testBtn);
         const rm = document.createElement("button");
         rm.type = "button";
         rm.className = "btn small";
-        rm.textContent = "Remove";
+        rm.textContent = t("cleaner.remove");
         rm.addEventListener("click", () => {
           const i = list.indexOf(s);
           if (i >= 0) list.splice(i, 1);
@@ -1536,7 +1550,7 @@
       const add = document.createElement("button");
       add.type = "button";
       add.className = "btn small";
-      add.textContent = "＋ Add server";
+      add.textContent = t("cleaner.add_server");
       add.addEventListener("click", () => {
         list.push({ name: "", failover_group: "" });
         render();
@@ -1556,8 +1570,7 @@
     if (!cfg) {
       try {
         cfg = await api("/dns-dhcp-cleaner/api/config") as Config;
-      } catch (e) {
-        host.innerHTML = `<p class="banner error">Could not load settings: ${esc(e instanceof Error ? e.message : String(e))}</p>`;
+      } catch (e) {host.innerHTML = `<p class="banner error">${esc(t("cleaner.load_settings_failed", { detail: e instanceof Error ? e.message : String(e) }))}</p>`;
         return;
       }
     }
@@ -1567,7 +1580,7 @@
     form.className = "stack";
     const onTest = async (name: string, btn: HTMLButtonElement, kind: string) => {
       btn.disabled = true;
-      btn.textContent = "Testing…";
+      btn.textContent = t("cleaner.testing");
       try {
         // v0.0.30: same draft-credentials rule as Step 0 — the
         // Settings form edits the same shared draft, so its Test
@@ -1577,34 +1590,34 @@
           use_ad_service_account: sc.creds.use_ad_service_account,
           username: sc.creds.username, password: sc.creds.password,
         }) as { ok: boolean; detail: string };
-        btn.textContent = r.ok ? `OK — ${r.detail}` : `Failed — ${r.detail}`;
+        btn.textContent = r.ok ? t("cleaner.test_ok", { detail: r.detail }) : t("cleaner.test_failed", { detail: r.detail });
         if (r.ok) clearCleanerError("test");
-        else showCleanerError(`Test connection (${kind.toUpperCase()}, ${name}) failed — ${r.detail}`, "test");
+        else showCleanerError(t("cleaner.test_conn_failed", { kind: kind.toUpperCase(), server: name, detail: r.detail }), "test");
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        btn.textContent = `Failed — ${msg}`;
-        showCleanerError(`Test connection (${kind.toUpperCase()}, ${name}) failed — ${msg}`, "test");
+        btn.textContent = t("cleaner.test_failed", { detail: msg });
+        showCleanerError(t("cleaner.test_conn_failed", { kind: kind.toUpperCase(), server: name, detail: msg }), "test");
       } finally {
         btn.disabled = false;
-        setTimeout(() => { btn.textContent = "Test connection"; }, 8000);
+        setTimeout(() => { btn.textContent = t("cleaner.test_connection"); }, 8000);
       }
     };
     const enabled = document.createElement("input");
     enabled.type = "checkbox";
     enabled.checked = !!sc.enabled;
     enabled.addEventListener("change", () => { sc.enabled = enabled.checked; });
-    form.appendChild(labeled("Enable cleaner (its own switch — the AD page has a second switch)", enabled));
+    form.appendChild(labeled(t("cleaner.enable_cleaner"), enabled));
     const domain = textInput(sc.domain, "example.local");
     domain.addEventListener("input", () => { sc.domain = domain.value; });
-    form.appendChild(labeled("Domain", domain));
+    form.appendChild(labeled(t("cleaner.domain"), domain));
     // Sites.
     const sitesHead = document.createElement("h3");
-    sitesHead.textContent = "Sites";
+    sitesHead.textContent = t("cleaner.sites");
     form.appendChild(sitesHead);
     for (const s of sc.sites) {
       const fs = document.createElement("fieldset");
       const legend = document.createElement("legend");
-      legend.textContent = s.key || "(new site)";
+      legend.textContent = s.key || t("cleaner.new_site");
       fs.appendChild(legend);
       const key = textInput(s.key, "site-a");
       key.addEventListener("input", () => { s.key = key.value; });
@@ -1624,13 +1637,13 @@
       excl.addEventListener("input", () => {
         s.excluded_prefixes = excl.value.split(",").map((x) => x.trim()).filter(Boolean);
       });
-      for (const [t, c] of [["Key", key], ["Label", label], ["DNS server", dns], ["DHCP server", dhcp], ["Zone 1", z1], ["Zone 2", z2], ["Network (CIDR)", net], ["Excluded prefixes (comma-separated)", excl]] as [string, HTMLElement][]) {
-        fs.appendChild(labeled(t, c));
+      for (const [lab, c] of [[t("cleaner.key"), key], [t("cleaner.label"), label], [t("cleaner.dns_server"), dns], [t("cleaner.dhcp_server"), dhcp], [t("cleaner.zone1"), z1], [t("cleaner.zone2"), z2], [t("cleaner.network_cidr"), net], [t("cleaner.excluded_prefixes"), excl]] as [string, HTMLElement][]) {
+        fs.appendChild(labeled(lab, c));
       }
       const activeBtn = document.createElement("button");
       activeBtn.type = "button";
       activeBtn.className = "btn small";
-      activeBtn.textContent = sc.active_site === s.key ? "Active site ✓" : "Make active site";
+      activeBtn.textContent = sc.active_site === s.key ? t("cleaner.active_site") : t("cleaner.make_active");
       activeBtn.addEventListener("click", () => {
         sc.active_site = s.key;
         void renderSettings();
@@ -1644,7 +1657,7 @@
     const addSite = document.createElement("button");
     addSite.type = "button";
     addSite.className = "btn small";
-    addSite.textContent = "＋ Add site";
+    addSite.textContent = t("cleaner.add_site");
     addSite.addEventListener("click", () => {
       sc.sites.push({ key: "", label: "", dns_server: "", dhcp_server: "", zone1: sc.domain, zone2: sc.domain, network: "", excluded_prefixes: [] });
       void renderSettings();
@@ -1652,11 +1665,11 @@
     form.appendChild(addSite);
     // Server lists.
     const dnsHead = document.createElement("h3");
-    dnsHead.textContent = "DNS servers";
+    dnsHead.textContent = t("cleaner.dns_servers");
     form.appendChild(dnsHead);
     form.appendChild(serverRows(sc.dns_servers, false, (n, b) => void onTest(n, b, "dns")));
     const dhcpHead = document.createElement("h3");
-    dhcpHead.textContent = "DHCP servers (with failover group)";
+    dhcpHead.textContent = t("cleaner.dhcp_servers");
     form.appendChild(dhcpHead);
     form.appendChild(serverRows(sc.dhcp_servers, true, (n, b) => void onTest(n, b, "dhcp")));
     // Ranges / scopes.
@@ -1666,64 +1679,64 @@
     ranges.addEventListener("input", () => {
       sc.scan_ranges = ranges.value.split("\n").map((x) => x.trim()).filter(Boolean);
     });
-    form.appendChild(labeled("Scan ranges (one CIDR per line)", ranges));
+    form.appendChild(labeled(t("cleaner.scan_ranges"), ranges));
     const scopes = document.createElement("textarea");
     scopes.rows = 2;
     scopes.value = sc.scopes.join("\n");
     scopes.addEventListener("input", () => {
       sc.scopes = scopes.value.split("\n").map((x) => x.trim()).filter(Boolean);
     });
-    form.appendChild(labeled("DHCP scopes (one CIDR per line — longest-prefix match)", scopes));
+    form.appendChild(labeled(t("cleaner.dhcp_scopes"), scopes));
     // Credentials.
     const credHead = document.createElement("h3");
-    credHead.textContent = "WinRM credentials";
+    credHead.textContent = t("cleaner.winrm_creds");
     form.appendChild(credHead);
     const useAd = document.createElement("input");
     useAd.type = "checkbox";
     useAd.checked = !!sc.creds.use_ad_service_account;
     useAd.addEventListener("change", () => { sc.creds.use_ad_service_account = useAd.checked; });
-    form.appendChild(labeled("Use the AD service account from /admin/ad", useAd));
-    const user = textInput(sc.creds.username, "override username (only when the box above is off)");
+    form.appendChild(labeled(t("cleaner.use_ad_account"), useAd));
+    const user = textInput(sc.creds.username, t("cleaner.override_username_ph"));
     user.addEventListener("input", () => { sc.creds.username = user.value; });
-    form.appendChild(labeled("Override username", user));
+    form.appendChild(labeled(t("cleaner.override_username"), user));
     const pass = document.createElement("input");
     pass.type = "password";
     pass.value = sc.creds.password;
     pass.autocomplete = "new-password";
     pass.addEventListener("input", () => { sc.creds.password = pass.value; });
-    form.appendChild(labeled("Override password (plain text, homelab rule)", pass));
+    form.appendChild(labeled(t("cleaner.override_password_plain"), pass));
     const conc = document.createElement("input");
     conc.type = "number";
     conc.min = "1";
     conc.max = "100";
     conc.value = String(sc.ping_concurrency);
     conc.addEventListener("input", () => { sc.ping_concurrency = Number(conc.value) || 20; });
-    form.appendChild(labeled("Ping concurrency", conc));
+    form.appendChild(labeled(t("cleaner.ping_concurrency"), conc));
     const timeout = document.createElement("input");
     timeout.type = "number";
     timeout.min = "1";
     timeout.max = "10";
     timeout.value = String(sc.ping_timeout_secs);
     timeout.addEventListener("input", () => { sc.ping_timeout_secs = Number(timeout.value) || 2; });
-    form.appendChild(labeled("Ping timeout (seconds)", timeout));
+    form.appendChild(labeled(t("cleaner.ping_timeout"), timeout));
     const saveMsg = document.createElement("p");
     saveMsg.className = "muted";
     const save = document.createElement("button");
     save.type = "button";
     save.className = "btn primary";
-    save.textContent = "Save settings";
+    save.textContent = t("cleaner.save_settings");
     save.addEventListener("click", async () => {
       save.disabled = true;
-      saveMsg.textContent = "Saving…";
+      saveMsg.textContent = t("cleaner.saving");
       try {
         // saveConfig POSTs the shared draft, re-reads (the server
         // owns the baseline — a connection change clears it), and
         // re-runs the gates.
         await saveConfig();
-        saveMsg.textContent = "Saved ✓ — written to data/admindash4.json (dns_dhcp section).";
+        saveMsg.textContent = t("cleaner.saved_settings");
         renderConnect();
       } catch (e) {
-        saveMsg.textContent = `Save failed: ${e instanceof Error ? e.message : String(e)}`;
+        saveMsg.textContent = t("cleaner.save_failed", { detail: e instanceof Error ? e.message : String(e) });
       } finally {
         save.disabled = false;
       }
@@ -1751,9 +1764,9 @@
       cfg = await api("/dns-dhcp-cleaner/api/config") as Config;
     } catch (e) {
       const host = $("#ddc-connect-form");
-      if (host) host.innerHTML = `<p class="banner error">Could not load settings: ${esc(e instanceof Error ? e.message : String(e))}</p>`;
+      if (host) host.innerHTML = `<p class="banner error">${esc(t("cleaner.load_settings_failed", { detail: e instanceof Error ? e.message : String(e) }))}</p>`;
       const settings = $("#ddc-settings");
-      if (settings) settings.innerHTML = `<p class="banner error">Could not load settings: ${esc(e instanceof Error ? e.message : String(e))}</p>`;
+      if (settings) settings.innerHTML = `<p class="banner error">${esc(t("cleaner.load_settings_failed", { detail: e instanceof Error ? e.message : String(e) }))}</p>`;
       return;
     }
     renderConnect();
@@ -1770,3 +1783,7 @@
   // double-run (two listeners would double every API call).
   if (document.readyState !== "loading") boot();
 })();
+
+
+
+

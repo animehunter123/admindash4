@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the autofocus sweep (v0.0.33 §8): EVERY
 // "New …" modal must open with focus on its first sensible field.
 //
@@ -124,11 +126,26 @@ try {
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
     page.keyboard.press("Enter"),
   ]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
-  // ---- Widgets: "+ New widget" (inline form) -> Title ----
+  // ---- Widgets: "+ New" (inline form) -> Title ----
+  // v0.0.54 (item 1): the button is "+ New" now (was
+  // "+ New widget") — same inline form, same autofocus.
   await page.goto(`${BASE}/widgets`, { waitUntil: "domcontentloaded" });
   await sleep(800);
-  check("widgets: '+ New widget' button found", await clickButtonWithText("＋ New widget", "template"));
+  check("widgets: '+ New' button found", await clickButtonWithText("＋ New", "template"));
   await page.waitForSelector("#widget-form form", { timeout: 10000 });
   await sleep(600);
   check("widgets: New widget focuses Title", (await activeDesc()).includes("name=title"), await activeDesc());
@@ -278,20 +295,21 @@ try {
   await page.evaluate(() => document.getElementById("sweep-clone-opener")?.remove());
 
   // ---- DELIBERATE no-focus: inline forms on Manage ----
-  // The shortcut "Key" input and the inline tree rename/clone
-  // inputs are always-visible forms, not modals — focusing one on
-  // page load would swallow keyboard shortcuts, so they stay
-  // unfocused until clicked.
+  // The shortcut "Key" input is an always-visible form, not a
+  // modal — focusing it on page load would swallow keyboard
+  // shortcuts, so it stays unfocused until clicked. (v0.0.57
+  // item 3 removed the inline tree rename/clone forms — Rename
+  // and Clone are modal buttons now, and their inputs focus when
+  // the modal opens, covered above.)
   const inlineState = await page.evaluate(() => ({
     shortcutKey: !!document.querySelector("#shortcut-add-form input[name='key']"),
     shortcutFocused: document.activeElement === document.querySelector("#shortcut-add-form input[name='key']"),
-    treeRename: !!document.querySelector("form.tree-rename input[name='name']"),
-    treeRenameFocused: document.activeElement === document.querySelector("form.tree-rename input[name='name']"),
+    treeRenameInline: !!document.querySelector("form.tree-rename input[name='name']"),
   }));
   check("manage: shortcut Key input exists, first field, deliberately NOT focused on load",
     inlineState.shortcutKey && inlineState.shortcutFocused === false, JSON.stringify(inlineState));
-  check("manage: inline tree-rename Name input exists, deliberately NOT focused on load",
-    inlineState.treeRename && inlineState.treeRenameFocused === false, JSON.stringify(inlineState));
+  check("manage: no inline tree-rename form any more (rename is a modal button)",
+    inlineState.treeRenameInline === false, JSON.stringify(inlineState));
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.kill();
@@ -301,3 +319,7 @@ try {
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

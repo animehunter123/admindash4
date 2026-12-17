@@ -1,3 +1,5 @@
+
+
 // Tiny syntax highlighter — no library, no new assets (v3.11 §2/§4).
 //
 // The workbench modal's code fields are colour-coded with this, and
@@ -151,6 +153,10 @@ export function highlight(code: string, lang: string): string {
       return esc(code);
   }
 }
+
+
+
+
 
 
 

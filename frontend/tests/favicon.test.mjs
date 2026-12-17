@@ -1,3 +1,5 @@
+
+
 // Favicon — the browser-tab icon (v0.0.33 item 1, reworked v0.0.34).
 // Boots the real server with fresh DATA_DIRs and checks, in real
 // Brave (Lock's browser — /usr/bin/brave-browser when present,
@@ -33,7 +35,7 @@
 //   * the apple-touch-icon is untouched.
 //
 // Checks:
-//   A. Fresh install: schema v22, stored favicon_url is the PNG;
+//   A. Fresh install: schema v23 (v0.0.37), stored favicon_url is the PNG;
 //      <link rel="icon"> href + type + sizes; the browser really
 //      requests /static/favicon.png (200, image/png) and the PNG
 //      decodes mostly opaque; GET /favicon.ico is 200
@@ -211,7 +213,7 @@ try {
     const home = await fetch(`${a.BASE}/`);
     check("fresh install: home is 200", home.status === 200, `status=${home.status}`);
     const liveA = JSON.parse(readFileSync(join(DATA_A, "admindash4.json"), "utf8"));
-    check("fresh install: live file is schema v22", liveA.schema_version === 22, `schema_version=${liveA.schema_version}`);
+    check("fresh install: live file is schema v33 (v0.0.63: tree visibility switches; was v32 in v0.0.62)", liveA.schema_version === 33, `schema_version=${liveA.schema_version}`);
     check("fresh install: stored favicon_url is the PNG", liveA.site?.favicon_url === "/static/favicon.png", `favicon_url=${liveA.site?.favicon_url}`);
 
     // The generated ICO must be BMP/DIB, not PNG-compressed.
@@ -248,7 +250,11 @@ try {
       };
       if (brand) {
         const r = brand.getBoundingClientRect();
-        out.brandBox = { w: r.width, h: r.height, naturalW: brand.naturalWidth, naturalH: brand.naturalHeight };
+        // v0.0.44: rects are VISUAL px under the built-in html
+        // zoom (0.8); the brand box is 20 LAYOUT px. Divide by
+        // the measured zoom (a no-op at zoom 1).
+        const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        out.brandBox = { w: Math.round(r.width / zoom), h: Math.round(r.height / zoom), naturalW: brand.naturalWidth, naturalH: brand.naturalHeight };
       }
       return out;
     });
@@ -333,7 +339,7 @@ try {
   const b = await boot(DATA_B);
   try {
     const liveB = JSON.parse(readFileSync(join(DATA_B, "admindash4.json"), "utf8"));
-    check("existing v20 file: migrates to schema v22", liveB.schema_version === 22, `schema_version=${liveB.schema_version}`);
+    check("existing v20 file: migrates to schema v33", liveB.schema_version === 33, `schema_version=${liveB.schema_version}`);
     check("existing v20 file: old-default favicon_url rewritten to the PNG", liveB.site?.favicon_url === "/static/favicon.png", `favicon_url=${liveB.site?.favicon_url}`);
     check("existing v20 file: unknown fields survive the migration", liveB.weird_unknown_key?.kept === true);
     check("existing v20 file: migration steps are in the boot log", b.log().includes("v20 -> v21") && b.log().includes("v21 -> v22"), b.log().split("\n").filter((l) => l.includes("[migrate]")).slice(-2).join(" | "));
@@ -353,7 +359,7 @@ try {
   try {
     const liveC = JSON.parse(readFileSync(join(DATA_C, "admindash4.json"), "utf8"));
     check("existing v20 file: custom upload favicon is left alone", liveC.site?.favicon_url === "/uploads/favicons/0123456789abcdef0123456789abcdef.png", `favicon_url=${liveC.site?.favicon_url}`);
-    check("existing v20 file: custom-upload file still migrates to v22", liveC.schema_version === 22, `schema_version=${liveC.schema_version}`);
+    check("existing v20 file: custom-upload file still migrates to v30 (via v22, v23, v24, v25, v26, v27, v28, v29)", liveC.schema_version === 30, `schema_version=${liveC.schema_version}`);
   } finally {
     await stop(c.server, DATA_C);
   }
@@ -385,7 +391,7 @@ try {
   const e = await boot(DATA_E);
   try {
     const liveE = JSON.parse(readFileSync(join(DATA_E, "admindash4.json"), "utf8"));
-    check("existing v21 file: migrates to schema v22", liveE.schema_version === 22, `schema_version=${liveE.schema_version}`);
+    check("existing v21 file: migrates to schema v33", liveE.schema_version === 33, `schema_version=${liveE.schema_version}`);
     check("existing v21 file: v0.0.33 ICO default rewritten to the PNG", liveE.site?.favicon_url === "/static/favicon.png", `favicon_url=${liveE.site?.favicon_url}`);
     check("existing v21 file: migration step is in the boot log", e.log().includes("v21 -> v22"));
   } finally {
@@ -477,3 +483,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

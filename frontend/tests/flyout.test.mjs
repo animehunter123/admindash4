@@ -1,3 +1,5 @@
+
+
 // Headless test for the flyout positioning decision (v0.0.3 §2).
 //
 // No jsdom, no browser: the test reads the REAL decision out of
@@ -158,6 +160,10 @@ check("no room on the right flips the flyout left", cramped.left, 732);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+
+
+
+
 
 
 

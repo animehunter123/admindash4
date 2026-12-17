@@ -1,3 +1,5 @@
+
+
 // RemoteShell Ctrl+Enter confirm + script gating (v0.0.30 §1/§2).
 //
 // What it proves, in a real server + real headless Chromium
@@ -157,6 +159,25 @@ try {
   const setMethod = (value) => page.evaluate((value) => {
     document.getElementById("rs-method").value = value;
   }, value);
+
+  // ---- v0.0.48 commented update ----
+  // "Run as a script" is now CHECKED on the initial render (it
+  // used to start unchecked), so the page boots in script mode.
+  // The v0.0.30 Script-OFF pins below are unchanged in substance
+  // — OFF is reached by unchecking the box, exactly as a user
+  // would. One Tab pin DID change with intent in v0.0.48: plain
+  // Tab from the password field now jumps to the script box
+  // while script mode is ON; the OFF order pinned below (password
+  // -> saved picker -> checkbox -> command) still holds because
+  // the jump only fires while the script box is enabled.
+  {
+    const s0 = await state();
+    check("v0.0.48: script checkbox CHECKED on the initial render", s0.scriptChecked === true);
+    check("v0.0.48: script box enabled + visible on the initial render", s0.scriptDisabled === false && (s0.scriptWrap?.h ?? 0) > 0, JSON.stringify(s0.scriptWrap));
+    check("v0.0.48: command box disabled on the initial render", s0.cmdDisabled === true);
+  }
+  await page.click("#rs-is-script");
+  await sleep(300);
 
   // ---- Script OFF: gating + Tab order ----
   let s = await state();
@@ -337,3 +358,7 @@ try {
 
 console.log(failures === 0 ? "remoteshell-ctrl-enter: all passed" : `remoteshell-ctrl-enter: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

@@ -1,8 +1,14 @@
+
+
 // Editor role (editor project, editor/editor).
 //
-// Editors can edit content (board posts, nodes, shortcuts) but
-// cannot touch admin-only Manage sections, the AD/DNS master
-// switch, or admin-only buttons (board Delete).
+// v0.0.74: editor is in the power group, whose default is
+// read/write Message Board + Kanban ONLY. Editors can still
+// write board posts, but Manage (and navbar/tree editing) is
+// read-only for them by default — /admin/tree bounces to
+// login. An admin can tick power -> Manage in the matrix to
+// restore the old reach. v0.0.75: board read/write is full
+// board admin — editor sees every icon incl. Delete/protect.
 import { test, expect } from "../../fixtures";
 import { createBoardPost, uid } from "../../fixtures";
 
@@ -30,27 +36,24 @@ test("editor can create a board post through the UI", async ({ page }) => {
   await expect(page.locator("#board-list .post-title", { hasText: title })).toHaveCount(1);
 });
 
-test("editor editing a post sees no Delete button (admin-only)", async ({ page, editorRequest }) => {
-  const title = uid("PW Editor NoDelete");
+test("editor editing a post sees Delete (board read/write = board admin, v0.0.75)", async ({ page, editorRequest }) => {
+  const title = uid("PW Editor Delete");
   await createBoardPost(editorRequest, { title, author: "editor" });
   await page.goto("/board");
   const row = page.locator("#board-list [data-post-id]", { hasText: title }).first();
   await row.locator("button[title='Edit this post']").click();
   await expect(page.locator("form.composer")).toBeVisible();
-  await expect(page.locator("form.composer button[data-action='delete-item']")).toHaveCount(0);
-  // Clone is still offered to editors.
+  await expect(page.locator("form.composer button[data-action='delete-item']")).toHaveCount(1);
+  // The row X delete shows too, and Clone is still offered.
   await expect(page.locator("form.composer button[data-action='clone-item']")).toHaveCount(1);
 });
 
-test("editor loads Manage but admin-only sections are absent", async ({ page }) => {
+test("editor (power) cannot load Manage by default", async ({ page }) => {
   await page.goto("/admin/tree");
-  // Editors DO get the main sections…
-  for (const section of ["manage-pages", "manage-tree", "manage-site", "manage-users"]) {
-    await expect(page.locator(`[data-manage-nav="${section}"]`)).toHaveCount(1);
-  }
-  // …but not backup/disk, and not the shortcut-add form.
-  await expect(page.locator('[data-manage-nav="manage-backup"]')).toHaveCount(0);
-  await expect(page.locator('[data-manage-nav="manage-disk"]')).toHaveCount(0);
+  // Power is Manage read-only since v0.0.74: bounced to login,
+  // no Manage sections at all.
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.locator("[data-manage-nav]")).toHaveCount(0);
   await expect(page.locator("#shortcut-add-form")).toHaveCount(0);
 });
 
@@ -58,3 +61,7 @@ test("editor cannot see the AD / DNS master switch", async ({ page }) => {
   await page.goto("/admin/tree");
   await expect(page.locator('#manage-site-form input[name="ad_tools_enabled"]')).toHaveCount(0);
 });
+
+
+
+

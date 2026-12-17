@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the RemoteShell list spacing fix (v0.0.33 §6).
 //
 // THE BUG: in "Commands & scripts" every row read like
@@ -186,3 +188,7 @@ try {
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

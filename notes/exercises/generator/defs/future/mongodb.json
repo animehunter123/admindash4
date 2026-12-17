@@ -1,0 +1,1312 @@
+
+{
+  "track": "future/mongodb",
+  "lang": "javascript",
+  "title": "MongoDB",
+  "blurb": "When admindash grows a real database, MongoDB is the document-shaped candidate: instead of SQL tables with rows and strict columns, you get collections of JSON-like documents that can nest whole bookmark trees inside themselves. For an app whose entire life is currently one big JSON file, that is a seductively small step — this track explores CRUD, filters, update operators, indexes, the aggregation pipeline, and when nesting beats referencing (and when it bites back). Driven from Node with the official mongodb driver. Hint-only, as always.",
+  "exercises": [
+    {
+      "n": 1,
+      "slug": "connect-mongoclient",
+      "title": "Knocking on Mongo's Door",
+      "concept": "MongoClient.connect() opens a connection to a MongoDB server; client.close() releases it when the program ends.",
+      "task": "Write a small Node script that connects to a local MongoDB, pings the admin database to prove the server is alive, prints a triumphant message, and closes the client in a finally block so it never leaks, even on error.",
+      "starter": "const { MongoClient } = require('mongodb');\nconst client = new MongoClient('mongodb://localhost:27017');\n// TODO: connect, ping, log, close in finally",
+      "hints": [
+        "await client.db('admin').command({ ping: 1 }) is the official handshake.",
+        "try/finally around the work guarantees close() runs on the error path too.",
+        "Everything in the driver is promise-based — top-level await in a module, or an async main()."
+      ]
+    },
+    {
+      "n": 2,
+      "slug": "databases-and-collections",
+      "title": "Collections Appear When Needed",
+      "concept": "client.db(name) and db.collection(name) are lazy handles — databases and collections are created implicitly on first write.",
+      "task": "Grab handles for a database called admindash_future and a collection called bookmarks WITHOUT creating anything, prove with listCollections that bookmarks does not exist yet, then insert one document and prove it exists now. Mongo creates rooms only when you put furniture in them.",
+      "starter": "const db = client.db('admindash_future');\nconst bookmarks = db.collection('bookmarks');\n// TODO: list collections before and after a first insert",
+      "hints": [
+        "db.listCollections({ name: 'bookmarks' }).toArray() answers existence without side effects.",
+        "Just holding a Collection object creates nothing on the server.",
+        "One insertOne is the furniture that makes the room real."
+      ]
+    },
+    {
+      "n": 3,
+      "slug": "insert-one-bookmark",
+      "title": "One Bookmark, Freshly Minted",
+      "concept": "collection.insertOne(doc) stores a document and returns a result containing the generated insertedId.",
+      "task": "Insert a single bookmark document (title, url, tree, tags array, createdAt date) into the bookmarks collection and print the id Mongo assigned it. Then fetch it back by that id to shake its hand.",
+      "starter": "const doc = { title: 'Rust Book', url: 'https://doc.rust-lang.org/book/', tree: 'Bookmarks', tags: ['rust'], createdAt: new Date() };\n// TODO: insertOne, print result.insertedId, fetch it back",
+      "hints": [
+        "The driver mutates your object too — after insertOne, doc._id exists.",
+        "findOne({ _id: result.insertedId }) is the handshake.",
+        "Dates stored as real Date objects stay dates; strings that look like dates do not."
+      ]
+    },
+    {
+      "n": 4,
+      "slug": "insert-many-ordered",
+      "title": "Batch In, and the Ordered Trap",
+      "concept": "insertMany(docs, { ordered }) inserts a batch; ordered:true (the default) stops at the first failure, ordered:false keeps going.",
+      "task": "Insert five seed bookmarks in one insertMany, then run a second batch containing one document with a duplicate _id in the middle — once with default ordering and once with ordered:false — and count how many of each batch actually landed. Same data, different fates.",
+      "starter": "// TODO: insertMany of 5 seeds\n// TODO: batch with a duplicate _id in position 3, default options -> count\n// TODO: same idea, { ordered: false } -> count",
+      "hints": [
+        "Give your seed docs explicit _id values so you can engineer the duplicate precisely.",
+        "The thrown error carries how far the ordered batch got; countDocuments tells the truth afterwards.",
+        "Clean the collection between runs or the experiment contaminates itself."
+      ]
+    },
+    {
+      "n": 5,
+      "slug": "objectid-anatomy",
+      "title": "ObjectId: A Tiny Time Machine",
+      "concept": "An ObjectId is a 12-byte id whose first 4 bytes are a creation timestamp, so ids roughly sort by creation time.",
+      "task": "Generate three ObjectIds a second apart (fake it with ObjectId.createFromTime if patience is scarce), extract each one's timestamp with getTimestamp(), and show that comparing the ids as strings matches comparing their times. Then convert one to its hex string and back.",
+      "starter": "const { ObjectId } = require('mongodb');\n// TODO: create ids, print getTimestamp() for each\n// TODO: new ObjectId(hexString) round trip",
+      "hints": [
+        "new ObjectId() needs no server — ids are minted client-side.",
+        "ObjectId.createFromTime(seconds) builds an id from a bare timestamp, handy for range queries later.",
+        "An invalid hex string throws; wrap one bad conversion in try/catch and read the error."
+      ]
+    },
+    {
+      "n": 6,
+      "slug": "find-one-first-match",
+      "title": "findOne: First Come, Only Served",
+      "concept": "collection.findOne(filter) returns the first matching document, or null when nothing matches.",
+      "task": "Seed a few bookmarks, then use findOne to fetch the one titled 'Rust Book'. Also query for a title that does not exist and print the result — meeting null politely now saves a crash later.",
+      "starter": "// TODO: seed 3 bookmarks\n// TODO: findOne({ title: 'Rust Book' })\n// TODO: findOne({ title: 'The Book of Regrets' }) and print it",
+      "hints": [
+        "'First' means natural storage order unless you sort — findOne promises no particular winner among equals.",
+        "null, not undefined and not an exception, is the no-match answer.",
+        "Equality on a field is the simplest filter: { field: value }."
+      ]
+    },
+    {
+      "n": 7,
+      "slug": "find-cursor-toarray",
+      "title": "Cursors: Documents on a Conveyor Belt",
+      "concept": "collection.find(filter) returns a cursor; toArray() collects it, and for await...of streams it document by document.",
+      "task": "Fetch all bookmarks in the Bookmarks tree twice: once with toArray() into a list you print with a count, and once streaming with for await...of printing each title as it arrives. Same documents, two postures.",
+      "starter": "// TODO: const docs = await bookmarks.find({ tree: 'Bookmarks' }).toArray();\n// TODO: for await (const doc of bookmarks.find({ tree: 'Bookmarks' })) { ... }",
+      "hints": [
+        "find() itself runs no query — the conveyor starts when you consume the cursor.",
+        "A cursor can only be consumed once; a second toArray on the same cursor is a disappointment.",
+        "Streaming shines when the result is bigger than your memory budget."
+      ]
+    },
+    {
+      "n": 8,
+      "slug": "count-documents",
+      "title": "Counting Without Collecting",
+      "concept": "countDocuments(filter) counts matches exactly; estimatedDocumentCount() uses metadata and is fast but approximate.",
+      "task": "Count the bookmarks in each tree with countDocuments, then call estimatedDocumentCount() on the whole collection and write a comment explaining when the estimate is acceptable and when only the exact count will do.",
+      "starter": "// TODO: countDocuments({ tree: 'Bookmarks' }), countDocuments({ tree: 'Administrative' })\n// TODO: estimatedDocumentCount() and the comment",
+      "hints": [
+        "countDocuments runs an aggregation under the hood — it reads real data.",
+        "estimatedDocumentCount ignores filters entirely; that is the price of metadata speed.",
+        "The old count() method is deprecated; these two are its heirs."
+      ]
+    },
+    {
+      "n": 9,
+      "slug": "filter-nested-dot-notation",
+      "title": "Dot Notation Treasure Hunt",
+      "concept": "Filters reach into nested subdocuments with dot-notation keys like 'meta.source'.",
+      "task": "Give your bookmarks a nested meta object (source, addedBy). Find all bookmarks where meta.source is 'import' using a single dot-notation filter key — no JavaScript filtering after the fetch allowed; Mongo does the digging.",
+      "starter": "// docs look like: { title, meta: { source: 'import', addedBy: 'sas' } }\n// TODO: find({ 'meta.source': 'import' })",
+      "hints": [
+        "The key must be a quoted string — meta.source as a bare identifier is a syntax error, not a path.",
+        "Dot notation also indexes into arrays by position: 'tags.0'.",
+        "An exact subdocument match { meta: { source: 'import' } } demands the WHOLE subdocument match, field order included — different beast."
+      ]
+    },
+    {
+      "n": 10,
+      "slug": "comparison-operators",
+      "title": "Greater, Lesser, In, Out",
+      "concept": "Comparison operators $gt, $gte, $lt, $lte, $in and $nin build range and set-membership filters.",
+      "task": "Your bookmarks track a clickCount. Find the bookmarks clicked more than 10 times but fewer than 100, and separately those whose tree is in a list of two names — two queries, all operators, no loops over fetched documents.",
+      "starter": "// TODO: find({ clickCount: { ...range operators... } })\n// TODO: find({ tree: { $in: ['Bookmarks', 'Administrative'] } })",
+      "hints": [
+        "Multiple operators on one field live together in one object: { $gt: 10, $lt: 100 }.",
+        "$in takes an array of candidate values; $nin is its grumpy inverse.",
+        "A plain { clickCount: 42 } is equality — operators only appear when the value is an object starting with $."
+      ]
+    },
+    {
+      "n": 11,
+      "slug": "logical-operators",
+      "title": "And, Or, and the Awkward Nor",
+      "concept": "$and, $or, $nor and $not combine filter conditions explicitly.",
+      "task": "Find bookmarks that are (in the Bookmarks tree OR tagged 'rust') AND NOT archived. Build it with explicit logical operators even where Mongo's implicit AND could have done part of the job — today we wear the full ceremonial uniform.",
+      "starter": "// TODO: find({ $and: [ { $or: [ ... ] }, { archived: { $not: ... } } ] })\n// or any equivalent operator arrangement you can defend",
+      "hints": [
+        "Separate top-level keys are implicitly ANDed; $and exists for when a key must repeat or clarity demands it.",
+        "$not wraps an operator expression or regex and negates it.",
+        "$nor takes an array and matches documents where NONE of the clauses match."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "exists-and-type",
+      "title": "Exists? And Is It a String?",
+      "concept": "$exists tests whether a field is present at all; $type tests its BSON type.",
+      "task": "Years of sloppy imports left some bookmarks missing their url and some with clickCount stored as a string (a scandal). Write two diagnostic queries: bookmarks with no url field, and bookmarks whose clickCount is a string, ready for a cleanup crew.",
+      "starter": "// TODO: find({ url: { $exists: false } })\n// TODO: find({ clickCount: { $type: 'string' } })",
+      "hints": [
+        "A field set to null EXISTS — $exists:false and { field: null } give different answers.",
+        "$type accepts names like 'string', 'int', 'array', 'objectId' or BSON numbers.",
+        "Documents in one collection may genuinely have different shapes; that is Mongo's blessing and its curse."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "array-field-matching",
+      "title": "Arrays Match by Containment",
+      "concept": "Equality against an array field matches when the array CONTAINS the value; $all requires several values, $size matches array length.",
+      "task": "Find bookmarks tagged 'rust' (containment), bookmarks tagged with BOTH 'rust' and 'axum', and bookmarks carrying exactly three tags. Three queries demonstrating the three different questions you can ask an array.",
+      "starter": "// TODO: find({ tags: 'rust' })\n// TODO: find({ tags: { $all: [...] } })\n// TODO: find({ tags: { $size: 3 } })",
+      "hints": [
+        "{ tags: ['rust', 'axum'] } with an array value means EXACT array equality, order included — not containment.",
+        "$size cannot combine with ranges; exact lengths only.",
+        "Containment matching is why tag filtering in Mongo feels suspiciously effortless compared to SQL joins."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "elemmatch-one-element",
+      "title": "$elemMatch: Same Element, Both Conditions",
+      "concept": "$elemMatch requires ONE array element to satisfy all the given conditions together.",
+      "task": "Bookmarks have a scores array of { by, points } ratings. Find bookmarks where the SAME rating is by 'sas' with points above 8 — then write the naive dot-notation version and construct a document where the two queries disagree. That disagreement is the entire lesson.",
+      "starter": "// TODO: find({ scores: { $elemMatch: { by: 'sas', points: { $gt: 8 } } } })\n// TODO: find({ 'scores.by': 'sas', 'scores.points': { $gt: 8 } }) on a crafted doc",
+      "hints": [
+        "Dot notation conditions can be satisfied by DIFFERENT elements of the same array.",
+        "Your crafted document needs one rating by sas with low points and one by someone else with high points.",
+        "For arrays of scalars, $elemMatch wraps operators: { $elemMatch: { $gte: 80, $lt: 90 } }."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "regex-title-search",
+      "title": "Regex Search, Handle With Care",
+      "concept": "$regex (or a JS RegExp) filters string fields by pattern, with $options for flags like case-insensitivity.",
+      "task": "Implement the admindash-style title search: find bookmarks whose title contains the user's text, case-insensitively, using $regex with the 'i' option. Escape a search text containing regex metacharacters (try 'C++') so it searches literally instead of exploding.",
+      "starter": "function escapeRegExp(s) { /* TODO */ }\n// TODO: find({ title: { $regex: escapeRegExp(text), $options: 'i' } })",
+      "hints": [
+        "A leading-anchored pattern can use an index; a contains-pattern generally cannot — note the cost in a comment.",
+        "Passing a JS RegExp object directly as the filter value also works.",
+        "escapeRegExp replaces characters like . * + ? ^ $ { } ( ) | [ ] \\ with backslash-escaped versions."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "null-missing-and-undefined",
+      "title": "The Null Family Reunion",
+      "concept": "Filtering { field: null } matches documents where the field is null OR missing entirely; $exists disambiguates.",
+      "task": "Seed three bookmarks: one with subtitle null, one with no subtitle field, one with a real subtitle. Query { subtitle: null } and observe the family reunion — then write the two precise queries that separate 'explicitly null' from 'not there at all'.",
+      "starter": "// TODO: seed the three shapes\n// TODO: find({ subtitle: null }) -> which came back?\n// TODO: null-only and missing-only queries using $exists / $type",
+      "hints": [
+        "$type: 'null' matches only the genuinely-null document.",
+        "Missing-only is $exists:false — possibly combined with the null query to double-check.",
+        "This behaviour mirrors JavaScript's loose relationship with nothingness; design schemas accordingly."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "projection-include-fields",
+      "title": "Projections: Packing Light",
+      "concept": "A projection selects which fields come back: inclusion mode { title: 1 } returns only those fields (plus _id unless excluded).",
+      "task": "The navbar needs only title and url for hundreds of bookmarks — stop shipping the whole documents. Query with an inclusion projection of title and url, suppress _id, and print the keys of a returned document to prove how light the luggage is.",
+      "starter": "// TODO: find({}, { projection: { title: 1, url: 1, _id: 0 } })",
+      "hints": [
+        "In the Node driver, projection is an option on find, not a second argument as in the shell.",
+        "You cannot mix inclusion and exclusion (except for _id) — Mongo will scold you.",
+        "_id is included by default even in inclusion projections; excluding it takes the explicit 0."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "projection-slice-array",
+      "title": "Just a Slice of the Tags",
+      "concept": "The $slice projection operator limits how many elements of an array field are returned.",
+      "task": "A preview card shows at most the first two tags of each bookmark. Use a projection with $slice to fetch title plus only the first two tags, then fetch the last tag alone with a negative slice for the '+N more' badge.",
+      "starter": "// TODO: projection: { title: 1, tags: { $slice: 2 } }\n// TODO: projection: { tags: { $slice: -1 } }",
+      "hints": [
+        "$slice lives inside the projection, attached to the array field.",
+        "Negative numbers count from the end of the array.",
+        "Slicing trims the transfer, not the stored document — the full array still lives in the database."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "sort-multi-key",
+      "title": "Sorting With Tiebreakers",
+      "concept": "cursor.sort({ field: 1 | -1 }) orders results; multiple keys break ties in order.",
+      "task": "List bookmarks sorted by tree ascending, then clickCount descending, then title ascending — the full podium ceremony. Seed data with deliberate ties at each level so every tiebreaker visibly earns its place.",
+      "starter": "// TODO: find({}).sort({ tree: 1, clickCount: -1, title: 1 }).toArray()",
+      "hints": [
+        "1 is ascending, -1 is descending; there is no third option, mercifully.",
+        "Key order in the sort object is the priority order.",
+        "Sorting without an index on big collections costs memory — a later exercise explains how Mongo complains."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "skip-limit-pagination",
+      "title": "Page Two, Please",
+      "concept": "skip(n).limit(m) implements offset pagination over a sorted cursor.",
+      "task": "Build paginate(collection, page, perPage) returning one page of bookmarks in stable title order plus the total count, so a UI can render 'page 2 of 5'. Test the last partial page and the page beyond the end (it should be empty, not an error).",
+      "starter": "async function paginate(col, page, perPage) {\n  // TODO: count, sort, skip((page-1)*perPage), limit(perPage)\n}",
+      "hints": [
+        "skip/limit without sort is pagination over a shuffled deck — sort first, always.",
+        "Page arithmetic: page 1 skips 0.",
+        "Deep skips get slower the deeper you go; remember this pain for the cursor-pagination exercise."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "cursor-pagination-seek",
+      "title": "Seek Pagination: No Skipping",
+      "concept": "Filtering on the last seen sort key (_id or a unique field) with $gt pages forward without skip's growing cost.",
+      "task": "Re-implement pagination the seek way: each page queries _id greater than the last id of the previous page, sorted by _id, limited to perPage. Walk three pages through 25 seeded bookmarks collecting ids, and assert none repeat and none are missing.",
+      "starter": "async function nextPage(col, lastId, perPage) {\n  // TODO: find(lastId ? { _id: { $gt: lastId } } : {}).sort({ _id: 1 }).limit(perPage)\n}",
+      "hints": [
+        "ObjectIds sort by creation time, which makes _id a natural seek key for insert-ordered feeds.",
+        "The client carries lastId between calls — the server stays stateless.",
+        "Ties in a non-unique sort key break this pattern; unique keys (or key+_id pairs) are the fix."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "distinct-values",
+      "title": "Distinct: The Tag Census",
+      "concept": "collection.distinct(field, filter) returns the unique values of a field, unwinding arrays into their elements.",
+      "task": "Produce the definitive list of every tag used anywhere in the bookmarks collection with distinct(), sorted for display. Note with amazement (and a comment) that array fields contribute each element separately — no $unwind ceremony required.",
+      "starter": "// TODO: await bookmarks.distinct('tags')\n// TODO: sorted print + a distinct('tree') for comparison",
+      "hints": [
+        "distinct returns a plain array, not a cursor.",
+        "An optional filter argument narrows which documents contribute values.",
+        "Case variants ('Rust' vs 'rust') are distinct values — the census exposes your normalisation sins."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "update-one-set",
+      "title": "$set: The Surgical Update",
+      "concept": "updateOne(filter, { $set: {...} }) changes only the named fields of the first matching document.",
+      "task": "Rename one bookmark's title and stamp its updatedAt with $set, leaving every other field untouched. Print the result's matchedCount and modifiedCount, then fetch the document to admire how little else moved.",
+      "starter": "// TODO: updateOne({ _id }, { $set: { title: 'New Title', updatedAt: new Date() } })",
+      "hints": [
+        "An update document MUST use operators — handing updateOne a plain document is replacement, and the driver will complain in modern versions.",
+        "matchedCount counts filter hits; modifiedCount counts documents actually changed (setting the same value modifies nothing).",
+        "updateOne touches at most one document even if the filter matches thousands."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "update-many-rename-tree",
+      "title": "updateMany: The Great Tree Rename",
+      "concept": "updateMany(filter, update) applies the same update to every matching document and reports the totals.",
+      "task": "The 'System' tree is being rebranded 'Bookmarks' (sound familiar?). Use updateMany to rename the tree field on every affected bookmark in one call, and report how many documents matched versus modified.",
+      "starter": "// TODO: updateMany({ tree: 'System' }, { $set: { tree: 'Bookmarks' } })",
+      "hints": [
+        "Filter first, update second — rehearsing the filter with countDocuments prevents rebranding the wrong forest.",
+        "The update shape is identical to updateOne's; only the reach differs.",
+        "There is no undo button; a backup or a dry-run count is the professional's parachute."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "set-nested-and-setoninsert",
+      "title": "Deep $set and $setOnInsert",
+      "concept": "$set with dot paths writes nested fields; $setOnInsert applies values only when an upsert inserts a new document.",
+      "task": "Update a bookmark's meta.addedBy through a dot path without replacing the whole meta object. Then prepare an upsert (next exercises make it real) whose $setOnInsert stamps createdAt — and explain in a comment why createdAt must never be a plain $set.",
+      "starter": "// TODO: updateOne({ _id }, { $set: { 'meta.addedBy': 'sas' } })\n// TODO: the upsert update doc with $set and $setOnInsert side by side",
+      "hints": [
+        "Setting 'meta' wholesale would evict meta.source; the dot path is a scalpel, replacing is a bulldozer.",
+        "$setOnInsert is ignored when the operation matches an existing document.",
+        "Dot paths create intermediate objects as needed — within reason."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "push-pull-tags",
+      "title": "$push and $pull: Tag Tug of War",
+      "concept": "$push appends to an array field; $pull removes elements matching a value or condition.",
+      "task": "Tag a bookmark 'database' with $push, then change your mind and $pull it back off. Then $push two tags at once using $each, because one trip is for amateurs.",
+      "starter": "// TODO: updateOne({ _id }, { $push: { tags: 'database' } })\n// TODO: updateOne({ _id }, { $pull: { tags: 'database' } })\n// TODO: $push with { $each: ['sql', 'mongo'] }",
+      "hints": [
+        "$pull with a plain value removes ALL occurrences equal to it, not just the first.",
+        "$push onto a missing field creates the array; onto a non-array field, it errors.",
+        "$pull also accepts a condition object, e.g. removing scores below a threshold."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "addtoset-and-inc",
+      "title": "$addToSet and $inc: No Duplicates, Just Counts",
+      "concept": "$addToSet appends only if the value is absent; $inc atomically increments a numeric field.",
+      "task": "Add the tag 'rust' to a bookmark that already has it — with $addToSet, so the array stays honest. Then record three clicks with three separate $inc calls and read back the counter, noting that no read-modify-write race was invited.",
+      "starter": "// TODO: updateOne({ _id }, { $addToSet: { tags: 'rust' } })\n// TODO: updateOne({ _id }, { $inc: { clickCount: 1 } }) x3",
+      "hints": [
+        "$addToSet with $each adds several values, each still deduplicated.",
+        "$inc on a missing field starts from 0 — counters need no initialisation ceremony.",
+        "Atomic single-document updates like $inc are Mongo's answer to a whole class of transaction envy."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "unset-and-rename-fields",
+      "title": "$unset and $rename: Spring Cleaning",
+      "concept": "$unset deletes a field from a document; $rename moves a field's value to a new name.",
+      "task": "Clean up the legacy mess: $unset the deprecated 'hits' field from all bookmarks, and $rename 'link' to 'url' on the old imported documents that still use the ancient name. Verify with an $exists query that no 'link' fields remain.",
+      "starter": "// TODO: updateMany({}, { $unset: { hits: '' } })\n// TODO: updateMany({ link: { $exists: true } }, { $rename: { link: 'url' } })",
+      "hints": [
+        "The value in $unset is ignored — the empty string is tradition.",
+        "$rename overwrites the target if it already exists; filter carefully.",
+        "Schema cleanup as updates (not migrations) is normal in document-land; versioning discipline is still on you."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "replace-one-whole-document",
+      "title": "replaceOne: Total Makeover",
+      "concept": "replaceOne swaps the entire matched document for a new one, preserving only _id.",
+      "task": "Replace a bookmark document wholesale with a new shape (title, url, tree — tags and meta gone). Fetch before and after, and list what the makeover destroyed. Then write one sentence on when replacement beats $set, and when it is vandalism.",
+      "starter": "// TODO: replaceOne({ _id }, { title: '...', url: '...', tree: 'Bookmarks' })\n// before/after prints",
+      "hints": [
+        "The replacement document cannot contain update operators — it IS the new document.",
+        "A replacement whose _id differs from the matched document's is rejected.",
+        "Fields absent from the replacement cease to exist; $set never has this side effect."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "upsert-bookmark",
+      "title": "Upsert: Insert If Absent, Update If Present",
+      "concept": "updateOne(filter, update, { upsert: true }) inserts a document built from filter equalities plus the update when nothing matches.",
+      "task": "Implement saveBookmarkByUrl: if a bookmark with this URL exists, $set its title; if not, insert it — with createdAt stamped only on insert via $setOnInsert. Call it twice with the same URL and prove there is still exactly one such document.",
+      "starter": "async function saveByUrl(col, url, title) {\n  // TODO: updateOne({ url }, { $set: { title }, $setOnInsert: { url, createdAt: new Date() } }, { upsert: true })\n}",
+      "hints": [
+        "Equality fields from the filter are copied into the inserted document automatically; url is in the filter, which is why it may not need repeating — verify what your version does.",
+        "result.upsertedId is non-null exactly when an insert happened.",
+        "A unique index on url (later exercise) is what makes concurrent upserts truly safe."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "findoneandupdate-return",
+      "title": "findOneAndUpdate: The Receipt",
+      "concept": "findOneAndUpdate applies an update atomically and returns the document before or after, per returnDocument.",
+      "task": "Build a click-counter endpoint core: findOneAndUpdate that $incs a bookmark's clickCount and returns the document AFTER the update, so the UI can show the fresh count in one round trip. Run it three times and watch the receipts climb.",
+      "starter": "// TODO: findOneAndUpdate({ _id }, { $inc: { clickCount: 1 } }, { returnDocument: 'after' })",
+      "hints": [
+        "The default returns the BEFORE document — the option name and spelling changed across driver versions; check yours.",
+        "Atomicity means two concurrent calls can never return the same count.",
+        "No match returns null (unless upsert joins the party)."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "delete-one-and-many",
+      "title": "deleteOne, deleteMany, and Regret Management",
+      "concept": "deleteOne removes the first match; deleteMany removes all matches; both report deletedCount.",
+      "task": "Delete one specific bookmark by id with deleteOne, then purge every bookmark in a 'Trash' tree with deleteMany. Print both deletedCounts, and first rehearse the purge with countDocuments so the number surprises nobody.",
+      "starter": "// TODO: deleteOne({ _id })\n// TODO: countDocuments({ tree: 'Trash' }) rehearsal, then deleteMany({ tree: 'Trash' })",
+      "hints": [
+        "deleteMany({}) empties a collection with no confirmation dialog — the empty filter is the most dangerous object in MongoDB.",
+        "deletedCount is the receipt; check it like one.",
+        "drop() removes the whole collection including indexes — different tool, bigger hammer."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "unique-index-on-url",
+      "title": "A Unique Index Stands Guard",
+      "concept": "createIndex({ url: 1 }, { unique: true }) makes the database reject duplicate urls with a duplicate-key error.",
+      "task": "Create a unique index on bookmark urls, then attempt to insert a duplicate and catch the error — print its code (11000, a number every Mongo developer eventually dreams about). Finally, list the collection's indexes to see the guard on duty.",
+      "starter": "// TODO: createIndex({ url: 1 }, { unique: true })\n// TODO: duplicate insert in try/catch, print err.code\n// TODO: getIndexes()",
+      "hints": [
+        "Building a unique index over data that ALREADY has duplicates fails — clean first, guard second.",
+        "The driver's error for a duplicate key carries code 11000.",
+        "In the driver, collection.indexes() or getIndexes lists what exists, including the default _id index."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "compound-and-text-index",
+      "title": "Compound and Text Indexes",
+      "concept": "A compound index covers ordered field prefixes; a text index enables $text $search full-text queries over string fields.",
+      "task": "Create two indexes: a compound one on (tree, title) for the sorted tree listing, and a text index on title for search. Then run a $text search for 'rust guide' and a sorted tree query, and note which index each can use.",
+      "starter": "// TODO: createIndex({ tree: 1, title: 1 })\n// TODO: createIndex({ title: 'text' })\n// TODO: find({ $text: { $search: 'rust guide' } })",
+      "hints": [
+        "Only ONE text index per collection is allowed — choose its fields wisely.",
+        "$text search matches stems and any of the terms by default; quoting a phrase changes the deal.",
+        "A compound index helps queries using its prefix: tree alone, or tree+title — title alone, not so much."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "explain-collscan-vs-ixscan",
+      "title": "explain: Confessions of the Query Planner",
+      "concept": "explain('executionStats') reveals whether a query used an index (IXSCAN) or read every document (COLLSCAN), and how many documents it examined.",
+      "task": "Take the title-equality query on an unindexed field and explain it: record totalDocsExamined. Create an index on that field, explain again, and print the before/after stage names and documents examined like a proud performance review.",
+      "starter": "// TODO: find({ title: 'Rust Book' }).explain('executionStats') before index\n// TODO: createIndex({ title: 1 }), explain after, compare",
+      "hints": [
+        "Dig into queryPlanner.winningPlan.stage and executionStats.totalDocsExamined in the explain output.",
+        "In the driver, explain is a cursor method: .explain('executionStats').",
+        "docsExamined close to nReturned is health; docsExamined close to the collection size is a cry for an index."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "ttl-index-expiry",
+      "title": "TTL Index: Documents That Self-Destruct",
+      "concept": "A TTL index on a date field with expireAfterSeconds deletes documents automatically once they age out.",
+      "task": "Model login sessions as documents with a createdAt date, guarded by a TTL index expiring them after 3600 seconds. Insert one session backdated two hours and explain — in a comment, since nobody waits an hour — why it will vanish without any delete call, and roughly when the reaper runs.",
+      "starter": "// TODO: sessions.createIndex({ createdAt: 1 }, { expireAfterSeconds: 3600 })\n// TODO: insert a session with createdAt two hours ago + explanatory comment",
+      "hints": [
+        "TTL deletion is performed by a background thread that wakes about once a minute — expiry is eventual, not punctual.",
+        "Only date fields (or arrays of dates, earliest wins) can carry a TTL index.",
+        "Backdating the document is how you test TTL behaviour without a time machine."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "index-for-sorted-query",
+      "title": "An Index That Also Sorts",
+      "concept": "A query whose sort matches an index's field order can read results in order, avoiding an in-memory sort stage.",
+      "task": "Explain the tree listing query (filter by tree, sort by title) before and after adding the compound (tree, title) index, hunting the explain output for the disappearance of the blocking SORT stage. Print the stage trees both times.",
+      "starter": "// TODO: explain find({ tree: 'Bookmarks' }).sort({ title: 1 })\n// TODO: createIndex({ tree: 1, title: 1 }); explain again",
+      "hints": [
+        "A SORT stage in the winning plan is the tell-tale of an in-memory sort.",
+        "Index direction matters: (tree: 1, title: 1) serves sort({title: 1}) for one tree; the reverse sort is also servable by scanning backwards.",
+        "Equality on the prefix field plus sort on the next is the compound index's favourite party trick (ESR: Equality, Sort, Range)."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "pipeline-match-project",
+      "title": "Aggregation, Act One: $match and $project",
+      "concept": "aggregate() runs a pipeline of stages; $match filters like find, $project reshapes fields like a projection — in sequence.",
+      "task": "Open the aggregation theatre: a pipeline that $matches bookmarks in the Bookmarks tree, then $projects title, url and a computed tagCount (the $size of tags). Print the reshaped documents and compare with what find + projection could not do.",
+      "starter": "// TODO: aggregate([{ $match: { tree: 'Bookmarks' } },\n//   { $project: { title: 1, url: 1, tagCount: { $size: '$tags' } } }])",
+      "hints": [
+        "Field references inside expressions are strings starting with $: '$tags'.",
+        "$project can compute new fields — that is its edge over find projections.",
+        "Stages run in array order; each stage's output is the next stage's input collection."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "group-count-by-tree",
+      "title": "$group: Counting by Category",
+      "concept": "$group buckets documents by an _id expression and accumulates per-bucket values with operators like $sum.",
+      "task": "Produce the dashboard's favourite table: how many bookmarks live in each tree. One pipeline, one $group keyed on tree with a $sum: 1 counter, finished with a $sort by count descending.",
+      "starter": "// TODO: aggregate([{ $group: { _id: '$tree', count: { $sum: 1 } } }, { $sort: { count: -1 } }])",
+      "hints": [
+        "The group's _id is the bucket key — here, the tree name from each document.",
+        "$sum: 1 counts documents; $sum: '$clickCount' would total a field.",
+        "Grouping output order is unspecified until you $sort it."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "unwind-then-group-tags",
+      "title": "$unwind: Exploding the Tag Array",
+      "concept": "$unwind emits one document per array element, letting $group then count per element.",
+      "task": "Rank the tags: $unwind the tags array so each bookmark contributes one document per tag, $group by tag with a count, $sort descending and $limit to the top 5. Print the leaderboard.",
+      "starter": "// TODO: aggregate([{ $unwind: '$tags' }, { $group: ... }, { $sort: ... }, { $limit: 5 }])",
+      "hints": [
+        "After $unwind, the tags field is a single string per document — grouping on it is then ordinary.",
+        "Documents with empty or missing tags vanish at $unwind unless preserveNullAndEmptyArrays is set.",
+        "$limit as a stage ends the pipeline early; place it after the sort or the top 5 is fiction."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "group-accumulators-stats",
+      "title": "$avg, $max, $min: Tree Vital Signs",
+      "concept": "$group accumulators compute statistics per bucket in a single pass.",
+      "task": "For each tree, report the average clickCount, the most-clicked bookmark's count, and the total clicks — one $group stage with three accumulators. Format the average to one decimal in a final $project (or in JS, and confess which you chose).",
+      "starter": "// TODO: $group: { _id: '$tree', avgClicks: { $avg: '$clickCount' }, maxClicks: { $max: ... }, total: { $sum: ... } }",
+      "hints": [
+        "$avg ignores non-numeric values; missing clickCounts quietly abstain.",
+        "Averaging needs the documents grouped first — the accumulator only sees its bucket.",
+        "$round inside $project keeps the formatting in the pipeline if you prefer it there."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "lookup-join-collections",
+      "title": "$lookup: The Join Arrives",
+      "concept": "$lookup performs a left outer join: it embeds matching documents from another collection into an array field.",
+      "task": "Trees live in their own collection now (foreshadowing!). Aggregate bookmarks with a $lookup that attaches each bookmark's tree document as treeInfo, then $unwind it (carefully) and print 'title — tree displayName'.",
+      "starter": "// TODO: aggregate([{ $lookup: { from: 'trees', localField: 'treeId', foreignField: '_id', as: 'treeInfo' } }, ...])",
+      "hints": [
+        "localField is on YOUR documents; foreignField is on the from-collection's documents.",
+        "$lookup always produces an array, even for exactly one match — hence the careful $unwind.",
+        "An empty array after $lookup means no match; preserveNullAndEmptyArrays on $unwind keeps orphans visible."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "addfields-and-bucket",
+      "title": "$addFields and $bucket: Enrich and Sort Into Bins",
+      "concept": "$addFields adds computed fields without dropping existing ones; $bucket groups values into numeric ranges with counts.",
+      "task": "First enrich bookmarks with a popularity label via $addFields and a $switch on clickCount ('quiet', 'popular', 'viral'). Then, in a second pipeline, $bucket bookmarks by clickCount into boundaries [0, 10, 100, 1000] with counts per bin.",
+      "starter": "// TODO: $addFields: { popularity: { $switch: { branches: [...], default: 'quiet' } } }\n// TODO: $bucket: { groupBy: '$clickCount', boundaries: [0, 10, 100, 1000], default: 'beyond', output: { count: { $sum: 1 } } }",
+      "hints": [
+        "$addFields is $project's generous sibling: everything stays, new fields join.",
+        "$switch branches are evaluated in order — put the highest threshold first.",
+        "Values outside all boundaries need the default bucket or the pipeline errors."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "facet-dashboard",
+      "title": "$facet: Many Pipelines, One Trip",
+      "concept": "$facet runs several sub-pipelines over the same input and returns all their results in one document.",
+      "task": "Build the whole admin dashboard in ONE aggregate call: a $facet producing per-tree counts, top-5 tags, and the 3 most recent bookmarks as three named facets. Print the single resulting document and admire the saved round trips.",
+      "starter": "// TODO: aggregate([{ $facet: { byTree: [...], topTags: [...], recent: [...] } }])",
+      "hints": [
+        "Each facet value is its own mini-pipeline array, reusing the stage skills from earlier exercises.",
+        "Facet sub-pipelines cannot use $facet again — no turtles all the way down.",
+        "The result is an array with one document whose keys are your facet names."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "pipeline-sort-limit-top-clicked",
+      "title": "Top Clicked, Pipeline Style",
+      "concept": "Combining $match, $sort and $limit in a pipeline reproduces (and extends) cursor sorting with stage-level control.",
+      "task": "Write the 'trending in Bookmarks' widget as a pipeline: $match the tree and clickCount above zero, $sort by clicks descending, $limit 3, $project just title and clickCount. Then swap $match and $sort order in a copy and explain why the answer (but not the efficiency) stays the same — or catch the case where it does not.",
+      "starter": "// TODO: aggregate([...]) for trending\n// TODO: reordered variant + your explanation in a comment",
+      "hints": [
+        "$limit before $sort would crown the first three documents it met, sorted or not — order of stages is semantics.",
+        "Mongo's optimiser can merge a $sort+$limit into a top-k sort; the explain plan shows it.",
+        "Pipelines and find agree here by design; pipelines pull ahead when reshaping enters."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "nested-tree-one-document",
+      "title": "Design One: The Whole Tree in One Document",
+      "concept": "Embedding stores a bookmark tree as one document with nested folder/link arrays — one fetch renders the whole navbar.",
+      "task": "Model the Bookmarks tree as a SINGLE document: { name: 'Bookmarks', children: [ { title, url, tags }, { title: folder, children: [...] } ] }. Insert it, fetch it whole, and write a recursive JS printer that indents by depth. Then add a link deep inside using an arrayFilters update... or fetch-modify-save, and note which you chose and its risk.",
+      "starter": "const tree = { name: 'Bookmarks', children: [ { title: 'Rust', children: [ { title: 'Rust Book', url: 'https://...', tags: ['rust'] } ] } ] };\n// TODO: insert, fetch, recursive print, deep add",
+      "hints": [
+        "Mongo documents cap at 16MB — a tree that outgrows it outgrows this design; say so in a comment.",
+        "Updating deep inside nested arrays needs positional operators ($, $[]) or arrayFilters — or the risky read-modify-write.",
+        "One document = atomic updates for free and zero joins; the bill arrives as contention when many editors share the tree."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "references-two-collections",
+      "title": "Design Two: References and Consequences",
+      "concept": "Normalising into trees + nodes collections with parentId references trades single-fetch reads for flexible, unbounded growth.",
+      "task": "Rebuild the same tree the referenced way: a trees collection and a nodes collection where each node carries treeId and parentId (null at roots) plus a position. Write the loader that fetches a tree's nodes in ONE query and assembles the nested structure in JS. Print the same indented tree as the previous exercise.",
+      "starter": "// nodes: { treeId, parentId, kind: 'folder'|'link', title, url?, tags, position }\n// TODO: insert the sample tree as flat nodes\n// TODO: find({ treeId }).sort({ position: 1 }) then assemble recursively",
+      "hints": [
+        "Assembly is a group-by-parentId map plus a recursive walk from the null-parent roots.",
+        "This mirrors the SQL design from the sqlx track — the document database did not repeal tree maths.",
+        "Moving a node between folders is now a one-field update; in the embedded design it was surgery."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "nested-vs-references-verdict",
+      "title": "The Great Bookmark Tree Verdict",
+      "concept": "Choosing embed vs reference depends on access patterns: read shape, growth bounds, update granularity and duplication tolerance.",
+      "task": "No code queries this time — build both designs' data from the previous two exercises and write a comparison script that measures: documents fetched to render the tree, updates needed to rename a folder, and what happens when one link must appear in TWO trees. End with a verdict comment: which design for admindash's navbar, and why.",
+      "starter": "// TODO: counts from exercises 46 and 47 designs\n// verdict: ... (a paragraph in comments, defended with your measurements)",
+      "hints": [
+        "The two-trees-one-link case forces duplication in the embedded design and is free with references — weigh how real that case is for admindash (check the Administrative tree).",
+        "Data that is read together and rarely changes votes embed; data that grows unboundedly votes reference.",
+        "Hybrid is a legitimate verdict: embed the small stable tree, reference the big churning one — if you can defend the boundary."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "transactions-multi-document",
+      "title": "Transactions: Two Documents, One Promise",
+      "concept": "Multi-document transactions run through a ClientSession: startSession, session.withTransaction, passing { session } to each operation.",
+      "task": "Moving a bookmark between trees (delete from one count, add to another — tracked on tree documents) must be atomic. Implement it with a session and withTransaction: decrement the source tree's bookmarkCount, increment the target's, update the bookmark — then sabotage the last step and watch both counts roll back. Note: this needs a replica set, so start mongod accordingly (a single-node replica set is fine).",
+      "starter": "const session = client.startSession();\n// TODO: session.withTransaction(async () => { ...ops with { session }... })\n// TODO: finally { await session.endSession(); }",
+      "hints": [
+        "Every operation inside the callback must receive { session } or it silently runs OUTSIDE the transaction.",
+        "A standalone mongod rejects transactions — mongod --replSet plus rs.initiate() is the local ritual.",
+        "withTransaction already retries the callback on transient errors; your callback must be safe to run twice."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "capstone-json-store-to-mongo",
+      "title": "Capstone: admindash's JSON, Mongo-Shaped",
+      "concept": "The full arc: import the JSON bookmark store into MongoDB with a chosen schema design, indexes and a verification pass.",
+      "task": "Assemble the track: write an importer that reads admindash's JSON data shape (trees of nested folders/links with tags), stores it using the design you defended in exercise 48, creates the unique-url and tree/title indexes, and prints a reconciliation census (trees, nodes, distinct tags) computed from BOTH the JSON and Mongo. Finish with a NOTES comment: where Mongo felt easier than the JSON file, and where you missed SQL's guardrails.",
+      "starter": "// TODO: read JSON -> choose design -> insert -> createIndex x2\n// TODO: census from JSON vs census via aggregation, compared line by line",
+      "hints": [
+        "Reuse the recursive-walk thinking from embedding/referencing exercises — the importer is one of those two shapes wearing a trench coat.",
+        "Distinct tags in Mongo is one distinct() or $unwind+$group away; in JSON it was a Set — compare honestly.",
+        "The census comparison is the deliverable's conscience: do not declare victory on a mismatch."
+      ]
+    },
+    {
+      "concept": "$facet runs several independent aggregation sub-pipelines over the same input documents in one stage.",
+      "hints": [
+        "Each facet gets the same input; facets cannot see each other's output.",
+        "A facet result is always an array, even for counts — unwind or index [0] to taste.",
+        "Classic use: results page + total count + per-tag counts in a single round trip."
+      ],
+      "n": 51,
+      "slug": "aggregation-facet",
+      "starter": "// bookmarks: { title, url, tags: [], folder }\n// TODO: aggregate with $facet: { page: [...], total: [...], byTag: [...] }",
+      "task": "A bookmark search page needs the results, the total hit count and per-tag counts — normally three queries. Build one aggregation using $facet that returns all three at once from the bookmarks collection.",
+      "title": "One Aggregation, Three Answers"
+    },
+    {
+      "concept": "$graphLookup recursively follows a pointer field (parentId) to collect a document's descendants in a tree.",
+      "hints": [
+        "startWith: '$_id', connectFromField: '_id', connectToField: 'parentId' walks downward.",
+        "as: names the array of found documents; depthField records how deep each one sits.",
+        "maxDepth bounds the walk — leave it off and the whole subtree comes back."
+      ],
+      "n": 52,
+      "slug": "graphlookup-descendants",
+      "starter": "// folders: { _id, name, parentId }  (parentId null at roots)\n// TODO: $match one folder, then $graphLookup for its descendants",
+      "task": "Folders in Mongo are documents pointing at their parent. Starting from one folder document, use $graphLookup to fetch its entire subtree — children, grandchildren and beyond — in a single aggregation, with each descendant's depth recorded.",
+      "title": "Every Descendant, One Query"
+    },
+    {
+      "concept": "$graphLookup with the pointer direction reversed (start at parentId, connect _id to parentId) collects a document's ancestors.",
+      "hints": [
+        "Reversing exercise 52: startWith: '$parentId', connectFromField: 'parentId', connectToField: '_id'.",
+        "Ancestors arrive unordered-ish; depthField lets you sort them root-first.",
+        "Join the ancestor names with $reduce or map them in the shell to form the breadcrumb string."
+      ],
+      "n": 53,
+      "slug": "graphlookup-ancestors-breadcrumb",
+      "starter": "// folders tree from exercise 52\n// TODO: $graphLookup ancestors for one deep folder\n// TODO: sort by depth descending and build 'Work / Projects / admindash4'",
+      "task": "A search result must show where a folder lives. Use $graphLookup in the ancestor direction to fetch a deep folder's whole chain to the root, order it root-first, and assemble the breadcrumb string 'Root / … / Folder'.",
+      "title": "Breadcrumb from the Ancestors"
+    },
+    {
+      "concept": "$graphLookup options maxDepth and restrictSearchWithMatch prune the recursive walk as it goes.",
+      "hints": [
+        "restrictSearchWithMatch applies a filter at every level of the walk, not just the end.",
+        "Pruned branches stop expanding — a folder failing the match cuts off its children too.",
+        "Combine with depthField to label results 'child', 'grandchild', … if you like."
+      ],
+      "n": 54,
+      "slug": "graphlookup-prune-and-depth",
+      "starter": "// folders gain: { archived: Boolean }\n// TODO: descendants of a folder, maxDepth 1\n// TODO: descendants skipping archived subtrees via restrictSearchWithMatch",
+      "task": "Two tree queries with guardrails: first fetch only a folder's direct children using $graphLookup with maxDepth, then fetch a full subtree that refuses to descend into archived folders using restrictSearchWithMatch. Compare the result sets on a tree with an archived branch.",
+      "title": "Prune the Walk"
+    },
+    {
+      "concept": "$lookup with let and a sub-pipeline performs correlated joins with conditions beyond simple equality.",
+      "hints": [
+        "let declares variables from the outer document; the inner pipeline references them as $$name.",
+        "The inner pipeline can $match with $expr, sort, and limit — e.g. each folder's 3 newest bookmarks.",
+        "This is the aggregation answer to exercise 48's top-N-per-group window query in SQL."
+      ],
+      "n": 55,
+      "slug": "lookup-pipeline-top-n",
+      "starter": "// folders and bookmarks(folderId, createdAt)\n// TODO: $lookup with let + pipeline: match folder, sort newest, $limit 3",
+      "task": "For the homepage you need every folder joined with only its three newest bookmarks — a plain equality $lookup cannot express the limit. Use the pipeline form of $lookup with let variables to attach exactly the top three per folder.",
+      "title": "Top Three per Folder, Joined"
+    },
+    {
+      "concept": "$unwind explodes an array field into one document per element; grouping afterwards rebuilds summaries.",
+      "hints": [
+        "$unwind drops documents whose array is empty or missing unless preserveNullAndEmptyArrays is set.",
+        "Unwind tags, $group by tag with $sum: 1, and you have a tag cloud.",
+        "$push in a $group can rebuild an array — unwind/group is a round trip."
+      ],
+      "n": 56,
+      "slug": "unwind-group-tag-cloud",
+      "starter": "// bookmarks: { title, tags: [] }\n// TODO: $unwind '$tags', $group by tag with a count, sort desc",
+      "task": "Build the tag cloud the honest aggregation way: unwind every bookmark's tags array, group by tag counting occurrences, and sort so the most-used tags come first. Then check what happened to bookmarks with empty tag arrays and fix it if they vanished.",
+      "title": "Unwind the Tag Cloud"
+    },
+    {
+      "concept": "$bucket groups documents into fixed numeric ranges; $bucketAuto lets Mongo choose the boundaries.",
+      "hints": [
+        "$bucket needs boundaries and a default bucket for out-of-range values.",
+        "$bucketAuto takes groupBy and buckets: N and balances document counts.",
+        "Output per bucket with an output accumulator, not just the count."
+      ],
+      "n": 57,
+      "slug": "bucket-histograms",
+      "starter": "// bookmarks: { title, visitCount }\n// TODO: $bucket visits into [0, 10, 50, 100] with a default bucket\n// TODO: $bucketAuto the same field into 4 buckets; compare",
+      "task": "The stats page wants a histogram of bookmark visit counts. Produce one with $bucket using hand-picked boundaries (plus a default bucket for the over-100 superstars), then one with $bucketAuto into four buckets, and note how the boundaries differ.",
+      "title": "Buckets of Visits"
+    },
+    {
+      "concept": "$setWindowFields computes ranking and running values over partitions without collapsing documents (Mongo's window functions).",
+      "hints": [
+        "partitionBy plays the role of SQL's PARTITION BY; sortBy is the window order.",
+        "$rank and $denseRank exist here too — compare with your SQL results from the sqlite track.",
+        "A running total is $sum with a documents frame: [unbounded, current]."
+      ],
+      "n": 58,
+      "slug": "set-window-fields",
+      "starter": "// bookmarks: { title, folder, visitCount }\n// TODO: $setWindowFields: rank within folder by visitCount\n// TODO: add a running total of visits per folder",
+      "task": "Recreate the SQL window-function tricks in Mongo: rank bookmarks within each folder by visits and add a per-folder running total, keeping every document intact. Use $setWindowFields with the right partition, sort and output definitions.",
+      "title": "Window Functions, Mongo Style"
+    },
+    {
+      "concept": "$merge writes aggregation results into a collection, updating matching documents or inserting new ones; $out replaces a collection wholesale.",
+      "hints": [
+        "$merge's on: field decides which target documents get updated; whenMatched/whenNotMatched control behaviour.",
+        "$out is simpler but destructive — it swaps the whole collection.",
+        "A nightly stats rollup (bookmarks → tag_stats) is the canonical $merge job."
+      ],
+      "n": 59,
+      "slug": "merge-and-out-rollups",
+      "starter": "// TODO: aggregate bookmarks into per-tag counts\n// TODO: $merge into tag_stats (on: 'tag', merge matched, insert new)\n// TODO: re-run after adding bookmarks; check counts updated, not duplicated",
+      "task": "Precompute the tag cloud into its own collection so the homepage stops aggregating live. Build the pipeline ending in $merge keyed by tag, run it, add more bookmarks, run it again, and prove counts refreshed in place rather than duplicating.",
+      "title": "Rollups That Refresh Themselves"
+    },
+    {
+      "concept": "collection.watch() (change streams) emits events for inserts, updates and deletes on a collection.",
+      "hints": [
+        "Change streams require a replica set — even a single-node one (exercise 63 sets that up).",
+        "Each event carries operationType and fullDocument (for inserts by default).",
+        "In the Node driver the stream is an EventEmitter: stream.on('change', ...)."
+      ],
+      "n": 60,
+      "slug": "change-streams-watch",
+      "starter": "const { MongoClient } = require('mongodb');\n// TODO: connect, bookmarks.watch()\n// TODO: log operationType + title on each change\n// TODO: insert a bookmark from another shell and watch it arrive",
+      "task": "Make the bookmark list feel alive: open a change stream on the bookmarks collection from a Node script, log each change event, then insert, update and delete bookmarks from mongosh and watch all three event types arrive.",
+      "title": "The Collection That Talks Back"
+    },
+    {
+      "concept": "Change stream options filter events (pipeline as first watch argument) and resumeToken lets a stream resume after a disconnect.",
+      "hints": [
+        "Pass an aggregation pipeline like [{ $match: { operationType: 'insert' } }] to watch().",
+        "Save event._id (the resume token) after each event; pass it back as resumeAfter when reopening.",
+        "A resumed stream replays missed events from the oplog — if the token is too old, it errors and you must resync."
+      ],
+      "n": 61,
+      "slug": "change-streams-filter-resume",
+      "starter": "// TODO: watch only inserts into bookmarks, log + persist each resume token\n// TODO: kill the script, insert more bookmarks, restart with resumeAfter",
+      "task": "Your live feed should only care about new bookmarks, and must not miss any while it restarts. Open a filtered change stream (inserts only), persist each event's resume token, kill the script, add bookmarks, and restart resuming from the saved token to catch up on what you missed.",
+      "title": "Resume Where You Left Off"
+    },
+    {
+      "concept": "The fullDocument: 'updateLookup' option makes update events carry the document's post-update state.",
+      "hints": [
+        "By default update events only carry updateDescription (the changed fields).",
+        "'updateLookup' fetches the current document — it can still miss the exact moment's state under races; know the caveat.",
+        "Delete events never have a full document; the documentKey is all you get."
+      ],
+      "n": 62,
+      "slug": "change-streams-update-lookup",
+      "starter": "// TODO: watch with { fullDocument: 'updateLookup' }\n// TODO: update a bookmark's title from mongosh; inspect the event shape",
+      "task": "An updates-only feed needs to show the bookmark as it now is, not just which fields twitched. Open a change stream with updateLookup enabled, edit a bookmark from another shell, and compare the event with the default update event shape.",
+      "title": "Updates with the Full Picture"
+    },
+    {
+      "concept": "A replica set is a group of mongod nodes sharing an oplog; one primary takes writes, secondaries replicate and can serve reads.",
+      "hints": [
+        "A single-node replica set (rs.initiate()) is enough for change streams and transactions — and is the dev standard.",
+        "rs.status() shows members and their states; rs.conf() shows the configuration.",
+        "The oplog (local.oplog.rs) is the capped collection every secondary tails."
+      ],
+      "n": 63,
+      "slug": "replica-set-intro",
+      "starter": "// mongod --replSet rs0 --dbpath ... (single node is fine)\n// TODO: rs.initiate() in mongosh, wait for PRIMARY\n// TODO: rs.status() — find your member's stateStr",
+      "task": "Stand up a single-node replica set on your machine, initiate it, and watch your node become PRIMARY. Inspect rs.status() and peek at the oplog collection — this one setup unlocks change streams, transactions and everything else in this section.",
+      "title": "One Node Is a Replica Set Too"
+    },
+    {
+      "concept": "Read preference (primary, secondary, nearest, …) chooses which replica set members serve a query.",
+      "hints": [
+        "Set it per client, per database, per collection or per operation — most specific wins.",
+        "secondary reads can be stale; that trade is the entire point of the option.",
+        "In the Node driver: new MongoClient(url, { readPreference: 'nearest' })."
+      ],
+      "n": 64,
+      "slug": "read-preference",
+      "starter": "const { MongoClient } = require('mongodb');\n// TODO: connect twice: default and readPreference 'secondaryPreferred'\n// TODO: run the same find on both; note (in comments) the staleness trade",
+      "task": "Reads that can tolerate a whisker of staleness should not queue behind the primary's writes. Connect with different read preferences, run the same bookmark query through each, and write down when 'secondaryPreferred' is a good idea for a bookmark app and when it is a bug waiting to happen.",
+      "title": "Let the Secondaries Help"
+    },
+    {
+      "concept": "Write concern { w: 'majority', j: true } waits until most nodes have the write (journaled) before acknowledging it.",
+      "hints": [
+        "w: 1 (the old default feel) acknowledges after the primary alone — fast, losable in a failover.",
+        "readConcern: 'majority' is the read-side partner: only data majority-committed is visible.",
+        "Set write concern on the client or per write operation, like read preference."
+      ],
+      "n": 65,
+      "slug": "write-and-read-concern",
+      "starter": "// TODO: insert a bookmark with writeConcern { w: 'majority', j: true }\n// TODO: read it back with readConcern { level: 'majority' }\n// TODO: comment: what failure does each setting survive?",
+      "task": "A bookmark the user just saved must survive the primary dying a second later. Insert with majority write concern and journaling, read back with majority read concern, and explain in comments exactly which failure each of the two settings protects against.",
+      "title": "Majority Rules"
+    },
+    {
+      "concept": "Sharding partitions a collection across shards by a shard key; the choice of key decides distribution and query routing.",
+      "hints": [
+        "A good shard key has high cardinality, even distribution and appears in your common queries.",
+        "Monotonically increasing keys (like raw ObjectIds timestamps) hotspot the newest shard.",
+        "mongos routes queries containing the shard key to specific shards; without it, every query scatter-gathers."
+      ],
+      "n": 66,
+      "slug": "sharding-shard-key-choice",
+      "starter": "// scenario cards (in comments): bookmarks by user, events by timestamp, tags by name\n// TODO: pick a shard key for each scenario and defend it in 2 lines\n// TODO: note which common query becomes a scatter-gather under your pick",
+      "task": "Paper sharding, the safe kind: for three collections (bookmarks owned by users, an append-only event log, a tag dictionary) choose a shard key for each and defend the choice — cardinality, hotspotting and which queries stay targeted versus scatter-gather. Write the defences as comments; no cluster required.",
+      "title": "Pick a Shard Key, Defend It"
+    },
+    {
+      "concept": "Ranged shard keys split data into chunks by value ranges; hashed shard keys hash the key first for even spread at the cost of range queries.",
+      "hints": [
+        "sh.shardCollection('db.bookmarks', { userId: 'hashed' }) is the hashed form.",
+        "Chunks migrate between shards via the balancer; sh.status() shows the layout.",
+        "A hashed key cannot serve range queries on that key efficiently — that is the trade."
+      ],
+      "n": 67,
+      "slug": "sharding-hashed-vs-ranged",
+      "starter": "// on a sharded cluster (or sharded Atlas sandbox)\n// TODO: sh.enableSharding('appdb')\n// TODO: shard bookmarks by { userId: 'hashed' }, events by { ts: 1 }\n// TODO: sh.status() and read the chunk distribution",
+      "task": "On a sharded cluster (a local sharded sandbox or Atlas), shard one collection by a hashed user key and another by a ranged timestamp, insert enough documents to form chunks, and read sh.status() to see how the data spread. Note which of your two collections can still answer range queries efficiently.",
+      "title": "Hashed Versus Ranged"
+    },
+    {
+      "concept": "$jsonSchema validation in a validator rejects documents that violate required fields, types or patterns on insert/update.",
+      "hints": [
+        "Set it with db.createCollection(name, { validator: { $jsonSchema: {...} } }) or collMod on an existing collection.",
+        "bsonType checks BSON types ('string', 'objectId', 'array'); required lists mandatory fields.",
+        "A pattern on url (e.g. '^https?://') catches junk that type checks cannot."
+      ],
+      "n": 68,
+      "slug": "schema-validation-jsonschema",
+      "starter": "// TODO: createCollection('bookmarks', { validator: { $jsonSchema: {...} } })\n// require: title (string), url (string matching ^https?://), tags (array of string)\n// TODO: one valid insert, three invalid ones",
+      "task": "Bookmarks keep arriving with missing titles and 'notaurl' urls. Create the collection with a $jsonSchema validator requiring a string title, an http(s) url and a tags array of strings, then throw four test documents at it — one valid, three broken in different ways — and record which rule caught each.",
+      "title": "The $jsonSchema Bouncer"
+    },
+    {
+      "concept": "validationLevel and validationAction control which operations get checked and whether violations error or just warn.",
+      "hints": [
+        "validationAction: 'warn' logs violations but lets them through — the gentle rollout mode.",
+        "validationLevel: 'moderate' checks inserts and updates to already-valid documents, leaving legacy invalid ones alone until touched.",
+        "Change both live with the collMod command, no rebuild needed."
+      ],
+      "n": 69,
+      "slug": "validation-levels-and-actions",
+      "starter": "// existing bookmarks collection, some legacy invalid docs\n// TODO: collMod to add the validator with moderate + warn\n// TODO: insert an invalid doc (watch the log), update a valid doc badly",
+      "task": "You cannot break the existing app while rolling out validation. Apply your $jsonSchema validator to a live collection using collMod with warn action and moderate level, insert an invalid document (it should pass but be logged), then tighten to error and strict once the logs are clean — documenting what each combination did.",
+      "title": "Validation, Rolled Out Gently"
+    },
+    {
+      "concept": "A TTL index (expireAfterSeconds) automatically deletes documents whose date field ages past the limit.",
+      "hints": [
+        "The field must hold a Date (or array of Dates); TTL deletion runs on a background thread roughly every 60 seconds.",
+        "expireAfterSeconds: 0 with a date field set per-document gives per-document expiry times.",
+        "TTL deletes are real deletes — change streams will see them (exercise 60 callback)."
+      ],
+      "n": 70,
+      "slug": "ttl-indexes-expiring-docs",
+      "starter": "// shareLinks: { token, url, expiresAt: Date }\n// TODO: createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })\n// TODO: insert links expiring in 10s and 1h; poll for the short one",
+      "task": "Shared bookmark links should self-destruct. Create a shareLinks collection with a TTL index so each link dies at its own expiresAt date, insert links with near and far expiry, and observe the short-lived one disappear (patience: the TTL thread is not instant).",
+      "title": "Links That Self-Destruct"
+    },
+    {
+      "concept": "A partial TTL or filtered expiry: expireAfterSeconds on a date field combined with a partialFilterExpression limits TTL to matching documents.",
+      "hints": [
+        "partialFilterExpression goes in the same createIndex options as expireAfterSeconds.",
+        "Only documents matching the filter are candidates for expiry — permanent shares survive by not matching.",
+        "A classic shape: { temporary: true } as the filter, expiresAt as the clock."
+      ],
+      "n": 71,
+      "slug": "ttl-partial-expiry",
+      "starter": "// shareLinks gain: { temporary: Boolean }\n// TODO: TTL index on expiresAt with partialFilterExpression { temporary: true }\n// TODO: two expired links — one temporary, one not; check who survives",
+      "task": "Not every share link should expire — only the temporary ones. Build a TTL index restricted by a partial filter so expired permanent links survive untouched, seed both kinds with past expiry dates, and verify only the temporary ones vanish.",
+      "title": "Only the Temporary Ones Expire"
+    },
+    {
+      "concept": "A text index plus the $text query operator performs stemmed, language-aware full-text search over string fields.",
+      "hints": [
+        "Only one text index per collection — include every searchable field in it.",
+        "Query shape: { $text: { $search: 'rust error handling' } }; quoted phrases inside the search string work.",
+        "Weights in the index definition make title matches count more than note matches."
+      ],
+      "n": 72,
+      "slug": "text-index-search",
+      "starter": "// bookmarks: { title, notes, url }\n// TODO: createIndex({ title: 'text', notes: 'text' }, { weights: {...} })\n// TODO: find({ $text: { $search: 'rust' } })",
+      "task": "Give Mongo bookmarks the FTS treatment: create a weighted text index over title and notes (title counts five times notes), then run $text searches including a phrase search, and compare against what a regex scan would have found.",
+      "title": "Text Search, Mongo Style"
+    },
+    {
+      "concept": "The textScore projection exposes a text search's relevance score so results can be sorted best-first.",
+      "hints": [
+        "project { score: { $meta: 'textScore' } } and sort by the same $meta expression.",
+        "$text matches documents containing ANY term by default; use phrases and -term exclusions to tighten.",
+        "Stop words and stemming depend on the index's default_language — 'running' matches 'run'."
+      ],
+      "n": 73,
+      "slug": "text-search-scoring",
+      "starter": "// TODO: find({ $text: { $search: 'rust database' } }, { score: { $meta: 'textScore' } })\n// TODO: .sort({ score: { $meta: 'textScore' } })\n// TODO: retry excluding a term: 'rust -snake' style",
+      "task": "Rank your text search like you mean it: project the textScore, sort by it, and inspect why the top hit beat the runner-up. Then refine the search string with a phrase and a negative term and show the result set change.",
+      "title": "Rank by textScore"
+    },
+    {
+      "concept": "explain('executionStats') reveals the winning plan, indexes used, documents examined versus returned — the performance truth serum.",
+      "hints": [
+        "A COLLSCAN stage means no index was used; IXSCAN plus FETCH is the healthy shape.",
+        "The smoking gun ratio is totalDocsExamined vs nReturned — close together is good.",
+        "explain hangs off a find: db.bookmarks.find(...).explain('executionStats')."
+      ],
+      "n": 74,
+      "slug": "explain-execution-stats",
+      "starter": "// TODO: find({ folder: 'Work' }).explain('executionStats') before any index\n// TODO: createIndex({ folder: 1 }); explain again\n// TODO: record stage, totalDocsExamined, nReturned both times",
+      "task": "A folder query feels slow. Run it under explain('executionStats') before and after adding an index on folder, and record the stage name and the examined-versus-returned counts both times — the before/after pair is your evidence the index helped.",
+      "title": "explain(): The Truth Serum"
+    },
+    {
+      "concept": "Covered queries, index intersection aside, the planner picks a winning plan and caches it; hint() can force an index for comparison.",
+      "hints": [
+        "If the index contains every field the query returns (plus _id handling), the plan shows no FETCH — it is covered.",
+        "hint({ folder: 1 }) forces a plan so you can benchmark planner's choice versus yours.",
+        "Plan cache resets on restart and index builds; a 'suddenly slow' query is often a replanned one."
+      ],
+      "n": 75,
+      "slug": "explain-covered-and-hint",
+      "starter": "// TODO: build an index that covers find({ folder }, { title: 1, _id: 0 })\n// TODO: explain both the covered query and a hinted alternative",
+      "task": "Push explain further: design an index that makes a title-by-folder query fully covered (no FETCH stage in the plan), then use hint() to force a worse index and compare executionStats — planner's favourite versus your deliberate sabotage, in numbers.",
+      "title": "Covered Queries and Forced Plans"
+    },
+    {
+      "concept": "GridFS stores large files as two collections — fs.files (metadata) and fs.chunks (~255KB binary chunks) — for files over the 16MB document limit.",
+      "hints": [
+        "mongofiles (or the driver's GridFSBucket) handles upload/download; you rarely touch fs.chunks directly.",
+        "GridFS is for file content, not a general document store — metadata queries hit fs.files.",
+        "Streaming matters: downloadToStream avoids loading a huge file into memory."
+      ],
+      "n": 76,
+      "slug": "gridfs-concepts",
+      "starter": "// TODO: upload a >1MB file with GridFSBucket.openUploadStream\n// TODO: inspect fs.files and count its fs.chunks documents\n// TODO: download it back and compare checksums",
+      "task": "A bookmark export archive is 40MB — far beyond a document. Store it with GridFS from a Node script, inspect the fs.files entry and count its chunks, then download it and verify the round trip byte-for-byte with a checksum.",
+      "title": "GridFS: Files Bigger Than Documents"
+    },
+    {
+      "concept": "GridFSBucket streams (openUploadStream/openDownloadStream) move file data without buffering whole files in memory.",
+      "hints": [
+        "Pipe a fs.createReadStream into the upload stream; 'finish' gives you the file id.",
+        "Download by id or by filename — by name you may get the latest revision.",
+        "Store searchable metadata (uploader, bookmark id) in the file document's metadata field."
+      ],
+      "n": 77,
+      "slug": "gridfs-streams-and-metadata",
+      "starter": "const { MongoClient, GridFSBucket } = require('mongodb');\n// TODO: upload a screenshot with metadata { bookmarkId, kind: 'screenshot' }\n// TODO: find the file via fs.files query on metadata; stream it down",
+      "task": "Attach screenshot files to bookmarks properly: upload one through a GridFS stream with the bookmark's id in the metadata, find it later by querying file metadata, and stream it back down — never holding the whole image in a variable.",
+      "title": "Stream It, Tag It, Find It"
+    },
+    {
+      "concept": "Node driver cursors stream results batch by batch; async iteration (for await) is the idiomatic consumption pattern.",
+      "hints": [
+        "find() returns a cursor immediately — no documents move until you iterate.",
+        "cursor.batchSize(n) tunes the round trips; toArray() loads everything and is a memory trap on big results.",
+        "for await (const doc of cursor) handles backpressure and closes the cursor for you."
+      ],
+      "n": 78,
+      "slug": "node-cursors-async-iteration",
+      "starter": "const cursor = db.collection('bookmarks').find({}).batchSize(100);\n// TODO: for await over the cursor, counting without toArray()\n// TODO: compare memory behaviour in comments vs toArray()",
+      "task": "A 100,000-bookmark export must not be loaded into memory to count it. Iterate the find cursor with for await and a tuned batchSize, counting as you go, and write down why toArray() would have been the wrong tool even though it also 'works'.",
+      "title": "Cursors, Not Arrays"
+    },
+    {
+      "concept": "bulkWrite executes mixed insert/update/delete operations in one round trip, ordered or unordered.",
+      "hints": [
+        "Operations are objects like { insertOne: { document } } and { updateOne: { filter, update, upsert } }.",
+        "ordered: false keeps going after a failure; ordered: true stops at the first error.",
+        "The result reports insertedCount/matchedCount/modifiedCount/deletedCount per type."
+      ],
+      "n": 79,
+      "slug": "node-bulk-writes",
+      "starter": "// TODO: bulkWrite([ insertOne x2, updateOne, deleteOne ], { ordered: false })\n// TODO: print the per-type counts from the result",
+      "task": "The nightly import does 500 mixed operations one painful round trip at a time. Rewrite it as a single bulkWrite mixing inserts, an update and a delete, run it unordered, and report the per-type counts from the result object.",
+      "title": "Five Hundred Operations, One Trip"
+    },
+    {
+      "concept": "Bulk write errors come back as a BulkWriteError carrying writeErrors with per-operation indexes, so partial success is inspectable.",
+      "hints": [
+        "With ordered: false, successful operations still apply — catch the error and read its writeErrors array.",
+        "Each writeError has an index into your operations array and a code (11000 = duplicate key).",
+        "Decide a policy: log-and-continue for duplicates, abort for anything else."
+      ],
+      "n": 80,
+      "slug": "node-bulk-write-errors",
+      "starter": "// TODO: bulkWrite with one deliberate duplicate-key insert among valid ops\n// TODO: catch, iterate writeErrors, map indexes back to operations",
+      "task": "Feed bulkWrite a batch containing one duplicate-key insert among valid operations, unordered. Catch the resulting error, map each writeError back to the operation that caused it, and print a small report: what applied, what failed, and why.",
+      "title": "Bulk Errors, Mapped Back"
+    },
+    {
+      "concept": "Multi-document transactions in the Node driver run inside session.withTransaction, requiring a replica set.",
+      "hints": [
+        "Start a session from the client; every operation in the transaction must receive { session }.",
+        "withTransaction retries the callback on transient errors — the callback must be safe to re-run.",
+        "Forgetting the session on one operation silently runs it outside the transaction."
+      ],
+      "n": 81,
+      "slug": "node-driver-transactions",
+      "starter": "const session = client.startSession();\n// TODO: session.withTransaction(async () => { move a bookmark + log it, both with { session } })\n// TODO: force a failure mid-way; verify neither write landed",
+      "task": "Moving a bookmark between folders must also write an audit entry — both or neither. Implement the pair inside withTransaction on your replica set, then deliberately throw between the two writes and prove the bookmark never moved.",
+      "title": "Both Writes or Neither"
+    },
+    {
+      "concept": "Node driver connection pooling: one MongoClient per app, maxPoolSize tuned, with connection lifecycle events for observability.",
+      "hints": [
+        "Creating a client per request is the classic pool-exhaustion bug — one client, reused, is the rule.",
+        "Monitor via client.on('connectionPoolCreated') style events or the driver's monitoring events with monitorCommands.",
+        "Always client.close() on shutdown; unclosed pools keep processes alive."
+      ],
+      "n": 82,
+      "slug": "node-connection-pooling",
+      "starter": "// TODO: one shared MongoClient with maxPoolSize 10\n// TODO: run 50 concurrent finds; log pool events\n// TODO: graceful close at the end",
+      "task": "Fifty concurrent bookmark queries should sail through one well-configured client. Set up a single shared MongoClient with an explicit pool size, fire the concurrent queries, log a couple of pool events to prove connections were reused, and close cleanly.",
+      "title": "One Client to Rule the Pool"
+    },
+    {
+      "concept": "Migration step one: read a JSON bookmarks file in Node, parse and normalise it (defaults, trimmed strings, Date objects) before any insert.",
+      "hints": [
+        "fs.readFile + JSON.parse, then a map() that shapes each raw entry into your target document.",
+        "Convert date strings to Date objects here — Mongo will not do it for you.",
+        "Count and log rejects (missing url) separately instead of letting them poison the batch."
+      ],
+      "n": 83,
+      "slug": "migrate-json-read-and-shape",
+      "starter": "const fs = require('fs');\nconst raw = JSON.parse(fs.readFileSync('bookmarks.json', 'utf8'));\n// TODO: map raw entries to clean docs { title, url, tags, createdAt: Date }\n// TODO: collect + count rejects with reasons",
+      "task": "The migration begins on disk: load an admindash-style bookmarks.json, transform each entry into a clean Mongo document (defaults for missing tags, real Date objects, trimmed titles), and quarantine malformed entries into a rejects list with reasons. No database writes yet — shaping only.",
+      "title": "Shape the JSON Before It Lands"
+    },
+    {
+      "concept": "Migration step two: insert the tree as flat documents with parentId references, resolving folder paths level by level.",
+      "hints": [
+        "Insert folders top-down so each parent's _id exists before its children reference it.",
+        "Keep a Map from folder path ('Work/Projects') to _id as you go.",
+        "Links reference their folder's _id the same way bookmarks reference folders in the relational model."
+      ],
+      "n": 84,
+      "slug": "migrate-json-tree-parent-refs",
+      "starter": "// clean docs from exercise 83, each with folderPath: 'Work/Projects'\n// TODO: create/find folder docs level by level, caching path -> _id\n// TODO: insert link docs with folderId; print the path cache",
+      "task": "Turn folder paths into a real tree: walk each bookmark's folder path segment by segment, creating folder documents with parentId links (caching path-to-id so shared folders are created once), then insert the bookmarks pointing at their leaf folder. Print how many folders were created versus reused.",
+      "title": "Folder Paths Become Parent Pointers"
+    },
+    {
+      "concept": "Alternative tree model: embed a folder's whole subtree as nested subdocuments in one root document — great reads, sharp limits.",
+      "hints": [
+        "Embedding wins when the tree is small and always read whole; the 16MB document limit is the hard ceiling.",
+        "Updating one deep link means rewriting the containing document — use arrayFilters or pull the path in code.",
+        "Model the same admindash tree both ways (83/84 references vs embedded here) to feel the trade."
+      ],
+      "n": 85,
+      "slug": "migrate-json-tree-embedded",
+      "starter": "// nested JSON export: folders contain children: []\n// TODO: insert it (lightly cleaned) as one document per root folder\n// TODO: fetch one root and count its nested links in code",
+      "task": "Try the opposite modelling choice: store each root folder as a single document with its subtree embedded as nested children arrays. Insert a nested JSON export this way, fetch a whole tree in one read, then list two operations that just became painful compared with the parentId model.",
+      "title": "The Whole Tree in One Document"
+    },
+    {
+      "concept": "Idempotent migration: updateOne with upsert keyed by a natural key (url) makes re-running the import a no-op.",
+      "hints": [
+        "filter { url: doc.url }, update { $set: {...}, $setOnInsert: { createdAt } }, upsert: true is the shape.",
+        "Bulk it with bulkWrite (exercise 79) so the re-run is one round trip.",
+        "Compare matchedCount vs upsertedCount between run one and run two."
+      ],
+      "n": 86,
+      "slug": "migrate-idempotent-upserts",
+      "starter": "// TODO: bulkWrite of updateOne upserts keyed by url for all clean docs\n// TODO: run the whole migration twice; capture counts both times",
+      "task": "Migrations get re-run — by accidents, by CI, by you at 2am. Rebuild the bookmark insert step as bulk upserts keyed by URL with $setOnInsert for creation fields, run the migration twice, and prove the second run inserted nothing and duplicated nothing.",
+      "title": "Run the Migration Twice"
+    },
+    {
+      "concept": "Migration verification in Mongo: counts, distinct checks and aggregation spot-audits against the source JSON.",
+      "hints": [
+        "countDocuments per collection versus the source file's counts is the first gate.",
+        "An aggregation grouping bookmarks by folderId, compared against per-folder source counts, catches misfiled rows.",
+        "Keep a 'source urls not in target' set difference — in code or with $lookup — that must be empty."
+      ],
+      "n": 87,
+      "slug": "migrate-verify-counts",
+      "starter": "// TODO: expected counts from bookmarks.json vs countDocuments()\n// TODO: aggregation: bookmarks per folder; compare with source\n// TODO: urls in source but missing in target (must be [])",
+      "task": "Audit the finished migration like you do not trust yourself (you should not): compare total and per-folder counts against the source JSON, list any source URLs missing from Mongo, and any duplicate URLs in Mongo. The migration is done only when every check prints clean.",
+      "title": "Audit the Migration"
+    },
+    {
+      "concept": "Mini-project: faceted bookmark explorer — $facet over a text search returning page, total and per-tag/per-folder counts.",
+      "hints": [
+        "Combine exercises 51, 72 and 73: $match with $text first, then $facet.",
+        "textScore sorting must happen inside the page facet.",
+        "One aggregation call powers the whole search UI — that is the design goal."
+      ],
+      "n": 88,
+      "slug": "project-faceted-explorer",
+      "starter": "// GET-style function searchBookmarks(q) -> { page, total, byTag, byFolder }\n// TODO: $match $text, $facet { page: [sort by score, limit], total, byTag, byFolder }",
+      "task": "Build the search backend for a bookmark explorer UI in a single aggregation: text-match the query, then facet into the result page (score-sorted), the total count, and per-tag and per-folder breakdowns for the filter sidebar. Test it with a query that matches across several folders and tags.",
+      "title": "Mini-Project: Faceted Explorer"
+    },
+    {
+      "concept": "Mini-project: tag analytics dashboard — aggregation computing per-tag totals, recent growth and co-occurrence.",
+      "hints": [
+        "Co-occurrence: unwind tags, then unwind again (or $lookup the same doc) and count pairs, excluding self-pairs.",
+        "Recent growth: $match createdAt within 30 days before grouping, compared against all-time counts.",
+        "End the pipeline in $merge (exercise 59) so the dashboard reads precomputed stats."
+      ],
+      "n": 89,
+      "slug": "project-tag-analytics",
+      "starter": "// TODO: pipeline 1: per-tag totals + avg visits\n// TODO: pipeline 2: tag pairs that co-occur on the same bookmark\n// TODO: $merge results into tag_stats",
+      "task": "Build the analytics behind a tag dashboard: per-tag bookmark counts and average visits, tags added in the last 30 days versus all-time, and the top tag pairs that appear together on the same bookmark. Persist the headline stats with $merge for the dashboard to read.",
+      "title": "Mini-Project: Tag Analytics"
+    },
+    {
+      "concept": "Mini-project: live bookmark feed — a change stream pushing new/changed bookmarks to a simple in-memory view with resume support.",
+      "hints": [
+        "Glue exercises 60–62 together: filtered watch, updateLookup, persisted resume tokens.",
+        "Keep the in-memory view keyed by document _id; deletes remove keys.",
+        "Handle the stream 'error' event by reopening with the last saved token."
+      ],
+      "n": 90,
+      "slug": "project-live-feed",
+      "starter": "// TODO: maintain Map<id, doc> from a change stream on bookmarks\n// TODO: persist resume token per event; reopen-on-error logic\n// TODO: print the live count after each event",
+      "task": "Assemble the live feed: a Node script that maintains an always-current in-memory map of bookmarks from a change stream — inserts add, updates refresh via updateLookup, deletes remove — survives a restart using its saved resume token, and prints the live bookmark count after every event.",
+      "title": "Mini-Project: The Live Feed"
+    },
+    {
+      "concept": "Mini-project: expiring share links service — TTL index plus token lookup, built on exercises 70–71.",
+      "hints": [
+        "Generate tokens with crypto.randomBytes and store only the token → url mapping with an expiry Date.",
+        "A lookup that finds nothing cannot distinguish 'expired' from 'never existed' — decide if that is acceptable and say why.",
+        "Test with a 5-second expiry and patience for the TTL thread's ~60s cadence."
+      ],
+      "n": 91,
+      "slug": "project-expiring-share-links",
+      "starter": "// TODO: createShare(url, ttlSeconds) -> token; resolveShare(token) -> url | null\n// TODO: TTL index does the cleanup; no delete code in resolve",
+      "task": "Build a tiny share-link service on Mongo: creating a share stores a random token with an expiry, resolving a token returns the URL, and expired links clean themselves up via TTL — no cron job, no manual deletes. Demonstrate a link living, resolving, and being gone after expiry.",
+      "title": "Mini-Project: Share Links That Expire"
+    },
+    {
+      "concept": "Mini-project: tree explorer API — functions for subtree, breadcrumb and subtree counts via $graphLookup.",
+      "hints": [
+        "Exercises 52–54 are the three pipelines; wrap each in a function taking a folder id.",
+        "Subtree link counts: $graphLookup folders, then $lookup or a second pass counting bookmarks per folder in the set.",
+        "Return plain JSON shapes a frontend could render directly (nested or flat-with-depth — pick and justify)."
+      ],
+      "n": 92,
+      "slug": "project-tree-explorer",
+      "starter": "// TODO: async function subtree(id), breadcrumb(id), subtreeLinkCount(id)\n// TODO: exercise each against a 3-level seeded tree",
+      "task": "Package the tree queries as a small API: subtree(id) returns a folder's descendants with depths, breadcrumb(id) returns the root-first path string, and subtreeLinkCount(id) counts bookmarks in the whole subtree. Seed a three-level tree and demonstrate all three functions against it.",
+      "title": "Mini-Project: Tree Explorer API"
+    },
+    {
+      "concept": "Mini-project: validated import — a $jsonSchema-guarded collection as the migration target, with rejects routed to a dead-letter collection.",
+      "hints": [
+        "Exercises 68 and 83 combine: validate in the database, quarantine in code by catching write errors per document.",
+        "insertMany with ordered: false surfaces per-document failures without stopping the batch.",
+        "Report accepted versus rejected counts with the failing rule for each reject."
+      ],
+      "n": 93,
+      "slug": "project-validated-import",
+      "starter": "// TODO: bookmarks collection with the exercise-68 validator\n// TODO: import shaped docs (83) unordered; catch failures into dead_letter with reasons",
+      "task": "Harden the JSON migration: import into a schema-validated bookmarks collection, catching each rejected document into a dead-letter collection with the reason it failed, and finish with a report — accepted count, rejected count, and the top rejection reasons. Dirty source data must never stop the import or sneak through.",
+      "title": "Mini-Project: The Validated Import"
+    },
+    {
+      "concept": "Performance lab: find a slow bookmark query with explain, fix it with the right index, prove the improvement in numbers.",
+      "hints": [
+        "Generate realistic volume first (10k+ docs via a loop or bulkWrite) — small data hides every sin.",
+        "Work the loop: explain → hypothesis → one index → explain again, recording docsExamined each time.",
+        "Try a compound index matching filter + sort instead of two single indexes."
+      ],
+      "n": 94,
+      "slug": "project-performance-lab",
+      "starter": "// TODO: seed 20k bookmarks; baseline explain for folder+status sorted by createdAt\n// TODO: add ONE compound index; explain again; tabulate both runs",
+      "task": "Run a proper performance investigation on a slow compound query (folder + status, newest first): capture baseline executionStats on 20,000 documents, design one compound index to fix it, and present the before/after examined-counts as the lab report.",
+      "title": "Performance Lab: Prove the Index"
+    },
+    {
+      "concept": "Data modelling capstone: document the reference-vs-embed decision for the bookmark tree with evidence from both builds.",
+      "hints": [
+        "Revisit your exercise 84 (references) and 85 (embedded) builds — measure tree-read and single-link-update effort in each.",
+        "The honest answer is workload-shaped: read-whole-tree often vs deep-link edits often.",
+        "Include the 16MB limit and $graphLookup availability in the decision table."
+      ],
+      "n": 95,
+      "slug": "project-modelling-decision",
+      "starter": "// TODO: a decision doc (comments or markdown): workload, read pattern, write pattern\n// TODO: one benchmark-ish observation per model from your earlier builds",
+      "task": "Write the modelling decision record for the bookmark tree: references (parentId) versus embedded subtrees, judged against the app's real workload — whole-tree reads, single-link edits, moves, search. Back each claim with something you actually observed in exercises 84, 85 and 92, and end with a recommendation.",
+      "title": "References Versus Embedding: The Decision"
+    },
+    {
+      "concept": "Backup concepts: mongodump archives a database (BSON + metadata); mongorestore replays it, indexes and validators included or not, your flags decide.",
+      "hints": [
+        "mongodump --db appdb --out backup/ writes per-collection .bson files; --archive compresses to one file.",
+        "mongorestore --drop is the clean-slate restore; without it, restores merge into existing data.",
+        "A backup is only proven by restoring it somewhere scratch and counting documents."
+      ],
+      "n": 96,
+      "slug": "backup-mongodump-restore",
+      "starter": "// shell drill:\n// TODO: mongodump your bookmark database to a dated folder\n// TODO: mongorestore --drop into a scratch database; compare counts",
+      "task": "Perform the backup drill for your Mongo bookmark database: dump it with mongodump, restore it into a scratch database with --drop, and verify collection counts and one text search match the original. Write the commands down as a runbook in comments.",
+      "title": "Dump, Restore, Verify"
+    },
+    {
+      "concept": "Capstone data build: seed a realistic admindash-shaped dataset — users, folders tree, bookmarks, tags — with relationships intact.",
+      "hints": [
+        "Seed folders first (need their ids), then bookmarks referencing them — the migration code from 84 is reusable.",
+        "Deterministic seed data (fixed titles/urls) beats random for a study dataset — you can reason about expected results.",
+        "Add the indexes the earlier exercises designed: text, folder, TTL where relevant."
+      ],
+      "n": 97,
+      "slug": "capstone-seed-dataset",
+      "starter": "// seed.js\n// TODO: drop + recreate collections; insert users, folder tree, 30+ bookmarks\n// TODO: create the indexes from exercises 72/74; print a summary",
+      "task": "Create the capstone dataset: a seed script that builds a realistic admindash-in-Mongo dataset — a few users, a three-level folder tree, thirty-plus bookmarks with tags and visit counts — and creates the indexes your earlier work designed. The seed must be re-runnable and print a summary of what it built.",
+      "title": "Capstone: Seed the Whole App"
+    },
+    {
+      "concept": "Capstone queries: answer the app's five real questions (tree listing, breadcrumb, tag cloud, search, per-folder top 3) in one script.",
+      "hints": [
+        "Every answer already exists in this track: 52, 53, 56, 72/73 and 55 respectively — assemble, do not reinvent.",
+        "Run all five against the capstone seed and eyeball each result against the known data.",
+        "This script is the acceptance test for the whole Mongo track."
+      ],
+      "n": 98,
+      "slug": "capstone-five-questions",
+      "starter": "// answers.js — run against the exercise-97 dataset\n// TODO: 1 tree listing  2 breadcrumb  3 tag cloud  4 text search  5 top-3 per folder",
+      "task": "The acceptance suite: one script that answers the bookmark app's five real questions against the capstone dataset — full tree listing with depths, a breadcrumb, the tag cloud, a ranked text search, and each folder's three newest bookmarks. Every result must match what the seed data says it should be.",
+      "title": "Capstone: The Five Questions"
+    },
+    {
+      "concept": "Capstone migration rehearsal: full JSON-to-Mongo import of a nested admindash export with validation, upserts and audit — the production run, practised.",
+      "hints": [
+        "Compose 83 (shape), 84 (tree), 86 (idempotent upserts), 87 (audit) and 93 (dead letters) into one script with stages logged.",
+        "Run it against a copy of the target database first; the rehearsal is the deliverable.",
+        "Stage logging with counts per stage makes the 2am real run debuggable."
+      ],
+      "n": 99,
+      "slug": "capstone-migration-rehearsal",
+      "starter": "// migrate.js — stages: shape -> folders -> upsert bookmarks -> audit\n// TODO: run against the scratch database; run AGAIN (idempotency check)\n// TODO: print the audit report",
+      "task": "Rehearse the full production migration end-to-end: nested JSON export in, validated idempotent upserts into the tree model, dead-letter quarantine for the rejects, and a final audit report — run twice against a scratch database to prove the second run is a no-op. This script is the one you would trust at 2am.",
+      "title": "Capstone: Migration Rehearsal"
+    },
+    {
+      "concept": "Capstone: the complete Mongo bookmark store — CRUD, tree, search, live feed and expiry in one small Node program.",
+      "hints": [
+        "You have built every piece: CRUD basics (earlier track), tree (92), search (88), feed (90), TTL shares (91).",
+        "Keep it one file with small functions per feature; a menu or simple argv switch drives it.",
+        "If a feature fights back, its original exercise in this track is the reference — revisit, do not improvise."
+      ],
+      "n": 100,
+      "slug": "capstone-mongo-bookmark-store",
+      "starter": "// store.js — features: add/list/tree/search/share/feed\n// TODO: wire the five mini-project functions behind argv commands\n// TODO: demo script in comments: the exact commands to run",
+      "task": "Graduation build: assemble the complete MongoDB bookmark store as one Node program — add and list bookmarks, explore the folder tree, run faceted text search, create expiring share links, and tail the live change feed — reusing your mini-project functions rather than rewriting them. Finish with a comment block demoing each command against the capstone dataset.",
+      "title": "Capstone: The Complete Bookmark Store"
+    }
+  ],
+  "path": "future/mongodb"
+}
+
+

@@ -1,3 +1,5 @@
+
+
 // Hidden-app redirect as a logged-in admin (admin project) —
 // v0.0.29 §3 (W1). Turning ALL of an app's visibility boxes off
 // hides it even for admins: the server answers 303 to
@@ -47,3 +49,7 @@ test("editor, RemoteShell all-off → 303 reason=disabled (not login)", async ({
   await page.goto("/");
   await expect(page.locator(".user-menu")).toBeVisible();
 });
+
+
+
+

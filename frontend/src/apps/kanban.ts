@@ -1,3 +1,6 @@
+
+
+import { t } from "../i18n";
 // Kanban board island (SPEC §8). Self-contained: no imports, no
 // exports, no new dependencies. Bundled as its own entry (`kanban` in
 // frontend/build.mjs, wired by the coordinator) and loaded only on
@@ -120,7 +123,7 @@ document.addEventListener("DOMContentLoaded", () => {
 // `window.EUConfirm` is the shell's confirm modal (app.ts). It is
 // declared on the global object by the shell bundle, so read it
 // through a cast instead of augmenting the global type here.
-type EUConfirmFn = (title: string, message: string) => Promise<boolean>;
+type EUConfirmFn = (title: string, message: string, okLabel?: string) => Promise<boolean>;
 function euConfirm(): EUConfirmFn | undefined {
   const w = window as unknown as { EUConfirm?: EUConfirmFn };
   return typeof w.EUConfirm === "function" ? w.EUConfirm : undefined;
@@ -132,6 +135,11 @@ function initKanban(): void {
   // Non-null by type from here on, so the nested helpers below
   // (closures) can use `board` without null checks.
   const board: HTMLElement = boardEl;
+  // v0.0.37: the board currently on screen (server-rendered
+  // data-board-id on .kanban-board). Card/column deletes, moves
+  // and clones pass it so they act on THIS board, not the first.
+  const currentBoardId = (): string =>
+    board.querySelector<HTMLElement>(".kanban-board")?.dataset.boardId ?? "";
 
   // -- search filter (v0.0.34 §3a) --------------------------------
   // A filter box ABOVE the board (a sibling of #kanban-board,
@@ -154,8 +162,8 @@ function initKanban(): void {
   const kbSearch = document.createElement("input");
   kbSearch.id = "kb-search";
   kbSearch.type = "search";
-  kbSearch.placeholder = "Search cards… (title, contents, tags)";
-  kbSearch.setAttribute("aria-label", "Search cards by title, contents or tags");
+  kbSearch.placeholder = t("kanban.search_placeholder");
+  kbSearch.setAttribute("aria-label", t("kanban.search_label"));
   kbSearch.autocomplete = "off";
   const kbCount = document.createElement("span");
   kbCount.id = "kb-search-count";
@@ -184,10 +192,10 @@ function initKanban(): void {
     }
     kbCount.textContent =
       words.length === 0
-        ? `${cards.length} card${cards.length === 1 ? "" : "s"}`
+        ? t(cards.length === 1 ? "kanban.cards_count_one" : "kanban.cards_count_many", { count: String(cards.length) })
         : shown === 0
-          ? `No cards match “${q}”`
-          : `${shown} of ${cards.length} card${cards.length === 1 ? "" : "s"}`;
+          ? t("kanban.cards_no_match", { q })
+          : t(cards.length === 1 ? "kanban.cards_shown_one" : "kanban.cards_shown_many", { shown: String(shown), total: String(cards.length) });
   }
   kbSearch.addEventListener("input", () => {
     // v0.0.36 §9 — the filter text sticks per browser (same key
@@ -361,8 +369,11 @@ function initKanban(): void {
   }
 
   /** POST JSON, expect the board fragment back, swap it in. Returns
-   * false on any failure (the old board stays put). */
-  async function postBoardJson(url: string, body: unknown, snap: BoardSnapshot): Promise<boolean> {
+   * false on any failure (the old board stays put).
+   * v0.0.40: `undoLabel` — drag moves are stashed server-side now;
+   * when given, the response's undo headers become the Undo toast
+   * (this helper used to discard the headers entirely). */
+  async function postBoardJson(url: string, body: unknown, snap: BoardSnapshot, undoLabel?: string): Promise<boolean> {
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -370,13 +381,14 @@ function initKanban(): void {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        ad4Toast()?.("That didn't work — are you still logged in?", "error");
+        ad4Toast()?.(t("ui.that_didnt_work"), "error");
         return false;
       }
+      if (undoLabel) ad4Undo()?.fromResponse(res, undoLabel);
       applyBoardHtml(await res.text(), snap, false);
       return true;
     } catch {
-      ad4Toast()?.("That didn't work — are you still logged in?", "error");
+      ad4Toast()?.(t("ui.that_didnt_work"), "error");
       return false;
     }
   }
@@ -649,10 +661,12 @@ function initKanban(): void {
       const before = slot ? (slot.after ? nextCardId(slot.card) : (slot.card.dataset.cardId ?? null)) : null;
       const id = draggedCardId;
       const snap = snapshotBoard();
+      const cardTitle =
+        draggedCardEl?.querySelector(".kanban-card-title")?.textContent?.trim() ?? t("kanban.card");
       dragKind = null;
       draggedCardId = null;
       kanbanDragStartY = null;
-      void postBoardJson(`/kanban/cards/${encodeURIComponent(id)}/move`, { column_id: columnId, before }, snap);
+      void postBoardJson(`/kanban/cards/${encodeURIComponent(id)}/move`, { column_id: columnId, before, board: currentBoardId() }, snap, cardTitle);
     } else if (dragKind === "column" && draggedColumnId) {
       const col = columnAt(ev.clientX);
       if (!col || col.dataset.columnId === draggedColumnId) return;
@@ -664,10 +678,13 @@ function initKanban(): void {
       const before = columnBefore(col, after);
       const id = draggedColumnId;
       const snap = snapshotBoard();
+      const colTitle =
+        board.querySelector(`.kanban-column[data-column-id="${CSS.escape(id)}"] .kanban-column-head h2`)
+          ?.textContent?.trim().replace(/\s*\(\d+\)\s*$/, "") ?? t("kanban.column");
       dragKind = null;
       draggedColumnId = null;
       kanbanDragStartY = null;
-      void postBoardJson(`/kanban/columns/${encodeURIComponent(id)}/move`, { before }, snap);
+      void postBoardJson(`/kanban/columns/${encodeURIComponent(id)}/move`, { before, board: currentBoardId() }, snap, colTitle);
     }
   });
 
@@ -695,15 +712,15 @@ function initKanban(): void {
     const isCard = btn.hasAttribute("data-kanban-delete-card");
     const id = isCard ? (btn.dataset.kanbanDeleteCard ?? "") : (btn.dataset.kanbanDeleteColumn ?? "");
     if (!id) return;
-    const title = btn.dataset.confirmTitle || "Delete?";
-    const message = btn.dataset.confirmMessage || "Are you sure?";
+    const title = btn.dataset.confirmTitle || t("kanban.delete_confirm");
+    const message = btn.dataset.confirmMessage || t("kanban.are_you_sure");
     void (async () => {
       // NOTE: the local is deliberately NOT named after the native
       // confirm call — the v3.1 verification greps for that call by
       // name, and a same-named local being called would trip it.
       const askConfirm = euConfirm();
       if (!askConfirm) {
-        ad4Toast()?.("The confirm dialog is not available yet — please try again in a moment.", "error");
+        ad4Toast()?.(t("ui.confirm_unavailable"), "error");
         return;
       }
       let ok = false;
@@ -716,11 +733,11 @@ function initKanban(): void {
       const snap = snapshotBoard();
       try {
         const url = isCard
-          ? `/kanban/cards/${encodeURIComponent(id)}`
-          : `/kanban/columns/${encodeURIComponent(id)}`;
+          ? `/kanban/cards/${encodeURIComponent(id)}?board=${encodeURIComponent(currentBoardId())}`
+          : `/kanban/columns/${encodeURIComponent(id)}?board=${encodeURIComponent(currentBoardId())}`;
         const res = await fetch(url, { method: "DELETE" });
         if (!res.ok) {
-          ad4Toast()?.("Could not delete — are you still logged in?", "error");
+          ad4Toast()?.(t("kanban.delete_failed"), "error");
           return;
         }
         // v0.0.30 §undo-delete: the server stashed the card (or
@@ -736,11 +753,11 @@ function initKanban(): void {
           ?? (isCard
             ? btn.closest(".kanban-card")?.querySelector(".kanban-card-title")?.textContent?.trim()
             : btn.closest(".kanban-column")?.querySelector(".kanban-column-head h2")?.textContent?.trim().replace(/\s*\(\d+\)\s*$/, ""))
-          ?? (isCard ? "Card" : "Column");
+          ?? (isCard ? t("kanban.card") : t("kanban.column"));
         ad4Undo()?.fromResponse(res, label);
         applyBoardHtml(await res.text(), snap, false);
       } catch {
-        ad4Toast()?.("Could not delete — are you still logged in?", "error");
+        ad4Toast()?.(t("kanban.delete_failed"), "error");
       }
     })();
   });
@@ -764,14 +781,167 @@ function initKanban(): void {
           body: params,
         });
         if (!res.ok) {
-          ad4Toast()?.((await res.text()) || "Could not add the column — are you still logged in?", "error");
+          ad4Toast()?.((await res.text()) || t("kanban.add_column_failed"), "error");
           return;
         }
+        // v0.0.40: the add-column POST is stashed server-side —
+        // surface its Undo toast (this handler never read the
+        // headers before, so column adds had no Undo either).
+        ad4Undo()?.fromResponse(res, params.get("title") ?? t("kanban.column"));
         applyBoardHtml(await res.text(), snap, true);
       } catch {
-        ad4Toast()?.("Could not add the column — are you still logged in?", "error");
+        ad4Toast()?.(t("kanban.add_column_failed"), "error");
       }
     })();
+  });
+
+  // -- boards (v0.0.37: multiple boards) ---------------------------
+  // The subnav lives OUTSIDE #kanban-board, and the rename form
+  // lives in #modal, so these are delegated on document. Board
+  // create/clone/delete answer with the undo token (the server
+  // stashed the board); the toast is recorded in sessionStorage
+  // by Ad4Undo, so it survives the navigation to the new board.
+  const goBoard = (html: string) => {
+    const m = html.match(/data-board-id="([^"]+)"/);
+    location.assign(m ? `/kanban?board=${encodeURIComponent(m[1])}` : "/kanban");
+  };
+  document.addEventListener("submit", (e) => {
+    const form = e.target as HTMLFormElement;
+    if (form.matches("form[data-kanban-new-board]")) {
+      e.preventDefault();
+      // v0.0.38: urlencoded, NOT FormData — the board handlers are
+      // Axum `Form` extractors, which accept only
+      // application/x-www-form-urlencoded; a FormData body is
+      // multipart and the POST died with 415 (the same bug class
+      // Manage hit in v0.0.11). Convert like the add-column form.
+      const fd = new FormData(form);
+      const params = new URLSearchParams();
+      fd.forEach((value, key) => {
+        if (typeof value === "string") params.append(key, value);
+      });
+      void (async () => {
+        try {
+          const res = await fetch("/kanban/boards", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: params,
+          });
+          if (!res.ok) {
+            ad4Toast()?.((await res.text()) || t("kanban.create_board_failed"), "error");
+            return;
+          }
+          ad4Undo()?.fromResponse(res, String(fd.get("title") ?? t("kanban.board")));
+          goBoard(await res.text());
+        } catch {
+          ad4Toast()?.(t("kanban.create_board_failed_conn"), "error");
+        }
+      })();
+    }
+    if (form.matches("form[data-kanban-board-form]")) {
+      e.preventDefault();
+      // v0.0.38: urlencoded, NOT FormData (415 — see the new-board
+      // handler above).
+      const fd = new FormData(form);
+      const params = new URLSearchParams();
+      fd.forEach((value, key) => {
+        if (typeof value === "string") params.append(key, value);
+      });
+      void (async () => {
+        try {
+          const res = await fetch(form.action, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: params,
+          });
+          if (!res.ok) {
+            ad4Toast()?.((await res.text()) || t("kanban.rename_board_failed"), "error");
+            return;
+          }
+          // v0.0.40: the rename has been stashed server-side
+          // since v0.0.39 but this handler never read the
+          // headers — surface the Undo toast (it is recorded in
+          // sessionStorage, so it survives the goBoard
+          // navigation below).
+          ad4Undo()?.fromResponse(res, String(fd.get("title") ?? t("kanban.board")));
+          const html = await res.text();
+          goBoard(html);
+        } catch {
+          ad4Toast()?.(t("kanban.rename_board_failed_conn"), "error");
+        }
+      })();
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement | null;
+    const cloneBtn = target?.closest("[data-kanban-clone-board]") as HTMLElement | null;
+    const delBtn = target?.closest("[data-kanban-delete-board]") as HTMLElement | null;
+    if (cloneBtn) {
+      const id = cloneBtn.dataset.kanbanCloneBoard ?? "";
+      void (async () => {
+        // v0.0.38: cloning a whole board is a big, structural
+        // action — ask first, like widget/board clone elsewhere.
+        const askConfirm = euConfirm();
+        if (!askConfirm) {
+          ad4Toast()?.(t("ui.confirm_unavailable"), "error");
+          return;
+        }
+        const boardTitle =
+          document.querySelector("[data-kanban-subnav] .btn.active")?.textContent?.trim() || t("kanban.this_board");
+        let ok = false;
+        try {
+          ok = await askConfirm(
+            t("kanban.clone_board_confirm"),
+            t("kanban.clone_board_msg", { title: boardTitle }),
+            t("kanban.clone_board_ok"),
+          );
+        } catch {
+          return;
+        }
+        if (!ok) return;
+        try {
+          const res = await fetch(`/kanban/boards/${encodeURIComponent(id)}/clone`, { method: "POST" });
+          if (!res.ok) {
+            ad4Toast()?.(t("kanban.clone_board_failed"), "error");
+            return;
+          }
+          ad4Undo()?.fromResponse(res, t("kanban.board_copy"));
+          goBoard(await res.text());
+        } catch {
+          ad4Toast()?.(t("kanban.clone_board_failed_conn"), "error");
+        }
+      })();
+      return;
+    }
+    if (delBtn) {
+      const id = delBtn.dataset.kanbanDeleteBoard ?? "";
+      const title = delBtn.dataset.confirmTitle || t("kanban.delete_board_confirm");
+      const message = delBtn.dataset.confirmMessage || t("kanban.are_you_sure");
+      void (async () => {
+        const askConfirm = euConfirm();
+        if (!askConfirm) {
+          ad4Toast()?.(t("ui.confirm_unavailable"), "error");
+          return;
+        }
+        let ok = false;
+        try {
+          ok = await askConfirm(title, message);
+        } catch {
+          return;
+        }
+        if (!ok) return;
+        try {
+          const res = await fetch(`/kanban/boards/${encodeURIComponent(id)}`, { method: "DELETE" });
+          if (!res.ok) {
+            ad4Toast()?.((await res.text()) || t("kanban.delete_board_failed"), "error");
+            return;
+          }
+          ad4Undo()?.fromResponse(res, t("kanban.board"));
+          location.assign("/kanban");
+        } catch {
+          ad4Toast()?.(t("kanban.delete_board_failed_conn"), "error");
+        }
+      })();
+    }
   });
 
   // -- Tiptap Contents editor in the card modal (v0.0.30) -------
@@ -925,7 +1095,7 @@ function initKanban(): void {
     }
     const addColumnForm = board.querySelector<HTMLFormElement>("form[data-kanban-add-column]");
     if (!addColumnForm) {
-      ad4Toast()?.("Log in to add a card.", "error");
+      ad4Toast()?.(t("kanban.login_to_add"), "error");
       return;
     }
     const snap = snapshotBoard();
@@ -933,17 +1103,20 @@ function initKanban(): void {
       const res = await fetch("/kanban/columns", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ title: "To do" }),
+        body: new URLSearchParams({ title: "To do", board_id: currentBoardId() }),
       });
       if (!res.ok) {
-        ad4Toast()?.("Could not create the first column — are you still logged in?", "error");
+        ad4Toast()?.(t("kanban.first_column_failed"), "error");
         return;
       }
+      // v0.0.40: the auto-created first column is a create like
+      // any other — offer its Undo toast alongside the guidance.
+      ad4Undo()?.fromResponse(res, "To do");
       applyBoardHtml(await res.text(), snap, false);
-      ad4Toast()?.("Created your first column “To do” — now add your first card.", "success");
+      ad4Toast()?.(t("kanban.first_column_created"), "success");
       board.querySelector<HTMLElement>(".kanban-column .kanban-add")?.click();
     } catch {
-      ad4Toast()?.("Could not create the first column — are you still logged in?", "error");
+      ad4Toast()?.(t("kanban.first_column_failed"), "error");
     }
   }
 
@@ -1051,7 +1224,7 @@ function initKanban(): void {
           // v0.0.15: the 50 MB upload cap, enforced before a byte
           // is sent (the server refuses larger bodies anyway).
           if (file.size > 50 * 1024 * 1024) {
-            showError(`“${file.name}” is over the 50 MB attachment limit — it was not uploaded.`);
+            showError(t("kanban.file_too_big", { name: file.name }));
             continue;
           }
           const att = await uploadFile(file);
@@ -1073,15 +1246,22 @@ function initKanban(): void {
         body: params,
       });
       if (!res.ok) {
-        showError((await res.text()) || "Could not save the card.");
+        showError((await res.text()) || t("kanban.save_card_failed"));
         return;
       }
+      // v0.0.40: surface the UNDO toast from the response
+      // headers (the server stashes card creates AND edits
+      // since v0.0.39/0.0.40). This handler used to show only a
+      // plain "Card saved" toast and never read the headers —
+      // Figa's "added a card, saved, no Undo" bug. The plain
+      // toast remains only as the no-token fallback.
+      const undoToken = ad4Undo()?.fromResponse(res, String(fd.get("title") ?? t("kanban.card")));
       applyBoardHtml(await res.text(), snap, true);
       const dlg = document.getElementById("modal") as HTMLDialogElement | null;
       if (dlg && dlg.open) dlg.close();
-      ad4Toast()?.("Card saved", "success");
+      if (!undoToken) ad4Toast()?.(t("kanban.card_saved"), "success");
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save the card.");
+      showError(err instanceof Error ? err.message : t("kanban.save_card_failed"));
     } finally {
       setBusy(false);
     }
@@ -1125,15 +1305,18 @@ function initKanban(): void {
         body: params,
       });
       if (!res.ok) {
-        showError((await res.text()) || "Could not save the column.");
+        showError((await res.text()) || t("kanban.save_column_failed"));
         return;
       }
+      // v0.0.40: undo toast from the headers, like the card form
+      // (column creates + edits/colour changes are stashed).
+      const undoToken = ad4Undo()?.fromResponse(res, String(fd.get("title") ?? t("kanban.column")));
       applyBoardHtml(await res.text(), snap, true);
       const dlg = document.getElementById("modal") as HTMLDialogElement | null;
       if (dlg && dlg.open) dlg.close();
-      ad4Toast()?.("Column saved", "success");
+      if (!undoToken) ad4Toast()?.(t("kanban.column_saved"), "success");
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save the column.");
+      showError(err instanceof Error ? err.message : t("kanban.save_column_failed"));
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }
@@ -1150,17 +1333,19 @@ function initKanban(): void {
     const snap = snapshotBoard();
     void (async () => {
       try {
-        const res = await fetch(`/kanban/columns/${encodeURIComponent(id)}/clone`, { method: "POST" });
+        const res = await fetch(`/kanban/columns/${encodeURIComponent(id)}/clone?board=${encodeURIComponent(currentBoardId())}`, { method: "POST" });
         if (!res.ok) {
-          ad4Toast()?.("Could not clone the column.", "error");
+          ad4Toast()?.(t("kanban.clone_column_failed"), "error");
           return;
         }
+        // v0.0.40: the clone is stashed server-side — Undo toast.
+        const undoToken = ad4Undo()?.fromResponse(res, t("kanban.column_copy"));
         applyBoardHtml(await res.text(), snap, true);
         const dlg = document.getElementById("modal") as HTMLDialogElement | null;
         if (dlg && dlg.open) dlg.close();
-        ad4Toast()?.("Column cloned", "success");
+        if (!undoToken) ad4Toast()?.(t("kanban.column_cloned"), "success");
       } catch {
-        ad4Toast()?.("Could not clone the column.", "error");
+        ad4Toast()?.(t("kanban.clone_column_failed"), "error");
       }
     })();
   });
@@ -1178,15 +1363,15 @@ function initKanban(): void {
     try {
       res = await fetch("/api/uploads", { method: "POST", body: fd });
     } catch {
-      throw new Error(`Could not upload “${file.name}” — are you still logged in?`);
+      throw new Error(t("kanban.upload_failed_login", { name: file.name }));
     }
     if (!res.ok) {
       const detail = (await res.text()).trim();
-      throw new Error(detail || `Could not upload “${file.name}”.`);
+      throw new Error(detail || t("kanban.upload_failed", { name: file.name }));
     }
     const data = (await res.json().catch(() => null)) as UploadedFile | null;
     if (!data || typeof data.url !== "string") {
-      throw new Error(`Could not upload “${file.name}”.`);
+      throw new Error(t("kanban.upload_failed", { name: file.name }));
     }
     return { url: data.url, name: data.name || file.name, kind: data.kind || "file" };
   }
@@ -1212,7 +1397,7 @@ function initKanban(): void {
     remove.type = "button";
     remove.className = "icon-btn";
     remove.setAttribute("data-remove-attachment", "");
-    remove.title = "Remove this attachment";
+    remove.title = t("kanban.remove_attachment");
     remove.textContent = "✕";
     row.append(hidden, label, kindEl, remove);
     return row;
@@ -1244,6 +1429,10 @@ function columnBefore(col: HTMLElement, after: boolean): string | null {
   }
   return nextCol ? (nextCol.dataset.columnId ?? null) : null;
 }
+
+
+
+
 
 
 

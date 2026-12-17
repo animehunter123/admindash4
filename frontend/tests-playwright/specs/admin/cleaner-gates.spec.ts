@@ -1,3 +1,5 @@
+
+
 // Cleaner gates as a logged-in admin (admin project) — v0.0.29 §1/§3.
 //
 // Same gate order as the public spec, but a logged-in viewer gets
@@ -82,3 +84,7 @@ test("admin visiting with master off lands home with a disabled toast", async ({
   // Logged-in viewers get NO login modal for a disabled app.
   await expect(page.locator("#login-modal")).toHaveJSProperty("open", false);
 });
+
+
+
+

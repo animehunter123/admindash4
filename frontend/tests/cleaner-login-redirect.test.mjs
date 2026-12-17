@@ -1,3 +1,5 @@
+
+
 // Cleaner login redirect + unknown-route fallback (v0.0.36 §10) —
 // in real headless Chromium + node fetch, against the real server:
 //   Run 1 (fresh seed, master OFF):
@@ -211,3 +213,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

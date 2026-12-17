@@ -1,3 +1,5 @@
+
+
 //! DNS/DHCP Cleaner (v0.0.28) — the full web version of the
 //! PowerShell cleanup script (`workspace/user/files/
 //! DNS-And-DHCP-Cleanup.ps1`, 11 menu steps), built as a page in
@@ -50,7 +52,7 @@
 //!   page denial names which gate blocked (via the redirect's
 //!   `why` — see `page_gate`); the API 404 names it in the body.
 //! * EXECUTION goes through the existing RemoteShell WinRM path
-//!   (`run_winrm` / `run_winrm_many`, HTTP 5985 + NTLM) — each
+//!   (`run_winrm_with_timeout` / `run_winrm_many_with_timeout`, HTTP 5985 + NTLM) — each
 //!   step generates the PowerShell it needs from the config and
 //!   parses structured JSON back (ConvertTo-Json, not
 //!   screen-scraping). The per-call WinRM timeout is NOT one
@@ -176,21 +178,56 @@ pub const STEP_DEFS: &[(u8, &str, &str, &str)] = &[
     (11, "Repair information (DHCP re-import / DNS ADSI-Edit)", "info", "Information only: DHCP scope re-import and DNS ADSI-Edit PTR repair notes, including the snapshot warning. Never a button."),
 ];
 
-pub fn step_name(step: u8) -> &'static str {
+pub fn step_name(step: u8) -> String {
     match step {
-        0 => "Run all (read-only steps)",
-        1 => "Ping every DNS A record",
-        2 => "Scan the site network",
-        3 => "Create stub DHCP reservations",
-        4 => "List stale DHCP reservations",
-        5 => "List active DHCP leases with no reservation",
-        6 => "List inactive DHCP reservations",
-        7 => "List duplicate forward A records",
-        8 => "List duplicate PTR records",
-        9 => "Check every A record's PTR record(s)",
-        10 => "List PTR records with no associated A record",
-        11 => "Repair information",
-        _ => "Unknown step",
+        0 => crate::i18n::t("dnsdhcp.runname_0"),
+        1 => crate::i18n::t("dnsdhcp.runname_1"),
+        2 => crate::i18n::t("dnsdhcp.runname_2"),
+        3 => crate::i18n::t("dnsdhcp.runname_3"),
+        4 => crate::i18n::t("dnsdhcp.runname_4"),
+        5 => crate::i18n::t("dnsdhcp.runname_5"),
+        6 => crate::i18n::t("dnsdhcp.runname_6"),
+        7 => crate::i18n::t("dnsdhcp.runname_7"),
+        8 => crate::i18n::t("dnsdhcp.runname_8"),
+        9 => crate::i18n::t("dnsdhcp.runname_9"),
+        10 => crate::i18n::t("dnsdhcp.runname_10"),
+        11 => crate::i18n::t("dnsdhcp.runname_11"),
+        _ => crate::i18n::t("dnsdhcp.runname_unknown"),
+    }
+}
+
+/// The STEP_DEFS title for a step number, in the request's
+/// language (STEP_DEFS itself stays English — tests pin it).
+fn step_def_name(step: u8) -> String {
+    match step {
+        1 => crate::i18n::t("dnsdhcp.step1_title"),
+        2 => crate::i18n::t("dnsdhcp.step2_title"),
+        3 => crate::i18n::t("dnsdhcp.step3_title"),
+        4 => crate::i18n::t("dnsdhcp.step4_title"),
+        5 => crate::i18n::t("dnsdhcp.step5_title"),
+        6 => crate::i18n::t("dnsdhcp.step6_title"),
+        7 => crate::i18n::t("dnsdhcp.step7_title"),
+        8 => crate::i18n::t("dnsdhcp.step8_title"),
+        9 => crate::i18n::t("dnsdhcp.step9_title"),
+        10 => crate::i18n::t("dnsdhcp.step10_title"),
+        _ => crate::i18n::t("dnsdhcp.step11_title"),
+    }
+}
+
+/// The STEP_DEFS description for a step number, translated.
+fn step_def_desc(step: u8) -> String {
+    match step {
+        1 => crate::i18n::t("dnsdhcp.step1_desc"),
+        2 => crate::i18n::t("dnsdhcp.step2_desc"),
+        3 => crate::i18n::t("dnsdhcp.step3_desc"),
+        4 => crate::i18n::t("dnsdhcp.step4_desc"),
+        5 => crate::i18n::t("dnsdhcp.step5_desc"),
+        6 => crate::i18n::t("dnsdhcp.step6_desc"),
+        7 => crate::i18n::t("dnsdhcp.step7_desc"),
+        8 => crate::i18n::t("dnsdhcp.step8_desc"),
+        9 => crate::i18n::t("dnsdhcp.step9_desc"),
+        10 => crate::i18n::t("dnsdhcp.step10_desc"),
+        _ => crate::i18n::t("dnsdhcp.step11_desc"),
     }
 }
 
@@ -221,7 +258,7 @@ pub const READ_ONLY_BATCH: &[u8] = &[1, 2, 4, 5, 6, 7, 8, 9, 10];
 /// → no confirm button exists, so the typed-scope + backup
 /// confirm can never be reached without one). Step 11 has no
 /// button and no prerequisites.
-pub fn step_missing_prereqs(cfg: &DnsDhcpFile, step: u8) -> Vec<&'static str> {
+pub fn step_missing_prereqs(cfg: &DnsDhcpFile, step: u8) -> Vec<String> {
     let site = cfg.active_site_cfg();
     let dns_ok = cfg.baseline.dns_fetched_for(&site.key);
     let dhcp_ok = cfg.baseline.dhcp_fetched_for(&site.key);
@@ -237,15 +274,15 @@ pub fn step_missing_prereqs(cfg: &DnsDhcpFile, step: u8) -> Vec<&'static str> {
         7 | 8 | 9 | 10 => (true, false, false),
         _ => (false, false, false),
     };
-    let mut missing: Vec<&'static str> = vec![];
+    let mut missing: Vec<String> = vec![];
     if need_dns && !dns_ok {
-        missing.push("fetched DNS");
+        missing.push(crate::i18n::t("dnsdhcp.prereq_dns"));
     }
     if need_dhcp && !dhcp_ok {
-        missing.push("fetched DHCP");
+        missing.push(crate::i18n::t("dnsdhcp.prereq_dhcp"));
     }
     if need_subnet && !subnet_ok {
-        missing.push("a subnet to ping");
+        missing.push(crate::i18n::t("dnsdhcp.prereq_subnet"));
     }
     missing
 }
@@ -257,10 +294,7 @@ pub fn step_prereq_reason(cfg: &DnsDhcpFile, step: u8) -> Option<String> {
     if missing.is_empty() {
         None
     } else {
-        Some(format!(
-            "This step needs {} first — fill in Step 0 (Connect), then Fetch DNS / Fetch DHCP below.",
-            missing.join(" + ")
-        ))
+        Some(crate::i18n::tf("dnsdhcp.prereq_reason", &[("missing", &missing.join(" + "))]))
     }
 }
 
@@ -305,36 +339,36 @@ fn baseline_line(cfg: &DnsDhcpFile, dns: bool) -> Option<String> {
             // the page and the harnesses have always shown — both
             // together say the same thing twice, on purpose.
             let a_part = if b.dns_a_records.is_empty() {
-                format!("{} A records", b.dns_a)
+                crate::i18n::tf("dnsdhcp.a_records", &[("count", &b.dns_a.to_string())])
             } else {
-                format!("{} A records ({})", b.dns_a, per_key_line(&b.dns_a_by_zone()))
+                crate::i18n::tf("dnsdhcp.a_records_detail", &[("count", &b.dns_a.to_string()), ("breakdown", &per_key_line(&b.dns_a_by_zone()))])
             };
             let ptr_part = if b.ptr_records.is_empty() {
-                format!("{} PTR records", b.ptr)
+                crate::i18n::tf("dnsdhcp.ptr_records", &[("count", &b.ptr.to_string())])
             } else {
-                format!("{} PTR records ({})", b.ptr, per_key_line(&b.ptr_by_zone()))
+                crate::i18n::tf("dnsdhcp.ptr_records_detail", &[("count", &b.ptr.to_string()), ("breakdown", &per_key_line(&b.ptr_by_zone()))])
             };
             let warning = missing_zones_warning(&b.missing_zones, &b.dns_zones);
             Some(if warning.is_empty() {
-                format!("Fetched ✓ — {a_part}; {ptr_part} · {}", b.dns_fetched_at)
+                crate::i18n::tf("dnsdhcp.fetched_line", &[("a", &a_part), ("ptr", &ptr_part), ("at", &b.dns_fetched_at)])
             } else {
-                format!("Fetched ✓ — {a_part}; {ptr_part} · {} — ⚠ {warning}", b.dns_fetched_at)
+                crate::i18n::tf("dnsdhcp.fetched_line_warn", &[("a", &a_part), ("ptr", &ptr_part), ("at", &b.dns_fetched_at), ("warning", &warning)])
             })
         } else {
             None
         }
     } else if b.dhcp_fetched_for(&site.key) {
         let res_part = if b.reservation_records.is_empty() {
-            format!("{} reservations", b.reservations)
+            crate::i18n::tf("dnsdhcp.res_count", &[("count", &b.reservations.to_string())])
         } else {
-            format!("{} reservations ({})", b.reservations, per_key_line(&b.reservations_by_scope()))
+            crate::i18n::tf("dnsdhcp.res_count_detail", &[("count", &b.reservations.to_string()), ("breakdown", &per_key_line(&b.reservations_by_scope()))])
         };
         let leases_part = if b.lease_records.is_empty() {
-            format!("{} leases", b.leases)
+            crate::i18n::tf("dnsdhcp.leases_count", &[("count", &b.leases.to_string())])
         } else {
-            format!("{} leases ({})", b.leases, per_key_line(&b.leases_by_scope()))
+            crate::i18n::tf("dnsdhcp.leases_count_detail", &[("count", &b.leases.to_string()), ("breakdown", &per_key_line(&b.leases_by_scope()))])
         };
-        Some(format!("Fetched ✓ — {res_part}; {leases_part} · {}", b.dhcp_fetched_at))
+        Some(crate::i18n::tf("dnsdhcp.fetched_dhcp", &[("res", &res_part), ("leases", &leases_part), ("at", &b.dhcp_fetched_at)]))
     } else {
         None
     }
@@ -360,10 +394,6 @@ fn connection_fields_changed(old: &DnsDhcpFile, new: &DnsDhcpFile) -> bool {
 // Gates
 // ---------------------------------------------------------------------------
 
-const MASTER_OFF_MSG: &str = "DNS/DHCP Cleaner is disabled — turn on “Active Directory / DNS tools” in Manage (Site settings, /admin/tree).";
-const APPS_OFF_MSG: &str = "DNS/DHCP Cleaner is off — turn on at least one visibility box on Manage (/admin/tree), in the Pages & sections section.";
-const AD_OFF_MSG: &str = "DNS/DHCP Cleaner is disabled in Active Directory settings (/admin/ad) — turn on “Enable DNS/DHCP Cleaner” there.";
-const CONFIG_OFF_MSG: &str = "DNS/DHCP Cleaner is disabled in its own settings — turn on “Enable cleaner” in the Settings section of the cleaner page.";
 
 fn gate_blocked(st: &AppState, v: &Viewer) -> Option<String> {
     // v0.0.29 §1: the master flag outranks every other gate —
@@ -372,20 +402,20 @@ fn gate_blocked(st: &AppState, v: &Viewer) -> Option<String> {
     // denial as a redirect + toast; this function serves the API
     // gate, which keeps its 404 + blocker message.)
     if !st.ad.get().ad_tools_enabled {
-        return Some(MASTER_OFF_MSG.to_string());
+        return Some(crate::i18n::t("dnsdhcp.gate_master"));
     }
     let vis = st.app_visibility("dns-dhcp-cleaner");
     if vis.is_off() {
-        return Some(APPS_OFF_MSG.to_string());
+        return Some(crate::i18n::t("dnsdhcp.gate_apps"));
     }
     if !vis.reachable_for(v.logged_in()) {
         return None; // handled by the page redirect (different wording)
     }
     if !st.ad.get().cleaner_enabled {
-        return Some(AD_OFF_MSG.to_string());
+        return Some(crate::i18n::t("dnsdhcp.gate_ad"));
     }
     if !st.dnsdhcp.get().enabled {
-        return Some(CONFIG_OFF_MSG.to_string());
+        return Some(crate::i18n::t("dnsdhcp.gate_config"));
     }
     None
 }
@@ -476,10 +506,10 @@ fn api_gate_inner(st: &AppState, v: &Viewer, config_off_ok: bool) -> Result<(), 
     // admin hitting an API while the row is all-off gets the
     // Manage message, not a silent empty result.
     if !st.app_reachable("dns-dhcp-cleaner") {
-        return Err(AppError::not_found(APPS_OFF_MSG));
+        return Err(AppError::not_found(crate::i18n::t("dnsdhcp.gate_apps")));
     }
     if let Some(msg) = gate_blocked(st, v) {
-        if !(config_off_ok && msg == CONFIG_OFF_MSG) {
+        if !(config_off_ok && msg == crate::i18n::t("dnsdhcp.gate_config")) {
             return Err(AppError::not_found(msg));
         }
     }
@@ -524,13 +554,14 @@ impl WinRmCreds {
         if !self.user.trim().is_empty() && !self.pass.is_empty() {
             return None;
         }
-        let which = if self.user.trim().is_empty() { "Username" } else { "Password" };
+        let (which, which_lower) = if self.user.trim().is_empty() {
+            (crate::i18n::t("dnsdhcp.field_username"), crate::i18n::t("dnsdhcp.field_username_lower"))
+        } else {
+            (crate::i18n::t("dnsdhcp.field_password"), crate::i18n::t("dnsdhcp.field_password_lower"))
+        };
         Some(match self.source {
-            "saved AD service account" | "draft form values (AD service account)" => format!(
-                "{which} is empty — the AD service account on /admin/ad has no {which_lower}; set it there, or uncheck “Use the AD service account” in Step 0 · Connect and type a username + password here.",
-                which_lower = which.to_lowercase()
-            ),
-            _ => format!("{which} is empty — enter it in Step 0 · Connect (Admin test account)."),
+            "saved AD service account" | "draft form values (AD service account)" => crate::i18n::tf("dnsdhcp.cred_missing_ad", &[("field", &which), ("field_lower", &which_lower)]),
+            _ => crate::i18n::tf("dnsdhcp.cred_missing_override", &[("field", &which)]),
         })
     }
 }
@@ -565,7 +596,8 @@ fn resolve_draft_creds(st: &AppState, use_ad: bool, username: String, password: 
 }
 
 /// One PowerShell script on `target` over WinRM (HTTP 5985, NTLM,
-/// 15 s budget — the RemoteShell `run_winrm`). Returns
+/// the cleaner's own 15 s single-cmdlet budget — see
+/// `run_script_with`). Returns
 /// (stdout, stderr, rc, error_msg). With
 /// `AD4_CLEANER_FAKE_WINRM=1` the fake executor answers instead
 /// (see `fake_winrm` — test-only, never on in production). The
@@ -597,7 +629,13 @@ async fn run_script_timeout(st: &AppState, target: &str, script: &str, timeout: 
 /// path passes the draft creds; every step/fetch path passes the
 /// saved ones via `run_script` above).
 async fn run_script_with(st: &AppState, target: &str, script: &str, creds: &WinRmCreds) -> (String, String, i32, String) {
-    run_script_with_timeout(st, target, script, creds, Duration::from_secs(crate::apps::remoteshell::TIMEOUT_SEC)).await
+    // The cleaner's single-cmdlet default budget is the
+    // historical 15 s (remoteshell::DEFAULT_TIMEOUT_SEC) BY THE
+    // CLEANER'S OWN CHOICE — it does NOT follow the user's
+    // RemoteShell run-timeout setting (v0.0.47): raising the
+    // RemoteShell timeout for a long script must not silently
+    // stretch every cleaner cmdlet's budget too.
+    run_script_with_timeout(st, target, script, creds, Duration::from_secs(crate::apps::remoteshell::DEFAULT_TIMEOUT_SEC)).await
 }
 
 /// `run_script_with` with an explicit timeout.
@@ -613,7 +651,7 @@ async fn run_script_with_timeout(st: &AppState, target: &str, script: &str, cred
 }
 
 /// Several scripts over one WinRM shell (the RemoteShell
-/// `run_winrm_many`); the fake executor answers each in turn.
+/// `run_winrm_many_with_timeout`); the fake executor answers each in turn.
 /// The fetch exports use `run_many_timeout` (60 s, see the
 /// audit); there is no 15 s multi-script caller left, so the
 /// old `run_many` wrapper was removed in v0.0.34 rather than
@@ -1520,17 +1558,11 @@ fn missing_zones_warning(missing: &[String], zones: &[String]) -> String {
         return String::new();
     }
     let found = if zones.is_empty() {
-        "no forward zones were found on the server".to_string()
+        crate::i18n::t("dnsdhcp.zones_none_found")
     } else {
-        format!("fetched the {} zone{} that do exist: {}", zones.len(), if zones.len() == 1 { "" } else { "s" }, zones.join(", "))
+        crate::i18n::tf("dnsdhcp.zones_found", &[("count", &zones.len().to_string()), ("plural", if zones.len() == 1 { "" } else { "s" }), ("zones", &zones.join(", "))])
     };
-    format!(
-        "configured zone{} {} {} not found on the server — {}",
-        if missing.len() == 1 { "" } else { "s" },
-        missing.join(", "),
-        if missing.len() == 1 { "was" } else { "were" },
-        found
-    )
+    crate::i18n::tf("dnsdhcp.zones_missing", &[("plural", if missing.len() == 1 { "" } else { "s" }), ("missing", &missing.join(", ")), ("verb", if missing.len() == 1 { "was" } else { "were" }), ("found", &found)])
 }
 
 /// Format per-zone / per-scope counts for a status line:
@@ -1540,7 +1572,7 @@ fn missing_zones_warning(missing: &[String], zones: &[String]) -> String {
 /// "none".
 fn per_key_line(counts: &[(String, usize)]) -> String {
     if counts.is_empty() {
-        return "none".to_string();
+        return crate::i18n::t("dnsdhcp.none");
     }
     counts.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>().join(", ")
 }
@@ -1557,6 +1589,28 @@ fn per_key_line(counts: &[(String, usize)]) -> String {
 /// null, expected a string" is what Lock saw, and it told him
 /// nothing). The raw error still goes to the server log at WARN,
 /// so "check the server log" points at something real.
+/// The export category labels, in the request's language (the
+/// call sites pass the English ids; tests use them too).
+fn export_label(label: &str) -> String {
+    match label {
+        "DNS A records" => crate::i18n::t("dnsdhcp.label_dns_a"),
+        "PTR records" => crate::i18n::t("dnsdhcp.label_ptr"),
+        "DHCP reservations" => crate::i18n::t("dnsdhcp.label_res"),
+        "DHCP leases" => crate::i18n::t("dnsdhcp.label_leases"),
+        other => other.to_string(),
+    }
+}
+
+fn export_singular(singular: &str) -> String {
+    match singular {
+        "DNS A record" => crate::i18n::t("dnsdhcp.label_dns_a_one"),
+        "PTR record" => crate::i18n::t("dnsdhcp.label_ptr_one"),
+        "DHCP reservation" => crate::i18n::t("dnsdhcp.label_res_one"),
+        "DHCP lease" => crate::i18n::t("dnsdhcp.label_leases_one"),
+        other => other.to_string(),
+    }
+}
+
 fn parse_export<T: for<'de> serde::Deserialize<'de>>(
     label: &str,
     singular: &str,
@@ -1579,26 +1633,25 @@ fn parse_export_with_zones<T: for<'de> serde::Deserialize<'de>>(
     out: &(String, String, i32, String),
 ) -> Result<(Vec<T>, Vec<String>, Vec<String>), String> {
     let (stdout, stderr, rc, err) = out;
+    let label_t = export_label(label);
+    let singular_t = export_singular(singular);
     if !err.is_empty() {
-        return Err(format!("{label} fetch failed: {err}"));
+        return Err(crate::i18n::tf("dnsdhcp.fetch_failed", &[("label", &label_t), ("error", err.as_str())]));
     }
     if *rc != 0 {
-        return Err(format!(
-            "{label} fetch failed (exit {rc}): {}. Nothing was saved — Retry the fetch, or check the server log.",
-            stderr.trim()
-        ));
+        return Err(crate::i18n::tf("dnsdhcp.fetch_failed_exit", &[("label", &label_t), ("rc", &rc.to_string()), ("stderr", stderr.trim())]));
     }
     let v: Value = serde_json::from_str(stdout.trim()).map_err(|e| {
         tracing::warn!("[cleaner] {label} parse failed: the server's answer was not JSON ({e})");
-        format!("{label} fetch failed: the server's answer was not JSON. Nothing was saved — Retry the fetch, or check the server log.")
+        crate::i18n::tf("dnsdhcp.fetch_not_json", &[("label", &label_t)])
     })?;
     if v.get("ok").and_then(Value::as_bool) != Some(true) {
-        return Err(format!("{label} fetch failed: the server did not answer ok. Nothing was saved — Retry the fetch, or check the server log."));
+        return Err(crate::i18n::tf("dnsdhcp.fetch_not_ok", &[("label", &label_t)]));
     }
     let records = v.get("records").cloned().unwrap_or(Value::Null);
     let parsed: Vec<T> = serde_json::from_value(records.clone()).map_err(|e| {
         tracing::warn!("[cleaner] {label} parse failed: {e}");
-        diagnose_records(label, singular, fields, &records)
+        diagnose_records(&label_t, &singular_t, fields, &records)
     })?;
     let zones = v
         .get("zones")
@@ -1629,32 +1682,32 @@ fn parse_export_with_zones<T: for<'de> serde::Deserialize<'de>>(
 /// the wrong kind entirely (e.g. a number where a name belongs),
 /// or a record was not shaped like a record at all.
 fn diagnose_records(label: &str, singular: &str, fields: &[&str], records: &Value) -> String {
-    let retry = "Nothing was saved — the steps still use the previous baseline. Retry the fetch; if it keeps failing, check the server log.";
+    let retry = crate::i18n::t("dnsdhcp.fetch_retry");
     let Some(list) = records.as_array() else {
-        return format!("{label} fetch failed: the server answered ok, but it sent no list of records. {retry}");
+        return crate::i18n::tf("dnsdhcp.fetch_no_list", &[("label", label), ("retry", &retry)]);
     };
     for (i, rec) in list.iter().enumerate() {
         let n = i + 1;
         let Some(obj) = rec.as_object() else {
-            return format!("{label} fetch failed: one {singular} could not be read — record {n} is not shaped like a {singular}. {retry}");
+            return crate::i18n::tf("dnsdhcp.fetch_bad_record", &[("label", label), ("singular", singular), ("record", &n.to_string()), ("retry", &retry)]);
         };
         let ip = obj.get("ip").and_then(Value::as_str).unwrap_or("");
         let where_ = if ip.is_empty() {
-            format!("record {n}")
+            crate::i18n::tf("dnsdhcp.record_n", &[("n", &n.to_string())])
         } else {
-            format!("record {n} (IP {ip})")
+            crate::i18n::tf("dnsdhcp.record_n_ip", &[("n", &n.to_string()), ("ip", ip)])
         };
         for field in fields {
             if let Some(val) = obj.get(*field) {
                 if !val.is_null() && !val.is_string() {
-                    return format!("{label} fetch failed: one {singular} could not be read — {where_} has a {field} that is not text. {retry}");
+                    return crate::i18n::tf("dnsdhcp.fetch_bad_field", &[("label", label), ("singular", singular), ("record", &where_), ("field", field), ("retry", &retry)]);
                 }
             }
         }
     }
     // No single bad field found (a shape the structs do not
     // model at all): say so plainly, still without serde text.
-    format!("{label} fetch failed: one {singular} could not be read — a record is not shaped the way the cleaner expects. {retry}")
+    crate::i18n::tf("dnsdhcp.fetch_bad_shape", &[("label", label), ("singular", singular), ("retry", &retry)])
 }
 
 /// The no-context form (tests only — production callers pass
@@ -1672,22 +1725,22 @@ fn parse_ping_results_ctx(out: &(String, String, i32, String), ctx: &str) -> Res
     let (stdout, stderr, rc, err) = out;
     if !err.is_empty() {
         return Err(if ctx.is_empty() {
-            format!("ping fetch failed: {err}")
+            crate::i18n::tf("dnsdhcp.ping_failed", &[("error", err.as_str())])
         } else {
-            format!("ping fetch failed ({ctx}): {err}")
+            crate::i18n::tf("dnsdhcp.ping_failed_ctx", &[("ctx", ctx), ("error", err.as_str())])
         });
     }
     if *rc != 0 {
         return Err(if ctx.is_empty() {
-            format!("ping fetch failed (exit {rc}): {}", stderr.trim())
+            crate::i18n::tf("dnsdhcp.ping_failed_exit", &[("rc", &rc.to_string()), ("stderr", stderr.trim())])
         } else {
-            format!("ping fetch failed (exit {rc}) ({ctx}): {}", stderr.trim())
+            crate::i18n::tf("dnsdhcp.ping_failed_exit_ctx", &[("rc", &rc.to_string()), ("ctx", ctx), ("stderr", stderr.trim())])
         });
     }
     let v: Value = serde_json::from_str(stdout.trim())
-        .map_err(|e| format!("ping fetch failed: answer was not JSON ({e})"))?;
+        .map_err(|e| crate::i18n::tf("dnsdhcp.ping_not_json", &[("error", &e.to_string())]))?;
     if v.get("ok").and_then(Value::as_bool) != Some(true) {
-        return Err("ping fetch failed: the server did not answer ok".to_string());
+        return Err(crate::i18n::t("dnsdhcp.ping_not_ok"));
     }
     let mut out: Vec<(String, bool)> = vec![];
     for r in v.get("results").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -1713,22 +1766,22 @@ fn parse_scan_live_ctx(out: &(String, String, i32, String), ctx: &str) -> Result
     let (stdout, stderr, rc, err) = out;
     if !err.is_empty() {
         return Err(if ctx.is_empty() {
-            format!("scan fetch failed: {err}")
+            crate::i18n::tf("dnsdhcp.scan_failed", &[("error", err.as_str())])
         } else {
-            format!("scan fetch failed ({ctx}): {err} — the other /24 chunks already scanned are kept in the job; re-run step 2 to scan the remaining chunks.")
+            crate::i18n::tf("dnsdhcp.scan_failed_ctx", &[("ctx", ctx), ("error", err.as_str())])
         });
     }
     if *rc != 0 {
         return Err(if ctx.is_empty() {
-            format!("scan fetch failed (exit {rc}): {}", stderr.trim())
+            crate::i18n::tf("dnsdhcp.scan_failed_exit", &[("rc", &rc.to_string()), ("stderr", stderr.trim())])
         } else {
-            format!("scan fetch failed (exit {rc}) ({ctx}): {}", stderr.trim())
+            crate::i18n::tf("dnsdhcp.scan_failed_exit_ctx", &[("rc", &rc.to_string()), ("ctx", ctx), ("stderr", stderr.trim())])
         });
     }
     let v: Value = serde_json::from_str(stdout.trim())
-        .map_err(|e| format!("scan fetch failed: answer was not JSON ({e})"))?;
+        .map_err(|e| crate::i18n::tf("dnsdhcp.scan_not_json", &[("error", &e.to_string())]))?;
     if v.get("ok").and_then(Value::as_bool) != Some(true) {
-        return Err("scan fetch failed: the server did not answer ok".to_string());
+        return Err(crate::i18n::t("dnsdhcp.scan_not_ok"));
     }
     Ok(v.get("live")
         .and_then(Value::as_array)
@@ -1745,7 +1798,7 @@ fn parse_scan_live_ctx(out: &(String, String, i32, String), ctx: &str) -> Result
 /// runs a step on partial data.
 async fn fetch_dns_dhcp(st: &AppState, site: &crate::model::DnsDhcpSite) -> Result<Fetched, String> {
     if !valid_hostname(&site.dns_server) || !valid_hostname(&site.dhcp_server) {
-        return Err("the active site's DNS/DHCP server names are not valid hostnames — fix them in Settings first.".to_string());
+        return Err(crate::i18n::t("dnsdhcp.fetch_bad_server_names"));
     }
     let dns_out = run_many_timeout(st, &site.dns_server, &[export_dns_a_script(site), export_ptr_script(site)], Duration::from_secs(FETCH_WINRM_TIMEOUT_SECS)).await;
     let (a_raw, dns_zones, missing_zones) =
@@ -1949,9 +2002,7 @@ fn remaining_ping_ips(distinct: &[String], partial: &PartialPing) -> Vec<String>
 /// Pure, so the harness and the unit tests assert the same
 /// words the job shows.
 fn ping_partial_failure_message(ctx: &str, checked_records: usize, total_records: usize, remaining_ips: usize, run_id: &str) -> String {
-    format!(
-        "Step 1 ping stopped at {ctx} — {checked_records} of {total_records} records were already checked and their results are saved (partial run {run_id}). Re-run step 1 to ping only the remaining {remaining_ips} IPs; nothing already checked will be pinged again. If the server was restarted since, the saved results are gone and the re-run checks everything from scratch."
-    )
+    crate::i18n::tf("dnsdhcp.ping_partial", &[("ctx", ctx), ("checked", &checked_records.to_string()), ("total", &total_records.to_string()), ("run_id", run_id), ("remaining", &remaining_ips.to_string())])
 }
 
 fn finding_for(hostname: &str, ip: &str, zone: &str, detail: &str) -> DnsDhcpFinding {
@@ -2153,7 +2204,7 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
             j.total = if step == 0 { j.total + total } else { total };
             j.progress = done;
             if done > 0 {
-                j.progress_detail = format!("resumed: {done}/{total} records already checked · pinging the remaining {} IPs", to_ping.len());
+                j.progress_detail = crate::i18n::tf("dnsdhcp.job_resumed", &[("done", &done.to_string()), ("total", &total.to_string()), ("remaining", &to_ping.len().to_string())]);
             }
         });
         let mut completed_batches = 0usize;
@@ -2181,7 +2232,7 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
             // filtered out of `pingable` above, so this chunk is
             // all real IPs.
             let chunk = &to_ping[batch_i * PING_BATCH_SIZE..((batch_i + 1) * PING_BATCH_SIZE).min(to_ping.len())];
-            let ctx = format!("step 1 ping batch {} of {} ({} IPs)", batches_done_before + batch_i + 1, n_total_batches, chunk.len());
+            let ctx = crate::i18n::tf("dnsdhcp.job_ping_ctx", &[("batch", &(batches_done_before + batch_i + 1).to_string()), ("batches", &n_total_batches.to_string()), ("ips", &chunk.len().to_string())]);
             // Fail-closed length guard (v0.0.33): a batch script
             // that would be too long is never sent — the job
             // fails with a plain-words error naming the batch,
@@ -2191,11 +2242,11 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
             // fails loudly in the job instead of silently on the
             // wire.
             if encoded_command_len(script) > MAX_COMMAND_CHARS {
-                fail(&job_id, format!("{ctx} was not sent: its command line would be too long ({} characters, limit {}) — this is a bug, please report it with the step and the record count.", encoded_command_len(script), MAX_COMMAND_CHARS));
+                fail(&job_id, crate::i18n::tf("dnsdhcp.job_too_long", &[("ctx", &ctx), ("len", &encoded_command_len(script).to_string()), ("limit", &MAX_COMMAND_CHARS.to_string())]));
                 return;
             }
             update_job(&job_id, |j| {
-                j.progress_detail = format!("{ctx} · {done}/{total} records");
+                j.progress_detail = crate::i18n::tf("dnsdhcp.job_progress", &[("ctx", &ctx), ("done", &done.to_string()), ("total", &total.to_string())]);
             });
             match parse_ping_results_ctx(&run_script_timeout(&st, &site.dns_server, script, ping_timeout).await, &ctx) {
                 Ok(results) => {
@@ -2213,7 +2264,7 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
             let elapsed = started.elapsed().as_secs();
             update_job(&job_id, |j| {
                 j.progress = done;
-                j.progress_detail = format!("ping batch {} of {} done · {done}/{total} records", batches_done_before + batch_i + 1, n_total_batches, done = done, total = total);
+                j.progress_detail = crate::i18n::tf("dnsdhcp.job_batch_done", &[("batch", &(batches_done_before + batch_i + 1).to_string()), ("batches", &n_total_batches.to_string()), ("done", &done.to_string()), ("total", &total.to_string())]);
                 j.elapsed_secs = elapsed;
             });
         }
@@ -2276,7 +2327,7 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
                 });
                 return;
             }
-            let scan_ctx = format!("step 2 scan {chunk}");
+            let scan_ctx = crate::i18n::tf("dnsdhcp.job_scan_ctx", &[("chunk", chunk.as_str())]);
             match parse_scan_live_ctx(&run_script_timeout(&st, &site.dns_server, &scan_chunk_script(chunk), Duration::from_secs(SCAN_WINRM_TIMEOUT_SECS)).await, &scan_ctx) {
                 Ok(live) => {
                     for ip in live {
@@ -2287,7 +2338,7 @@ async fn run_job(st: AppState, job_id: String, step: u8, username: String) {
                             "",
                             &ip,
                             "",
-                            &format!("Live device {ip} ({chunk}) has no DNS A record"),
+                            &crate::i18n::tf("dnsdhcp.finding_live_no_dns", &[("ip", &ip), ("chunk", chunk.as_str())]),
                         ));
                     }
                 }
@@ -2390,20 +2441,20 @@ async fn save_config(State(st): State<AppState>, v: Viewer, Json(req): Json<Save
     require_admin(&v)?;
     let mut cfg = req.cfg;
     if cfg.domain.trim().is_empty() {
-        return Err(AppError::bad("domain is required."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_domain")));
     }
     if cfg.sites.is_empty() {
-        return Err(AppError::bad("at least one site is required."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_site_required")));
     }
     for s in &cfg.sites {
         if s.key.trim().is_empty() || s.dns_server.trim().is_empty() || s.dhcp_server.trim().is_empty() {
-            return Err(AppError::bad("every site needs a key, a DNS server and a DHCP server."));
+            return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_site_fields")));
         }
         if !valid_hostname(&s.dns_server) || !valid_hostname(&s.dhcp_server) {
-            return Err(AppError::bad("site server names must be plain hostnames."));
+            return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_site_hostnames")));
         }
         if !s.network.trim().is_empty() && !valid_cidr(&s.network) {
-            return Err(AppError::bad(format!("site {} network is not a CIDR range.", s.key)));
+            return Err(AppError::bad(crate::i18n::tf("dnsdhcp.err_site_network", &[("site", &s.key)])));
         }
     }
     if !cfg.sites.iter().any(|s| s.key == cfg.active_site) {
@@ -2411,7 +2462,7 @@ async fn save_config(State(st): State<AppState>, v: Viewer, Json(req): Json<Save
     }
     for r in cfg.scan_ranges.iter().chain(cfg.scopes.iter()) {
         if !valid_cidr(r) {
-            return Err(AppError::bad(format!("{r} is not a CIDR range.")));
+            return Err(AppError::bad(crate::i18n::tf("dnsdhcp.err_not_cidr", &[("range", r.as_str())])));
         }
     }
     cfg.ping_concurrency = cfg.ping_concurrency.clamp(1, 100);
@@ -2433,12 +2484,21 @@ async fn save_config(State(st): State<AppState>, v: Viewer, Json(req): Json<Save
     } else {
         cfg.baseline = old.baseline.clone();
     }
+    // v0.0.40: undoable — stash the whole previous cleaner file
+    // (kind "dnsdhcp-config"); the token rides in the JSON.
+    let token = crate::trash::stash(
+        &st,
+        "dnsdhcp-config",
+        &crate::i18n::t("dnsdhcp.settings_label"),
+        serde_json::to_value(old.as_ref())?,
+        json!({}),
+    )?;
     st.dnsdhcp.update(|f| {
         *f = cfg;
         Ok(())
     })?;
     tracing::info!("[cleaner] config saved by {}", v.name().unwrap_or("admin"));
-    Ok(Json(json!({"ok": true})))
+    Ok(Json(json!({"ok": true, "undo_token": token, "undo_label": crate::i18n::t("dnsdhcp.settings_label"), "undo_action": "edit"})))
 }
 
 #[derive(Deserialize)]
@@ -2464,11 +2524,11 @@ async fn test_server(State(st): State<AppState>, v: Viewer, Json(req): Json<Test
     require_admin(&v)?;
     let kind = req.kind.trim();
     if kind != "dns" && kind != "dhcp" {
-        return Err(AppError::bad("kind must be dns or dhcp."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_kind")));
     }
     let server = req.server.trim().to_string();
     if !valid_hostname(&server) {
-        return Err(AppError::bad("server must be a plain hostname."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_server_hostname")));
     }
     // v0.0.30 — the test-connection fix. The old code resolved
     // credentials ONLY from the saved config, so a Test click
@@ -2500,7 +2560,7 @@ async fn test_server(State(st): State<AppState>, v: Viewer, Json(req): Json<Test
         return Ok(Json(json!({"ok": false, "detail": detail})));
     }
     let parsed: Value = serde_json::from_str(out.0.trim()).unwrap_or(json!({}));
-    let detail = parsed.get("detail").and_then(Value::as_str).unwrap_or("no detail returned").to_string();
+    let detail = parsed.get("detail").and_then(Value::as_str).unwrap_or(&crate::i18n::t("dnsdhcp.no_detail")).to_string();
     tracing::info!("[cleaner] test-connection kind={kind} server={server} creds={} result=ok detail={detail}", creds.source);
     Ok(Json(json!({"ok": parsed.get("ok").and_then(Value::as_bool).unwrap_or(false), "detail": detail})))
 }
@@ -2524,7 +2584,7 @@ async fn fetch_baseline(State(st): State<AppState>, v: Viewer, Json(req): Json<F
     api_gate(&st, &v)?;
     let kind = req.kind.trim();
     if kind != "dns" && kind != "dhcp" {
-        return Err(AppError::bad("kind must be dns or dhcp."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_kind")));
     }
     let cfg = st.dnsdhcp.get();
     let site = cfg.active_site_cfg();
@@ -2632,9 +2692,12 @@ fn build_cleaner_xlsx(
         Ok(())
     };
     // DNS A records.
-    sheet(&mut wb, "DNS A records", &["Hostname", "IP", "Zone"], &[32.0, 18.0, 32.0])?;
+    let nm_a = crate::i18n::t("dnsdhcp.sheet_dns_a");
+    let hd_a: Vec<String> = vec![crate::i18n::t("dnsdhcp.col_hostname"), crate::i18n::t("dnsdhcp.col_ip"), crate::i18n::t("dnsdhcp.col_zone")];
+    let hr_a: Vec<&str> = hd_a.iter().map(|s| s.as_str()).collect();
+    sheet(&mut wb, &nm_a, &hr_a, &[32.0, 18.0, 32.0])?;
     {
-        let ws = wb.worksheet_from_name("DNS A records").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_a).map_err(anyhow::Error::from)?;
         for (i, r) in baseline.dns_a_records.iter().enumerate() {
             let row = (i + 1) as u32;
             ws.write_string(row, 0, &r.hostname).map_err(anyhow::Error::from)?;
@@ -2643,9 +2706,12 @@ fn build_cleaner_xlsx(
         }
     }
     // DNS PTR records.
-    sheet(&mut wb, "DNS PTR records", &["IP", "Target", "Zone"], &[18.0, 42.0, 32.0])?;
+    let nm_ptr = crate::i18n::t("dnsdhcp.sheet_ptr");
+    let hd_ptr: Vec<String> = vec![crate::i18n::t("dnsdhcp.col_ip"), crate::i18n::t("dnsdhcp.col_target"), crate::i18n::t("dnsdhcp.col_zone")];
+    let hr_ptr: Vec<&str> = hd_ptr.iter().map(|s| s.as_str()).collect();
+    sheet(&mut wb, &nm_ptr, &hr_ptr, &[18.0, 42.0, 32.0])?;
     {
-        let ws = wb.worksheet_from_name("DNS PTR records").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_ptr).map_err(anyhow::Error::from)?;
         for (i, r) in baseline.ptr_records.iter().enumerate() {
             let row = (i + 1) as u32;
             ws.write_string(row, 0, &r.ip).map_err(anyhow::Error::from)?;
@@ -2654,14 +2720,17 @@ fn build_cleaner_xlsx(
         }
     }
     // DHCP reservations.
+    let nm_res = crate::i18n::t("dnsdhcp.sheet_res");
+    let hd_res: Vec<String> = vec![crate::i18n::t("dnsdhcp.col_ip"), crate::i18n::t("dnsdhcp.col_hostname"), crate::i18n::t("dnsdhcp.col_mac"), crate::i18n::t("dnsdhcp.col_scope"), crate::i18n::t("dnsdhcp.col_description")];
+    let hr_res: Vec<&str> = hd_res.iter().map(|s| s.as_str()).collect();
     sheet(
         &mut wb,
-        "DHCP reservations",
-        &["IP", "Hostname", "MAC", "Scope", "Description"],
+        &nm_res,
+        &hr_res,
         &[18.0, 42.0, 20.0, 14.0, 48.0],
     )?;
     {
-        let ws = wb.worksheet_from_name("DHCP reservations").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_res).map_err(anyhow::Error::from)?;
         for (i, r) in baseline.reservation_records.iter().enumerate() {
             let row = (i + 1) as u32;
             ws.write_string(row, 0, &r.ip).map_err(anyhow::Error::from)?;
@@ -2672,9 +2741,12 @@ fn build_cleaner_xlsx(
         }
     }
     // DHCP leases.
-    sheet(&mut wb, "DHCP leases", &["IP", "Hostname", "MAC", "State", "Scope"], &[18.0, 42.0, 20.0, 20.0, 14.0])?;
+    let nm_leases = crate::i18n::t("dnsdhcp.sheet_leases");
+    let hd_leases: Vec<String> = vec![crate::i18n::t("dnsdhcp.col_ip"), crate::i18n::t("dnsdhcp.col_hostname"), crate::i18n::t("dnsdhcp.col_mac"), crate::i18n::t("dnsdhcp.col_state"), crate::i18n::t("dnsdhcp.col_scope")];
+    let hr_leases: Vec<&str> = hd_leases.iter().map(|s| s.as_str()).collect();
+    sheet(&mut wb, &nm_leases, &hr_leases, &[18.0, 42.0, 20.0, 20.0, 14.0])?;
     {
-        let ws = wb.worksheet_from_name("DHCP leases").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_leases).map_err(anyhow::Error::from)?;
         for (i, r) in baseline.lease_records.iter().enumerate() {
             let row = (i + 1) as u32;
             ws.write_string(row, 0, &r.ip).map_err(anyhow::Error::from)?;
@@ -2687,45 +2759,50 @@ fn build_cleaner_xlsx(
     // Summary — label/value rows, built first then written, so
     // no closure borrows the worksheet while it is being filled.
     let mut summary: Vec<(String, String)> = vec![
-        ("App version".to_string(), app_version.to_string()),
-        ("Schema version".to_string(), current_version(AD4_STEPS).to_string()),
-        ("Site".to_string(), format!("{} ({})", site.label, site.key)),
-        ("DNS server".to_string(), site.dns_server.clone()),
-        ("DHCP server".to_string(), site.dhcp_server.clone()),
-        ("DNS fetched at".to_string(), baseline.dns_fetched_at.clone()),
-        ("DHCP fetched at".to_string(), baseline.dhcp_fetched_at.clone()),
+        (crate::i18n::t("dnsdhcp.sum_app_version"), app_version.to_string()),
+        (crate::i18n::t("dnsdhcp.sum_schema_version"), current_version(AD4_STEPS).to_string()),
+        (crate::i18n::t("dnsdhcp.sum_site"), format!("{} ({})", site.label, site.key)),
+        (crate::i18n::t("dnsdhcp.sum_dns_server"), site.dns_server.clone()),
+        (crate::i18n::t("dnsdhcp.sum_dhcp_server"), site.dhcp_server.clone()),
+        (crate::i18n::t("dnsdhcp.sum_dns_fetched"), baseline.dns_fetched_at.clone()),
+        (crate::i18n::t("dnsdhcp.sum_dhcp_fetched"), baseline.dhcp_fetched_at.clone()),
         (
-            "Forward zones found".to_string(),
-            if baseline.dns_zones.is_empty() { "(none reported)".to_string() } else { baseline.dns_zones.join(", ") },
+            crate::i18n::t("dnsdhcp.sum_fwd_zones"),
+            if baseline.dns_zones.is_empty() { crate::i18n::t("dnsdhcp.none_reported") } else { baseline.dns_zones.join(", ") },
         ),
         (
-            "Reverse zones found".to_string(),
-            if baseline.reverse_zones.is_empty() { "(none reported)".to_string() } else { baseline.reverse_zones.join(", ") },
+            crate::i18n::t("dnsdhcp.sum_rev_zones"),
+            if baseline.reverse_zones.is_empty() { crate::i18n::t("dnsdhcp.none_reported") } else { baseline.reverse_zones.join(", ") },
         ),
         (
-            "Configured zones not found".to_string(),
-            if baseline.missing_zones.is_empty() { "none".to_string() } else { baseline.missing_zones.join(", ") },
+            crate::i18n::t("dnsdhcp.sum_missing_zones"),
+            if baseline.missing_zones.is_empty() { crate::i18n::t("dnsdhcp.none") } else { baseline.missing_zones.join(", ") },
         ),
-        ("DNS A records (total)".to_string(), baseline.dns_a.to_string()),
+        (crate::i18n::t("dnsdhcp.sum_dns_a_total"), baseline.dns_a.to_string()),
     ];
     for (z, n) in baseline.dns_a_by_zone() {
-        summary.push((format!("A records — {z}"), n.to_string()));
+        summary.push((crate::i18n::tf("dnsdhcp.sum_a_zone", &[("zone", &z)]), n.to_string()));
     }
-    summary.push(("PTR records (total)".to_string(), baseline.ptr.to_string()));
+    summary.push((crate::i18n::t("dnsdhcp.sum_ptr_total"), baseline.ptr.to_string()));
     for (z, n) in baseline.ptr_by_zone() {
-        summary.push((format!("PTR records — {z}"), n.to_string()));
+        summary.push((crate::i18n::tf("dnsdhcp.sum_ptr_zone", &[("zone", &z)]), n.to_string()));
     }
-    summary.push(("DHCP reservations (total)".to_string(), baseline.reservations.to_string()));
+    summary.push((crate::i18n::t("dnsdhcp.sum_res_total"), baseline.reservations.to_string()));
     for (s, n) in baseline.reservations_by_scope() {
-        summary.push((format!("Reservations — scope {}", if s.is_empty() { "(no scope)".to_string() } else { s }), n.to_string()));
+        let scope_d = if s.is_empty() { crate::i18n::t("dnsdhcp.no_scope") } else { s };
+        summary.push((crate::i18n::tf("dnsdhcp.sum_res_scope", &[("scope", &scope_d)]), n.to_string()));
     }
-    summary.push(("DHCP leases (total)".to_string(), baseline.leases.to_string()));
+    summary.push((crate::i18n::t("dnsdhcp.sum_leases_total"), baseline.leases.to_string()));
     for (s, n) in baseline.leases_by_scope() {
-        summary.push((format!("Leases — scope {}", if s.is_empty() { "(no scope)".to_string() } else { s }), n.to_string()));
+        let scope_d = if s.is_empty() { crate::i18n::t("dnsdhcp.no_scope") } else { s };
+        summary.push((crate::i18n::tf("dnsdhcp.sum_leases_scope", &[("scope", &scope_d)]), n.to_string()));
     }
-    sheet(&mut wb, "Summary", &["Item", "Value"], &[38.0, 72.0])?;
+    let nm_summary = crate::i18n::t("dnsdhcp.sheet_summary");
+    let hd_summary: Vec<String> = vec![crate::i18n::t("dnsdhcp.col_item"), crate::i18n::t("dnsdhcp.col_value")];
+    let hr_summary: Vec<&str> = hd_summary.iter().map(|s| s.as_str()).collect();
+    sheet(&mut wb, &nm_summary, &hr_summary, &[38.0, 72.0])?;
     {
-        let ws = wb.worksheet_from_name("Summary").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_summary).map_err(anyhow::Error::from)?;
         for (i, (k, v)) in summary.iter().enumerate() {
             let row = (i + 1) as u32;
             ws.write_string(row, 0, k).map_err(anyhow::Error::from)?;
@@ -2747,13 +2824,13 @@ async fn download_excel(State(st): State<AppState>, v: Viewer) -> Result<Respons
     let baseline = &cfg.baseline;
     if !baseline.dns_fetched_for(&site.key) || !baseline.dhcp_fetched_for(&site.key) {
         return Err(AppError::bad(
-            "No baseline yet — Fetch DNS and Fetch DHCP first, then download the Excel backup. Nothing was exported.",
+            crate::i18n::t("dnsdhcp.err_no_baseline"),
         ));
     }
     // The app version is the Cargo package version, NOT
     // `st.cfg.version` — that field is a cache-busting timestamp
     // for static assets (`?v={ver}`), not a version number.
-    let buf = build_cleaner_xlsx(baseline, &site, env!("CARGO_PKG_VERSION")).map_err(|e| AppError::bad(format!("Excel export failed: {e:#}")))?;
+    let buf = build_cleaner_xlsx(baseline, &site, env!("CARGO_PKG_VERSION")).map_err(|e| AppError::bad(crate::i18n::tf("dnsdhcp.err_excel_failed", &[("error", &format!("{e:#}"))])))?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
@@ -2836,10 +2913,12 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
     };
     let reviewed_yes = Format::new().set_bold().set_font_color(0x006100u32).set_background_color(0xC6EFCEu32);
     // The per-step columns (Summary prepends Step + Step name).
-    const STEP_HEADERS: &[&str] = &[
-        "Hostname", "IP address", "MAC address", "Record type", "Zone (DNS)", "Scope (DHCP)",
-        "Current value", "What is wrong", "Suggested action", "Value to create / fix", "Reviewed",
+    let step_headers_owned: Vec<String> = vec![
+        crate::i18n::t("dnsdhcp.col_hostname"), crate::i18n::t("dnsdhcp.col_ip_address"), crate::i18n::t("dnsdhcp.col_mac_address"), crate::i18n::t("dnsdhcp.col_record_type"), crate::i18n::t("dnsdhcp.col_zone_dns"), crate::i18n::t("dnsdhcp.col_scope_dhcp"),
+        crate::i18n::t("dnsdhcp.col_current_value"), crate::i18n::t("dnsdhcp.col_what_wrong"), crate::i18n::t("dnsdhcp.col_suggested_action"), crate::i18n::t("dnsdhcp.col_fix_value"), crate::i18n::t("dnsdhcp.col_reviewed"),
     ];
+    let step_headers_ref: Vec<&str> = step_headers_owned.iter().map(|s| s.as_str()).collect();
+    let step_headers: &[&str] = &step_headers_ref;
     const STEP_WIDTHS: &[f64] = &[32.0, 18.0, 20.0, 26.0, 28.0, 14.0, 60.0, 72.0, 52.0, 72.0, 10.0];
     // Column indexes inside a per-step sheet (Summary is +2).
     const ACTION_COL: u16 = 8;
@@ -2858,13 +2937,15 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
     // per-step sheet, 2 on Summary after Step + Step name). The
     // row band shades every cell except the action cell (whose
     // kind colour wins) and a Reviewed "yes" (bold green).
+    let yes_s = crate::i18n::t("dnsdhcp.yes");
+    let no_s = crate::i18n::t("dnsdhcp.no");
     let write_finding = |wb: &mut Workbook, name: &str, row: u32, r: &SuggestionRow, offset: u16| -> Result<(), anyhow::Error> {
         let ws = wb.worksheet_from_name(name).map_err(anyhow::Error::from)?;
         let banded = row % 2 == 0; // data row 1, 3, 5… (row 0 is the header)
         let vals: [&str; 11] = [
             &r.hostname, &r.ip, &r.mac, &r.record_type, &r.zone, &r.scope,
             &r.current_value, &r.reason, &r.action, &r.fix_value,
-            if r.reviewed { "yes" } else { "no" },
+            if r.reviewed { yes_s.as_str() } else { no_s.as_str() },
         ];
         for (i, v) in vals.iter().enumerate() {
             let col = offset + i as u16;
@@ -2883,13 +2964,16 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
     };
     // Summary — every recommendation, one row each. Its columns
     // are the per-step columns plus Step + Step name up front.
-    let mut summary_headers: Vec<&str> = vec!["Step", "Step name"];
-    summary_headers.extend_from_slice(STEP_HEADERS);
+    let sum_step = crate::i18n::t("dnsdhcp.col_step");
+    let sum_step_name = crate::i18n::t("dnsdhcp.col_step_name");
+    let mut summary_headers: Vec<&str> = vec![&sum_step, &sum_step_name];
+    summary_headers.extend_from_slice(step_headers);
     let mut summary_widths: Vec<f64> = vec![8.0, 34.0];
     summary_widths.extend_from_slice(STEP_WIDTHS);
-    sheet(&mut wb, "Summary", &summary_headers, &summary_widths)?;
+    let nm_summary = crate::i18n::t("dnsdhcp.sheet_summary");
+    sheet(&mut wb, &nm_summary, &summary_headers, &summary_widths)?;
     {
-        let ws = wb.worksheet_from_name("Summary").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_summary).map_err(anyhow::Error::from)?;
         for (i, r) in rows.iter().enumerate() {
             let row = (i + 1) as u32;
             let fmt = if row % 2 == 0 { band.clone() } else { Format::new() };
@@ -2897,9 +2981,9 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
             ws.write_string_with_format(row, 1, &r.step_name, &fmt).map_err(anyhow::Error::from)?;
         }
         for (i, r) in rows.iter().enumerate() {
-            write_finding(&mut wb, "Summary", (i + 1) as u32, r, 2)?;
+            write_finding(&mut wb, &nm_summary, (i + 1) as u32, r, 2)?;
         }
-        let ws = wb.worksheet_from_name("Summary").map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&nm_summary).map_err(anyhow::Error::from)?;
         ws.autofilter(0, 0, rows.len() as u32, 12).map_err(anyhow::Error::from)?;
     }
     // One sheet per step that produced findings (in step order).
@@ -2908,12 +2992,12 @@ fn build_suggestions_xlsx(rows: &[SuggestionRow], _app_version: &str) -> Result<
     steps.dedup();
     for step in steps {
         let name = pure::suggestion_sheet_name(step);
-        sheet(&mut wb, name, STEP_HEADERS, STEP_WIDTHS)?;
+        sheet(&mut wb, &name, step_headers, STEP_WIDTHS)?;
         let step_rows: Vec<&SuggestionRow> = rows.iter().filter(|r| r.step == step).collect();
         for (i, r) in step_rows.iter().enumerate() {
-            write_finding(&mut wb, name, (i + 1) as u32, r, 0)?;
+            write_finding(&mut wb, &name, (i + 1) as u32, r, 0)?;
         }
-        let ws = wb.worksheet_from_name(name).map_err(anyhow::Error::from)?;
+        let ws = wb.worksheet_from_name(&name).map_err(anyhow::Error::from)?;
         ws.autofilter(0, 0, step_rows.len() as u32, 10).map_err(anyhow::Error::from)?;
     }
     Ok(wb.save_to_buffer().map_err(anyhow::Error::from)?)
@@ -2932,10 +3016,10 @@ async fn download_suggestions(State(st): State<AppState>, v: Viewer) -> Result<R
     let rows = pure::collect_suggestions(&cfg.runs);
     if rows.is_empty() {
         return Err(AppError::bad(
-            "No suggestions yet — run the steps first (Run all, or any single step), then download the suggestions. Nothing was exported.",
+            crate::i18n::t("dnsdhcp.err_no_suggestions"),
         ));
     }
-    let buf = build_suggestions_xlsx(&rows, env!("CARGO_PKG_VERSION")).map_err(|e| AppError::bad(format!("Suggestions export failed: {e:#}")))?;
+    let buf = build_suggestions_xlsx(&rows, env!("CARGO_PKG_VERSION")).map_err(|e| AppError::bad(crate::i18n::tf("dnsdhcp.err_suggestions_failed", &[("error", &format!("{e:#}"))])))?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
@@ -2950,13 +3034,13 @@ async fn run_step(State(st): State<AppState>, v: Viewer, Json(req): Json<RunReq>
     api_gate(&st, &v)?;
     let step = req.step;
     if step == 11 {
-        return Err(AppError::bad("Step 11 is information only — read the guide on the page, there is nothing to run."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_step11_info")));
     }
     if step == 3 {
-        return Err(AppError::bad("Step 3 never runs from here — use the dry-run button, review the plan, then confirm."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_step3_never")));
     }
     if step != 0 && !(1..=10).contains(&step) {
-        return Err(AppError::bad("unknown step."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_unknown_step")));
     }
     // v0.0.29: the disabled-with-reason state is the enforcement —
     // a step whose fetch prerequisites are missing is refused
@@ -3019,7 +3103,7 @@ async fn get_job(State(st): State<AppState>, v: Viewer, Path(id): Path<String>) 
         .ok()
         .and_then(|m| m.get(&id).cloned())
         .map(Json)
-        .ok_or_else(|| AppError::not_found("no such job."))
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("dnsdhcp.err_no_job")))
 }
 
 async fn cancel_job(State(st): State<AppState>, v: Viewer, Path(id): Path<String>) -> Result<Json<Value>, AppError> {
@@ -3113,7 +3197,13 @@ async fn take_snapshot(st: &AppState, site: &crate::model::DnsDhcpSite) -> Resul
     tracing::info!("[cleaner] snapshot start site={} dns={} dhcp={}", site.key, site.dns_server, site.dhcp_server);
     let fetched = fetch_dns_dhcp(st, site).await?;
     let before = crate::backup::snapshot_system(&st.cfg.data_dir)
-        .map_err(|e| format!("snapshot: the system backup before the change failed ({e:#}) — refusing to create anything without a before-backup."))?;
+        .map_err(|e| crate::i18n::tf("dnsdhcp.err_snapshot_failed", &[("error", &format!("{e:#}"))]))?;
+    // v0.0.51 (item 2): stamp the safety snapshot with what it
+    // guards (best-effort — the snapshot itself is the safety
+    // net; a stamping failure must not fail the run).
+    if let Err(e) = crate::backup::stamp_snapshot(&st.cfg.data_dir, &before, &crate::describe::HistoryText::from_key("desc.cleaner_safety_before"), "before") {
+        tracing::warn!("[cleaner] could not stamp before-backup {}: {e:#}", before.display());
+    }
     let stamp = before.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let snap = DnsDhcpSnapshot {
         taken_at: now_iso(),
@@ -3138,16 +3228,16 @@ async fn step3_execute(State(st): State<AppState>, v: Viewer, Json(req): Json<St
         .lock()
         .ok()
         .and_then(|m| m.get(&req.dry_run_id).cloned())
-        .ok_or_else(|| AppError::bad("That dry-run has expired — run the dry-run again and review the plan before confirming."))?;
+        .ok_or_else(|| AppError::bad(crate::i18n::t("dnsdhcp.err_dryrun_expired")))?;
     let expected = expected_typed_scope(&dry.planned);
     if req.typed_scope.trim() != expected {
-        return Err(AppError::bad(format!("Type the scope to confirm: expected “{expected}”.")));
+        return Err(AppError::bad(crate::i18n::tf("dnsdhcp.err_type_scope", &[("expected", &expected)])));
     }
     if !req.backup_confirmed {
-        return Err(AppError::bad("Check “I have a backup/snapshot of DHCP & DNS” to confirm — step 3 writes DHCP reservations."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_backup_check")));
     }
     if dry.planned.iter().any(|p| p.scope.trim().is_empty()) {
-        return Err(AppError::bad("One or more planned reservations have no scope configured — fix the scopes in Settings first. Nothing was created."));
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_no_scope_planned")));
     }
     let cfg = st.dnsdhcp.get();
     let site = cfg.active_site_cfg();
@@ -3162,11 +3252,11 @@ async fn step3_execute(State(st): State<AppState>, v: Viewer, Json(req): Json<St
     for (i, p) in planned.iter_mut().enumerate() {
         let out = run_script(&st, &site.dhcp_server, &create_reservation_script(&site.dhcp_server, p)).await;
         if !out.3.is_empty() || out.2 != 0 {
-            p.result = format!("failed: {}", if out.3.is_empty() { out.1.trim().to_string() } else { out.3.clone() });
+            p.result = crate::i18n::tf("dnsdhcp.result_failed", &[("detail", &if out.3.is_empty() { out.1.trim().to_string() } else { out.3.clone() })]);
             stopped_at = Some(i);
             break;
         }
-        p.result = "created".to_string();
+        p.result = crate::i18n::t("dnsdhcp.result_created");
     }
     let mut run = new_run(3, &dry.site, &started);
     run.planned = planned.clone();
@@ -3174,7 +3264,7 @@ async fn step3_execute(State(st): State<AppState>, v: Viewer, Json(req): Json<St
     if let Some(i) = stopped_at {
         run.stopped_at = Some(i);
         run.status = "stopped".to_string();
-        run.error = format!("Stopped at item {} of {} — {} — the failover replication did NOT run.", i + 1, planned.len(), planned[i].result);
+        run.error = crate::i18n::tf("dnsdhcp.err_stopped_at", &[("n", &(i + 1).to_string()), ("total", &planned.len().to_string()), ("result", &planned[i].result)]);
         run.finding_total = planned.len();
         let run_id = record_run(&st, run);
         tracing::info!("[cleaner] step 3 execute by {} STOPPED at item {} snapshot backup_before={}", v.name().unwrap_or("admin"), i + 1, snapshot.backup_before);
@@ -3185,7 +3275,7 @@ async fn step3_execute(State(st): State<AppState>, v: Viewer, Json(req): Json<St
     let fout = run_script_timeout(&st, &site.dhcp_server, &failover_script(&site.dhcp_server), Duration::from_secs(FAILOVER_WINRM_TIMEOUT_SECS)).await;
     if !fout.3.is_empty() || fout.2 != 0 {
         run.status = "failed".to_string();
-        run.error = format!("All {} reservations were created, but the failover replication to {target} failed: {}", planned.len(), if fout.3.is_empty() { fout.1.trim().to_string() } else { fout.3.clone() });
+        run.error = crate::i18n::tf("dnsdhcp.err_failover", &[("count", &planned.len().to_string()), ("target", &target), ("detail", &if fout.3.is_empty() { fout.1.trim().to_string() } else { fout.3.clone() })]);
         run.finding_total = planned.len();
         let run_id = record_run(&st, run);
         tracing::info!("[cleaner] step 3 execute by {} failover FAILED after {} created snapshot backup_before={}", v.name().unwrap_or("admin"), planned.len(), snapshot.backup_before);
@@ -3200,6 +3290,10 @@ async fn step3_execute(State(st): State<AppState>, v: Viewer, Json(req): Json<St
     // stays empty so the record is honest about it.
     match crate::backup::snapshot_system(&st.cfg.data_dir) {
         Ok(dest) => {
+            // v0.0.51 (item 2): stamp the after-backup too.
+            if let Err(e) = crate::backup::stamp_snapshot(&st.cfg.data_dir, &dest, &crate::describe::HistoryText::from_key("desc.cleaner_safety_after"), "exact") {
+                tracing::warn!("[cleaner] could not stamp after-backup {}: {e:#}", dest.display());
+            }
             snapshot.backup_after = dest.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         }
         Err(e) => {
@@ -3231,18 +3325,31 @@ struct MarkReviewedReq {
 
 async fn mark_reviewed(State(st): State<AppState>, v: Viewer, Path(id): Path<String>, Json(req): Json<MarkReviewedReq>) -> Result<Json<Value>, AppError> {
     api_gate(&st, &v)?;
+    // v0.0.40: undoable — stash the whole previous cleaner file
+    // (the run lives inside it; kind "dnsdhcp-config").
+    let prev = st.dnsdhcp.get();
+    if !prev.runs.iter().any(|r| r.id == id) {
+        return Err(AppError::bad(crate::i18n::t("dnsdhcp.err_no_run")));
+    }
+    let token = crate::trash::stash(
+        &st,
+        "dnsdhcp-config",
+        &crate::i18n::t("dnsdhcp.review_mark_label"),
+        serde_json::to_value(prev.as_ref())?,
+        json!({}),
+    )?;
     let done = st.dnsdhcp.update(|f| {
         let Some(run) = f.runs.iter_mut().find(|r| r.id == id) else {
-            return Err(anyhow::anyhow!("no such run"));
+            return Err(anyhow::anyhow!(crate::i18n::t("dnsdhcp.err_no_run")));
         };
         let Some(finding) = run.findings.get_mut(req.index) else {
-            return Err(anyhow::anyhow!("no such finding"));
+            return Err(anyhow::anyhow!(crate::i18n::t("dnsdhcp.err_no_finding")));
         };
         finding.reviewed = req.reviewed;
         Ok(())
     });
     match done {
-        Ok(()) => Ok(Json(json!({"ok": true}))),
+        Ok(()) => Ok(Json(json!({"ok": true, "undo_token": token, "undo_label": crate::i18n::t("dnsdhcp.review_mark_label"), "undo_action": "edit"}))),
         Err(e) => Err(AppError::bad(format!("{e:#}"))),
     }
 }
@@ -3264,23 +3371,23 @@ pub(crate) fn render_home_panel(st: &AppState, v: &Viewer) -> maud::Markup {
     let site = cfg.active_site_cfg();
     let last = cfg.runs.first();
     let status = if !st.ad.get().ad_tools_enabled {
-        "Disabled — turn on “Active Directory / DNS tools” in Manage (Site settings) first.".to_string()
+        crate::i18n::t("dnsdhcp.home_disabled_master")
     } else if !st.ad.get().cleaner_enabled {
-        "Disabled in Active Directory settings (/admin/ad) — turn on “Enable DNS/DHCP Cleaner” there.".to_string()
+        crate::i18n::t("dnsdhcp.home_disabled_ad")
     } else if !cfg.enabled {
-        "Disabled in its own settings — turn on “Enable cleaner” in the Settings section of the cleaner page.".to_string()
+        crate::i18n::t("dnsdhcp.home_disabled_own")
     } else {
         match last {
-            Some(r) => format!("Last run: step {} — {} ({}).", r.step, r.step_name, r.status),
-            None => "No runs yet — fetch the baseline, then run a step.".to_string(),
+            Some(r) => crate::i18n::tf("dnsdhcp.home_last_run", &[("step", &r.step.to_string()), ("name", &r.step_name), ("status", &r.status)]),
+            None => crate::i18n::t("dnsdhcp.home_no_runs"),
         }
     };
     let _ = v;
     html! {
         div.ddc-home-panel {
-            p { a href="/dns-dhcp-cleaner" { strong { "DNS/DHCP Cleaner" } } " — the 11-step DNS/DHCP cleanup (steps 1, 2 and 4–10 read-only; step 3 is the only writer, dry-run + confirm first). Active site: " strong { (site.label) } }
+            p { a href="/dns-dhcp-cleaner" { strong { (crate::i18n::t("dnsdhcp.title")) } } (crate::i18n::t("dnsdhcp.home_intro")) strong { (site.label) } }
             p.muted { (status) }
-            p { a.btn href="/dns-dhcp-cleaner" { "Open the cleaner →" } }
+            p { a.btn href="/dns-dhcp-cleaner" { (crate::i18n::t("dnsdhcp.home_open")) } }
         }
     }
 }
@@ -3299,27 +3406,29 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
     let runs = cfg.runs.clone();
     let site = cfg.active_site_cfg();
     let ver = &st.cfg.version;
+    let page_title = crate::i18n::t("dnsdhcp.title");
     layout::shell(
         &st,
         &v,
-        Shell { title: "DNS/DHCP Cleaner", current: "/dns-dhcp-cleaner", search_index: None, async_css: true },
+        Shell { title: &page_title, current: "/dns-dhcp-cleaner", search_index: None, async_css: true, frame_page: false },
         html! {
             main.wide {
                 div.bb-page {
                     div.bb-head {
-                        h1 { "DNS/DHCP Cleaner" }
+                        h1 { (crate::i18n::t("dnsdhcp.title")) }
                     }
+                    @if v.logged_in() && !v.can_write("cleaner") { p.muted role="note" { (crate::i18n::tf("admin.read_only_note", &[("app", "DNS/DHCP Cleaner")])) } }
                     div.banner.error {
-                        strong { "Back up / snapshot DHCP & DNS before proceeding. " }
-                        "Steps 1, 2 and 4–10 only read. Step 3 is the only step that writes anything — and it only writes after a dry-run you review, a typed-scope confirmation, and a backup checkbox. "
-                        "Step 11 is information only. Active site: " strong { (site.label) } " (" code { (site.key) } ") — change it in Settings below."
+                        strong { (crate::i18n::t("dnsdhcp.banner_strong")) }
+                        (crate::i18n::t("dnsdhcp.banner_body"))
+                        (crate::i18n::t("dnsdhcp.banner_tail")) strong { (site.label) } " (" code { (site.key) } (crate::i18n::t("dnsdhcp.banner_change"))
                     }
                     p.muted {
-                        "The web version of the PowerShell cleanup script: the 11 steps, in order, each with its own Run button and results rendered in place. "
-                        "Work top to bottom: fill in " strong { "Step 0 — Connect" } " (the required fields, marked " span.ddc-required-mark { "* required" } "), fetch the baseline data, "
-                        "and the steps unlock as their prerequisites are met — a disabled Run button always says why. "
-                        "Data is fetched live from the DC/DHCP server over WinRM (PowerShell → JSON) and compared in Rust — a failed fetch aborts the step, it never runs on partial data. "
-                        "See " a href="/admin/ad" { "Active Directory settings" } " for the AD-side enable switch."
+                        (crate::i18n::t("dnsdhcp.intro_1"))
+                        (crate::i18n::t("dnsdhcp.intro_2")) strong { (crate::i18n::t("dnsdhcp.intro_step0")) } (crate::i18n::t("dnsdhcp.intro_3")) span.ddc-required-mark { (crate::i18n::t("dnsdhcp.required_mark")) } (crate::i18n::t("dnsdhcp.intro_4"))
+                        (crate::i18n::t("dnsdhcp.intro_5"))
+                        (crate::i18n::t("dnsdhcp.intro_6"))
+                        (crate::i18n::t("dnsdhcp.intro_7")) a href="/admin/ad" { (crate::i18n::t("dnsdhcp.intro_ad_link")) } (crate::i18n::t("dnsdhcp.intro_8"))
                     }
                     // Mini-navbar (v0.0.29): the Manage page's "On this
                     // page" subnav, same styling + sticky behaviour
@@ -3328,13 +3437,13 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                     // .manage-nav — no new JS needed). The links jump
                     // to the sections below and highlight the one
                     // you are reading.
-                    nav.manage-nav aria-label="On this page" {
-                        span.manage-nav-label { "On this page:" }
-                        a href="#ddc-connect" data-manage-nav="ddc-connect" { "Step 0 · Connect" }
-                        a href="#ddc-fetch" data-manage-nav="ddc-fetch" { "Fetch data" }
-                        a href="#ddc-steps" data-manage-nav="ddc-steps" { "Steps" }
-                        a href="#ddc-history-panel" data-manage-nav="ddc-history-panel" { "Run history" }
-                        a href="#ddc-settings-panel" data-manage-nav="ddc-settings-panel" { "Settings" }
+                    nav.manage-nav aria-label=(crate::i18n::t("dnsdhcp.on_this_page")) {
+                        span.manage-nav-label { (crate::i18n::t("dnsdhcp.on_this_page_colon")) }
+                        a href="#ddc-connect" data-manage-nav="ddc-connect" { (crate::i18n::t("dnsdhcp.nav_connect")) }
+                        a href="#ddc-fetch" data-manage-nav="ddc-fetch" { (crate::i18n::t("dnsdhcp.nav_fetch")) }
+                        a href="#ddc-steps" data-manage-nav="ddc-steps" { (crate::i18n::t("dnsdhcp.nav_steps")) }
+                        a href="#ddc-history-panel" data-manage-nav="ddc-history-panel" { (crate::i18n::t("dnsdhcp.nav_history")) }
+                        a href="#ddc-settings-panel" data-manage-nav="ddc-settings-panel" { (crate::i18n::t("dnsdhcp.nav_settings")) }
                         // v0.0.34 — the two Excel phases live in the
                         // floating nav too, so the backup /
                         // recommendations are one click away from
@@ -3346,8 +3455,8 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                         // attention highlight; Phase 2 mirrors its
                         // disabled state + covered steps (title).
                         span.ddc-nav-sep aria-hidden="true" { "|" }
-                        button.btn.small #ddc-nav-excel-download type="button" { "Phase 1 · Excel backup" }
-                        button.btn.small #ddc-nav-suggestions-download type="button" disabled { "Phase 2 · Recommendations" }
+                        button.btn.small #ddc-nav-excel-download type="button" { (crate::i18n::t("dnsdhcp.nav_phase1")) }
+                        button.btn.small #ddc-nav-suggestions-download type="button" disabled { (crate::i18n::t("dnsdhcp.nav_phase2")) }
                     }
                     // Step 0 — Connect (v0.0.29): the required fields
                     // FIRST, before any step. The form is rendered by
@@ -3360,17 +3469,17 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                     // until the fields + fetches they need are done.
                     section.panel #ddc-connect {
                         div.panel-head {
-                            h2 { "Step 0 · Connect — the required fields" }
-                            span.badge.warn { "fill these in first" }
+                            h2 { (crate::i18n::t("dnsdhcp.connect_h")) }
+                            span.badge.warn { (crate::i18n::t("dnsdhcp.connect_badge")) }
                         }
                         p.muted {
-                            "Everything a step needs to talk to your domain, in one place. "
-                            strong { "Domain admin (test credentials)" } " — either reuse the AD service account from /admin/ad, or type a test domain-admin username + password here (stored in plain text, homelab rule, same as the AD service account). "
-                            strong { "Subnet to ping" } " is the network step 2 sweeps for live devices with no DNS entry — one CIDR range, e.g. 10.0.1.0/24. "
-                            "The values ship as placeholders (example.local, dc01.example.local, 10.0.0.0/16) — replace them with your real servers before running a step against real AD. "
-                            "Test connection checks each server answers over WinRM; Fetch DNS / Fetch DHCP (next section) load the baseline the steps compare."
+                            (crate::i18n::t("dnsdhcp.connect_p1"))
+                            strong { (crate::i18n::t("dnsdhcp.connect_admin")) } (crate::i18n::t("dnsdhcp.connect_p2"))
+                            strong { (crate::i18n::t("dnsdhcp.connect_subnet")) } (crate::i18n::t("dnsdhcp.connect_p3"))
+                            (crate::i18n::t("dnsdhcp.connect_p4"))
+                            (crate::i18n::t("dnsdhcp.connect_p5"))
                         }
-                        div #ddc-connect-form { p.muted { "Loading connection settings…" } }
+                        div #ddc-connect-form { p.muted { (crate::i18n::t("dnsdhcp.loading_connect")) } }
                     }
                     // Fetch data (v0.0.29): the explicit baseline
                     // fetch. Fetch DNS loads the A + PTR records,
@@ -3382,30 +3491,30 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                     // the required fields above are filled in.
                     section.panel #ddc-fetch {
                         div.panel-head {
-                            h2 { "Fetch data — load the baseline" }
-                            span.badge { "read-only" }
+                            h2 { (crate::i18n::t("dnsdhcp.fetch_h")) }
+                            span.badge { (crate::i18n::t("dnsdhcp.readonly_badge")) }
                         }
                         p.muted {
-                            "Two fetches, nothing written. " strong { "Fetch DNS" } " pulls every DNS A record and PTR record from the DNS server — every forward zone it has, not just the two configured zones (a zone the server has but the config does not name still shows up, with its own count); "
-                            strong { "Fetch DHCP" } " pulls every DHCP reservation and lease from the DHCP server. "
-                            "The steps below compare these two snapshots — that is why a step cannot run before its fetch: without the snapshot there is nothing to compare, and a failed fetch aborts instead of guessing. "
-                            "The counts next to each button are per zone / per scope, so a zone that fetched 0 is visible as absent instead of hiding inside one total."
+                            (crate::i18n::t("dnsdhcp.fetch_p1")) strong { (crate::i18n::t("dnsdhcp.fetch_dns_b")) } (crate::i18n::t("dnsdhcp.fetch_p2"))
+                            strong { (crate::i18n::t("dnsdhcp.fetch_dhcp_b")) } (crate::i18n::t("dnsdhcp.fetch_p3"))
+                            (crate::i18n::t("dnsdhcp.fetch_p4"))
+                            (crate::i18n::t("dnsdhcp.fetch_p5"))
                         }
                         div.actions {
-                            button.btn.primary #ddc-fetch-dns type="button" disabled[!connect_fields_valid(&cfg)] { "Fetch DNS" }
+                            button.btn.primary #ddc-fetch-dns type="button" disabled[!connect_fields_valid(&cfg)] { (crate::i18n::t("dnsdhcp.fetch_dns_b")) }
                             span.ddc-fetch-status id="ddc-fetch-dns-status" {
                                 @match baseline_line(&cfg, true) {
                                     Some(line) => (line),
-                                    None => "Not fetched yet — needs the required fields above.",
+                                    None => (crate::i18n::t("dnsdhcp.not_fetched")),
                                 }
                             }
                         }
                         div.actions {
-                            button.btn.primary #ddc-fetch-dhcp type="button" disabled[!connect_fields_valid(&cfg)] { "Fetch DHCP" }
+                            button.btn.primary #ddc-fetch-dhcp type="button" disabled[!connect_fields_valid(&cfg)] { (crate::i18n::t("dnsdhcp.fetch_dhcp_b")) }
                             span.ddc-fetch-status id="ddc-fetch-dhcp-status" {
                                 @match baseline_line(&cfg, false) {
                                     Some(line) => (line),
-                                    None => "Not fetched yet — needs the required fields above.",
+                                    None => (crate::i18n::t("dnsdhcp.not_fetched")),
                                 }
                             }
                         }
@@ -3418,7 +3527,7 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                             // still pulses it once tests pass + the
                             // settings are saved + the baseline is
                             // fetched, and stops once downloaded.
-                            button.btn #ddc-excel-download type="button" { "Phase 1: Before starting — Download Excel backup (.xlsx)" }
+                            button.btn #ddc-excel-download type="button" { (crate::i18n::t("dnsdhcp.phase1_btn")) }
                             // v0.0.33 — the attention badge: shown
                             // (with the button's pulsing highlight)
                             // once both test connections have passed
@@ -3427,12 +3536,12 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                             // the next thing to do, and the badge
                             // says so in words, so the emphasis
                             // survives reduced motion too.
-                            span.ddc-excel-badge #ddc-excel-attention hidden { "★ Save this first" }
+                            span.ddc-excel-badge #ddc-excel-attention hidden { (crate::i18n::t("dnsdhcp.save_first_badge")) }
                             span.ddc-fetch-status id="ddc-excel-status" {
                                 @if cfg.baseline.dns_fetched_for(&site.key) && cfg.baseline.dhcp_fetched_for(&site.key) {
-                                    "Exports the stored baseline (DNS A + PTR, DHCP reservations + leases, summary) — download it before step 3 writes anything."
+                                    (crate::i18n::t("dnsdhcp.excel_ready"))
                                 } @else {
-                                    "Needs Fetch DNS + Fetch DHCP first — the export comes from the stored baseline, never an empty workbook."
+                                    (crate::i18n::t("dnsdhcp.excel_needs"))
                                 }
                             }
                         }
@@ -3447,31 +3556,31 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                         // the status line names the covered steps,
                         // e.g. "Covers steps 1, 2, 4".
                         div.actions {
-                            button.btn #ddc-suggestions-download type="button" disabled { "Phase 2: After running — Download DNS/DHCP Recommendations (.xlsx)" }
+                            button.btn #ddc-suggestions-download type="button" disabled { (crate::i18n::t("dnsdhcp.phase2_btn")) }
                             span.ddc-fetch-status id="ddc-suggestions-status" {
-                                "Disabled until at least one step has run — run a step (or Run all) first."
+                                (crate::i18n::t("dnsdhcp.sugg_status"))
                             }
                         }
                     }
                     section #ddc-steps {
                         div.panel-head {
-                            h2 { "Steps — what each one does, and whether it writes" }
+                            h2 { (crate::i18n::t("dnsdhcp.steps_h")) }
                         }
                         p.muted {
-                            strong { "Steps 1, 2 and 4–10 only read. " } "Step 3 is the only step that writes anything, and only after a dry-run you review, a typed-scope confirmation, and a backup checkbox. "
-                            "Step 11 is information only — read the guide, there is nothing to run. "
-                            "Each step below shows what it needs (fetched DNS, fetched DHCP, a subnet to ping) and stays disabled, with the reason, until that is done."
+                            strong { (crate::i18n::t("dnsdhcp.steps_p1")) } (crate::i18n::t("dnsdhcp.steps_p2"))
+                            (crate::i18n::t("dnsdhcp.steps_p3"))
+                            (crate::i18n::t("dnsdhcp.steps_p4"))
                         }
                         div.actions {
                             span.actions-right {
-                                button.btn.primary #ddc-run-all type="button" disabled[step_prereq_reason(&cfg, 0).is_some()] { "Run all (read-only steps)" }
+                                button.btn.primary #ddc-run-all type="button" disabled[step_prereq_reason(&cfg, 0).is_some()] { (crate::i18n::t("dnsdhcp.runname_0")) }
                             }
                         }
-                        p.muted { "Runs steps 1, 2, 4–10 in order. Step 3 never runs as part of a batch." }
+                        p.muted { (crate::i18n::t("dnsdhcp.run_all_note")) }
                         p.ddc-prereq #ddc-prereq-0 {
                             @match step_prereq_reason(&cfg, 0) {
                                 Some(reason) => (reason),
-                                None => "Ready ✓ — runs steps 1, 2, 4–10 in order.",
+                                None => (crate::i18n::t("dnsdhcp.run_all_ready")),
                             }
                         }
                         div #ddc-job-status {}
@@ -3487,42 +3596,42 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                             div.ddc-progress-track { div.ddc-progress-bar #ddc-runall-bar {} }
                             p.muted #ddc-runall-text role="status" {}
                         }
-                    @for (num, name, kind, desc) in STEP_DEFS {
+                    @for (num, _name, kind, _desc) in STEP_DEFS {
                         section.panel id=(format!("ddc-step-{num}")) data-step=(num) {
                             div.panel-head {
-                                h2 { (num) ". " (name) }
+                                h2 { (num) ". " (step_def_name(*num)) }
                                 @if kind == &"read-only" {
-                                    span.badge { "read-only" }
+                                    span.badge { (crate::i18n::t("dnsdhcp.readonly_badge")) }
                                 } @else if kind == &"mutating" {
-                                    span.badge.warn { "mutating — dry-run + confirm" }
+                                    span.badge.warn { (crate::i18n::t("dnsdhcp.badge_mutating")) }
                                 } @else {
-                                    span.badge { "information only" }
+                                    span.badge { (crate::i18n::t("dnsdhcp.badge_info")) }
                                 }
                             }
-                            p.muted { (desc) }
+                            p.muted { (step_def_desc(*num)) }
                             p.ddc-prereq id=(format!("ddc-prereq-{num}")) {
                                 @match step_prereq_reason(&cfg, *num) {
                                     Some(reason) => (reason),
                                     None => @if num == &3 {
-                                        "Ready ✓ — dry-run first; nothing is created until you review the plan and confirm (type the scope + backup checkbox)."
+                                        (crate::i18n::t("dnsdhcp.ready_step3"))
                                     } @else if num == &11 {
-                                        "No prerequisites — read the guide below, there is nothing to run."
+                                        (crate::i18n::t("dnsdhcp.ready_step11"))
                                     } @else {
-                                        "Ready ✓"
+                                        (crate::i18n::t("dnsdhcp.ready"))
                                     },
                                 }
                             }
                             @if num != &11 {
                                 div.actions {
                                     @if num == &3 {
-                                        button.btn.warn #ddc-dryrun-3 type="button" data-dryrun-step="3" disabled[step_prereq_reason(&cfg, 3).is_some()] { "Dry-run step 3" }
+                                        button.btn.warn #ddc-dryrun-3 type="button" data-dryrun-step="3" disabled[step_prereq_reason(&cfg, 3).is_some()] { (crate::i18n::t("dnsdhcp.dryrun_btn")) }
                                     } @else {
-                                        button.btn id=(format!("ddc-run-{num}")) type="button" data-run-step=(num) disabled[step_prereq_reason(&cfg, *num).is_some()] { "Run step " (num) }
+                                        button.btn id=(format!("ddc-run-{num}")) type="button" data-run-step=(num) disabled[step_prereq_reason(&cfg, *num).is_some()] { (crate::i18n::tf("dnsdhcp.run_step_n", &[("n", &num.to_string())])) }
                                     }
                                     @if num == &1 || num == &2 {
-                                        button.btn.small id=(format!("ddc-cancel-{num}")) type="button" data-cancel-step=(num) hidden { "Cancel" }
+                                        button.btn.small id=(format!("ddc-cancel-{num}")) type="button" data-cancel-step=(num) hidden { (crate::i18n::t("dnsdhcp.cancel")) }
                                     }
-                                    span.ddc-status id=(format!("ddc-status-{num}")) { "idle" }
+                                    span.ddc-status id=(format!("ddc-status-{num}")) { (crate::i18n::t("dnsdhcp.idle")) }
                                     // v0.0.33 — the spinner is a
                                     // CSS ring now (panels.css
                                     // .ddc-spinner), not the "⟳"
@@ -3538,15 +3647,15 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                                 div.ddc-results id=(format!("ddc-results-{num}")) {}
                             } @else {
                                 div.ddc-results #ddc-results-11 {
-                                    h3 { "DHCP scope re-import (when PXE stops working for reserved machines)" }
-                                    p { "Only use this if you believe there are database errors — for example the DHCP logs show “Packet dropped because of Client ID hash mismatch or standby server” for a machine that does have a reservation." }
+                                    h3 { (crate::i18n::t("dnsdhcp.guide_h1")) }
+                                    p { (crate::i18n::t("dnsdhcp.guide_p1")) }
                                     ol {
-                                        li { "Make sure the scope is no longer replicated and is removed from the other DHCP server before proceeding." }
-                                        li { "Export the scope: " code { "Export-DhcpServer -File C:\\dhcpexport\\dhcpbackup-<date>-export.xml -ScopeId <scope>" } }
-                                        li { "Delete the scope from the DHCP server." }
-                                        li { "Import it back: " code { "Import-DhcpServer" } " (from the exported file)." }
+                                        li { (crate::i18n::t("dnsdhcp.guide_li1")) }
+                                        li { (crate::i18n::t("dnsdhcp.guide_li2a")) code { "Export-DhcpServer -File C:\\dhcpexport\\dhcpbackup-<date>-export.xml -ScopeId <scope>" } }
+                                        li { (crate::i18n::t("dnsdhcp.guide_li3")) }
+                                        li { (crate::i18n::t("dnsdhcp.guide_li4a")) code { "Import-DhcpServer" } (crate::i18n::t("dnsdhcp.guide_li4b")) }
                                     }
-                                    h3 { "DNS PTR repair (a PTR record that will not delete)" }
+                                    h3 { (crate::i18n::t("dnsdhcp.guide_h2")) }
                                     div.banner.error {
                                         // v0.0.34 — the old text named
                                         // one hypervisor's snapshot as
@@ -3561,43 +3670,43 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                                         // gone: take a BACKUP, and a
                                         // snapshot where the platform
                                         // has one.
-                                        strong { "TAKE A BACKUP OF ALL DOMAIN CONTROLLERS FIRST — a snapshot where your platform has one (a VMware snapshot, a Proxmox snapshot, or a full backup on a physical server). " }
-                                        "This edits the directory directly — there is no undo without that backup/snapshot."
+                                        strong { (crate::i18n::t("dnsdhcp.guide_banner_strong")) }
+                                        (crate::i18n::t("dnsdhcp.guide_banner_body"))
                                     }
                                     ol {
-                                        li { "RDP into a domain controller and open ADSI Edit." }
-                                        li { "Connect → Default Naming Context → System → MicrosoftDNS → find the PTR record and delete it." }
-                                        li { "Restart the DNS service on every domain controller — the PTR record is then gone for good." }
+                                        li { (crate::i18n::t("dnsdhcp.guide2_li1")) }
+                                        li { (crate::i18n::t("dnsdhcp.guide2_li2")) }
+                                        li { (crate::i18n::t("dnsdhcp.guide2_li3")) }
                                     }
-                                    p.muted { "This step is information only on purpose: the web cleaner never runs a re-import or an ADSI-Edit delete for you." }
+                                    p.muted { (crate::i18n::t("dnsdhcp.guide_close")) }
                                 }
                             }
                         }
                     }
                     } // end section#ddc-steps
                     section.panel #ddc-history-panel {
-                        div.panel-head { h2 { "Run history" } }
-                        p.muted { "Every step run is logged here (newest first, last 50 kept) and in the server log. Findings are capped at 1000 per run; the total is always shown." }
+                        div.panel-head { h2 { (crate::i18n::t("dnsdhcp.hist_h")) } }
+                        p.muted { (crate::i18n::t("dnsdhcp.hist_note")) }
                         @if runs.is_empty() {
-                            p.muted { "No runs yet." }
+                            p.muted { (crate::i18n::t("dnsdhcp.hist_none")) }
                         } @else {
                             table.history {
-                                tr { th { "Step" } th { "Started" } th { "Status" } th { "Findings" } th { "Note" } }
+                                tr { th { (crate::i18n::t("dnsdhcp.col_step")) } th { (crate::i18n::t("dnsdhcp.col_started")) } th { (crate::i18n::t("dnsdhcp.col_status")) } th { (crate::i18n::t("dnsdhcp.col_findings")) } th { (crate::i18n::t("dnsdhcp.col_note")) } }
                                 @for r in &runs {
                                     tr {
                                         td { (r.step) " — " (r.step_name) }
                                         td { (r.started_at) }
                                         td { (r.status) }
-                                        td { (r.finding_total) @if r.finding_total > r.findings.len() { " (showing " (r.findings.len()) ")" } }
+                                        td { (r.finding_total) @if r.finding_total > r.findings.len() { (crate::i18n::tf("dnsdhcp.hist_showing", &[("count", &r.findings.len().to_string())])) } }
                                         td {
-                                            @if !r.error.is_empty() { (r.error) } @else if let Some(n) = r.stopped_at { "stopped at item " (n + 1) }
+                                            @if !r.error.is_empty() { (r.error) } @else if let Some(n) = r.stopped_at { (crate::i18n::tf("dnsdhcp.hist_stopped", &[("n", &(n + 1).to_string())])) }
                                             // v0.0.30: the step-3 snapshot + the
                                             // before/after backup pair, on the
                                             // run record itself — the restore
                                             // path, visible in the history.
                                             @if let Some(s) = &r.snapshot {
                                                 br;
-                                                "Snapshot " (s.taken_at) " — DNS " (s.dns_a) " A / " (s.ptr) " PTR, DHCP " (s.reservations) " reservations / " (s.leases) " leases. Backups: before " code { (s.backup_before) } @if !s.backup_after.is_empty() { " → after " code { (s.backup_after) } }
+                                                (crate::i18n::tf("dnsdhcp.hist_snapshot", &[("at", &s.taken_at), ("a", &s.dns_a.to_string()), ("ptr", &s.ptr.to_string()), ("res", &s.reservations.to_string()), ("leases", &s.leases.to_string())])) code { (s.backup_before) } @if !s.backup_after.is_empty() { (crate::i18n::t("dnsdhcp.hist_after")) code { (s.backup_after) } }
                                             }
                                         }
                                     }
@@ -3606,13 +3715,13 @@ pub async fn dns_dhcp_cleaner_page(State(st): State<AppState>, v: Viewer) -> Res
                         }
                     }
                     section.panel #ddc-settings-panel {
-                        div.panel-head { h2 { "Settings" } }
+                        div.panel-head { h2 { (crate::i18n::t("dnsdhcp.settings_h")) } }
                         p.muted {
-                            "All configuration lives in data/admindash4.json (the " code { "dns_dhcp" } " section) and saves through the normal store + history/backup path. "
-                            "Credentials are stored in plain text — homelab rule, the same as the AD service account. Do not expose the data directory. "
-                            "Every value below ships as a PLACEHOLDER (example.local, dc01.example.local, dhcp01.example.local, 10.0.0.0/16) — replace them with your real servers before running a step against real AD."
+                            (crate::i18n::t("dnsdhcp.settings_p1")) code { "dns_dhcp" } (crate::i18n::t("dnsdhcp.settings_p2"))
+                            (crate::i18n::t("dnsdhcp.settings_p3"))
+                            (crate::i18n::t("dnsdhcp.settings_p4"))
                         }
-                        div #ddc-settings { p.muted { "Loading settings…" } }
+                        div #ddc-settings { p.muted { (crate::i18n::t("dnsdhcp.loading_settings")) } }
                     }
                 }
             }
@@ -3957,6 +4066,8 @@ mod tests {
             version: "test".into(),
             cleaner_fake_winrm: true,
             log_level: "test".into(),
+            main_host: None,
+            default_site_board: None,
         };
         let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
         // The seed ships the AD service account EMPTY and the
@@ -4498,7 +4609,7 @@ mod tests {
         // 50 × (10 + 3) = 650 s.
         let sequential_worst = |batch: u64, per_ip: u64| batch * (per_ip + 3);
         assert_eq!(sequential_worst(50, 2), 250);
-        assert!(sequential_worst(50, 2) > crate::apps::remoteshell::TIMEOUT_SEC);
+        assert!(sequential_worst(50, 2) > crate::apps::remoteshell::DEFAULT_TIMEOUT_SEC);
         assert_eq!(sequential_worst(50, 10), 650);
         // The new script is parallel (runspace pool) and its
         // RDP probe is hard-bounded at 2 s, so the same batch
@@ -4606,12 +4717,12 @@ mod tests {
         // table lives above `FETCH_WINRM_TIMEOUT_SECS`; this
         // test is the executable copy — if a value changes, both
         // change together.
-        use crate::apps::remoteshell::TIMEOUT_SEC;
+        use crate::apps::remoteshell::DEFAULT_TIMEOUT_SEC;
         // Fetch exports: fixed scripts, record count lives in
         // the ANSWER — 60 s is 4× the old budget, ~15× the
         // seconds a 400-record export takes on a DC.
         assert_eq!(FETCH_WINRM_TIMEOUT_SECS, 60);
-        assert!(FETCH_WINRM_TIMEOUT_SECS > TIMEOUT_SEC);
+        assert!(FETCH_WINRM_TIMEOUT_SECS > DEFAULT_TIMEOUT_SEC);
         // Step 2 scan: one /24 = 254 parallel pings, Wait-Job
         // 12 s + spawn + receive ≈ 20 s worst — 30 s covers it
         // with 10 s slack; the old 15 s did not.
@@ -4626,13 +4737,15 @@ mod tests {
         // Single-cmdlet calls keep the 15 s default: one
         // reservation create, one test-connection count query —
         // their work cannot grow with the record count.
-        assert_eq!(TIMEOUT_SEC, 15);
+        assert_eq!(DEFAULT_TIMEOUT_SEC, 15);
         // Steps 4–10 make no WinRM call at all (pure Rust over
         // the fetched data) — nothing to time out.
-        // RemoteShell's own budget is untouched by all of the
-        // above: its callers use run_winrm/run_winrm_many
-        // (15 s), the cleaner uses run_winrm_with_timeout /
-        // run_winrm_many_with_timeout.
+        // v0.0.47: RemoteShell's own budget is now the user's
+        // configured timeout_sec; the cleaner's budgets above
+        // stay exactly as audited here (they never read the
+        // setting) — both sides call the same
+        // run_winrm_with_timeout / run_winrm_many_with_timeout
+        // with their own numbers.
     }
 
     #[test]
@@ -4768,3 +4881,7 @@ mod tests {
         assert!(connection_fields_changed(&fetched, &rescoped));
     }
 }
+
+
+
+

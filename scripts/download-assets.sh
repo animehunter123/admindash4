@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env bash
 # Downloads the Lucide icons listed in frontend/static/icons/manifest.txt
 # (MIT, https://lucide.dev) into frontend/static/icons/ and assembles
@@ -394,6 +396,10 @@ else
   echo "WARNING: scripts/check-icons.sh not found — icon check skipped." >&2
 fi
 exit 0
+
+
+
+
 
 
 

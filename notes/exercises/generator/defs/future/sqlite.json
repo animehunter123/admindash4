@@ -1,0 +1,1182 @@
+
+{
+  "blurb": "A future track on SQLite, the embedded file-based SQL database: schema design, constraints, foreign keys, indexes, views, triggers, transactions, window functions, FTS5 full-text search, JSON1, WAL mode and CLI backups — ending with a recursive bookmark tree modelled in SQL and JSON data migrated in. Hint-only: no solutions.",
+  "exercises": [
+    {
+      "concept": "CREATE TABLE IF NOT EXISTS makes schema setup re-runnable without errors.",
+      "hints": [
+        "The guard phrase goes between TABLE and the table name.",
+        "Run it with .read setup.sql twice in the CLI and compare the output.",
+        "IF NOT EXISTS silences the error; it does not update an existing table's shape."
+      ],
+      "n": 11,
+      "slug": "create-table-if-not-exists",
+      "starter": "-- setup.sql — safe to run twice\n-- TODO: create bookmarks(id, url, title) only if missing\n-- TODO: insert one seed row\n",
+      "task": "Your bookmark app's setup script runs on every launch, and the second run currently explodes. Write a setup script that creates a bookmarks table only when it is missing, then run the whole script twice in the sqlite3 CLI to prove both runs succeed.",
+      "title": "The Table That Refuses to Panic"
+    },
+    {
+      "concept": "ALTER TABLE ... ADD COLUMN appends a column to an existing table without rebuilding it.",
+      "hints": [
+        "ADD COLUMN takes one column per ALTER statement in SQLite.",
+        "A new column with a constant DEFAULT reads as that value for old rows.",
+        "NOT NULL on a new column only works if you also give a non-NULL default."
+      ],
+      "n": 12,
+      "slug": "alter-table-add-column",
+      "starter": "-- bookmarks(id, url, title) already exists and has rows\n-- TODO: add favicon_url TEXT\n-- TODO: add visit_count with a sensible DEFAULT\nSELECT * FROM bookmarks LIMIT 3;",
+      "task": "Your bookmarks table is live and full of rows, and now every bookmark needs a favicon_url and a visit_count. Add both columns with ALTER TABLE, giving visit_count a default so the existing rows do not end up NULL.",
+      "title": "Bolt On a Favicon Column"
+    },
+    {
+      "concept": "ALTER TABLE ... RENAME TO and RENAME COLUMN change names while keeping the data.",
+      "hints": [
+        "SQLite has two separate RENAME forms: one for the table, one per column.",
+        "Modern SQLite updates references in views and triggers when you rename.",
+        "Check .schema afterwards to confirm the new names stuck."
+      ],
+      "n": 13,
+      "slug": "alter-table-rename",
+      "starter": "-- links(id, addr, title) exists with rows\n-- TODO: rename the table to bookmarks\n-- TODO: rename addr to url\n-- TODO: select from the renamed table",
+      "task": "The table called links is really bookmarks, and its column addr is really url — the naming debt ends today. Rename the table and the column, then run a SELECT to show the data survived the identity change untouched.",
+      "title": "Rename Without the Drama"
+    },
+    {
+      "concept": "DROP TABLE IF EXISTS removes a table and never errors when it is already gone.",
+      "hints": [
+        "The IF EXISTS guard mirrors the CREATE guard from exercise 11.",
+        "Query sqlite_master to audit what tables remain.",
+        "DROP TABLE also drops the table's indexes and triggers — views referencing it will break later, at query time."
+      ],
+      "n": 14,
+      "slug": "drop-table-safely",
+      "starter": "-- cleanup.sql\n-- TODO: drop staging_links only if it exists\n-- TODO: list remaining tables (.tables or sqlite_master)\n",
+      "task": "A scratch import table called staging_links sometimes exists and sometimes does not, depending on how the last import died. Write a cleanup script that drops it when present, stays silent when absent, and lists the remaining tables so you can prove nothing else was demolished.",
+      "title": "Demolition, But Make It Safe"
+    },
+    {
+      "concept": "SQLite type affinity converts values toward a column's declared type instead of enforcing it strictly.",
+      "hints": [
+        "typeof() tells you the storage class of the value actually kept.",
+        "Affinity converts when conversion is lossless; 'forty-two' cannot convert, so it stays TEXT.",
+        "Declared types like VARCHAR(10) do not enforce length in SQLite — verify that too if you are curious."
+      ],
+      "n": 15,
+      "slug": "type-affinity",
+      "starter": "CREATE TABLE scores (id INTEGER PRIMARY KEY, points INTEGER);\n-- TODO: insert '42', 42 and 'forty-two'\n-- TODO: SELECT points, typeof(points) FROM scores;",
+      "task": "A gremlin inserts the string '42', the number 42 and the text 'forty-two' into an INTEGER column of a scores table. Create the table, insert all three, and use typeof() in a SELECT to document what actually got stored for each row.",
+      "title": "SQLite's Type System Is a Vibe"
+    },
+    {
+      "concept": "AUTOINCREMENT guarantees monotonically increasing rowids by never reusing a deleted max id, unlike a plain INTEGER PRIMARY KEY.",
+      "hints": [
+        "A plain INTEGER PRIMARY KEY reuses max(rowid)+1 after the max row is deleted.",
+        "AUTOINCREMENT tracks the high-water mark in the sqlite_sequence table — peek at it.",
+        "AUTOINCREMENT costs a little performance; use it only where id reuse would be a bug."
+      ],
+      "n": 16,
+      "slug": "autoincrement-vs-rowid",
+      "starter": "CREATE TABLE plain (id INTEGER PRIMARY KEY, note TEXT);\nCREATE TABLE strict_ids (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT);\n-- TODO: insert 3 rows in each, delete id 3, insert one more\n-- TODO: compare the new ids",
+      "task": "Your audit log must never recycle an id, or old references will point at the wrong entry. Build two tables — one plain INTEGER PRIMARY KEY, one AUTOINCREMENT — insert and delete the top row in each, insert again, and compare which new id each table hands out.",
+      "title": "The ID That Never Comes Back"
+    },
+    {
+      "concept": "A UNIQUE column constraint rejects duplicate values at insert time.",
+      "hints": [
+        "The constraint keyword goes right after the column type.",
+        "The error names the table and column that collided.",
+        "UNIQUE treats NULLs as distinct — multiple NULL urls are allowed; test it if you like."
+      ],
+      "n": 17,
+      "slug": "unique-constraint",
+      "starter": "CREATE TABLE bookmarks (\n  id INTEGER PRIMARY KEY,\n  url TEXT -- TODO: make duplicates impossible\n);\n-- TODO: insert the same url twice and note the error",
+      "task": "Users keep bookmarking the same URL five times and blaming the app. Add a UNIQUE constraint on the url column of a fresh bookmarks table, insert a URL once, then try to insert it again and capture the exact error SQLite raises.",
+      "title": "One URL, One Bookmark"
+    },
+    {
+      "concept": "CHECK constraints reject any row whose check expression evaluates to false.",
+      "hints": [
+        "CHECK (expression) can sit on the column or as a table-level constraint.",
+        "A CHECK that evaluates to NULL passes — only FALSE is rejected.",
+        "Give constraints names (CONSTRAINT ...) to make error messages readable."
+      ],
+      "n": 18,
+      "slug": "check-constraint",
+      "starter": "CREATE TABLE reading (\n  id INTEGER PRIMARY KEY,\n  title TEXT,\n  rating INTEGER, -- TODO: CHECK 1..5\n  visits INTEGER  -- TODO: CHECK never negative\n);",
+      "task": "A reading-list table keeps getting ratings of 0, 7 and -3, and visit counts below zero. Add CHECK constraints so rating must be between 1 and 5 and visits can never be negative, then try three illegal inserts and watch the bouncer work.",
+      "title": "Bouncer at the Column Door"
+    },
+    {
+      "concept": "DEFAULT supplies a value when an INSERT omits the column, including CURRENT_TIMESTAMP and parenthesised expressions.",
+      "hints": [
+        "CURRENT_TIMESTAMP is a keyword default; expression defaults like (datetime('now')) need parentheses.",
+        "Defaults fire only when the column is omitted or the DEFAULT keyword is used explicitly.",
+        "SELECT the row back to see the generated values."
+      ],
+      "n": 19,
+      "slug": "default-values-expressions",
+      "starter": "CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL,\n  status TEXT,    -- TODO: DEFAULT 'unread'\n  created_at TEXT -- TODO: DEFAULT the current timestamp\n);\nINSERT INTO bookmarks (url) VALUES ('https://example.com');",
+      "task": "Every bookmark row should record when it was added and start life unread, without the app remembering to say so. Build a bookmarks table where created_at defaults to the current timestamp and status defaults to 'unread', then insert a row giving only the URL and inspect what filled itself in.",
+      "title": "Defaults That Do the Paperwork"
+    },
+    {
+      "concept": "NOT NULL rejects missing values, but a nullable column with a UNIQUE constraint still admits many NULLs.",
+      "hints": [
+        "In SQLite (and standard SQL) NULL never equals NULL, so UNIQUE lets NULLs repeat.",
+        "Rebuilding means: create new table, copy data, drop old, rename.",
+        "Decide deliberately which columns may be NULL; do not let it happen by accident."
+      ],
+      "n": 20,
+      "slug": "not-null-pitfalls",
+      "starter": "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT UNIQUE);\n-- TODO: insert two rows with NULL name — what happens?\n-- TODO: rebuild with NOT NULL and retry",
+      "task": "A tags table allows rows with no name at all, which makes the tag cloud look haunted. Investigate: create a table with a UNIQUE but nullable name column, insert two NULL names successfully, then rebuild the table properly with NOT NULL and show the same inserts now fail.",
+      "title": "The NULL That Slipped Through"
+    },
+    {
+      "concept": "A composite PRIMARY KEY (a, b) makes the combination unique rather than either column alone.",
+      "hints": [
+        "A table-level PRIMARY KEY (a, b) goes after the column list, separated by a comma.",
+        "Neither column alone is unique — only the pair is.",
+        "A composite key table gets no separate rowid alias column automatically."
+      ],
+      "n": 21,
+      "slug": "composite-primary-key",
+      "starter": "CREATE TABLE bookmark_tags (\n  bookmark_id INTEGER NOT NULL,\n  tag_id INTEGER NOT NULL\n  -- TODO: PRIMARY KEY over both columns together\n);",
+      "task": "A bookmark can carry many tags and a tag can sit on many bookmarks, but the same pair twice is nonsense. Create the junction table bookmark_tags whose primary key is the (bookmark_id, tag_id) pair, then prove the same bookmark with two different tags works while the exact same pair twice does not.",
+      "title": "Two Columns, One Key"
+    },
+    {
+      "concept": "PRAGMA foreign_keys = ON enables enforcement of FOREIGN KEY ... REFERENCES constraints, which are decorative without it.",
+      "hints": [
+        "The pragma is per-connection and resets when you reconnect — set it every time.",
+        "PRAGMA foreign_keys; with no value reads the current setting.",
+        "The REFERENCES clause can be inline on the column or a table-level FOREIGN KEY clause."
+      ],
+      "n": 22,
+      "slug": "foreign-keys-basics",
+      "starter": "CREATE TABLE folders (id INTEGER PRIMARY KEY, name TEXT);\nCREATE TABLE bookmarks (id INTEGER PRIMARY KEY, folder_id INTEGER REFERENCES folders(id), url TEXT);\n-- TODO: insert folder_id 999 with the pragma off, then on",
+      "task": "Your folders and bookmarks tables declare a foreign key, yet a bookmark pointing at folder 999 happily saves. Reproduce the orphan insert with enforcement off, turn the pragma on in a fresh connection, and show the same insert now fails with a foreign key error.",
+      "title": "Foreign Keys Are Off Until You Ask"
+    },
+    {
+      "concept": "ON DELETE CASCADE automatically deletes child rows when their parent row is deleted.",
+      "hints": [
+        "The cascade action is declared on the child's foreign key, not on the parent.",
+        "Remember PRAGMA foreign_keys = ON or nothing cascades.",
+        "Cascades chain: if bookmarks had children with cascades, they would go too."
+      ],
+      "n": 23,
+      "slug": "fk-on-delete-cascade",
+      "starter": "-- folders(id, name), bookmarks(id, folder_id, url)\n-- TODO: declare the FK with ON DELETE CASCADE\n-- TODO: seed, delete the folder, SELECT COUNT(*) FROM bookmarks;",
+      "task": "Deleting a folder should take its bookmarks with it — no orphans haunting the database. Rebuild bookmarks with a cascading foreign key to folders, seed a folder with three bookmarks, delete the folder, and count what remains.",
+      "title": "Delete the Folder, Doom Its Bookmarks"
+    },
+    {
+      "concept": "Foreign key actions ON UPDATE CASCADE, ON DELETE SET NULL and RESTRICT each define a different reaction to parent changes.",
+      "hints": [
+        "SET NULL requires the child column to be nullable.",
+        "RESTRICT checks immediately; NO ACTION can be deferred to commit time.",
+        "Test UPDATE of a parent's primary key separately from DELETE — they are independent actions."
+      ],
+      "n": 24,
+      "slug": "fk-update-actions-set-null",
+      "starter": "-- TODO: bookmarks.folder_id -> folders, action: SET NULL\n-- TODO: invoices.customer_id -> customers, action: RESTRICT\n-- TODO: notes.parent_id -> parents, action: ON UPDATE CASCADE",
+      "task": "Three relationships, three policies: a bookmark whose folder is deleted should become unfiled (SET NULL), an invoice whose customer is deleted must block the delete (RESTRICT/NO ACTION), and a note whose parent id is renumbered should follow (ON UPDATE CASCADE). Build one small table per policy and demonstrate each behaviour.",
+      "title": "SET NULL, RESTRICT and Friends"
+    },
+    {
+      "concept": "A self-referencing foreign key (parent_id REFERENCES the same table) models a tree in one table.",
+      "hints": [
+        "A self-JOIN needs two aliases of the same table, e.g. child and parent.",
+        "Use a LEFT JOIN so root folders (parent_id NULL) still appear.",
+        "This single table is the foundation for the recursive CTE exercises later in the track."
+      ],
+      "n": 25,
+      "slug": "self-referencing-foreign-key",
+      "starter": "CREATE TABLE folders (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  parent_id INTEGER -- TODO: REFERENCES folders(id)\n);\n-- TODO: insert roots and children, then self-JOIN for parent names",
+      "task": "Bookmark folders nest: Work contains Projects, which contains admindash4. Create one folders table whose parent_id references its own id (NULL for roots), insert a three-level tree plus a second root, and write a query that lists each folder next to its parent's name.",
+      "title": "Folders All the Way Down"
+    },
+    {
+      "concept": "A many-to-many relationship is modelled with a junction table holding two foreign keys.",
+      "hints": [
+        "Deleting a bookmark should cascade-delete its junction rows, not its tags.",
+        "The read query joins junction to tags on tag_id and filters by bookmark.",
+        "GROUP_CONCAT can flatten the tag list into one row per bookmark."
+      ],
+      "n": 26,
+      "slug": "many-to-many-junction",
+      "starter": "-- TODO: bookmarks(id, url, title)\n-- TODO: tags(id, name UNIQUE)\n-- TODO: junction with two FKs + composite PK\n-- TODO: JOIN all three to list one bookmark's tags",
+      "task": "Bookmarks and tags refuse to live in one table without duplicating everything. Build bookmarks, tags and the junction between them with cascading foreign keys on both sides, tag one bookmark with three tags, and query the bookmark's tag list in one SELECT.",
+      "title": "The Junction Table Social Club"
+    },
+    {
+      "concept": "CREATE INDEX on a foreign key column turns per-folder bookmark lookups from scans into seeks.",
+      "hints": [
+        "SQLite does not automatically index foreign key columns — you must ask.",
+        "EXPLAIN QUERY PLAN prefixes the SELECT to reveal SCAN vs SEARCH.",
+        "Generate bulk rows with a recursive CTE if your table is too small to show a difference."
+      ],
+      "n": 27,
+      "slug": "index-on-foreign-key",
+      "starter": "-- bookmarks(id, folder_id, url, title) with a few thousand rows helps\n-- TODO: SELECT ... WHERE folder_id = 7;  (note the plan)\n-- TODO: CREATE INDEX ... ON bookmarks(folder_id);\n-- TODO: same SELECT again",
+      "task": "Listing one folder's bookmarks reads the whole bookmarks table every time. Create an index on bookmarks(folder_id), then compare the query plan for the per-folder SELECT before and after (exercise 32 will formalise reading plans — today, just see the difference).",
+      "title": "Index the Column You Actually Query"
+    },
+    {
+      "concept": "A composite index (a, b) serves queries filtering on a, or on a then b, but not on b alone.",
+      "hints": [
+        "Think of the index as a phone book sorted by the first column, then the second within it.",
+        "Equality columns first, then the range/sort column is the usual recipe.",
+        "A status-only query skipping the leading column generally cannot use the index."
+      ],
+      "n": 28,
+      "slug": "composite-index-column-order",
+      "starter": "-- TODO: CREATE INDEX ... ON bookmarks(folder_id, status, title);\n-- TODO: EXPLAIN QUERY PLAN for the three filter shapes",
+      "task": "The bookmark list filters by folder and then by status, sorted by title. Create a composite index that matches that access pattern, then use query plans to show which of three queries — folder only, folder+status, status only — get to use it.",
+      "title": "Composite Index: Order Is the Whole Point"
+    },
+    {
+      "concept": "CREATE UNIQUE INDEX enforces uniqueness like a UNIQUE constraint and can cover expressions or column combinations.",
+      "hints": [
+        "A unique index fails to build if duplicates already exist — dedupe first.",
+        "Functionally the enforcement is the same; the index is just created separately.",
+        "Unique indexes can also be partial or expression-based, which column constraints cannot."
+      ],
+      "n": 29,
+      "slug": "unique-index-vs-constraint",
+      "starter": "-- users(id, email, name) already exists\n-- TODO: add a UNIQUE INDEX on email\n-- TODO: attempt a duplicate email insert",
+      "task": "Two users must never share an email address, but the users table already exists and cannot be rebuilt this sprint. Add a unique index on email after the fact, try the duplicate insert, and then explain in a comment how this differs from declaring UNIQUE in CREATE TABLE.",
+      "title": "Unique Index, Second Opinion"
+    },
+    {
+      "concept": "A partial index (CREATE INDEX ... WHERE) indexes only rows matching a predicate, staying small and fast.",
+      "hints": [
+        "The query's WHERE must imply the index's WHERE for SQLite to use it.",
+        "Partial indexes shine for soft-delete flags, status columns and sparse values.",
+        "Compare index size via dbstat or page counts if you want the savings in numbers."
+      ],
+      "n": 30,
+      "slug": "partial-index",
+      "starter": "-- bookmarks(id, title, archived)\n-- TODO: CREATE INDEX ... ON bookmarks(title) WHERE archived = 0;\n-- TODO: EXPLAIN QUERY PLAN both an active and an archived lookup",
+      "task": "Ninety percent of bookmarks are archived and never searched, but the active ones need a snappy title index. Create a partial index on title covering only rows where archived = 0, and check with a query plan that an active-bookmark title search uses it while an archived search does not.",
+      "title": "Index Only the Rows You Care About"
+    },
+    {
+      "concept": "CREATE INDEX on an expression like lower(title) lets case-insensitive searches use an index.",
+      "hints": [
+        "The expression in the query must match the index expression exactly.",
+        "Test with a mixed-case title and a lower() filter.",
+        "Expression indexes also work for json_extract(...) — remember that for exercise 72."
+      ],
+      "n": 31,
+      "slug": "expression-index",
+      "starter": "-- bookmarks(id, title)\n-- TODO: CREATE INDEX ... ON bookmarks(lower(title));\n-- TODO: SELECT WHERE lower(title) = 'rust book';",
+      "task": "Users search bookmark titles in whatever case they feel like, and every search scans the table. Create an expression index on lower(title) and show a case-insensitive title lookup using it in the query plan.",
+      "title": "Index by Expression, Not by Hope"
+    },
+    {
+      "concept": "EXPLAIN QUERY PLAN shows whether SQLite scans a table or searches an index, and what it sorts.",
+      "hints": [
+        "SCAN means every row was read; SEARCH means an index narrowed it down.",
+        "Look for 'USING INDEX' and 'USE TEMP B-TREE FOR ORDER BY' lines.",
+        "Run the plan before and after adding an index to see the plan change."
+      ],
+      "n": 32,
+      "slug": "explain-query-plan",
+      "starter": "-- bookmarks(id, folder_id, title, created_at)\nEXPLAIN QUERY PLAN SELECT * FROM bookmarks WHERE folder_id = 3 ORDER BY created_at;\n-- TODO: add an index that removes both the scan and the sort",
+      "task": "Your bookmark query feels slow and feelings are not data. Run EXPLAIN QUERY PLAN on a folder-filtered, date-sorted SELECT, write down in comments what each line of the plan says, then add an index and re-run the plan to prove the scan (and ideally the separate sort) is gone.",
+      "title": "Reading the Planner's Mind"
+    },
+    {
+      "concept": "ANALYZE collects table statistics into sqlite_stat1 so the query planner can choose better indexes.",
+      "hints": [
+        "ANALYZE is one word, no arguments, and only needs re-running after big data changes.",
+        "Inspect sqlite_stat1 to see the per-index statistics it gathered.",
+        "On tiny tables the planner often ignores stats — use a realistically skewed dataset."
+      ],
+      "n": 33,
+      "slug": "analyze-and-planner-stats",
+      "starter": "-- big skewed bookmarks table: 9900 rows in folder 1, 100 spread over others\n-- TODO: EXPLAIN QUERY PLAN a folder = 99 lookup\n-- TODO: ANALYZE; then plan again",
+      "task": "The planner keeps choosing the wrong index for a wildly skewed bookmarks table (one giant folder, many tiny ones). Run the suspicious query's plan, run ANALYZE, inspect the statistics table it populated, and run the plan again to see whether the planner changed its mind.",
+      "title": "Teach the Planner Some Statistics"
+    },
+    {
+      "concept": "CREATE VIEW stores a named query that behaves like a read-only table.",
+      "hints": [
+        "A view stores no data — it re-runs its SELECT each time you query it.",
+        "You SELECT from a view exactly like a table, with WHERE and ORDER BY.",
+        "DROP VIEW removes the definition and touches no underlying data."
+      ],
+      "n": 34,
+      "slug": "views-basics",
+      "starter": "-- TODO: CREATE VIEW unread_bookmarks AS SELECT ... WHERE status = 'unread';\n-- TODO: SELECT * FROM unread_bookmarks ORDER BY title;",
+      "task": "Every part of the app asks for unread bookmarks with the same WHERE clause, copied and pasted until it drifts. Create a view unread_bookmarks over your bookmarks table, query it like a table, and add a WHERE on top of the view to prove views compose.",
+      "title": "A View Is a Query with a Name"
+    },
+    {
+      "concept": "A view can hide a multi-table JOIN behind one simple name for consumers.",
+      "hints": [
+        "Put the JOIN and the friendly column aliases inside the view definition.",
+        "Consumers of the view should not need to know the junction table exists.",
+        "This is the view you will make writable with INSTEAD OF triggers in exercise 40."
+      ],
+      "n": 35,
+      "slug": "view-hides-a-join",
+      "starter": "-- bookmarks + folders + bookmark_tags + tags from earlier exercises\n-- TODO: CREATE VIEW bookmark_overview AS ... JOIN ... GROUP_CONCAT(tags)\nSELECT * FROM bookmark_overview;",
+      "task": "New team members keep writing the four-table bookmark join wrong. Create a bookmark_overview view that joins bookmarks to their folder name and a comma-joined list of tag names, so a beginner can get the full picture with SELECT * and zero joins.",
+      "title": "Hide the Four-Table Join"
+    },
+    {
+      "concept": "CREATE VIEW with a WHERE that filters rows gives different audiences different slices of one table (row-level filtering by convention).",
+      "hints": [
+        "SQLite has no roles or grants — views filter by convention, not by security boundary.",
+        "A view can also omit sensitive columns entirely, e.g. never expose a token column.",
+        "Document in a comment that this is tidiness, not access control."
+      ],
+      "n": 36,
+      "slug": "views-for-audiences",
+      "starter": "-- users(id, name, email, password_hash, is_admin)\n-- TODO: CREATE VIEW public_profiles AS SELECT id, name FROM users;\n-- TODO: CREATE VIEW admin_directory AS SELECT id, name, email FROM users;",
+      "task": "The public profile page must never see password hashes, and even the admin directory should not show them. Create two views over a users table — public_profiles with only id and name, admin_directory adding email — and query both to show the hash column is unreachable through either.",
+      "title": "Different Windows for Different Audiences"
+    },
+    {
+      "concept": "An AFTER INSERT trigger runs automatically after each insert, perfect for writing an audit log.",
+      "hints": [
+        "Inside a trigger, NEW.column refers to the row just inserted.",
+        "The trigger body is one or more statements between BEGIN and END; — not a transaction BEGIN.",
+        "AFTER INSERT ON bookmarks FOR EACH ROW is the shape to aim for."
+      ],
+      "n": 37,
+      "slug": "trigger-after-insert-audit",
+      "starter": "CREATE TABLE audit_log (id INTEGER PRIMARY KEY, event TEXT, bookmark_id INTEGER, at TEXT);\n-- TODO: CREATE TRIGGER ... AFTER INSERT ON bookmarks\n-- TODO: insert a bookmark and SELECT the audit_log",
+      "task": "Compliance (your future self) wants to know when every bookmark was added. Create an audit_log table and an AFTER INSERT trigger on bookmarks that writes one audit row per insert, then add two bookmarks and read the log back.",
+      "title": "The Audit Trigger That Never Sleeps"
+    },
+    {
+      "concept": "A BEFORE UPDATE trigger can maintain a column, e.g. stamping updated_at on every change.",
+      "hints": [
+        "In an UPDATE trigger, NEW is the post-update row and OLD is the pre-update row.",
+        "SQLite triggers cannot assign to NEW directly; the common pattern is a small self-UPDATE keyed by NEW.rowid — watch out for trigger recursion.",
+        "Check PRAGMA recursive_triggers if your self-update loops."
+      ],
+      "n": 38,
+      "slug": "trigger-before-update-timestamp",
+      "starter": "-- bookmarks gains an updated_at column (exercise 12 skills)\n-- TODO: CREATE TRIGGER touch_bookmark BEFORE UPDATE ON bookmarks ...\n-- TODO: UPDATE a title, then SELECT title, updated_at",
+      "task": "Bookmarks have created_at but nothing records edits, so 'recently changed' is guesswork. Add an updated_at column and a BEFORE UPDATE trigger that stamps it with the current timestamp on every update, then edit a bookmark and show the stamp changed while created_at did not.",
+      "title": "updated_at, Stamped Automatically"
+    },
+    {
+      "concept": "RAISE(ABORT, 'message') inside a trigger vetoes the statement that fired the trigger.",
+      "hints": [
+        "RAISE(ABORT, ...) rolls back the current statement and returns your message as the error.",
+        "A BEFORE DELETE trigger with a SELECT RAISE(...) WHERE condition is the classic guard pattern.",
+        "RAISE(IGNORE) silently skips the rest of the trigger and the triggering statement for that row."
+      ],
+      "n": 39,
+      "slug": "trigger-guard-raise-abort",
+      "starter": "-- folders(id, name, locked)\n-- TODO: BEFORE DELETE trigger: abort when OLD.locked = 1\n-- TODO: try deleting a locked and an unlocked folder",
+      "task": "Some folders are system folders and must never be deleted, no matter which buggy client asks. Write a BEFORE DELETE trigger on folders that aborts the delete with a clear message when the folder is locked, and demonstrate one blocked and one allowed deletion.",
+      "title": "No Deleting the Locked Folder"
+    },
+    {
+      "concept": "INSTEAD OF triggers make a view insertable/updatable/deletable by translating view operations into base-table writes.",
+      "hints": [
+        "Views are read-only until you add INSTEAD OF INSERT/UPDATE/DELETE triggers.",
+        "Inside them, NEW and OLD refer to the view's columns.",
+        "You need one trigger per operation you want to support."
+      ],
+      "n": 40,
+      "slug": "instead-of-triggers-on-views",
+      "starter": "-- bookmark_overview view from exercise 35\n-- TODO: CREATE TRIGGER ... INSTEAD OF INSERT ON bookmark_overview ...\n-- TODO: INSERT INTO bookmark_overview (title, url, folder_name) VALUES (...);",
+      "task": "The bookmark_overview view is lovely to read but refuses all writes. Add an INSTEAD OF INSERT trigger that routes an insert into the view (title, url, folder name) into the real bookmarks table — looking up or creating the folder — then insert through the view and select from the base table to prove it landed.",
+      "title": "Make the View Writable"
+    },
+    {
+      "concept": "SAVEPOINT and RELEASE / ROLLBACK TO create named partial-rollback points inside one transaction.",
+      "hints": [
+        "SAVEPOINT name; starts one; RELEASE name; merges it; ROLLBACK TO name; undoes back to it but keeps the transaction open.",
+        "Savepoints nest, unlike BEGIN which cannot nest at all.",
+        "A failed step inside a batch import is the classic use case."
+      ],
+      "n": 41,
+      "slug": "savepoints",
+      "starter": "BEGIN;\nINSERT INTO bookmarks (url, title) VALUES ('https://a.dev', 'A');\n-- TODO: SAVEPOINT step2; insert B; ROLLBACK TO step2;\n-- TODO: insert C; COMMIT; then SELECT all",
+      "task": "A batch import should keep the good rows even when step two goes sideways. Inside one transaction, insert bookmark A, set a savepoint, insert bookmark B, roll back to the savepoint, insert bookmark C instead, and commit — then show the table holds A and C but not B.",
+      "title": "Savepoints: Undo, But Only a Bit"
+    },
+    {
+      "concept": "A transaction makes a multi-statement change atomic: every statement commits or none do.",
+      "hints": [
+        "Do the debit and credit inside the same BEGIN...COMMIT block.",
+        "Deliberately cause an error mid-transaction and inspect both balances after ROLLBACK.",
+        "Test the invariant: total points before equals total points after, success or failure."
+      ],
+      "n": 42,
+      "slug": "transaction-atomic-transfer",
+      "starter": "CREATE TABLE wallets (id INTEGER PRIMARY KEY, owner TEXT, points INTEGER NOT NULL);\n-- TODO: BEGIN; move 30 points from wallet 1 to wallet 2; COMMIT;\n-- TODO: repeat with a forced failure and ROLLBACK",
+      "task": "Moving loyalty points between two wallets takes two UPDATEs; crashing between them invents or destroys points. Wrap a 30-point transfer in a transaction, verify both balances, then repeat with a deliberate failure before commit and show neither balance moved.",
+      "title": "Two Wallets, One Transaction"
+    },
+    {
+      "concept": "BEGIN IMMEDIATE takes the write lock up front, and PRAGMA busy_timeout makes a blocked writer wait instead of failing instantly.",
+      "hints": [
+        "Two sqlite3 CLI processes on the same file reproduce the lock honestly.",
+        "SQLITE_BUSY is the 'database is locked' error; busy_timeout is in milliseconds.",
+        "BEGIN DEFERRED waits until the first write to grab the lock — that delay is where surprises live."
+      ],
+      "n": 43,
+      "slug": "begin-immediate-busy-timeout",
+      "starter": "-- terminal 1: BEGIN IMMEDIATE; (hold it open)\n-- terminal 2: try an INSERT and watch it fail\nPRAGMA busy_timeout = 5000;\n-- TODO: retry the INSERT from terminal 2",
+      "task": "Two terminals, one database file: the first holds a write transaction open while the second tries to insert and gets 'database is locked'. Set a busy timeout in the second connection, retry, and have the first commit so the second's insert finally lands — note in comments who waited and for roughly how long.",
+      "title": "Locked Out, Politely Waiting"
+    },
+    {
+      "concept": "A deferred transaction that reads then writes can hit SQLITE_BUSY at upgrade time; choosing the transaction mode deliberately avoids it.",
+      "hints": [
+        "Reading first under DEFERRED holds only a SHARED lock; upgrading to write can deadlock against another reader-turned-writer.",
+        "WAL mode (exercise 73) changes this picture for readers — note the connection in a comment.",
+        "The fix for read-then-write units of work is usually BEGIN IMMEDIATE."
+      ],
+      "n": 44,
+      "slug": "deferred-vs-immediate-read-then-write",
+      "starter": "-- scenario script: SELECT a counter, then UPDATE it based on the value\n-- TODO: run it under BEGIN; and note where a second connection breaks it\n-- TODO: run it under BEGIN IMMEDIATE; and compare",
+      "task": "A read-then-write pattern (read a counter, increment it) intermittently fails under load with lock errors. Reproduce the shape with two connections, explain in comments why the deferred transaction's lock upgrade is the fragile moment, and show the immediate-transaction version surviving the same interleaving.",
+      "title": "The Lock Upgrade Trap"
+    },
+    {
+      "concept": "INSERT ... ON CONFLICT DO NOTHING silently skips rows that would violate a unique constraint.",
+      "hints": [
+        "DO NOTHING needs a conflict target only when you must disambiguate multiple unique constraints.",
+        "Compare with INSERT OR IGNORE: similar effect, different reach (OR IGNORE also skips some other constraint failures).",
+        "Count rows before and after to prove the skip was silent and selective."
+      ],
+      "n": 45,
+      "slug": "upsert-do-nothing",
+      "starter": "-- bookmarks(url UNIQUE, title)\nINSERT INTO bookmarks (url, title) VALUES ('https://rust.dev', 'Rust');\n-- TODO: re-insert the same url with ON CONFLICT DO NOTHING\n-- TODO: SELECT COUNT(*) and the surviving title",
+      "task": "A bookmark importer re-runs the same file nightly and must never duplicate or overwrite. Use an upsert that does nothing on conflict to import the same URL twice with different titles, and prove the original title survives and only one row exists.",
+      "title": "Import It Twice, Keep It Once"
+    },
+    {
+      "concept": "ON CONFLICT(col) DO UPDATE SET col = excluded.col refreshes specified columns from the would-be-inserted row.",
+      "hints": [
+        "excluded.column refers to the value the INSERT tried to write.",
+        "You choose which columns update — untouched columns keep their old values.",
+        "Add a WHERE clause to the DO UPDATE to make the update conditional (e.g. only when the title actually changed)."
+      ],
+      "n": 46,
+      "slug": "upsert-excluded-conditional",
+      "starter": "-- bookmarks(url UNIQUE, title, visit_count)\n-- TODO: INSERT ... ON CONFLICT(url) DO UPDATE SET title = excluded.title\n-- TODO: ... WHERE excluded.title <> bookmarks.title",
+      "task": "Re-importing a bookmark should refresh its title but never reset its visit_count, and should not even count as a change when the title is identical. Write an upsert that updates only the title on conflict, guarded so the update happens only when the incoming title differs, and demonstrate all three cases: new row, changed title, same title.",
+      "title": "Refresh the Title, Keep the Count"
+    },
+    {
+      "concept": "INSERT OR REPLACE deletes the conflicting row and inserts a fresh one, while INSERT OR IGNORE skips it — with very different side effects.",
+      "hints": [
+        "REPLACE fires DELETE triggers and cascades on the old row; IGNORE does neither.",
+        "REPLACE gives the row a new rowid and resets omitted columns to defaults.",
+        "Run both variants against a table with an audit trigger (exercise 37) to see the difference in the log."
+      ],
+      "n": 47,
+      "slug": "insert-or-replace-vs-ignore",
+      "starter": "-- bookmarks(id INTEGER PRIMARY KEY, url UNIQUE, visit_count DEFAULT 0)\n-- TODO: seed a row with visit_count = 9\n-- TODO: try INSERT OR REPLACE with no visit_count; inspect\n-- TODO: reset, try INSERT OR IGNORE; inspect",
+      "task": "A row with visit_count 9 meets INSERT OR REPLACE and comes back with visit_count 0 and a new id — a small tragedy. Reproduce that, then reset and try INSERT OR IGNORE instead, and write down exactly what each variant did to the row, its id and its counters.",
+      "title": "REPLACE the Row, Lose the Counters"
+    },
+    {
+      "concept": "ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...) numbers rows within each group in a chosen order.",
+      "hints": [
+        "OVER() is what makes a normal aggregate-shaped call a window function.",
+        "PARTITION BY restarts the numbering per folder; ORDER BY inside OVER decides who is first.",
+        "Filter on the row number in an outer query or CTE — window functions cannot be filtered in the same WHERE."
+      ],
+      "n": 48,
+      "slug": "window-row-number",
+      "starter": "-- bookmarks(id, folder_id, title, created_at)\n-- TODO: SELECT title, ROW_NUMBER() OVER (...) AS rn FROM bookmarks;\n-- TODO: wrap in a CTE and keep rn <= 3",
+      "task": "The homepage shows only the three newest bookmarks per folder. Use ROW_NUMBER() partitioned by folder and ordered by creation date to number each folder's bookmarks newest-first, then filter to the top three per folder — all in SQL, no application-side slicing.",
+      "title": "Top Three per Folder"
+    },
+    {
+      "concept": "RANK() leaves gaps after ties while DENSE_RANK() does not; both rank rows within partitions.",
+      "hints": [
+        "Two rows tied at rank 1 make the next RANK 3 but the next DENSE_RANK 2.",
+        "Rank partitions the same way ROW_NUMBER does — by folder, ordered by visit_count descending.",
+        "Decide which behaviour a leaderboard should have before choosing."
+      ],
+      "n": 49,
+      "slug": "window-rank-dense-rank",
+      "starter": "-- bookmarks(title, folder_id, visit_count) with deliberate ties\n-- TODO: SELECT RANK() OVER (...), DENSE_RANK() OVER (...) side by side",
+      "task": "The most-visited bookmarks leaderboard has ties, and the team is arguing about whether two golds mean the next is silver or bronze. Produce a per-folder ranking showing RANK() and DENSE_RANK() side by side on data with an exact tie, and note in a comment which one a podium display should use.",
+      "title": "Gold, Gold, Silver — or Bronze?"
+    },
+    {
+      "concept": "SUM(x) OVER (PARTITION BY ... ORDER BY ...) computes a running total that resets per partition.",
+      "hints": [
+        "A windowed SUM with ORDER BY accumulates row by row instead of collapsing rows like GROUP BY.",
+        "The default frame ends at the current row — that is what makes it 'running'.",
+        "Keep the detail rows visible: window functions do not collapse anything."
+      ],
+      "n": 50,
+      "slug": "window-running-total",
+      "starter": "-- visits(day TEXT, folder_id INTEGER, count INTEGER)\n-- TODO: SELECT day, count, SUM(count) OVER (...) AS running FROM visits;",
+      "task": "A stats table holds daily visit counts per folder and the chart wants a cumulative line. Write a query that shows each day's count alongside the running total for that folder up to and including that day, with the running total restarting for each folder.",
+      "title": "The Running Total"
+    },
+    {
+      "concept": "LAG() and LEAD() OVER read a column from the previous or next row in the window order.",
+      "hints": [
+        "LAG(points) OVER (ORDER BY day) pairs each day with yesterday's value in the same row.",
+        "The first row's LAG is NULL unless you pass a default as the second argument.",
+        "Differences are just value - LAG(value) in the same SELECT."
+      ],
+      "n": 51,
+      "slug": "window-lag-lead",
+      "starter": "-- visits(day, count) one folder only\n-- TODO: SELECT day, count, count - LAG(count) OVER (...) AS change FROM visits;",
+      "task": "'Visits went up by 12 yesterday' should be a query, not mental arithmetic. From a daily visits table, produce each day, its count, and the change versus the previous day using LAG(), handling the first day gracefully.",
+      "title": "Yesterday Versus Today"
+    },
+    {
+      "concept": "A window frame (ROWS BETWEEN ... AND ...) controls exactly which rows an OVER aggregate can see.",
+      "hints": [
+        "ROWS BETWEEN 6 PRECEDING AND CURRENT ROW is a 7-day moving window ending today.",
+        "UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING sees the whole partition — handy for share-of-total.",
+        "ROWS counts physical rows; RANGE groups by value distance — know which one you wrote."
+      ],
+      "n": 52,
+      "slug": "window-frames-moving-average",
+      "starter": "-- visits(day, count)\n-- TODO: AVG(count) OVER (ORDER BY day ROWS BETWEEN ... ) AS avg7\n-- TODO: also compute each day's share of the all-time total",
+      "task": "Daily visit counts are spiky, so the dashboard wants a 7-day moving average plus each day's percentage of the all-time total. Write one query using two different window frames: a sliding ROWS BETWEEN frame for the average and a whole-partition frame for the share.",
+      "title": "Seven-Day Moving Average"
+    },
+    {
+      "concept": "WITH name AS (SELECT ...) names a subquery so the main query reads top-down like a story.",
+      "hints": [
+        "A CTE is referenced like a table in the main SELECT.",
+        "Chain multiple CTEs with commas: WITH a AS (...), b AS (...).",
+        "SQLite also allows WITH RECURSIVE — that is exercise 54's main event."
+      ],
+      "n": 53,
+      "slug": "cte-basics",
+      "starter": "-- TODO: WITH recent AS (SELECT ... WHERE created_at >= date('now','-30 days'))\n-- TODO: SELECT folder_id, COUNT(*) FROM recent GROUP BY folder_id;",
+      "task": "A report needs 'bookmarks added in the last 30 days, counted per folder', and the nested-subquery draft is unreadable. Rewrite it with a CTE that first isolates recent bookmarks and then aggregates them, and confirm the results match the subquery version.",
+      "title": "CTEs: Subqueries with Names"
+    },
+    {
+      "concept": "WITH RECURSIVE generates rows by repeatedly applying a step query until it produces nothing new.",
+      "hints": [
+        "The recursive CTE has an anchor member, UNION ALL, and a recursive member that references the CTE itself.",
+        "Always give the recursive step a stopping condition or it runs forever.",
+        "Start with generating 1..10 before pointing the same shape at a tree."
+      ],
+      "n": 54,
+      "slug": "recursive-cte-numbers",
+      "starter": "WITH RECURSIVE seq(n) AS (\n  -- TODO: anchor: SELECT 1\n  -- TODO: UNION ALL step: SELECT n + 1 FROM seq WHERE ...\n)\nSELECT n FROM seq;",
+      "task": "Before trusting recursion on real data, prove you control it: write a recursive CTE that generates the numbers 1 to 10, then modify it to generate a multiplication table row for 7 (7, 14, 21, ... 70). If it never terminates, you have found the bug everyone finds once.",
+      "title": "Recursion, Warmed Up with Numbers"
+    },
+    {
+      "concept": "GROUP BY with HAVING filters groups after aggregation, unlike WHERE which filters rows before it.",
+      "hints": [
+        "WHERE runs before grouping; HAVING runs after and can reference aggregates like COUNT(*).",
+        "'Folders with more than 5 bookmarks' is a HAVING-shaped question.",
+        "Combine both: WHERE to drop archived rows first, HAVING to keep busy folders."
+      ],
+      "n": 55,
+      "slug": "group-by-having",
+      "starter": "-- bookmarks(folder_id, archived)\n-- TODO: SELECT folder_id, COUNT(*) ... GROUP BY folder_id HAVING ...;\n-- TODO: add a WHERE so archived bookmarks never enter the counts",
+      "task": "Which folders hold more than five active bookmarks? Write the query with a WHERE that excludes archived bookmarks before counting and a HAVING that keeps only folders over the threshold — and be able to say why swapping the two clauses breaks it.",
+      "title": "HAVING: Filter After the Party"
+    },
+    {
+      "concept": "A scalar subquery returns one value usable anywhere a value goes; EXISTS tests for any matching row.",
+      "hints": [
+        "(SELECT MAX(...)) inside a SELECT list is a scalar subquery.",
+        "EXISTS stops at the first match, which suits 'has at least one' questions.",
+        "Correlated subqueries reference the outer row and re-run per row — correct, sometimes slow."
+      ],
+      "n": 56,
+      "slug": "subqueries-and-exists",
+      "starter": "-- folders(id, name), bookmarks(folder_id, ...)\n-- TODO: folders whose bookmark count equals the max count (scalar subquery)\n-- TODO: folders with no bookmarks at all (NOT EXISTS)",
+      "task": "Two questions, two subquery shapes: find the folder(s) tied for the most bookmarks using a scalar MAX subquery, and find folders containing zero bookmarks using NOT EXISTS. Run both and check the empty-folder list against a LEFT JOIN count if you want a second opinion.",
+      "title": "Subqueries and the Empty Folder"
+    },
+    {
+      "concept": "CASE WHEN ... THEN ... ELSE ... END computes a value per row inside any SELECT.",
+      "hints": [
+        "CASE is an expression — it can sit in SELECT, ORDER BY or even inside SUM().",
+        "SUM(CASE WHEN ... THEN 1 ELSE 0 END) counts matching rows without a filter.",
+        "Keep an ELSE so unexpected values do not silently become NULL."
+      ],
+      "n": 57,
+      "slug": "case-expressions",
+      "starter": "-- bookmarks(title, visit_count)\n-- TODO: SELECT title, CASE WHEN visit_count >= 50 THEN 'hit' ... END AS tier\n-- TODO: one summary row counting each tier with SUM(CASE ...)",
+      "task": "The dashboard labels bookmarks as 'hit' (50+ visits), 'warming' (10–49) or 'dusty' (under 10). Write one query that labels each bookmark with CASE, and a second that counts how many bookmarks fall in each tier using CASE inside aggregates.",
+      "title": "CASE: Labels Computed in SQL"
+    },
+    {
+      "concept": "COALESCE returns the first non-NULL argument; NULLIF(a, b) returns NULL when a equals b.",
+      "hints": [
+        "COALESCE(a, b, 'fallback') walks left to right.",
+        "NULLIF is the trick for turning '' or 0 sentinels into real NULLs during cleanup.",
+        "Division by NULLIF(divisor, 0) avoids divide-by-zero errors elegantly."
+      ],
+      "n": 58,
+      "slug": "coalesce-nullif-null-handling",
+      "starter": "-- bookmarks(title, subtitle, rating) — subtitle and rating often NULL\n-- TODO: display title with subtitle-or-'no subtitle' via COALESCE\n-- TODO: average rating treating 0 as missing via NULLIF",
+      "task": "Bookmark subtitles and ratings are full of NULLs and placeholder zeros, and the UI keeps printing the word 'None'. Clean the display query up: show a fallback text for missing subtitles with COALESCE, and compute an average rating that treats 0 as 'not rated' using NULLIF.",
+      "title": "COALESCE and the Vanishing NULLs"
+    },
+    {
+      "concept": "SQLite string functions: substr, instr, length, replace, trim, upper/lower and || concatenation.",
+      "hints": [
+        "|| is SQLite's concatenation operator, not + (which tries arithmetic).",
+        "instr(haystack, needle) returns the position or 0 — perfect for splitting on the first '/'.",
+        "substr is 1-indexed; a negative start counts from the end."
+      ],
+      "n": 59,
+      "slug": "string-functions",
+      "starter": "-- bookmarks(url) values like 'https://example.com/docs/page'\n-- TODO: extract the host: substr + instr surgery\n-- TODO: build a display label: title || ' (' || host || ')'",
+      "task": "From bookmark URLs like https://example.com/docs/page, extract just the host name using string functions, then build a display label 'Title (example.com)' for each bookmark with concatenation. No regex, no application code — pure SQL string surgery.",
+      "title": "String Surgery on URLs"
+    },
+    {
+      "concept": "SQLite date functions: date(), datetime(), julianday(), strftime() and date modifiers like '-7 days'.",
+      "hints": [
+        "Store dates as ISO TEXT ('YYYY-MM-DD') so string order equals date order.",
+        "date('now', '-7 days') is how relative windows are written.",
+        "julianday differences give you fractional days between two timestamps."
+      ],
+      "n": 60,
+      "slug": "date-time-functions",
+      "starter": "-- bookmarks(title, created_at)\n-- TODO: bookmarks from the last 7 days\n-- TODO: strftime('%Y-%m', created_at) month buckets with COUNT(*)",
+      "task": "Your bookmarks table has ISO timestamps and three questions to answer: what was added in the last 7 days, how many bookmarks were added per month, and how many whole days old the oldest bookmark is. Answer all three with date functions and modifiers.",
+      "title": "Dates, Windows and Buckets"
+    },
+    {
+      "concept": "CAST(x AS type) converts storage class explicitly; comparing across types without it follows affinity rules that surprise.",
+      "hints": [
+        "'10' > '9' is true as TEXT but false as numbers — CAST both sides to INTEGER to compare numerically.",
+        "CAST('12abc' AS INTEGER) gives 12, not an error — SQLite is forgiving to a fault.",
+        "typeof() after the CAST verifies what you actually got."
+      ],
+      "n": 61,
+      "slug": "cast-and-affinity-pitfalls",
+      "starter": "-- scores(label, points TEXT) — points arrived as strings\nSELECT label, points FROM scores ORDER BY points; -- wrong order!\n-- TODO: ORDER BY CAST(points AS INTEGER)",
+      "task": "Scores imported as TEXT sort as '10' before '9', because lexicographic order has no mercy. Show the wrong ordering, fix it with CAST in ORDER BY, and document in a comment what CAST does to a value like '12abc' so future-you is not surprised.",
+      "title": "When '10' Sorts Before '9'"
+    },
+    {
+      "concept": "LIKE is case-insensitive for ASCII and uses % and _ wildcards; GLOB is case-sensitive and uses * and ?.",
+      "hints": [
+        "Escape a literal % in LIKE with an ESCAPE clause.",
+        "GLOB's character classes [a-z] work like Unix shell patterns.",
+        "Neither LIKE nor GLOB uses an index unless the pattern is a prefix and the column/collation cooperates."
+      ],
+      "n": 62,
+      "slug": "like-vs-glob",
+      "starter": "-- bookmarks(title) mixed case, some containing literal '%'\n-- TODO: LIKE '%rust%' (any case)\n-- TODO: GLOB '*Rust*' (exact case)\n-- TODO: find the title containing a literal percent sign",
+      "task": "Title search needs three flavours: a case-insensitive contains search, a case-sensitive pattern match, and finding the one title that literally contains a '%' character. Write all three queries and note which operator and wildcards each needed.",
+      "title": "LIKE It or GLOB It"
+    },
+    {
+      "concept": "Keyset pagination (WHERE id > last_seen ORDER BY id LIMIT n) pages stably without OFFSET's drift and cost.",
+      "hints": [
+        "OFFSET re-reads and discards rows every page; the keyset cursor jumps straight in via the index.",
+        "The cursor column must be unique and ordered — id or (created_at, id) pairs work.",
+        "Simulate inserts between pages to watch OFFSET duplicate/skip a row while keyset does not."
+      ],
+      "n": 63,
+      "slug": "keyset-pagination",
+      "starter": "-- bookmarks(id, title) 25 rows\n-- TODO: page 1 and 2 with LIMIT/OFFSET\n-- TODO: page 1 and 2 with WHERE id > ? keyset style",
+      "task": "The bookmark list pages 10 at a time and users report seeing the same bookmark twice when new ones arrive mid-scroll. Implement both OFFSET paging and keyset paging, insert a row between fetching page 1 and page 2 of each, and show which approach repeats a row.",
+      "title": "Paging Without the Déjà Vu"
+    },
+    {
+      "concept": "CREATE VIRTUAL TABLE ... USING fts5(columns) builds a full-text index over text columns.",
+      "hints": [
+        "FTS5 tables are created with CREATE VIRTUAL TABLE, not CREATE TABLE.",
+        "Insert into the FTS table just like a normal table — tokenisation happens for you.",
+        "The implicit rowid ties FTS rows back to your source data."
+      ],
+      "n": 64,
+      "slug": "fts5-create-virtual-table",
+      "starter": "-- TODO: CREATE VIRTUAL TABLE bookmark_fts USING fts5(title, url, body);\n-- TODO: insert three bookmarks with searchable text\n-- TODO: SELECT rowid, title FROM bookmark_fts WHERE bookmark_fts MATCH 'rust';",
+      "task": "Bookmarks deserve real search, not LIKE '%word%' scans. Create an FTS5 virtual table over bookmark title, url and notes, insert a few bookmarks with distinctive words, and run your first MATCH query to find the one about Rust.",
+      "title": "Your First FTS5 Table"
+    },
+    {
+      "concept": "FTS5 MATCH supports phrases in quotes, prefix terms with *, boolean AND/OR/NOT and column filters.",
+      "hints": [
+        "'\"error handling\"' in quotes requires the words adjacent, in order.",
+        "'data*' matches database, dataframes, datasets — prefix search for half-typed queries.",
+        "'title: rust' restricts a term to one column."
+      ],
+      "n": 65,
+      "slug": "fts5-match-syntax",
+      "starter": "-- bookmark_fts populated from exercise 64 (add richer rows)\n-- TODO: phrase search, prefix search, title-only search, and an OR query",
+      "task": "Put your FTS5 table through its paces: a phrase search for an exact two-word phrase, a prefix search that catches plurals and variants, a search restricted to the title column, and a boolean query combining two terms. Compare each result set with what plain LIKE would have returned.",
+      "title": "MATCH Me If You Can"
+    },
+    {
+      "concept": "bm25(fts_table) ranks FTS5 matches by relevance, best (most negative in SQLite's convention aside) matches first when ordered ascending.",
+      "hints": [
+        "ORDER BY bm25(bookmark_fts) is the standard ranking idiom — lower scores are better matches here.",
+        "Pass column weights to bm25() to make title hits outrank body hits.",
+        "Documents mentioning the term many times in a short text rank above one mention in a novel."
+      ],
+      "n": 66,
+      "slug": "fts5-bm25-ranking",
+      "starter": "-- bookmark_fts with one rust-obsessed row and one passing mention\n-- TODO: SELECT title, bm25(bookmark_fts) AS score ... ORDER BY score;\n-- TODO: retry with bm25(bookmark_fts, 10.0, 1.0, 1.0) weighting title",
+      "task": "MATCH returns the right bookmarks in a useless order. Rank them with bm25() so the bookmark whose title and text are really about Rust beats the one mentioning it once, then re-run with column weights so title matches count ten times body matches and compare the podium.",
+      "title": "bm25: Ranking That Respects Obsession"
+    },
+    {
+      "concept": "An external-content FTS5 table (content='bookmarks') plus sync triggers keeps search in step with a normal table without duplicating text.",
+      "hints": [
+        "content_rowid='id' links FTS rows to the source table's key.",
+        "The three triggers are AFTER INSERT, AFTER UPDATE and AFTER DELETE — the delete/update ones use the special 'delete' command insert into the FTS table.",
+        "Forgetting the UPDATE trigger is the classic cause of ghost results for deleted text."
+      ],
+      "n": 67,
+      "slug": "fts5-external-content-sync",
+      "starter": "-- bookmarks(id, title, body) is the source of truth\n-- TODO: CREATE VIRTUAL TABLE ... USING fts5(..., content='bookmarks', content_rowid='id')\n-- TODO: three sync triggers; rebuild command to backfill",
+      "task": "Storing bookmark text twice (table plus FTS) invites drift. Switch to an external-content FTS5 table that reads from bookmarks, add the three sync triggers so inserts, updates and deletes stay searchable, backfill with the rebuild command, and prove an edited bookmark is found by its new words and not its old ones.",
+      "title": "FTS Without the Double Entry"
+    },
+    {
+      "concept": "highlight() and snippet() mark up matched terms and extract the surrounding passage from FTS5 results.",
+      "hints": [
+        "highlight(table, column_index, '<b>', '</b>') wraps matches in your markers.",
+        "snippet(table, column_index, '<b>', '</b>', '…', 12) returns a window of about that many tokens around the match.",
+        "Column indexes are positional within the FTS table definition, starting at 0."
+      ],
+      "n": 68,
+      "slug": "fts5-highlight-snippet",
+      "starter": "-- bookmark_fts populated\n-- TODO: SELECT snippet(bookmark_fts, 2, '<b>', '</b>', '...', 10) for a body match\n-- TODO: SELECT highlight(...) for the title column",
+      "task": "Search results that show the whole 4,000-word note are useless; users need the matching passage with the term bolded. Query your FTS table returning a snippet of the body around each match and a highlighted title, the way a real search results page would render them.",
+      "title": "Snippets with the Good Bit Bolded"
+    },
+    {
+      "concept": "json_extract(data, '$.path') reads values out of a JSON document stored in a TEXT column.",
+      "hints": [
+        "Paths start with $ and use .key and [index] steps.",
+        "json_extract returns SQL values: numbers stay numbers, objects come back as JSON text.",
+        "A missing path returns NULL — pair with COALESCE for display."
+      ],
+      "n": 69,
+      "slug": "json1-extract",
+      "starter": "CREATE TABLE events (id INTEGER PRIMARY KEY, data TEXT);\nINSERT INTO events (data) VALUES ('{\"user\":\"ada\",\"tags\":[\"rust\",\"sql\"],\"meta\":{\"visits\":3}}');\n-- TODO: extract user, first tag, and meta.visits",
+      "task": "An events table stores JSON blobs because the schema kept changing. Pull the user name, the first tag and the nested visits count out of the JSON with json_extract, then filter rows by an extracted value in WHERE.",
+      "title": "Digging Values out of JSON"
+    },
+    {
+      "concept": "json_set, json_insert and json_remove modify JSON documents in place; json_object and json_array build them.",
+      "hints": [
+        "json_set overwrites or creates; json_insert only creates when the path is absent; json_remove deletes paths.",
+        "Pair modifications with UPDATE ... SET data = json_set(data, ...) and a WHERE.",
+        "Build one document from loose columns with json_object('k', col, ...) to see the other direction."
+      ],
+      "n": 70,
+      "slug": "json1-modify-and-build",
+      "starter": "-- events(data) from exercise 69\n-- TODO: json_set a new meta.visits value\n-- TODO: json_insert a 'source' key (twice — note the difference)\n-- TODO: json_remove the tags array",
+      "task": "The JSON blobs need maintenance: bump a nested visits counter, add a source field only if absent, and strip a deprecated array. Use the three modification functions appropriately, then assemble a brand-new JSON document from plain columns with json_object to prove you can build as well as edit.",
+      "title": "Editing JSON in Place"
+    },
+    {
+      "concept": "json_each() and json_tree() are table-valued functions that explode JSON arrays/objects into rows you can JOIN and aggregate.",
+      "hints": [
+        "FROM events, json_each(events.data, '$.tags') yields one row per tag with a value column.",
+        "json_tree walks the whole document recursively — powerful and noisy; filter by its type/path columns.",
+        "Once exploded to rows, GROUP BY and COUNT work on JSON content like any table."
+      ],
+      "n": 71,
+      "slug": "json1-each-tree",
+      "starter": "-- events(data) with tags arrays of varying length\n-- TODO: SELECT value AS tag, COUNT(*) FROM events, json_each(...) GROUP BY tag;\n-- TODO: one json_tree query listing every leaf path",
+      "task": "Analytics wants a tag frequency count, but the tags live inside JSON arrays. Explode them into rows with json_each, aggregate to a per-tag count, then take one document through json_tree and list every leaf path and value it contains.",
+      "title": "Explode JSON into Rows"
+    },
+    {
+      "concept": "A generated column can extract a JSON field (json_extract) and be indexed, turning blob data into a fast queryable column.",
+      "hints": [
+        "GENERATED ALWAYS AS (json_extract(data, '$.user')) STORED materialises the value.",
+        "Index the generated column like any other column.",
+        "This is the bridge pattern: keep flexible JSON, promote hot fields to real columns."
+      ],
+      "n": 72,
+      "slug": "json-generated-column-index",
+      "starter": "-- events(id, data)\n-- TODO: ALTER TABLE events ADD COLUMN user_name TEXT GENERATED ALWAYS AS (...) STORED;\n-- TODO: CREATE INDEX on the generated column; plan a lookup",
+      "task": "Filtering events by the JSON user field scans every blob. Add a STORED generated column that extracts the user from the JSON, index it, and show the per-user query plan change from scanning blobs to searching an index.",
+      "title": "Promote a JSON Field to a Real Column"
+    },
+    {
+      "concept": "PRAGMA journal_mode = WAL lets readers and one writer proceed concurrently, storing changes in a -wal sidecar file.",
+      "hints": [
+        "The pragma returns the mode actually set — check it says wal.",
+        "WAL is persistent for the database file, unlike most pragmas.",
+        "Look for the -wal and -shm files next to your database while a connection is open."
+      ],
+      "n": 73,
+      "slug": "wal-mode-enable",
+      "starter": "PRAGMA journal_mode;      -- what is it now?\n-- TODO: switch to WAL\nPRAGMA journal_mode;      -- verify\n-- TODO: open a second connection and read while one writes",
+      "task": "The bookmark app stalls whenever a write happens because the rollback journal locks readers out. Switch the database to WAL mode, verify the mode stuck, and demonstrate a second connection reading happily while the first holds an open write transaction.",
+      "title": "WAL: Readers and Writers, Coexisting"
+    },
+    {
+      "concept": "PRAGMA wal_checkpoint(TRUNCATE) folds the -wal file back into the main database and shrinks it.",
+      "hints": [
+        "Checkpoints happen automatically around 1000 pages, but you can force one anytime.",
+        "The pragma returns (busy, log_pages, checkpointed_pages) — read all three columns.",
+        "Closing the last connection cleanly also checkpoints; killing a process does not."
+      ],
+      "n": 74,
+      "slug": "wal-checkpoint",
+      "starter": "-- WAL database from exercise 73, after many writes\n-- TODO: ls the -wal file size\n-- TODO: PRAGMA wal_checkpoint(TRUNCATE);\n-- TODO: ls again and report the pragma's three numbers",
+      "task": "After a bulk import, your database's -wal file is fatter than the database itself. Measure it, force a truncating checkpoint, measure again, and record what the checkpoint pragma reported about pages moved.",
+      "title": "Checkpoint: Fold the WAL Away"
+    },
+    {
+      "concept": "PRAGMA user_version stores an integer schema version in the database header for your own migration logic.",
+      "hints": [
+        "user_version defaults to 0 and survives in the file — it is yours, SQLite never changes it.",
+        "Pair it with application_id if you also want to stamp which app owns the file.",
+        "Read it at startup; run only the migrations above the stored version; then bump it."
+      ],
+      "n": 75,
+      "slug": "pragmas-user-version",
+      "starter": "PRAGMA user_version;          -- starts at 0\n-- TODO: apply 'migration 1' (any ALTER), then set user_version = 1\n-- TODO: reopen the file and read it back",
+      "task": "Your app needs to know which schema version a database file is at before touching it. Read user_version on a fresh database, perform a small migration, set the version to 1, close and reopen the file, and show the version persisted — the seed of a real migration system.",
+      "title": "Stamp the Schema Version"
+    },
+    {
+      "concept": "The sqlite3 CLI .backup command copies a live database safely, respecting WAL and open transactions.",
+      "hints": [
+        ".backup takes the destination filename as its argument.",
+        ".backup is safer than cp on a live database because it uses the backup API.",
+        "Restore by simply opening the backup file — verify with a row count."
+      ],
+      "n": 76,
+      "slug": "cli-backup-dot-backup",
+      "starter": "-- in the sqlite3 CLI, connected to bookmarks.db\n-- TODO: .backup 'backups/bookmarks-2026.db'\n-- TODO: open the backup and SELECT COUNT(*) FROM bookmarks;",
+      "task": "Copying a live database file with cp can capture a half-written mess. Use the CLI's .backup command to snapshot your bookmarks database to a dated filename, then open the snapshot and verify its contents match the original's row counts.",
+      "title": "Back Up Like You Mean It"
+    },
+    {
+      "concept": ".dump writes the whole database as SQL text; feeding that file to a fresh database restores it.",
+      "hints": [
+        ".output file.sql redirects .dump output; .output stdout restores your terminal.",
+        "The restore is just sqlite3 new.db < dump.sql.",
+        "Compare .schema and a few counts between original and restored copies."
+      ],
+      "n": 77,
+      "slug": "cli-dump-and-restore",
+      "starter": "-- sqlite3 CLI session\n-- TODO: .output dump.sql / .dump / .output stdout\n-- TODO: quit, restore into fresh.db, compare tables",
+      "task": "A SQL-text dump is the most portable backup of all. Dump your bookmarks database to a .sql file, restore it into a brand-new database file, and diff the two databases' schemas and row counts to prove the resurrection is complete.",
+      "title": "Dump It, Restore It, Diff It"
+    },
+    {
+      "concept": "CLI dot-commands (.mode, .headers, .import, .output) control formatting and move CSV data in and out.",
+      "hints": [
+        ".mode csv plus .output makes a one-line export; .import reads CSV into an existing table.",
+        ".import's first row becomes data unless you use --skip 1 or a header-aware mode.",
+        ".mode box or column makes terminal output readable while exploring."
+      ],
+      "n": 78,
+      "slug": "cli-dot-commands-csv",
+      "starter": "-- sqlite3 CLI\n-- TODO: .headers on, .mode csv, .output bookmarks.csv, SELECT..., .output stdout\n-- TODO: create an empty twin table and .import the CSV back",
+      "task": "Export your bookmarks to CSV with the CLI, then import that CSV into a fresh empty table and verify the round trip. Along the way use .mode and .headers to make your interactive output readable, and note which dot-command did which job.",
+      "title": "Dot Commands and CSV Round Trips"
+    },
+    {
+      "concept": "COLLATE NOCASE makes comparisons and UNIQUE checks case-insensitive for a column or a single expression.",
+      "hints": [
+        "Declare it on the column (TEXT COLLATE NOCASE) or append COLLATE NOCASE to one comparison.",
+        "With the column-level collation, a UNIQUE constraint treats 'Rust' and 'rust' as the same value.",
+        "ORDER BY also follows the collation — check your tag list sorting after the change."
+      ],
+      "n": 79,
+      "slug": "collate-nocase",
+      "starter": "-- tags(name TEXT UNIQUE) — 'Rust' and 'rust' both inserted, sadly\n-- TODO: rebuild with COLLATE NOCASE on the UNIQUE column\n-- TODO: retry inserting the case-variant duplicate",
+      "task": "Your tags table has both 'Rust' and 'rust' because uniqueness was case-sensitive. Rebuild the tag name column with NOCASE collation, show that the case-variant duplicate is now rejected, and check what the collation does to ORDER BY on mixed-case names.",
+      "title": "rust, Rust, RUST — One Tag"
+    },
+    {
+      "concept": "RETURNING returns rows affected by INSERT/UPDATE/DELETE in the same statement, e.g. the new row's id.",
+      "hints": [
+        "RETURNING goes at the very end of the statement and takes a column list or *.",
+        "It works on all three write statements — try it on an UPDATE that bumps visit_count.",
+        "Chaining the returned id into the next insert is the pattern this unlocks."
+      ],
+      "n": 80,
+      "slug": "returning-clause",
+      "starter": "-- TODO: INSERT INTO bookmarks (url, title) VALUES (...) RETURNING id;\n-- TODO: UPDATE bookmarks SET visit_count = visit_count + 1 WHERE id = ? RETURNING visit_count;\n-- TODO: DELETE ... RETURNING title",
+      "task": "Inserting a bookmark and then asking 'so, what id did I get?' takes a second query — unless it does not. Use RETURNING to get the new id from an INSERT, the new counter from an UPDATE, and the title of a row you DELETE, all in single statements.",
+      "title": "RETURNING: No Second Query Needed"
+    },
+    {
+      "concept": "STRICT tables enforce real column types (INT, TEXT, REAL, BLOB, ANY) instead of affinity's anything-goes.",
+      "hints": [
+        "STRICT is a table option after the column list: ) STRICT;",
+        "In a STRICT table, '42' into an INT column is an error, not a conversion.",
+        "ANY is the escape-hatch type for columns that genuinely vary."
+      ],
+      "n": 81,
+      "slug": "strict-tables",
+      "starter": "-- TODO: CREATE TABLE readings (id INTEGER PRIMARY KEY, value INT, note TEXT) STRICT;\n-- TODO: insert 42 (fine) and '42' (watch it fail)\n-- TODO: same inserts into a non-STRICT twin for contrast",
+      "task": "After the affinity surprises of exercise 15, meet the opt-in cure: create a STRICT readings table, try inserting a proper integer and a numeric string, and compare with the same inserts into a normal table. Note in a comment which admindash-style data you would and would not put in STRICT tables.",
+      "title": "STRICT Tables, Strict Types"
+    },
+    {
+      "concept": "Generated columns (GENERATED ALWAYS AS (expr) VIRTUAL or STORED) derive values from other columns automatically.",
+      "hints": [
+        "VIRTUAL computes on read; STORED computes on write and can be indexed.",
+        "Generated columns cannot reference other generated columns or non-deterministic functions.",
+        "A full_name or a lowercase search key are the canonical examples."
+      ],
+      "n": 82,
+      "slug": "generated-columns",
+      "starter": "-- bookmarks(title, url)\n-- TODO: add host TEXT GENERATED ALWAYS AS (substr surgery from ex. 59) VIRTUAL\n-- TODO: add title_key TEXT GENERATED ALWAYS AS (lower(title)) STORED + index it",
+      "task": "Every query keeps recomputing lower(title) and the URL's host. Promote both to generated columns — one VIRTUAL, one STORED and indexed — then simplify an earlier search query to use them and compare the query plan for the indexed one.",
+      "title": "Columns That Compute Themselves"
+    },
+    {
+      "concept": "Modelling a bookmark tree in SQL: one nodes table with id, parent_id (self-FK), kind (folder/link), title, url, sort_order.",
+      "hints": [
+        "Folders have NULL url; links have a url — a CHECK can enforce that shape per kind.",
+        "ON DELETE CASCADE on parent_id makes subtree deletion one statement — decide if that is power or danger.",
+        "sort_order as an integer per sibling group leaves gaps (10, 20, 30) for cheap inserts."
+      ],
+      "n": 83,
+      "slug": "bookmark-tree-schema",
+      "starter": "CREATE TABLE nodes (\n  id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES nodes(id), -- TODO: cascade choice\n  kind TEXT NOT NULL, -- TODO: CHECK kind IN ('folder','link')\n  title TEXT NOT NULL, url TEXT, sort_order INTEGER NOT NULL DEFAULT 0\n);",
+      "task": "Design the single table that will hold admindash's whole bookmark tree: folders and links as rows, parent pointers for nesting, a kind discriminator, and a per-sibling sort order. Add CHECKs so a folder cannot have a URL and a link must have one, then seed a small three-level tree.",
+      "title": "One Table to Hold the Whole Tree"
+    },
+    {
+      "concept": "A recursive CTE over parent_id walks a tree top-down, computing depth for indentation.",
+      "hints": [
+        "Anchor on the roots (parent_id IS NULL); the recursive step joins nodes on parent_id = the CTE's id.",
+        "Carry a depth column: anchor 0, step depth + 1.",
+        "Indent in SQL with printf or by repeating a string depth times — or return depth and let the display layer indent."
+      ],
+      "n": 84,
+      "slug": "recursive-cte-tree-listing",
+      "starter": "WITH RECURSIVE tree(id, title, depth) AS (\n  -- TODO: anchor: roots at depth 0\n  -- TODO: UNION ALL: children at depth + 1, ordered by sort_order\n)\nSELECT id, title, depth FROM tree;",
+      "task": "Print the whole bookmark tree as one indented listing — root folders, their children, their children — from the nodes table of exercise 83. Write the recursive CTE that walks parent pointers top-down carrying a depth, and order siblings by sort_order so the listing matches the intended arrangement.",
+      "title": "Print the Tree, Indented"
+    },
+    {
+      "concept": "A recursive CTE walking parent pointers upward builds a node's breadcrumb path (root / ... / node).",
+      "hints": [
+        "This time anchor at the target node and recurse to its parent — direction flips versus exercise 84.",
+        "Accumulate the path as a string, prepending each ancestor's title.",
+        "The recursion stops at the row whose parent_id IS NULL."
+      ],
+      "n": 85,
+      "slug": "recursive-cte-breadcrumb",
+      "starter": "WITH RECURSIVE path(id, title, parent_id, trail) AS (\n  -- TODO: anchor: the target node itself\n  -- TODO: step: climb to the parent, prepending its title\n)\nSELECT trail FROM path WHERE parent_id IS NULL;",
+      "task": "Search results need to show where a bookmark lives: 'Work / Projects / admindash4 / GitHub'. Write a recursive CTE that starts at one deeply nested node and climbs to the root, assembling the breadcrumb string, and run it for two different nodes.",
+      "title": "Breadcrumb: You Are Here"
+    },
+    {
+      "concept": "A recursive CTE collecting a subtree lets you count or aggregate all descendants of a folder.",
+      "hints": [
+        "Anchor at the folder itself; recurse into children collecting ids first, aggregate second.",
+        "COUNT over the collected set (excluding the anchor if you want strict descendants).",
+        "The same collected-id set drives subtree export, delete and move operations."
+      ],
+      "n": 86,
+      "slug": "recursive-cte-subtree-counts",
+      "starter": "WITH RECURSIVE sub(id) AS (\n  -- TODO: anchor at folder ? plus all descendants\n)\n-- TODO: SELECT COUNT(*) of links only, from nodes JOIN sub",
+      "task": "The folder list should show 'contains 42 bookmarks' counting everything nested inside, at any depth. Write a query that, given a folder id, collects its entire subtree with a recursive CTE and counts only the link nodes — then run it for a leaf folder and the root to sanity-check both ends.",
+      "title": "Count Everything in the Subtree"
+    },
+    {
+      "concept": "Moving a subtree means updating one parent_id — but first proving the target is not inside the moving subtree (cycle check).",
+      "hints": [
+        "Reuse exercise 86's subtree collection: if the new parent is in the moved node's subtree, refuse.",
+        "Do the check and the UPDATE inside one transaction so nothing can slip between them.",
+        "sort_order of the moved node should be re-assigned in its new sibling group."
+      ],
+      "n": 87,
+      "slug": "move-subtree-cycle-check",
+      "starter": "BEGIN;\n-- TODO: collect subtree ids of the node being moved\n-- TODO: abort if the destination folder is among them\n-- TODO: UPDATE nodes SET parent_id = ? WHERE id = ?;\nCOMMIT;",
+      "task": "Drag-and-drop folder moves have one catastrophic case: dropping a folder into its own grandchild. Implement a safe move in SQL — collect the moving folder's subtree, refuse (with a rolled-back transaction) if the destination sits inside it, otherwise reparent — and test both the legal move and the forbidden one.",
+      "title": "Move a Folder Without Eating Itself"
+    },
+    {
+      "concept": "Importing a JSON file into SQLite starts by staging the raw text, then shredding it with json_each/json_tree into rows.",
+      "hints": [
+        "Read the file into a staging table from the CLI (a single TEXT column) or via readfile() in SQL.",
+        "json_each over the top-level array gives one row per bookmark object; json_extract pulls each field.",
+        "Keep the raw staging table around until the migration is verified — it is your undo button."
+      ],
+      "n": 88,
+      "slug": "import-json-staging-shred",
+      "starter": "CREATE TABLE staging (doc TEXT);\n-- CLI: .import will not do raw text cleanly — investigate readfile()\n-- INSERT INTO staging VALUES (readfile('bookmarks.json'));\n-- TODO: SELECT json_extract(value, '$.title') FROM staging, json_each(doc);",
+      "task": "A bookmarks.json export (an array of objects with title, url and tags) needs to become rows. Stage the file's raw text into a one-column table using readfile(), then shred the array with json_each and json_extract into a preview SELECT of title/url pairs before committing to any real schema.",
+      "title": "Stage the JSON, Shred the JSON"
+    },
+    {
+      "concept": "A migration transaction shreds staged JSON into normalised tables (nodes + tags + junction) atomically, reusing upserts for idempotency.",
+      "hints": [
+        "Do the whole shred inside BEGIN...COMMIT so a bad record cannot half-import.",
+        "Tags need INSERT-then-select-id or upsert-with-RETURNING to wire the junction rows.",
+        "Folder paths in the JSON ('Work/Projects') map to nested folder nodes — create-or-find each segment."
+      ],
+      "n": 89,
+      "slug": "import-json-normalise-transaction",
+      "starter": "BEGIN;\n-- TODO: create-or-find folder nodes from each bookmark's folder path\n-- TODO: INSERT link nodes ... ON CONFLICT(url) DO UPDATE ... RETURNING id\n-- TODO: explode tags with json_each, upsert tags, wire junction\nCOMMIT;",
+      "task": "Now the real migration: inside one transaction, turn the staged JSON bookmarks into nodes in your tree table — resolving each bookmark's folder path into nested folder rows, upserting links by URL, and exploding each bookmark's tag array into tags plus junction rows. Run it twice to prove the second run changes nothing.",
+      "title": "The Migration, in One Transaction"
+    },
+    {
+      "concept": "Migration verification compares counts and spot-checks between source JSON and target tables before the staging data is dropped.",
+      "hints": [
+        "json_array_length on the staged doc gives the expected bookmark count.",
+        "Compare per-folder counts and a checksum-style aggregate (e.g. SUM(LENGTH(url))) both sides.",
+        "Keep a mismatches query that lists source titles with no target row — it should return empty."
+      ],
+      "n": 90,
+      "slug": "verify-the-migration",
+      "starter": "-- TODO: expected = json_array_length(staged doc)\n-- TODO: actual = COUNT(*) of link nodes\n-- TODO: mismatch query: source titles NOT IN (SELECT title FROM nodes WHERE kind='link')",
+      "task": "Trust, but verify: before deleting the staging table, write the audit queries — total counts on both sides, per-folder counts, and a mismatch query that must return zero rows. Deliberately corrupt one target row, watch the audit catch it, fix it, and only then drop the staging table.",
+      "title": "Verify Before You Trust"
+    },
+    {
+      "concept": "PRAGMA integrity_check and foreign_key_check audit a database file for corruption and orphan rows.",
+      "hints": [
+        "integrity_check returns 'ok' or a list of problems — one row per issue.",
+        "foreign_key_check lists every row violating a foreign key, which matters after pragma-off imports.",
+        "Run both on a deliberately damaged copy, never on your only copy."
+      ],
+      "n": 91,
+      "slug": "integrity-and-fk-check",
+      "starter": "PRAGMA integrity_check;\nPRAGMA foreign_key_check;\n-- TODO: import with foreign_keys OFF, create an orphan, re-run the checks",
+      "task": "After a bulk import done with foreign keys off, you suspect orphans. Run integrity_check and foreign_key_check on your database, deliberately introduce one orphan bookmark first so you can see exactly what a violation row looks like, then clean it up and show both checks passing.",
+      "title": "Health Checks for a Database File"
+    },
+    {
+      "concept": "VACUUM INTO 'file.db' writes a clean, defragmented copy of the database in one command.",
+      "hints": [
+        "VACUUM INTO needs the destination to not exist yet.",
+        "Unlike plain VACUUM it does not touch the original — it is a tidy backup.",
+        "Compare file sizes and page_count/freelist_count pragmas before and after."
+      ],
+      "n": 92,
+      "slug": "vacuum-into",
+      "starter": "PRAGMA page_count; PRAGMA freelist_count;\n-- TODO: VACUUM INTO 'bookmarks-clean.db';\n-- TODO: open the copy and compare its pragmas",
+      "task": "Months of deletes have left your database file mostly empty pages. Use VACUUM INTO to produce a compacted copy, compare page counts and file sizes, and note in a comment how this differs from both plain VACUUM and .backup.",
+      "title": "VACUUM INTO a Tidy Copy"
+    },
+    {
+      "concept": "A user_version-driven migration runner applies numbered schema changes in order, each in its own transaction.",
+      "hints": [
+        "The runner reads PRAGMA user_version, applies every migration above it in order, and updates the version after each success.",
+        "A failed migration must roll back without bumping the version — transaction per migration.",
+        "Keep migrations append-only: never edit one that has shipped."
+      ],
+      "n": 93,
+      "slug": "migration-runner-user-version",
+      "starter": "-- migrations: 1 = add favicon_url, 2 = add updated_at, 3 = create tags\n-- TODO: read user_version; apply only the pending ones; bump after each\n-- TODO: run the script twice — second run must apply nothing",
+      "task": "Grow the throwaway version stamp of exercise 75 into a real migration script: three numbered migrations (add a column, add another, create a table), each applied only if user_version is below its number, each in its own transaction, bumping the version as it lands. Run the script on a v0 database and again on the migrated one.",
+      "title": "Migrations That Know Their Place"
+    },
+    {
+      "concept": "Optimisation workflow: reproduce a slow query, read EXPLAIN QUERY PLAN, add the index the plan asks for, re-measure.",
+      "hints": [
+        "Time with .timer on in the CLI, on data big enough to matter (generate rows with a recursive CTE).",
+        "The usual suspects: a SCAN on a big table, a temp B-tree for ORDER BY, a join without an index on the join key.",
+        "Change one thing at a time and record before/after timings in comments."
+      ],
+      "n": 94,
+      "slug": "slow-query-detective",
+      "starter": "-- bookmarks(200k rows), folders, tags — search by title substring + folder filter, sorted\n-- TODO: baseline timing + plan\n-- TODO: one fix at a time: index, then plan again",
+      "task": "A bookmark search over 200,000 rows takes seconds. Play detective: capture the baseline timing and query plan, form a hypothesis, apply exactly one fix (an index or a query rewrite), and re-measure. Repeat until the search is under 50ms and write up the evidence trail in comments.",
+      "title": "Slow Query Detective"
+    },
+    {
+      "concept": "Soft delete via a deleted_at timestamp plus a partial index and a view keeps deleted rows recoverable but invisible.",
+      "hints": [
+        "'Deleting' becomes UPDATE ... SET deleted_at = datetime('now'); real DELETE happens later or never.",
+        "The live-rows view from exercise 34 hides tombstones from normal queries.",
+        "A partial index WHERE deleted_at IS NULL keeps live-row indexes lean."
+      ],
+      "n": 95,
+      "slug": "soft-delete-pattern",
+      "starter": "-- bookmarks gains deleted_at TEXT (NULL = alive)\n-- TODO: a live_bookmarks view excluding tombstones\n-- TODO: 'delete' and 'restore' as UPDATEs; a purge DELETE for old tombstones",
+      "task": "Users keep deleting bookmarks and immediately regretting it. Implement soft delete: a deleted_at column, a view that shows only live bookmarks, delete and restore operations as updates, and a purge that hard-deletes tombstones older than 30 days. Prove a restored bookmark returns with its tags intact.",
+      "title": "Delete Nothing (Softly)"
+    },
+    {
+      "concept": "A settings/key-value table with typed access via json_extract or per-key rows is SQLite's standard config store pattern.",
+      "hints": [
+        "One row per key with a value TEXT column is simplest; store JSON for structured values.",
+        "Upsert (exercise 8/46) is the natural 'set setting' statement.",
+        "PRAGMA user_version is for schema version only — app settings belong in a table."
+      ],
+      "n": 96,
+      "slug": "settings-table-pattern",
+      "starter": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);\n-- TODO: set 'theme' and a JSON 'search_scopes' via upsert\n-- TODO: read both back, extracting the JSON array with json_each",
+      "task": "admindash-style site settings (theme name, search scopes as a JSON array, navbar position) need a home. Build a settings table keyed by name, store scalar and JSON values side by side with upserts, and read the JSON setting back into rows — the pattern a SQLite-backed admindash would use.",
+      "title": "A Settings Table for Site Config"
+    },
+    {
+      "concept": "Capstone schema design: combine folders tree, bookmarks, tags, settings and FTS into one coherent database file.",
+      "hints": [
+        "Reuse your proven pieces: nodes tree (83), tags junction (26), settings (96), external-content FTS (67).",
+        "Write the schema as one idempotent .sql file (guards from exercise 11) so it can be rebuilt anytime.",
+        "Seed it with a small but realistic tree, not lorem ipsum."
+      ],
+      "n": 97,
+      "slug": "capstone-bookmark-schema",
+      "starter": "-- schema.sql — the whole local bookmark store\n-- TODO: nodes, tags, bookmark_tags, settings\n-- TODO: FTS external-content table + sync triggers\n-- TODO: seed a realistic mini tree",
+      "task": "Assemble everything: write one schema file for a complete local bookmark store — the recursive nodes tree, tags with their junction, a settings table, and an external-content FTS index with sync triggers. Apply it to a fresh file, seed a realistic little tree, and run one query of each kind (tree listing, tag filter, full-text search) against it.",
+      "title": "Capstone: The Whole Bookmark Store Schema"
+    },
+    {
+      "concept": "Capstone search: one query surface combining FTS5 ranking, tag filtering and folder scoping over the bookmark tree.",
+      "hints": [
+        "Start from the FTS matches ranked by weighted bm25 (exercise 66), then join to nodes for folder/tag filters.",
+        "Folder scoping reuses the subtree collection from exercise 86.",
+        "Return breadcrumb (85) and snippet (68) in the result rows — a search page in one query."
+      ],
+      "n": 98,
+      "slug": "capstone-bookmark-search",
+      "starter": "-- over the capstone schema (97)\n-- TODO: MATCH query + bm25 rank + subtree folder filter + tag filter\n-- TODO: SELECT title, breadcrumb, snippet, score",
+      "task": "Build the search the whole track has been pointing at: given a text query, an optional tag and an optional folder, return ranked bookmarks with breadcrumbs and highlighted snippets, scoped to the folder's subtree. Test it with queries that exercise each filter alone and all three together.",
+      "title": "Capstone: Search with Rank, Tags and Scope"
+    },
+    {
+      "concept": "Capstone migration: import a nested JSON bookmark export (folders containing folders containing links) into the tree schema.",
+      "hints": [
+        "Nested JSON needs json_tree or recursive shredding — a flat json_each over the top array is only the first level.",
+        "Carry the parent folder id down as you descend each level of the JSON.",
+        "Wrap the whole import in one transaction and verify with exercise 90's audit queries."
+      ],
+      "n": 99,
+      "slug": "capstone-nested-json-import",
+      "starter": "-- nested.json: [{title, children:[{title, url} | {title, children:[...]}]}]\n-- TODO: stage with readfile(); walk levels creating folder/link nodes\n-- TODO: audit counts per depth vs the JSON",
+      "task": "Real exports nest: folders contain folders contain links, three or more levels deep. Import such a nested JSON export into your nodes tree, preserving the hierarchy and order, then verify per-depth counts against the source document. This is the admindash3-to-SQLite import in miniature.",
+      "title": "Capstone: The Nested Import"
+    },
+    {
+      "concept": "Capstone operations: a documented backup, restore and health-check routine for a production SQLite bookmark database.",
+      "hints": [
+        "Combine .backup (76) for the snapshot, integrity_check (91) before and after, and wal_checkpoint (74) first so the snapshot is complete.",
+        "A backup you have not restored is a rumour — the drill includes restoring and querying the copy.",
+        "Record timings and sizes; a routine you cannot describe in five lines will not be run."
+      ],
+      "n": 100,
+      "slug": "capstone-backup-restore-drill",
+      "starter": "-- runbook.sql / shell notes\n-- TODO: checkpoint, integrity_check, .backup to a dated file\n-- TODO: restore to a scratch file, integrity_check, sample queries\n-- TODO: write the 5-line runbook as comments",
+      "task": "Finish the track like an operator: write and execute a full backup-and-restore drill for your capstone bookmark database — checkpoint the WAL, integrity-check, snapshot with .backup, restore into a scratch file, integrity-check again, and run the capstone search against the restored copy. Leave the drill as a short commented runbook in the file.",
+      "title": "Capstone: The Backup Drill"
+    }
+  ],
+  "lang": "sql",
+  "title": "SQLite (sqlite3)",
+  "track": "future/sqlite",
+  "path": "future/sqlite"
+}
+
+

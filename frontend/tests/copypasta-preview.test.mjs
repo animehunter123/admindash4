@@ -1,3 +1,5 @@
+
+
 // Headless test for the CopyPasta New/Edit preview toggle (v0.0.5).
 //
 // No jsdom, no browser: the built dist/copypasta.js is loaded in
@@ -521,6 +523,10 @@ check(
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+
 
 
 

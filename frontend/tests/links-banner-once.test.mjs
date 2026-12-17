@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the Links duplicate banner (v0.0.34 §5).
 //
 // THE BUG: logged in as admin, /links showed the sentence, then
@@ -5,8 +7,14 @@
 // places (backend/src/pages.rs links_page AND
 // backend/src/apps/links/mod.rs render_panel). The pages.rs copy
 // is removed; the panel's copy (under the "Links" heading) is
-// kept, word for word. Harness: the sentence appears exactly
-// once on /links, after the heading.
+// kept. Harness: the sentence appears exactly once on /links,
+// after the heading.
+//
+// v0.0.52 (item 1): the sentence itself is now the shared
+// 2×2-accurate vis_banner wording. The seed's Links app has
+// BOTH visitor slots off, so the expected copy is the
+// both-off variant below; the once-and-after-heading intent
+// of this suite is unchanged.
 //
 // Run: node frontend/tests/links-banner-once.test.mjs
 import puppeteer from "puppeteer";
@@ -20,7 +28,7 @@ const DATA = mkdtempSync(join(tmpdir(), "ad4-links-once-"));
 const PORT = 10000 + Math.floor(Math.random() * 900);
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SENTENCE = "Links are not shown in the navbar to visitors right now — only logged-in users see the link.";
+const SENTENCE = "Links is not shown to visitors — only logged-in users see it.";
 
 const BIN_DIR = mkdtempSync(join(homedir(), ".cache", "ad4-harness-"));
 const SERVER_BIN = join(BIN_DIR, "ad4-server");
@@ -85,7 +93,7 @@ try {
     return { count: banners.length, text: banners[0] || "", headingTop, bannerTop, headingText: heading?.textContent || "" };
   }, SENTENCE);
   check("links: the sentence appears exactly once", found.count === 1, `count=${found.count}`);
-  check("links: the copy is unchanged", found.text.includes(SENTENCE) && found.text.includes("Change it from “Pages & sections” on /admin/tree."), found.text);
+  check("links: the copy is the both-off vis_banner wording", found.text.includes(SENTENCE) && found.text.includes("Change it from “Pages & sections” on /admin/tree."), found.text);
   check("links: the sentence sits after the heading (not before it)", found.bannerTop > found.headingTop && found.headingText === "Links", JSON.stringify(found));
   // The home page does NOT render the Links panel at all (the
   // seed's links homepage flag is off), so there is nothing to
@@ -101,3 +109,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

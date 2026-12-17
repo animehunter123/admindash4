@@ -1,3 +1,5 @@
+
+
 // Widget render-modal gating (§15, v0.0.27): in the widget
 // workbench modal, a logged-out visitor sees ONLY the preview and
 // the console (preview first, console second); a logged-in user
@@ -157,3 +159,7 @@ try {
 
 console.log(failures === 0 ? "widget-modal-gating: all passed" : `widget-modal-gating: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

@@ -1,3 +1,5 @@
+
+
 //! RemoteShell — run commands on homelab servers (admindash4 v0.0.2).
 //!
 //! Re-implemented from the old Flask API (`old/remoteshell/
@@ -12,7 +14,7 @@
 //!                     `bash_guard` below: a remote target with
 //!                     method=bash is refused before anything runs.
 //!                     (v0.0.1 ran bash for ANY target, so `bash`
-//!                     + target `zelda` + `hostname` returned the
+//!                     + target `myserver` + `hostname` returned the
 //!                     container's own hostname with rc=0.)
 //!   ssh-key         — `ssh2` (libssh2, vendored C library built by
 //!                     libssh2-sys — no system libssh2, no `ssh`
@@ -39,25 +41,30 @@
 //!                     domain + user for NTLM; a plain username lets
 //!                     the server advertise its domain.
 //!
-//! `TIMEOUT_SEC` is 15, exactly like the Flask API: a run that
-//! takes longer is killed/reported as a timeout. ssh2 is blocking,
-//! so it runs in `tokio::task::spawn_blocking` with the session
-//! timeout set to 15 s and an outer tokio timeout of 20 s (the
-//! outer one only guards a wedged blocking thread; the inner one
-//! reports first). WinRM uses `run_powershell_with_timeout(15s)`
-//! for RemoteShell's own calls. The DNS/DHCP cleaner passes
-//! longer per-call budgets through `run_winrm_with_timeout` /
-//! `run_winrm_many_with_timeout` for its bulk work (see the
-//! timeout audit in dnsdhcp/mod.rs) — those never change the
-//! 15 s RemoteShell budget.
+//! The run timeout was 15 s, exactly like the Flask API: a run
+//! that took longer was killed/reported as a timeout. v0.0.47
+//! (Figa's ask) makes it a SETTING: `remoteshell.timeout_sec`
+//! in the data file (schema v28), editable in step 3 of this
+//! page, default still 15, clamped to 1..=3600 wherever read
+//! (`run_timeout_sec`). ssh2 is blocking, so it runs in
+//! `tokio::task::spawn_blocking` with the session timeout set
+//! to the configured seconds and an outer tokio timeout of
+//! configured+5 s (the outer one only guards a wedged blocking
+//! thread; the inner one reports first). WinRM runs go through
+//! `run_winrm_with_timeout` / `run_winrm_many_with_timeout`
+//! with the configured budget. The DNS/DHCP cleaner passes its
+//! own per-call budgets through the same `_with_timeout`
+//! functions for its bulk work (see the timeout audit in
+//! dnsdhcp/mod.rs) — those never change the RemoteShell budget,
+//! and the RemoteShell setting never changes theirs.
 //!
 //! Groups (`POST /api/remoteshell/run-group`) run every command in
 //! a group sequentially. Consecutive commands that share one
 //! connection (same ssh target + method + username, or same WinRM
 //! target + username) share ONE ssh2 session / ONE WinRM shell —
 //! the session/shell is opened once for the run of commands, not
-//! once per command. Each command still gets its own 15 s budget
-//! and its own output section.
+//! once per command. Each command still gets its own budget
+//! (the configured timeout) and its own output section.
 //!
 //! Scripts (`POST /api/remoteshell/run-script`) run one multi-line
 //! script as a single session: ssh feeds it to `bash -s` on stdin,
@@ -84,7 +91,13 @@
 //!     section per host.
 //!   * `remoteshell.saved_commands` — a saved command or
 //!     multi-line script (label, method, text, `is_script`, tags,
-//!     optional target host or host group). The page's mode switch
+//!     optional target host or host group). v0.0.49 (item 2): a
+//!     record also captures the run form's typed target, username
+//!     and password (`target` / `username` / `password`, serde
+//!     defaults — no schema step) so Load restores EVERY field,
+//!     and carries `saved_at` (Option, stamped on new saves only)
+//!     for the newest-first list; the migrated seed commands are
+//!     tagged `example` for the Manage resets. The page's mode switch
 //!     (SSH username/password, default, vs PowerShell/WinRM) only
 //!     changes which form fields are shown and which method is
 //!     sent — it is a browser preference, kept in localStorage
@@ -100,6 +113,7 @@
 use axum::{
     Json, Router,
     extract::{Path, State},
+    http::HeaderMap,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -117,12 +131,68 @@ use tokio::{process::Command, task, time::timeout};
 
 use crate::{AppState, auth::Viewer, error::AppError, layout::{self, Shell}, model::{RemoteCommand, RemoteGroup, RemoteHost, RemoteHostGroup, RemoteShellFile, SavedCommand, new_id, now_iso, parse_words}};
 
-pub const TIMEOUT_SEC: u64 = 15;
+/// The run timeout's default (and historical) value, in
+/// seconds — what `remoteshell.timeout_sec` holds until the
+/// user changes it in step 3 (v0.0.47). The DNS/DHCP cleaner
+/// also uses this as ITS single-cmdlet default budget: that is
+/// the cleaner's own choice (see its timeout audit), NOT a
+/// second RemoteShell timeout — the cleaner's budgets never
+/// follow the user's RemoteShell setting.
+pub const DEFAULT_TIMEOUT_SEC: u64 = 15;
+/// Bounds for the configured timeout (v0.0.47): at least a
+/// second (0 would kill everything instantly), at most an hour
+/// (a wedged run must still die eventually). The settings
+/// endpoint rejects values outside this range; readers clamp,
+/// so a hand-edited file can never escape it either.
+pub const MIN_TIMEOUT_SEC: u64 = 1;
+pub const MAX_TIMEOUT_SEC: u64 = 3600;
+
+/// Clamp a candidate timeout into the supported range.
+pub fn clamp_timeout_sec(v: u64) -> u64 {
+    v.clamp(MIN_TIMEOUT_SEC, MAX_TIMEOUT_SEC)
+}
+
+/// The configured run timeout for RemoteShell's own runs,
+/// clamped — THE one source every run kind reads (single
+/// command, multi-line script, SSH, PowerShell, host groups).
+pub fn run_timeout_sec(st: &AppState) -> u64 {
+    clamp_timeout_sec(st.remoteshell.get().timeout_sec)
+}
+
+/// One run's timeout: the configured seconds plus the two kill
+/// messages, pre-rendered in the request's language BEFORE the
+/// run starts. The messages must be built here, in async
+/// request context: the i18n language is a task-local, and the
+/// ssh2 runners execute inside `spawn_blocking`, where the
+/// task-local no longer reaches — formatting there would
+/// silently fall back to English.
+#[derive(Clone)]
+struct RunTimeout {
+    sec: u64,
+    /// `remoteshell.err_timeout` — the bash / ssh-drain wording.
+    msg: String,
+    /// `remoteshell.err_timeout_ssh` — the outer-wrapper wording.
+    ssh_msg: String,
+}
+
+fn run_timeout(st: &AppState) -> RunTimeout {
+    let sec = run_timeout_sec(st);
+    let secs = sec.to_string();
+    RunTimeout {
+        sec,
+        msg: crate::i18n::tf("remoteshell.err_timeout", &[("seconds", &secs)]),
+        ssh_msg: crate::i18n::tf("remoteshell.err_timeout_ssh", &[("seconds", &secs)]),
+    }
+}
+
 const MAX_JOBS: usize = 50;
 const SSH_PORT: u16 = 22;
-/// Outer guard around a blocking ssh2 run: the session's own
-/// 15 s timeout reports first; this only bounds a wedged thread.
-const SSH_OUTER_TIMEOUT: Duration = Duration::from_secs(TIMEOUT_SEC + 5);
+/// Outer guard around a blocking ssh2 run, relative to the
+/// configured timeout: the session's own timeout reports first;
+/// this only bounds a wedged thread.
+fn ssh_outer_timeout(rt: &RunTimeout) -> Duration {
+    Duration::from_secs(rt.sec + 5)
+}
 
 /// The bash-guard refusal (see `bash_guard`). Names the container
 /// and the remote methods, so a user who hit it knows what to pick.
@@ -131,11 +201,19 @@ pub const BASH_REMOTE_MSG: &str = "bash runs on THIS container — choose ssh-ke
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/remoteshell", get(page))
+        // v0.0.63 (item 6): same trailing-slash alias as
+        // /copypasta/ — the remoteshell/ short hostname had
+        // the identical redirect-loop bug.
+        .route("/remoteshell/", get(page))
         .route("/api/remoteshell/execute", post(execute))
         .route("/api/remoteshell/run-group", post(run_group))
         .route("/api/remoteshell/run-script", post(run_script))
         .route("/api/remoteshell/run-host-group", post(run_host_group))
         .route("/api/remoteshell/jobs", get(jobs))
+        // v0.0.47: the run-timeout setting (step 3's field) —
+        // POST {timeout_sec} -> the stored value, undoable like
+        // every other RemoteShell mutation (see update_settings).
+        .route("/api/remoteshell/settings", post(update_settings))
         // v0.0.3 CRUD (JSON in/out, like the run endpoints above —
         // CopyPasta's CRUD is Form+Redirect because its page posts
         // plain forms; RemoteShell's page uses fetch+JSON, so its
@@ -151,7 +229,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/remoteshell/host-groups/{id}", post(update_host_group))
         .route("/api/remoteshell/host-groups/{id}/delete", post(delete_host_group))
         .route("/api/remoteshell/commands", get(list_commands).post(create_command))
+        // v0.0.50 (item 1): reorder is a STATIC segment, matched
+        // before {id} — it can never be read as a command id.
+        .route("/api/remoteshell/commands/reorder", post(reorder_commands))
         .route("/api/remoteshell/commands/{id}", post(update_command))
+        .route("/api/remoteshell/commands/{id}/clone", post(clone_command))
         .route("/api/remoteshell/commands/{id}/delete", post(delete_command))
 }
 
@@ -169,6 +251,9 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
     // saved commands); later loads are a no-op (see
     // `migrate_legacy_groups`).
     ensure_migrated(&st);
+    // v0.0.50 (item 1): one-time rewrite of the saved-command
+    // array into display order (see ensure_commands_ordered).
+    ensure_commands_ordered(&st);
     let file = st.remoteshell.get();
     let ver = &st.cfg.version;
     // v0.0.4: the distinct #tags for the filter chips above each
@@ -200,10 +285,19 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
         }
     }
     cmd_tags.sort();
+    // v0.0.50 (item 1): the saved-command list renders in
+    // STORED ARRAY ORDER — the array is the display order (new
+    // saves insert at the top, drags rewrite the array; the
+    // one-time ensure_commands_ordered normalization above put
+    // pre-v0.0.50 files into the newest-first order the page
+    // used to compute here). `saved_at` remains the stamp shown
+    // on each card.
+    let cmds_sorted = &file.saved_commands;
+    let page_title = crate::i18n::t("remoteshell.title");
     layout::shell(
         &st,
         &v,
-        Shell { title: "RemoteShell", current: "/remoteshell", search_index: None, async_css: false },
+        Shell { title: &page_title, current: "/remoteshell", search_index: None, async_css: false, frame_page: false },
         html! {
             main.wide {
                 // Sticky subnavbar — v0.0.5: the sticky rules now
@@ -221,27 +315,30 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                     // the old inline flex-wrap is what dropped the #tag
                     // filter onto a second row (Lock's photo).
                     div.rs-subnav-group {
-                        h1 { "RemoteShell" }
+                        h1 { (crate::i18n::t("remoteshell.title")) }
                         // Mode switch: SSH (username/password, the
                         // default) or PowerShell (WinRM). It only
                         // changes which fields the run form shows
                         // and which method is sent — and it is
                         // remembered per browser in localStorage
                         // (key: admindash4.remoteshell.mode).
-                        div.rs-mode role="group" aria-label="Connection mode" style="display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden;" {
-                            button.btn.small #rs-mode-ssh type="button" data-rs-mode="ssh" aria-pressed="true" title="SSH — username/password, or a key" { "SSH" }
-                            button.btn.small #rs-mode-powershell type="button" data-rs-mode="powershell" aria-pressed="false" title="PowerShell over WinRM (port 5985, NTLM)" { "PowerShell" }
+                        div.rs-mode role="group" aria-label=(crate::i18n::t("remoteshell.connection_mode")) style="display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden;" {
+                            button.btn.small #rs-mode-ssh type="button" data-rs-mode="ssh" aria-pressed="true" title=(crate::i18n::t("remoteshell.mode_ssh_title")) { "SSH" }
+                            button.btn.small #rs-mode-powershell type="button" data-rs-mode="powershell" aria-pressed="false" title=(crate::i18n::t("remoteshell.mode_powershell_title")) { "PowerShell" }
                         }
-                        input #rs-tag-filter type="search" placeholder="Filter by #tag…" aria-label="Filter saved items by hashtag";
+                        input #rs-tag-filter type="search" placeholder=(crate::i18n::t("remoteshell.filter_placeholder")) aria-label=(crate::i18n::t("remoteshell.filter_aria"));
                     }
                     div.rs-subnav-group {
-                        span.muted #rs-mode-hint { "SSH · username/password" }
-                        button.btn.primary #rs-subnav-run type="button" { "▶ Run" }
+                        span.muted #rs-mode-hint { (crate::i18n::t("remoteshell.mode_hint_ssh")) }
+                        button.btn.primary #rs-subnav-run type="button" { (crate::i18n::t("remoteshell.run")) }
                     }
                 }
-                @if !vis.navbar_anon && v.can_edit() {
-                    div.banner { "RemoteShell is not shown in the navbar to visitors right now — only logged-in users see the link. Change it from “Pages & sections” on /admin/tree." }
-                }
+                // v0.0.52 (item 1): the shared 2×2-accurate
+                // visibility notice (layout::vis_banner) —
+                // this page's spot under the subnav is the
+                // placement every other app page now matches.
+                @if v.can_edit() { (crate::layout::vis_banner(&vis, "RemoteShell")) }
+                @if v.logged_in() && !v.can_write("remoteshell") { p.muted role="note" { (crate::i18n::tf("admin.read_only_note", &[("app", "RemoteShell")])) } }
                 // v0.0.5 — wizard at the top, collapsed sections
                 // below. The first screen is just the wizard
                 // (Where / What / Run) + Output: everything else —
@@ -255,39 +352,123 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                 // and the history are unchanged from v0.0.4; only
                 // the grouping changed.
                 p.muted {
-                    "Three steps: " strong { "1. Where" } " — pick a saved host or host group, or type a one-off host; "
-                    strong { "2. What" } " — pick a saved command or type one; "
-                    strong { "3. Run" } " — and read the output per host. Every run is capped at " (TIMEOUT_SEC) " seconds "
-                    "and kept in the job history (last " (MAX_JOBS) "). "
-                    "bash runs on THIS container only — a remote target needs ssh-key, "
-                    "ssh-password or powershell-winrm. Passwords are sent per request and never stored."
+                    (crate::i18n::t("remoteshell.intro_steps")) strong { (crate::i18n::t("remoteshell.intro_where")) } (crate::i18n::t("remoteshell.intro_where_text"))
+                    strong { (crate::i18n::t("remoteshell.intro_what")) } (crate::i18n::t("remoteshell.intro_what_text"))
+                    strong { (crate::i18n::t("remoteshell.intro_run")) } (crate::i18n::tf("remoteshell.intro_run_text", &[("seconds", &clamp_timeout_sec(file.timeout_sec).to_string())]))
+                    (crate::i18n::tf("remoteshell.intro_history", &[("max", &MAX_JOBS.to_string())]))
+                    (crate::i18n::t("remoteshell.intro_bash_1"))
+                    (crate::i18n::t("remoteshell.intro_bash_2"))
                 }
-                section.rs-wizard aria-label="Run a command" {
-                    form #rs-custom class="stack" {
-                        section.rs-step aria-label="Step 1: Where" {
-                            h2 { "1. Where — pick a host" }
-                            p.muted {
-                                "Pick a saved host or a host group — the run repeats on every host in a group. "
-                                "Or type a one-off host below: it is not saved, just this once. "
-                                "The example hosts (linux-svr01, linux-svr02, windows-svr01, windows-svr02) are placeholders — "
-                                "edit the hostname to point at your own server, they will not resolve as-is."
+                // v0.0.49 (item 2g): "Commands & scripts" moved
+                // to the TOP of the page (above the wizard), still
+                // a collapsed <details> — the page autofocus stays
+                // on the one-off host field (#rs-target) below.
+                details.rs-details #rs-details-commands {
+                    summary { (crate::i18n::t("remoteshell.commands_scripts")) span.muted { (crate::i18n::t("remoteshell.commands_scripts_hint")) } }
+                    section.rs-panel aria-label=(crate::i18n::t("remoteshell.commands_aria")) {
+                        div.rs-panel-head {
+                            h2 { (crate::i18n::t("remoteshell.commands_scripts")) }
+                            button.btn.small.primary #rs-add-cmd-btn type="button" { (crate::i18n::t("remoteshell.save_command_btn")) }
+                        }
+                        @if !file.groups.is_empty() {
+                            p.muted { (crate::i18n::t("remoteshell.migration_hint_1")) @for g in &file.groups { (g.name) " " } (crate::i18n::t("remoteshell.migration_hint_2")) }
+                        }
+                        // v0.0.50 (item 1): live text filter for a
+                        // long saved list — matches label, host,
+                        // target, script text and tags (the
+                        // haystack rides each card's
+                        // data-rs-cmd-search; remoteshell.ts
+                        // applies it together with the #tag chips
+                        // and the subnavbar #tag box). Client-side
+                        // only, no reload.
+                        div.rs-cmd-filter-row {
+                            input #rs-cmd-filter type="search" placeholder=(crate::i18n::t("remoteshell.cmd_filter_placeholder")) aria-label=(crate::i18n::t("remoteshell.cmd_filter_aria"));
+                        }
+                        @if !cmd_tags.is_empty() {
+                            div.rs-chips role="group" aria-label=(crate::i18n::t("remoteshell.filter_commands_aria")) {
+                                button.rs-chip type="button" data-rs-chip-panel="commands" data-rs-chip-tag="" aria-pressed="true" { (crate::i18n::t("remoteshell.all")) }
+                                @for t in &cmd_tags {
+                                    button.rs-chip type="button" data-rs-chip-panel="commands" data-rs-chip-tag=(t) { "#" (t) }
+                                }
                             }
-                            label { "Saved host or host group"
-                                select #rs-host-picker aria-label="Host or host group to run on" {
-                                    option value="" { "One-off host (type below — not saved, just this once)" }
+                        }
+                        div #rs-cmd-list class="stack" {
+                        @for c in cmds_sorted.iter() {
+                            @let preview = c.command.lines().next().unwrap_or("");
+                            // v0.0.50 (item 1): the filter haystack —
+                            // label, method, typed target, host/group
+                            // names, the FULL command text and tags,
+                            // lowercased once here so the client
+                            // filter is a plain substring test.
+                            @let host_name = file.hosts.iter().find(|x| x.id == c.target_host).map(|h| h.name.as_str()).unwrap_or("");
+                            @let group_name = file.host_groups.iter().find(|x| x.id == c.target_group).map(|g| g.name.as_str()).unwrap_or("");
+                            @let search_text = format!("{} {} {} {} {} {} {}", c.label, c.method, c.target, host_name, group_name, c.command, c.tags.join(" ")).to_lowercase();
+                            // v0.0.50 (item 1): slim two-line card.
+                            // Line 1: grip + the v0.0.33-pinned
+                            // "<label> <method> · <kind>" row (the
+                            // literal " " text node stays — Maud
+                            // emits no whitespace between siblings,
+                            // and the spacing suite pins this exact
+                            // reading) + the actions. Line 2: the
+                            // saved stamp, command preview, host
+                            // and tags, all muted on one line.
+                            div.rs-item.rs-cmd-card data-rs-cmd-id=(c.id) data-rs-tags=(c.tags.join(" ")) data-rs-cmd-search=(search_text) {
+                                div.rs-cmd-line {
+                                    span.rs-cmd-grip data-rs-cmd-grip title=(crate::i18n::t("remoteshell.reorder_grip_title")) aria-hidden="true" { (layout::icon("grip-vertical")) }
+                                    div.row.rs-cmd-main { strong { (c.label) } " " span.muted { (c.method) @if c.is_script { (crate::i18n::t("remoteshell.script_suffix")) } @else { (crate::i18n::t("remoteshell.command_suffix")) } } }
+                                    div.actions.rs-cmd-actions { span.actions-right {
+                                        button.btn.small type="button" data-rs-load-cmd=(c.id) { (crate::i18n::t("remoteshell.load")) }
+                                        button.btn.small type="button" data-rs-run-cmd=(c.id) { (crate::i18n::t("remoteshell.run")) }
+                                        button.btn.small type="button" data-rs-edit-cmd=(c.id) { (crate::i18n::t("remoteshell.edit")) }
+                                        button.btn.small type="button" data-rs-clone-cmd=(c.id) { (crate::i18n::t("remoteshell.clone")) }
+                                        button.btn.small.danger type="button" data-rs-delete-cmd=(c.id) data-rs-delete-label=(c.label) { (crate::i18n::t("remoteshell.delete")) }
+                                    } }
+                                }
+                                div.rs-cmd-meta {
+                                    span.muted { @match &c.saved_at { Some(ts) => { (ts) } None => { "—" } } " · " }
+                                    code { (preview) } @if c.command.lines().count() > 1 { span.muted { (crate::i18n::tf("remoteshell.more_lines", &[("count", &(c.command.lines().count() - 1).to_string())])) } }
+                                    @if !c.target_host.is_empty() { span.muted { " · " (crate::i18n::t("remoteshell.host_prefix")) @if let Some(h) = file.hosts.iter().find(|x| x.id == c.target_host) { (h.name) } @else { (c.target_host) } } }
+                                    @if !c.target_group.is_empty() { span.muted { " · " (crate::i18n::t("remoteshell.group_prefix")) @if let Some(g) = file.host_groups.iter().find(|x| x.id == c.target_group) { (g.name) } @else { (c.target_group) } } }
+                                    @if c.target_host.is_empty() && c.target_group.is_empty() && !c.target.is_empty() { span.muted { " · " (crate::i18n::t("remoteshell.target_prefix")) (c.target) } }
+                                    @if !c.tags.is_empty() { span.rs-cmd-tags { @for t in &c.tags { "#" (t) " " } } }
+                                }
+                            }
+                        }
+                        @if cmds_sorted.is_empty() { p.muted { (crate::i18n::t("remoteshell.no_commands")) } }
+                        // v0.0.50 (item 1): shown by remoteshell.ts
+                        // when the list has rows but the active
+                        // filters match none of them.
+                        p.muted #rs-cmd-nomatch hidden { (crate::i18n::t("remoteshell.cmd_filter_nomatch")) }
+                    }
+                }
+                }
+
+                section.rs-wizard aria-label=(crate::i18n::t("remoteshell.run_command_aria")) {
+                    form #rs-custom class="stack" {
+                        section.rs-step aria-label=(crate::i18n::t("remoteshell.step1_aria")) {
+                            h2 { (crate::i18n::t("remoteshell.step1_heading")) }
+                            p.muted {
+                                (crate::i18n::t("remoteshell.step1_hint_1"))
+                                (crate::i18n::t("remoteshell.step1_hint_2"))
+                                (crate::i18n::t("remoteshell.step1_hint_3"))
+                                (crate::i18n::t("remoteshell.step1_hint_4"))
+                            }
+                            label { (crate::i18n::t("remoteshell.saved_host_or_group"))
+                                select #rs-host-picker aria-label=(crate::i18n::t("remoteshell.host_picker_aria")) {
+                                    option value="" { (crate::i18n::t("remoteshell.one_off_option")) }
                                     @for h in &file.hosts {
                                         option value=(format!("host:{}", h.id)) { (h.name) " — " (h.hostname) }
                                     }
                                     @if !file.host_groups.is_empty() {
-                                        optgroup label="Host groups" {
+                                        optgroup label=(crate::i18n::t("remoteshell.host_groups")) {
                                             @for g in &file.host_groups {
-                                                option value=(format!("group:{}", g.id)) { (g.name) " (" (g.host_ids.len()) " hosts)" }
+                                                option value=(format!("group:{}", g.id)) { (crate::i18n::tf("remoteshell.group_option", &[("name", &g.name), ("count", &g.host_ids.len().to_string())])) }
                                             }
                                         }
                                     }
                                 }
                             }
-                            label { "One-off host"
+                            label { (crate::i18n::t("remoteshell.one_off_host"))
                                 // v0.0.31: NO `required` here, on
                                 // purpose — the target is legitimately
                                 // empty for a host-group run, and HTML
@@ -304,7 +485,7 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // focus on the field to fix).
                                 input #rs-target type="text" name="target" placeholder="Target host (e.g. linux-svr01, or localhost for bash)" autofocus;
                             }
-                            p.muted { "Not saved — just this once. Leave this empty when you picked a saved host or group above." }
+                            p.muted { (crate::i18n::t("remoteshell.one_off_hint")) }
                             div.row {
                                 // v0.0.4 verified: ssh-password is the
                                 // default method in EVERY method select
@@ -313,30 +494,33 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // form) — it is `selected` in all
                                 // three, and the mode switch defaults
                                 // to SSH (username/password) too.
-                                label { "Method"
+                                label { (crate::i18n::t("remoteshell.method"))
                                     select #rs-method name="method" {
-                                        option value="bash" { "bash (local only)" }
-                                        option value="ssh-key" { "ssh — key" }
-                                        option value="ssh-password" selected { "ssh — password" }
-                                        option value="powershell-winrm" { "powershell / WinRM (5985)" }
+                                        option value="bash" { (crate::i18n::t("remoteshell.method_bash")) }
+                                        option value="ssh-key" { (crate::i18n::t("remoteshell.method_ssh_key")) }
+                                        option value="ssh-password" selected { (crate::i18n::t("remoteshell.method_ssh_password")) }
+                                        option value="powershell-winrm" { (crate::i18n::t("remoteshell.method_powershell")) }
                                     }
                                 }
-                                label { "Username"
-                                    input #rs-username type="text" name="username" placeholder="Username (ssh / powershell)";
+                                label { (crate::i18n::t("remoteshell.username"))
+                                    input #rs-username type="text" name="username" placeholder=(crate::i18n::t("remoteshell.username_placeholder"));
                                 }
-                                label { "Password — typed per run, never stored"
-                                    input #rs-password type="password" name="password" placeholder="Password (ssh-password / WinRM only)" autocomplete="off";
+                                label { (crate::i18n::t("remoteshell.password_label"))
+                                    input #rs-password type="password" name="password" placeholder=(crate::i18n::t("remoteshell.password_placeholder")) autocomplete="off";
                                 }
                             }
-                            p.muted #rs-key-note hidden { "Key auth uses the server key (remoteshell.ssh_key_path, or data/ssh_keys/id_rsa) — no password needed." }
+                            p.muted #rs-key-note hidden { (crate::i18n::t("remoteshell.key_note")) }
                         }
-                        section.rs-step aria-label="Step 2: What" {
-                            h2 { "2. What — pick a command or script" }
-                            label { "Saved command"
+                        // v0.0.49 (item 2g): #rs-step-what is the
+                        // scroll target when a saved command is
+                        // Loaded (remoteshell.ts scrolls it into view).
+                        section.rs-step #rs-step-what aria-label=(crate::i18n::t("remoteshell.step2_aria")) {
+                            h2 { (crate::i18n::t("remoteshell.step2_heading")) }
+                            label { (crate::i18n::t("remoteshell.saved_command"))
                                 select #rs-saved-picker {
-                                    option value="" { "— Pick a saved command, or type a fresh one —" }
+                                    option value="" { (crate::i18n::t("remoteshell.pick_saved_command")) }
                                     @for c in &file.saved_commands {
-                                        option value=(c.id) { (c.label) " · " (c.method) @if c.is_script { " · script" } }
+                                        option value=(c.id) { (c.label) " · " (c.method) @if c.is_script { (crate::i18n::t("remoteshell.script_suffix")) } }
                                     }
                                 }
                             }
@@ -345,8 +529,15 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                             // old separate "Run script" form, now a
                             // toggle on this one form — same
                             // /api/remoteshell/run-script endpoint).
-                            label.inline { input #rs-is-script type="checkbox"; " Run as a script (multi-line, one session)" }
-                            label #rs-command-wrap { "Command"
+                            // v0.0.48: `checked` on the INITIAL render
+                            // only — "Run as a script" starts on.
+                            // Once the user toggles it, their choice
+                            // is what remoteshell.ts's form snapshot
+                            // restores across re-renders, so an
+                            // explicit uncheck is never overridden
+                            // by this default.
+                            label.inline { input #rs-is-script type="checkbox" checked; (crate::i18n::t("remoteshell.run_as_script")) }
+                            label #rs-command-wrap { (crate::i18n::t("remoteshell.command"))
                                 // v0.0.31: NO `required` — same reason
                                 // as #rs-target above: an empty
                                 // command (or an empty script, when
@@ -355,9 +546,9 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // the app's own message instead of the
                                 // browser's native bubble. The script
                                 // box never carried `required`.
-                                input #rs-command type="text" name="command" placeholder="Command to run";
+                                input #rs-command type="text" name="command" placeholder=(crate::i18n::t("remoteshell.command_placeholder"));
                             }
-                            label #rs-script-wrap hidden { "Script"
+                            label #rs-script-wrap hidden { (crate::i18n::t("remoteshell.script"))
                                 // v0.0.4: the script box is a
                                 // highlighted editor — the same
                                 // overlay trick as the widget
@@ -369,45 +560,83 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // textarea's text, unchanged.
                                 div.rs-code-wrap {
                                     pre.rs-code-pre aria-hidden="true" { code {} }
-                                    textarea #rs-script-text class="rs-code-input code-input" name="script" rows="6" placeholder="Multi-line script…" {}
+                                    textarea #rs-script-text class="rs-code-input code-input" name="script" rows="6" placeholder=(crate::i18n::t("remoteshell.script_placeholder")) {}
                                 }
                             }
+                            // v0.0.48: the Ctrl+Enter / Cmd+Enter
+                            // run shortcut gets a visible hint (it
+                            // existed since v0.0.30 but was only
+                            // discoverable by pressing it).
+                            p.muted { (crate::i18n::t("remoteshell.run_shortcut_hint")) }
                             // Filled by the Step 1 host picker so
                             // the job record knows which saved host /
                             // group the run used (RemoteJob.host/tags).
                             input #rs-run-host type="hidden" name="host" value="";
                             input #rs-run-group-id type="hidden" name="host_group" value="";
                         }
-                        section.rs-step aria-label="Step 3: Run" {
-                            h2 { "3. Run — and see the output per host" }
-                            div.actions { span.actions-right { button.btn.primary.rs-run-big type="submit" { "▶ Run" } } }
+                        section.rs-step aria-label=(crate::i18n::t("remoteshell.step3_aria")) {
+                            h2 { (crate::i18n::t("remoteshell.step3_heading")) }
+                            div.actions { span.actions-right { button.btn.primary.rs-run-big type="submit" { (crate::i18n::t("remoteshell.run")) } } }
+                            // v0.0.47: the run timeout lives here,
+                            // in the Run section — it was a
+                            // hard-coded 15 s constant before (see
+                            // the module docs). It sits AFTER the
+                            // Run button in the markup on purpose:
+                            // the page's keyboard flow (Tab from
+                            // the command box lands on Run) is
+                            // unchanged by the new field.
+                            // Deliberately NOT part of the run
+                            // form's data: the input has no `name`
+                            // and the button is type="button", so
+                            // changing it can never start a run and
+                            // a run can never change it;
+                            // remoteshell.ts saves it on its own
+                            // (POST /api/remoteshell/settings,
+                            // undoable like every RemoteShell
+                            // mutation). v0.0.48: that save is IN
+                            // PLACE (no reload) — v0.0.47 routed it
+                            // through the reload-after-save path
+                            // and wiped everything typed into
+                            // steps 1–3 (see remoteshell.ts).
+                            div.row {
+                                label { (crate::i18n::t("remoteshell.timeout_label"))
+                                    input #rs-timeout-sec type="number" min=(MIN_TIMEOUT_SEC) max=(MAX_TIMEOUT_SEC) step="1" value=(clamp_timeout_sec(file.timeout_sec));
+                                }
+                                button.btn #rs-timeout-save type="button" { (crate::i18n::t("remoteshell.timeout_save")) }
+                            }
+                            p.muted { (crate::i18n::t("remoteshell.timeout_hint")) }
                         }
                     }
                 }
-                        h2 { "Output" }
-                        pre #rs-output { "Pick a host and a command — the output appears here." }
+                        // v0.0.49 (item 2h): #rs-output-heading is
+                        // the scroll target once a run starts.
+                        h2 #rs-output-heading { (crate::i18n::t("remoteshell.output")) }
+                        pre #rs-output { (crate::i18n::t("remoteshell.output_placeholder")) }
                         div.actions { span.actions-right {
-                            button.btn #rs-save-output type="button" { "💾 Save this command / script" }
+                            button.btn #rs-save-output type="button" { (crate::i18n::t("remoteshell.save_output")) }
                         } }
-                        p.muted { "Save stores the last run's command (or script) in the Saved commands list, so you can load it again later." }
+                        p.muted { (crate::i18n::t("remoteshell.save_output_hint")) }
                 // v0.0.5 — collapsed sections (<details>, not
                 // tabs: no JavaScript to open/close, each section
                 // opens independently of the others, and the #tag
                 // filter / chips open the section they match in —
                 // see remoteshell.ts). The first screen stays
-                // wizard + output only.
+                // wizard + output only. v0.0.49 (item 2g): the
+                // Commands & scripts section moved ABOVE the
+                // wizard (see its new home); Saved hosts and Job
+                // history stay down here.
                 details.rs-details #rs-details-hosts {
-                    summary { "Saved hosts" span.muted { " — hosts & host groups (click to open)" } }
-                    section.rs-panel aria-label="Hosts" {
+                    summary { (crate::i18n::t("remoteshell.saved_hosts")) span.muted { (crate::i18n::t("remoteshell.saved_hosts_hint")) } }
+                    section.rs-panel aria-label=(crate::i18n::t("remoteshell.hosts_aria")) {
                             div.rs-panel-head {
-                                h2 { "Hosts" }
-                                button.btn.small.primary #rs-add-host-btn type="button" { "＋ Add host" }
-                                button.btn.small #rs-add-group-btn type="button" { "＋ Add group" }
+                                h2 { (crate::i18n::t("remoteshell.hosts")) }
+                                button.btn.small.primary #rs-add-host-btn type="button" { (crate::i18n::t("remoteshell.add_host")) }
+                                button.btn.small #rs-add-group-btn type="button" { (crate::i18n::t("remoteshell.add_group")) }
                             }
-                            p.muted { "A saved host keeps only name, hostname, method, username and #tags. The password is typed per run (or a key is used) — it is never stored." }
+                            p.muted { (crate::i18n::t("remoteshell.hosts_hint")) }
                             @if !host_tags.is_empty() {
-                                div.rs-chips role="group" aria-label="Filter hosts by hashtag" {
-                                    button.rs-chip type="button" data-rs-chip-panel="hosts" data-rs-chip-tag="" aria-pressed="true" { "All" }
+                                div.rs-chips role="group" aria-label=(crate::i18n::t("remoteshell.filter_hosts_aria")) {
+                                    button.rs-chip type="button" data-rs-chip-panel="hosts" data-rs-chip-tag="" aria-pressed="true" { (crate::i18n::t("remoteshell.all")) }
                                     @for t in &host_tags {
                                         button.rs-chip type="button" data-rs-chip-panel="hosts" data-rs-chip-tag=(t) { "#" (t) }
                                     }
@@ -419,19 +648,19 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                     div.row { strong { (h.name) } " " span.muted { (h.hostname) " · " (h.method) @if !h.username.is_empty() { " · " (h.username) } } }
                                     @if !h.tags.is_empty() { p.muted { @for t in &h.tags { "#" (t) " " } } }
                                     div.actions { span.actions-right {
-                                        button.btn.small type="button" data-rs-edit-host=(h.id) data-rs-host-name=(h.name) data-rs-host-hostname=(h.hostname) data-rs-host-method=(h.method) data-rs-host-username=(h.username) data-rs-host-tags=(h.tags.join(" ")) { "Edit" }
-                                        button.btn.small.danger type="button" data-rs-delete-host=(h.id) data-rs-delete-label=(h.name) { "Delete" }
+                                        button.btn.small type="button" data-rs-edit-host=(h.id) data-rs-host-name=(h.name) data-rs-host-hostname=(h.hostname) data-rs-host-method=(h.method) data-rs-host-username=(h.username) data-rs-host-tags=(h.tags.join(" ")) { (crate::i18n::t("remoteshell.edit")) }
+                                        button.btn.small.danger type="button" data-rs-delete-host=(h.id) data-rs-delete-label=(h.name) { (crate::i18n::t("remoteshell.delete")) }
                                     } }
                                 }
                             }
-                            @if file.hosts.is_empty() { p.muted { "No saved hosts yet — use “＋ Add host” above." } }
+                            @if file.hosts.is_empty() { p.muted { (crate::i18n::t("remoteshell.no_hosts")) } }
                         }
-                        h2 { "Host groups" }
-                        p.muted { "A run on a group runs the same command on every host in it, with one output section per host." }
+                        h2 { (crate::i18n::t("remoteshell.host_groups")) }
+                        p.muted { (crate::i18n::t("remoteshell.groups_hint")) }
                         div #rs-host-group-list class="stack" {
                             @for g in &file.host_groups {
                                 div.rs-item data-rs-tags=(g.tags.join(" ")) style="border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem;" {
-                                    div.row { strong { (g.name) } " " span.muted { "(" (g.host_ids.len()) " hosts)" } }
+                                    div.row { strong { (g.name) } " " span.muted { (crate::i18n::tf("remoteshell.hosts_count", &[("count", &g.host_ids.len().to_string())])) } }
                                     p.muted {
                                         @for hid in &g.host_ids {
                                             @if let Some(h) = file.hosts.iter().find(|x| x.id == *hid) { (h.name) " " }
@@ -439,66 +668,17 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                     }
                                     @if !g.tags.is_empty() { p.muted { @for t in &g.tags { "#" (t) " " } } }
                                     div.actions { span.actions-right {
-                                        button.btn.small type="button" data-rs-edit-group=(g.id) data-rs-group-name=(g.name) data-rs-group-hosts=(g.host_ids.join(" ")) data-rs-group-tags=(g.tags.join(" ")) { "Edit" }
-                                        button.btn.small.danger type="button" data-rs-delete-group=(g.id) data-rs-delete-label=(g.name) { "Delete" }
+                                        button.btn.small type="button" data-rs-edit-group=(g.id) data-rs-group-name=(g.name) data-rs-group-hosts=(g.host_ids.join(" ")) data-rs-group-tags=(g.tags.join(" ")) { (crate::i18n::t("remoteshell.edit")) }
+                                        button.btn.small.danger type="button" data-rs-delete-group=(g.id) data-rs-delete-label=(g.name) { (crate::i18n::t("remoteshell.delete")) }
                                     } }
                                 }
                             }
-                            @if file.host_groups.is_empty() { p.muted { "No host groups yet — use “＋ Add group” above." } }
-                        }
-                        }
-                    }
-                    details.rs-details #rs-details-commands {
-                        summary { "Commands & scripts" span.muted { " — saved commands & scripts (click to open)" } }
-                        section.rs-panel aria-label="Commands and scripts" {
-                            div.rs-panel-head {
-                                h2 { "Commands & scripts" }
-                                button.btn.small.primary #rs-add-cmd-btn type="button" { "＋ Save command" }
-                            }
-                            @if !file.groups.is_empty() {
-                                p.muted { "The old group buttons (" @for g in &file.groups { (g.name) " " } ") were migrated into this list on first load — one saved command per old button, tagged with its old group name. The old groups are still in the file for backwards compat." }
-                            }
-                            @if !cmd_tags.is_empty() {
-                                div.rs-chips role="group" aria-label="Filter commands by hashtag" {
-                                    button.rs-chip type="button" data-rs-chip-panel="commands" data-rs-chip-tag="" aria-pressed="true" { "All" }
-                                    @for t in &cmd_tags {
-                                        button.rs-chip type="button" data-rs-chip-panel="commands" data-rs-chip-tag=(t) { "#" (t) }
-                                    }
-                                }
-                            }
-                            div #rs-cmd-list class="stack" {
-                            @for c in &file.saved_commands {
-                                @let preview = c.command.lines().next().unwrap_or("");
-                                div.rs-item data-rs-tags=(c.tags.join(" ")) style="border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem;" {
-                                    // v0.0.33 — the space between the label and the
-                                    // method span is a literal " " text node: Maud
-                                    // emits NO whitespace between sibling
-                                    // elements, so without it the row read
-                                    // "lsssh-key · command" (the label ran
-                                    // straight into the method). The same
-                                    // missing space lived on the host and
-                                    // host-group rows above — fixed there too.
-                                    // (A CSS margin was NOT used: it would
-                                    // have moved every .row on the page.)
-                                    div.row { strong { (c.label) } " " span.muted { (c.method) @if c.is_script { " · script" } @else { " · command" } } }
-                                    p { code { (preview) } @if c.command.lines().count() > 1 { span.muted { " (+" (c.command.lines().count() - 1) " more lines)" } } }
-                                    @if !c.tags.is_empty() { p.muted { @for t in &c.tags { "#" (t) " " } } }
-                                    @if !c.target_host.is_empty() { p.muted { "Host: " @if let Some(h) = file.hosts.iter().find(|x| x.id == c.target_host) { (h.name) } @else { (c.target_host) } } }
-                                    @if !c.target_group.is_empty() { p.muted { "Group: " @if let Some(g) = file.host_groups.iter().find(|x| x.id == c.target_group) { (g.name) } @else { (c.target_group) } } }
-                                    div.actions { span.actions-right {
-                                        button.btn.small type="button" data-rs-load-cmd=(c.id) { "Load" }
-                                        button.btn.small type="button" data-rs-run-cmd=(c.id) { "▶ Run" }
-                                        button.btn.small type="button" data-rs-edit-cmd=(c.id) { "Edit" }
-                                        button.btn.small.danger type="button" data-rs-delete-cmd=(c.id) data-rs-delete-label=(c.label) { "Delete" }
-                                    } }
-                                }
-                            }
-                            @if file.saved_commands.is_empty() { p.muted { "No saved commands yet — run something, then press “Save this command / script”, or use “＋ Save command” above." } }
+                            @if file.host_groups.is_empty() { p.muted { (crate::i18n::t("remoteshell.no_groups")) } }
                         }
                     }
                 }
                 details.rs-details #rs-details-jobs {
-                    summary { "Job history" span.muted { " — recent runs, newest first (click to open)" } }
+                    summary { (crate::i18n::t("remoteshell.job_history")) span.muted { (crate::i18n::t("remoteshell.job_history_hint")) } }
                     div #rs-jobs {
                         @for j in file.jobs.iter().take(10) {
                             p.muted { (j.started_at) " · " (j.method) " " (j.target) " · rc=" (j.rc) " · " (j.label)
@@ -506,7 +686,7 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 @if !j.tags.is_empty() { " · " @for t in &j.tags { "#" (t) " " } }
                             }
                         }
-                        @if file.jobs.is_empty() { p.muted { "No runs yet." } }
+                        @if file.jobs.is_empty() { p.muted { (crate::i18n::t("remoteshell.no_runs")) } }
                     }
                 }
                 // v0.0.5 — the three manage forms live in native
@@ -520,25 +700,25 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                 // ✕ (data-rs-close-dialog) and a backdrop click
                 // close them; remoteshell.ts wires both.
                 dialog.rs-dialog #rs-host-dialog {
-                    button.modal-x type="button" data-rs-close-dialog="rs-host-dialog" aria-label="Close" { "✕" }
-                    h2.modal-title { "Host" }
+                    button.modal-x type="button" data-rs-close-dialog="rs-host-dialog" aria-label=(crate::i18n::t("remoteshell.close")) { "✕" }
+                    h2.modal-title { (crate::i18n::t("remoteshell.host")) }
                     p.error #rs-host-error hidden {}
                     form #rs-host-form class="stack" {
                         input #rs-host-id type="hidden" value="";
-                        label { "Name" input #rs-host-name type="text" placeholder="e.g. zelda" autofocus required; }
-                        label { "Hostname" input #rs-host-hostname type="text" placeholder="linux-svr01 or 192.168.1.10" required; }
+                        label { (crate::i18n::t("remoteshell.name")) input #rs-host-name type="text" placeholder="e.g. my-server" autofocus required; }
+                        label { (crate::i18n::t("remoteshell.hostname")) input #rs-host-hostname type="text" placeholder="linux-svr01 or 192.168.1.10" required; }
                         div.row {
-                            label { "Method"
+                            label { (crate::i18n::t("remoteshell.method"))
                                 select #rs-host-method {
-                                    option value="ssh-key" { "ssh — key" }
-                                    option value="ssh-password" selected { "ssh — password" }
-                                    option value="powershell-winrm" { "powershell / WinRM (5985)" }
-                                    option value="bash" { "bash (local only)" }
+                                    option value="ssh-key" { (crate::i18n::t("remoteshell.method_ssh_key")) }
+                                    option value="ssh-password" selected { (crate::i18n::t("remoteshell.method_ssh_password")) }
+                                    option value="powershell-winrm" { (crate::i18n::t("remoteshell.method_powershell")) }
+                                    option value="bash" { (crate::i18n::t("remoteshell.method_bash")) }
                                 }
                             }
-                            label { "Username" input #rs-host-username type="text" placeholder="operator"; }
+                            label { (crate::i18n::t("remoteshell.username")) input #rs-host-username type="text" placeholder="operator"; }
                         }
-                        label { "Password (optional — NEVER stored)"
+                        label { (crate::i18n::t("remoteshell.password_optional_label"))
                             // No `name` attribute on purpose: this
                             // field is never submitted to the
                             // server. remoteshell.js copies it
@@ -546,55 +726,67 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                             // you can type credentials once and
                             // run straight away; the create/update
                             // request carries no password at all.
-                            input #rs-host-password type="password" placeholder="Only used for the next run — never saved" autocomplete="off";
+                            input #rs-host-password type="password" placeholder=(crate::i18n::t("remoteshell.password_next_run_placeholder")) autocomplete="off";
                         }
-                        label { "#tags (space or comma separated)" input #rs-host-tags type="text" placeholder="#nas #linux"; }
+                        label { (crate::i18n::t("remoteshell.tags_label")) input #rs-host-tags type="text" placeholder="#nas #linux"; }
                         div.actions { span.actions-right {
-                            button.btn.small #rs-host-cancel type="button" hidden { "Cancel edit" }
-                            button.btn.primary type="submit" { "Save host" }
+                            button.btn.small #rs-host-cancel type="button" hidden { (crate::i18n::t("remoteshell.cancel_edit")) }
+                            button.btn.primary type="submit" { (crate::i18n::t("remoteshell.save_host")) }
                         } }
                     }
                 }
                 dialog.rs-dialog #rs-host-group-dialog {
-                    button.modal-x type="button" data-rs-close-dialog="rs-host-group-dialog" aria-label="Close" { "✕" }
-                    h2.modal-title { "Host group" }
+                    button.modal-x type="button" data-rs-close-dialog="rs-host-group-dialog" aria-label=(crate::i18n::t("remoteshell.close")) { "✕" }
+                    h2.modal-title { (crate::i18n::t("remoteshell.host_group")) }
                     p.error #rs-host-group-error hidden {}
                     form #rs-host-group-form class="stack" {
                         input #rs-host-group-id type="hidden" value="";
-                        label { "Name" input #rs-host-group-name type="text" placeholder="e.g. All Linux boxes" autofocus required; }
+                        label { (crate::i18n::t("remoteshell.name")) input #rs-host-group-name type="text" placeholder="e.g. All Linux boxes" autofocus required; }
                         fieldset style="border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem;" {
-                            legend { "Hosts in this group" }
+                            legend { (crate::i18n::t("remoteshell.hosts_in_group")) }
                             @for h in &file.hosts {
                                 label.inline { input type="checkbox" name="host_ids" value=(h.id); (h.name) " (" (h.hostname) ")" }
                             }
-                            @if file.hosts.is_empty() { p.muted { "Save a host first." } }
+                            @if file.hosts.is_empty() { p.muted { (crate::i18n::t("remoteshell.save_host_first")) } }
                         }
-                        label { "#tags (space or comma separated)" input #rs-host-group-tags type="text" placeholder="#prod"; }
+                        label { (crate::i18n::t("remoteshell.tags_label")) input #rs-host-group-tags type="text" placeholder="#prod"; }
                         div.actions { span.actions-right {
-                            button.btn.small #rs-host-group-cancel type="button" hidden { "Cancel edit" }
-                            button.btn.primary type="submit" { "Save group" }
+                            button.btn.small #rs-host-group-cancel type="button" hidden { (crate::i18n::t("remoteshell.cancel_edit")) }
+                            button.btn.primary type="submit" { (crate::i18n::t("remoteshell.save_group")) }
                         } }
                     }
                 }
                 dialog.rs-dialog #rs-cmd-dialog {
-                    button.modal-x type="button" data-rs-close-dialog="rs-cmd-dialog" aria-label="Close" { "✕" }
-                    h2.modal-title { "Command / script" }
-                    p.error #rs-cmd-error hidden {}
+                    button.modal-x type="button" data-rs-close-dialog="rs-cmd-dialog" aria-label=(crate::i18n::t("remoteshell.close")) { "✕" }
+                    h2.modal-title { (crate::i18n::t("remoteshell.command_script")) }
+                    // v0.0.56 (item 1): `data-form-error` marks
+                    // this as the dialog's shared error line — the
+                    // live duplicate check (app.ts) writes its red
+                    // message here, and the submit handler's own
+                    // errors already used it.
+                    p.error #rs-cmd-error data-form-error hidden {}
                     form #rs-cmd-form class="stack" {
                         input #rs-cmd-id type="hidden" value="";
-                        label { "Label" input #rs-cmd-label type="text" placeholder="e.g. Check disk space" autofocus required; }
+                        // v0.0.50 (item 1): clone mode — when this
+                        // carries a command id, the submit POSTs to
+                        // that command's /clone endpoint (a fresh
+                        // record below the original) instead of
+                        // creating/updating. Set only by the Clone
+                        // button; every other open clears it.
+                        input #rs-cmd-clone-id type="hidden" value="";
+                        label { (crate::i18n::t("remoteshell.label")) input #rs-cmd-label type="text" placeholder="e.g. Check disk space" autofocus required; }
                         div.row {
-                            label { "Method"
+                            label { (crate::i18n::t("remoteshell.method"))
                                 select #rs-cmd-method {
-                                    option value="bash" { "bash (local only)" }
-                                    option value="ssh-key" { "ssh — key" }
-                                    option value="ssh-password" selected { "ssh — password" }
-                                    option value="powershell-winrm" { "powershell / WinRM (5985)" }
+                                    option value="bash" { (crate::i18n::t("remoteshell.method_bash")) }
+                                    option value="ssh-key" { (crate::i18n::t("remoteshell.method_ssh_key")) }
+                                    option value="ssh-password" selected { (crate::i18n::t("remoteshell.method_ssh_password")) }
+                                    option value="powershell-winrm" { (crate::i18n::t("remoteshell.method_powershell")) }
                                 }
                             }
-                            label.inline { input #rs-cmd-is-script type="checkbox"; " Multi-line script" }
+                            label.inline { input #rs-cmd-is-script type="checkbox"; (crate::i18n::t("remoteshell.multi_line_script")) }
                         }
-                        label { "Command / script"
+                        label { (crate::i18n::t("remoteshell.command_script"))
                             // v0.0.4: highlighted like the run
                             // form's script box (same overlay,
                             // same bash highlighting).
@@ -604,27 +796,41 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                             }
                         }
                         div.row {
-                            label { "Run on host (optional)"
+                            label { (crate::i18n::t("remoteshell.run_on_host"))
                                 select #rs-cmd-host {
-                                    option value="" { "— no fixed host —" }
+                                    option value="" { (crate::i18n::t("remoteshell.no_fixed_host")) }
                                     @for h in &file.hosts {
                                         option value=(h.id) { (h.name) " — " (h.hostname) }
                                     }
                                 }
                             }
-                            label { "…or host group (optional)"
+                            label { (crate::i18n::t("remoteshell.or_host_group"))
                                 select #rs-cmd-group {
-                                    option value="" { "— no fixed group —" }
+                                    option value="" { (crate::i18n::t("remoteshell.no_fixed_group")) }
                                     @for g in &file.host_groups {
                                         option value=(g.id) { (g.name) }
                                     }
                                 }
                             }
                         }
-                        label { "#tags (space or comma separated)" input #rs-cmd-tags type="text" placeholder="#daily #disk"; }
+                        // v0.0.50 (item 1): the captured connection
+                        // gets REAL dialog fields. v0.0.49 captured
+                        // target/username/password invisibly (the
+                        // TS cmdCapture variable) so Load could
+                        // restore them, but an Edit could not see
+                        // or change them. Now the whole record is
+                        // editable here: the typed one-off target
+                        // (used when no fixed host/group is picked)
+                        // plus the username/password Load restores.
+                        div.row {
+                            label { (crate::i18n::t("remoteshell.cmd_target_label")) input #rs-cmd-target type="text" placeholder="linux-svr01 or 192.168.1.10"; }
+                            label { (crate::i18n::t("remoteshell.username")) input #rs-cmd-username type="text" placeholder="operator"; }
+                            label { (crate::i18n::t("remoteshell.password_label")) input #rs-cmd-password type="password" autocomplete="off"; }
+                        }
+                        label { (crate::i18n::t("remoteshell.tags_label")) input #rs-cmd-tags type="text" placeholder="#daily #disk"; }
                         div.actions { span.actions-right {
-                            button.btn.small #rs-cmd-cancel type="button" hidden { "Cancel edit" }
-                            button.btn.primary type="submit" { "Save command" }
+                            button.btn.small #rs-cmd-cancel type="button" hidden { (crate::i18n::t("remoteshell.cancel_edit")) }
+                            button.btn.primary type="submit" { (crate::i18n::t("remoteshell.save_command")) }
                         } }
                     }
                 }
@@ -782,7 +988,7 @@ fn err_resp(method: &str, target: &str, msg: String) -> ExecuteResp {
     }
 }
 
-async fn run_timed(mut cmd: Command) -> (String, String, i32, String) {
+async fn run_timed(mut cmd: Command, rt: &RunTimeout) -> (String, String, i32, String) {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
     cmd.kill_on_drop(true);
     let child = match cmd.spawn() {
@@ -790,7 +996,7 @@ async fn run_timed(mut cmd: Command) -> (String, String, i32, String) {
         Err(e) => return (String::new(), String::new(), -1, format!("could not start command: {e}")),
     };
     let mut handle = tokio::spawn(async move { child.wait_with_output().await });
-    match timeout(Duration::from_secs(TIMEOUT_SEC), &mut handle).await {
+    match timeout(Duration::from_secs(rt.sec), &mut handle).await {
         Ok(Ok(Ok(out))) => (
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
@@ -803,7 +1009,7 @@ async fn run_timed(mut cmd: Command) -> (String, String, i32, String) {
             // Aborting drops the task's Child; kill_on_drop(true)
             // above makes that kill the process.
             handle.abort();
-            (String::new(), String::new(), -1, format!("command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed"))
+            (String::new(), String::new(), -1, rt.msg.clone())
         }
     }
 }
@@ -832,6 +1038,10 @@ struct SshCreds {
     /// None = key auth; Some = password auth.
     password: Option<String>,
     key_path: Option<PathBuf>,
+    /// The run's timeout (configured seconds + the pre-rendered
+    /// kill messages — see RunTimeout for why they are built in
+    /// async context, before spawn_blocking).
+    rt: RunTimeout,
 }
 
 fn ssh_connect(creds: &SshCreds) -> Result<ssh2::Session, String> {
@@ -857,13 +1067,13 @@ fn ssh_connect(creds: &SshCreds) -> Result<ssh2::Session, String> {
         .ok_or_else(|| format!("could not resolve {}", creds.target))?;
     let tcp = TcpStream::connect_timeout(&sock_addr, Duration::from_secs(10))
         .map_err(|e| format!("could not connect to {host}:{port}: {e}"))?;
-    tcp.set_read_timeout(Some(Duration::from_secs(TIMEOUT_SEC)))
+    tcp.set_read_timeout(Some(Duration::from_secs(creds.rt.sec)))
         .map_err(|e| format!("could not set SSH read timeout: {e}"))?;
-    tcp.set_write_timeout(Some(Duration::from_secs(TIMEOUT_SEC)))
+    tcp.set_write_timeout(Some(Duration::from_secs(creds.rt.sec)))
         .map_err(|e| format!("could not set SSH write timeout: {e}"))?;
     let mut sess = ssh2::Session::new().map_err(|e| format!("could not create SSH session: {e}"))?;
     sess.set_tcp_stream(tcp);
-    sess.set_timeout((TIMEOUT_SEC * 1000) as u32);
+    sess.set_timeout((creds.rt.sec * 1000) as u32);
     sess.handshake()
         .map_err(|e| format!("SSH handshake with {} failed: {e}", creds.target))?;
     match (&creds.password, &creds.key_path) {
@@ -892,44 +1102,45 @@ fn ssh_connect(creds: &SshCreds) -> Result<ssh2::Session, String> {
 }
 
 /// Read a finished channel to the end: stdout, stderr, exit code.
-/// A read that runs past TIMEOUT_SEC (the session timeout fires
-/// first) is reported as a timeout, not as the remote rc.
-fn ssh_drain(channel: &mut ssh2::Channel, started: Instant) -> (String, String, i32, String) {
+/// A read that runs past the configured timeout (the session
+/// timeout fires first) is reported as a timeout, not as the
+/// remote rc.
+fn ssh_drain(channel: &mut ssh2::Channel, started: Instant, rt: &RunTimeout) -> (String, String, i32, String) {
     let mut stdout = String::new();
     let mut stderr = String::new();
     if let Err(e) = channel.read_to_string(&mut stdout) {
-        return (stdout, stderr, -1, ssh_timeout_or(e, started));
+        return (stdout, stderr, -1, ssh_timeout_or(e, started, rt));
     }
     if let Err(e) = channel.stderr().read_to_string(&mut stderr) {
-        return (stdout, stderr, -1, ssh_timeout_or(e, started));
+        return (stdout, stderr, -1, ssh_timeout_or(e, started, rt));
     }
     if let Err(e) = channel.wait_close() {
-        let msg = if started.elapsed() >= Duration::from_secs(TIMEOUT_SEC) {
-            format!("command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed")
+        let msg = if started.elapsed() >= Duration::from_secs(rt.sec) {
+            rt.msg.clone()
         } else {
             format!("error closing SSH channel: {e}")
         };
         return (stdout, stderr, -1, msg);
     }
     let rc = channel.exit_status().unwrap_or(-1);
-    let error_msg = if started.elapsed() >= Duration::from_secs(TIMEOUT_SEC) {
-        format!("command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed")
+    let error_msg = if started.elapsed() >= Duration::from_secs(rt.sec) {
+        rt.msg.clone()
     } else {
         String::new()
     };
     (stdout, stderr, rc, error_msg)
 }
 
-fn ssh_timeout_or(e: std::io::Error, started: Instant) -> String {
-    if started.elapsed() >= Duration::from_secs(TIMEOUT_SEC) {
-        format!("command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed")
+fn ssh_timeout_or(e: std::io::Error, started: Instant, rt: &RunTimeout) -> String {
+    if started.elapsed() >= Duration::from_secs(rt.sec) {
+        rt.msg.clone()
     } else {
         format!("error reading SSH output: {e}")
     }
 }
 
 /// One command over an already-open session.
-fn ssh_exec(sess: &ssh2::Session, command: &str) -> (String, String, i32, String) {
+fn ssh_exec(sess: &ssh2::Session, command: &str, rt: &RunTimeout) -> (String, String, i32, String) {
     let started = Instant::now();
     let mut channel = match sess.channel_session() {
         Ok(c) => c,
@@ -938,13 +1149,13 @@ fn ssh_exec(sess: &ssh2::Session, command: &str) -> (String, String, i32, String
     if let Err(e) = channel.exec(command) {
         return (String::new(), String::new(), -1, format!("could not start remote command: {e}"));
     }
-    ssh_drain(&mut channel, started)
+    ssh_drain(&mut channel, started, rt)
 }
 
 /// One multi-line script over an already-open session: fed to
 /// `bash -s` on stdin, so quoting inside the script is the remote
 /// shell's problem, not the SSH command line's.
-fn ssh_exec_script(sess: &ssh2::Session, script: &str) -> (String, String, i32, String) {
+fn ssh_exec_script(sess: &ssh2::Session, script: &str, rt: &RunTimeout) -> (String, String, i32, String) {
     let started = Instant::now();
     let mut channel = match sess.channel_session() {
         Ok(c) => c,
@@ -961,13 +1172,13 @@ fn ssh_exec_script(sess: &ssh2::Session, script: &str) -> (String, String, i32, 
     if let Err(e) = channel.send_eof() {
         return (String::new(), String::new(), -1, format!("could not close SSH stdin: {e}"));
     }
-    ssh_drain(&mut channel, started)
+    ssh_drain(&mut channel, started, rt)
 }
 
 /// One command, own connection (blocking — call in spawn_blocking).
 fn ssh_run_one(creds: SshCreds, command: &str) -> (String, String, i32, String) {
     match ssh_connect(&creds) {
-        Ok(sess) => ssh_exec(&sess, command),
+        Ok(sess) => ssh_exec(&sess, command, &creds.rt),
         Err(e) => (String::new(), String::new(), -1, e),
     }
 }
@@ -977,7 +1188,7 @@ fn ssh_run_one(creds: SshCreds, command: &str) -> (String, String, i32, String) 
 /// the run with the same message.
 fn ssh_run_many(creds: SshCreds, commands: &[String]) -> Vec<(String, String, i32, String)> {
     match ssh_connect(&creds) {
-        Ok(sess) => commands.iter().map(|c| ssh_exec(&sess, c)).collect(),
+        Ok(sess) => commands.iter().map(|c| ssh_exec(&sess, c, &creds.rt)).collect(),
         Err(e) => commands
             .iter()
             .map(|_| (String::new(), String::new(), -1, e.clone()))
@@ -988,7 +1199,7 @@ fn ssh_run_many(creds: SshCreds, commands: &[String]) -> Vec<(String, String, i3
 /// One script, own connection (blocking — call in spawn_blocking).
 fn ssh_run_script(creds: SshCreds, script: &str) -> (String, String, i32, String) {
     match ssh_connect(&creds) {
-        Ok(sess) => ssh_exec_script(&sess, script),
+        Ok(sess) => ssh_exec_script(&sess, script, &creds.rt),
         Err(e) => (String::new(), String::new(), -1, e),
     }
 }
@@ -1017,8 +1228,9 @@ fn split_winrm_user(username: &str) -> (String, String) {
 /// the operation timeout bounds each Receive poll, so a command
 /// that legitimately produces no output for a while (a big
 /// export, a ping sweep) must not be killed by a 15 s poll
-/// budget — the poll budget follows the command budget. The
-/// RemoteShell's own calls still pass 15 s (see `run_winrm`).
+/// budget — the poll budget follows the command budget.
+/// RemoteShell's own calls pass the configured timeout
+/// (v0.0.47); the cleaner's pass their audited budgets.
 fn winrm_client_with_timeout(username: &str, password: &str, timeout: Duration) -> Result<winrm_rs::WinrmClient, String> {
     let (user, domain) = split_winrm_user(username.trim());
     // WinrmConfig::default() is HTTP on 5985 with NTLM — the Flask
@@ -1044,20 +1256,16 @@ fn winrm_out(out: winrm_rs::CommandOutput) -> (String, String, i32, String) {
     )
 }
 
-/// One PowerShell script on one Windows host over WinRM (HTTP 5985,
-/// NTLM). `password` is used for this call only. The 15 s budget
-/// is the RemoteShell default: a user-typed command that runs
-/// longer is killed, exactly as before.
-pub(crate) async fn run_winrm(target: &str, username: &str, password: &str, script: &str) -> (String, String, i32, String) {
-    run_winrm_with_timeout(target, username, password, script, Duration::from_secs(TIMEOUT_SEC)).await
-}
-
-/// `run_winrm` with an explicit per-command timeout (v0.0.34 —
-/// the DNS/DHCP cleaner needs longer budgets for bulk work: a
-/// parallel ping batch, a /24 scan, a full export; see the
-/// timeout audit in dnsdhcp/mod.rs). RemoteShell's own callers
-/// keep passing 15 s via `run_winrm`, so raising a cleaner
-/// timeout can never silently change RemoteShell behaviour.
+/// One PowerShell script on one Windows host over WinRM (HTTP
+/// 5985, NTLM) with an explicit per-command timeout. `password`
+/// is used for this call only. Callers pass their own budget:
+/// RemoteShell's own runs pass the CONFIGURED timeout
+/// (`run_timeout_sec` — v0.0.47; until then this function had a
+/// fixed-15 s wrapper), and the DNS/DHCP cleaner passes longer
+/// budgets for bulk work (a parallel ping batch, a /24 scan, a
+/// full export; see the timeout audit in dnsdhcp/mod.rs). The
+/// two budgets are independent by construction: each caller
+/// names its number.
 pub(crate) async fn run_winrm_with_timeout(target: &str, username: &str, password: &str, script: &str, timeout: Duration) -> (String, String, i32, String) {
     if username.trim().is_empty() {
         return (String::new(), String::new(), -1, "username is required for powershell-winrm.".to_string());
@@ -1085,7 +1293,7 @@ pub(crate) async fn run_winrm_with_timeout(target: &str, username: &str, passwor
             String::new(),
             String::new(),
             -1,
-            format!("WinRM command took longer than {secs} seconds and was killed"),
+            crate::i18n::tf("remoteshell.err_timeout_winrm", &[("seconds", &secs.to_string())]),
         ),
         Err(e) => (
             String::new(),
@@ -1099,26 +1307,14 @@ pub(crate) async fn run_winrm_with_timeout(target: &str, username: &str, passwor
 }
 
 /// Several PowerShell scripts over ONE WinRM shell (one
-/// `open_shell`, one `close`). Each script still gets its own
-/// 15 s budget via `tokio::time::timeout`; on a timeout the shell
-/// is closed (which kills the runaway command server-side) and
-/// the remaining scripts fail with the shell-closed message.
-/// RemoteShell's own callers use this 15 s form; the cleaner
-/// uses `run_winrm_many_with_timeout` for its bulk exports.
-pub(crate) async fn run_winrm_many(
-    target: &str,
-    username: &str,
-    password: &str,
-    scripts: &[String],
-) -> Vec<(String, String, i32, String)> {
-    run_winrm_many_with_timeout(target, username, password, scripts, Duration::from_secs(TIMEOUT_SEC)).await
-}
-
-/// `run_winrm_many` with an explicit per-script timeout
-/// (v0.0.34 — the cleaner fetch exports; see the timeout audit
-/// in dnsdhcp/mod.rs). Each script gets the full `timeout`
-/// budget; the shell is still closed on a timeout, killing the
-/// runaway command server-side.
+/// `open_shell`, one `close`) with an explicit per-script
+/// timeout. Each script gets the full `budget` via
+/// `tokio::time::timeout`; on a timeout the shell is closed
+/// (which kills the runaway command server-side) and the
+/// remaining scripts fail with the shell-closed message.
+/// RemoteShell's own callers pass the configured timeout
+/// (v0.0.47); the cleaner passes its bulk-export budgets (see
+/// the timeout audit in dnsdhcp/mod.rs).
 pub(crate) async fn run_winrm_many_with_timeout(
     target: &str,
     username: &str,
@@ -1142,7 +1338,7 @@ pub(crate) async fn run_winrm_many_with_timeout(
         Ok(c) => c,
         Err(e) => return need(&e),
     };
-    // v0.0.30: same WinRM call logging as run_winrm (target +
+    // v0.0.30: same WinRM call logging as run_winrm_with_timeout (target +
     // per-script markers + per-script result, never the password).
     tracing::debug!("[remoteshell] winrm call target={target}:5985 user={} scripts={} markers={:?}", username.trim(), scripts.len(), scripts.iter().map(|s| s.lines().next().unwrap_or("").to_string()).collect::<Vec<_>>());
     let mut shell = match client.open_shell(target).await {
@@ -1179,7 +1375,7 @@ pub(crate) async fn run_winrm_many_with_timeout(
                     String::new(),
                     String::new(),
                     -1,
-                    format!("WinRM command took longer than {} seconds and was killed", budget.as_secs()),
+                    crate::i18n::tf("remoteshell.err_timeout_winrm", &[("seconds", &budget.as_secs().to_string())]),
                 ));
                 // Closing the shell kills the runaway command
                 // server-side; the shell cannot be reused after.
@@ -1212,6 +1408,7 @@ fn ssh_creds(st: &AppState, target: &str, username: &str, method: &str, password
             username: username.trim().to_string(),
             password: None,
             key_path: ssh_key_path(st),
+            rt: run_timeout(st),
         }),
         "ssh-password" => {
             if password.is_empty() {
@@ -1222,6 +1419,7 @@ fn ssh_creds(st: &AppState, target: &str, username: &str, method: &str, password
                 username: username.trim().to_string(),
                 password: Some(password.to_string()),
                 key_path: None,
+                rt: run_timeout(st),
             })
         }
         _ => Err(format!("not an ssh method: {method}")),
@@ -1243,7 +1441,7 @@ async fn dispatch(
         "bash" => {
             let mut c = Command::new("bash");
             c.arg("-c").arg(command);
-            run_timed(c).await
+            run_timed(c, &run_timeout(st)).await
         }
         "ssh-key" | "ssh-password" => {
             let creds = match ssh_creds(st, target, username, method, password) {
@@ -1253,7 +1451,7 @@ async fn dispatch(
             let cmd = command.to_string();
             run_ssh_one(creds, cmd).await
         }
-        "powershell-winrm" => run_winrm(target, username, password, command).await,
+        "powershell-winrm" => run_winrm_with_timeout(target, username, password, command, Duration::from_secs(run_timeout_sec(st))).await,
         other => (
             String::new(),
             String::new(),
@@ -1267,8 +1465,9 @@ async fn dispatch(
 /// timeout becomes an error tuple, never a crash or a silent
 /// success.
 async fn run_ssh_one(creds: SshCreds, command: String) -> (String, String, i32, String) {
+    let rt = creds.rt.clone();
     let res = timeout(
-        SSH_OUTER_TIMEOUT,
+        ssh_outer_timeout(&rt),
         task::spawn_blocking(move || ssh_run_one(creds, &command)),
     )
     .await;
@@ -1280,12 +1479,7 @@ async fn run_ssh_one(creds: SshCreds, command: String) -> (String, String, i32, 
             -1,
             format!("SSH task failed: {e}"),
         ),
-        Err(_) => (
-            String::new(),
-            String::new(),
-            -1,
-            format!("SSH command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed"),
-        ),
+        Err(_) => (String::new(), String::new(), -1, rt.ssh_msg),
     }
 }
 
@@ -1293,8 +1487,9 @@ async fn run_ssh_many(creds: SshCreds, commands: Vec<String>) -> Vec<(String, St
     // `commands` moves into the blocking closure, so count first:
     // the error arms below can only use the count, not the vec.
     let n = commands.len().max(1);
+    let msg = creds.rt.ssh_msg.clone();
     let res = timeout(
-        SSH_OUTER_TIMEOUT.saturating_mul(n as u32),
+        ssh_outer_timeout(&creds.rt).saturating_mul(n as u32),
         task::spawn_blocking(move || ssh_run_many(creds, &commands)),
     )
     .await;
@@ -1303,22 +1498,14 @@ async fn run_ssh_many(creds: SshCreds, commands: Vec<String>) -> Vec<(String, St
         Ok(Err(e)) => (0..n)
             .map(|_| (String::new(), String::new(), -1, format!("SSH task failed: {e}")))
             .collect(),
-        Err(_) => (0..n)
-            .map(|_| {
-                (
-                    String::new(),
-                    String::new(),
-                    -1,
-                    format!("SSH command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed"),
-                )
-            })
-            .collect(),
+        Err(_) => (0..n).map(|_| (String::new(), String::new(), -1, msg.clone())).collect(),
     }
 }
 
 async fn run_ssh_script(creds: SshCreds, script: String) -> (String, String, i32, String) {
+    let rt = creds.rt.clone();
     let res = timeout(
-        SSH_OUTER_TIMEOUT,
+        ssh_outer_timeout(&rt),
         task::spawn_blocking(move || ssh_run_script(creds, &script)),
     )
     .await;
@@ -1330,12 +1517,7 @@ async fn run_ssh_script(creds: SshCreds, script: String) -> (String, String, i32
             -1,
             format!("SSH task failed: {e}"),
         ),
-        Err(_) => (
-            String::new(),
-            String::new(),
-            -1,
-            format!("SSH command took longer than {TIMEOUT_SEC} seconds (TIMEOUT_SEC) and was killed"),
-        ),
+        Err(_) => (String::new(), String::new(), -1, rt.ssh_msg),
     }
 }
 
@@ -1380,13 +1562,13 @@ fn record_job(
 
 async fn execute(State(st): State<AppState>, _v: Viewer, Json(req): Json<ExecuteReq>) -> Result<Json<ExecuteResp>, AppError> {
     if !st.app_reachable("remoteshell") {
-        return Err(AppError::not_found("RemoteShell is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("remoteshell.err_disabled")));
     }
     let method = normalize_method(&req.method);
     let target = req.target.trim().to_string();
     let command = req.command.trim().to_string();
     if target.is_empty() || command.is_empty() {
-        return Err(AppError::bad("target and command are both required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_target_command_required")));
     }
     // The v0.0.1 bug fix: refuse a remote bash run outright.
     if let Some(msg) = bash_guard(&method, &target) {
@@ -1414,11 +1596,11 @@ struct Segment {
 
 async fn run_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunGroupReq>) -> Result<Json<RunGroupResp>, AppError> {
     if !st.app_reachable("remoteshell") {
-        return Err(AppError::not_found("RemoteShell is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("remoteshell.err_disabled")));
     }
     let name = req.group.trim().to_string();
     if name.is_empty() {
-        return Err(AppError::bad("group is required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_group_required")));
     }
     // One `get()` for both lookups: a second `get()` inside the
     // `or_else` would borrow from a temporary that dies at once.
@@ -1429,9 +1611,9 @@ async fn run_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunGr
         .find(|g| g.name == name)
         .or_else(|| file.groups.iter().find(|g| g.name.eq_ignore_ascii_case(&name)))
         .cloned()
-        .ok_or_else(|| AppError::not_found(format!("no RemoteShell group named '{name}'")))?;
+        .ok_or_else(|| AppError::not_found(crate::i18n::tf("remoteshell.err_no_group_named", &[("name", &name)])))?;
     if group.commands.is_empty() {
-        return Err(AppError::bad(format!("group '{name}' has no commands.")));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_group_no_commands", &[("name", &name)])));
     }
 
     // Segment consecutive commands that share one connection.
@@ -1489,7 +1671,7 @@ async fn run_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunGr
             }
             "winrm" => {
                 let scripts: Vec<String> = seg.commands.iter().map(|c| c.command.clone()).collect();
-                let outs = run_winrm_many(&seg.target, &seg.username, &req.password, &scripts).await;
+                let outs = run_winrm_many_with_timeout(&seg.target, &seg.username, &req.password, &scripts, Duration::from_secs(run_timeout_sec(&st))).await;
                 for (c, (stdout, stderr, rc, error_msg)) in seg.commands.iter().zip(outs.into_iter()) {
                     record_job(&st, format!("group: {} / {}", group.name, c.label), &c.target, &seg.method, &c.command, &stdout, &stderr, rc, &error_msg, "", &parse_words(&group.name));
                     results.push(CommandResult {
@@ -1540,13 +1722,13 @@ async fn run_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunGr
 
 async fn run_script(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunScriptReq>) -> Result<Json<ExecuteResp>, AppError> {
     if !st.app_reachable("remoteshell") {
-        return Err(AppError::not_found("RemoteShell is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("remoteshell.err_disabled")));
     }
     let method = normalize_method(&req.method);
     let target = req.target.trim().to_string();
     let script = req.script.trim().to_string();
     if target.is_empty() || script.is_empty() {
-        return Err(AppError::bad("target and script are both required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_target_script_required")));
     }
     if let Some(msg) = bash_guard(&method, &target) {
         return Ok(Json(err_resp(&method, &target, msg.to_string())));
@@ -1556,7 +1738,7 @@ async fn run_script(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunS
         "bash" => {
             let mut c = Command::new("bash");
             c.arg("-c").arg(&script);
-            run_timed(c).await
+            run_timed(c, &run_timeout(&st)).await
         }
         "ssh-key" | "ssh-password" => {
             match ssh_creds(&st, &target, &req.username, &method, &req.password) {
@@ -1564,7 +1746,7 @@ async fn run_script(State(st): State<AppState>, _v: Viewer, Json(req): Json<RunS
                 Err(e) => (String::new(), String::new(), -1, e),
             }
         }
-        "powershell-winrm" => run_winrm(&target, &req.username, &req.password, &script).await,
+        "powershell-winrm" => run_winrm_with_timeout(&target, &req.username, &req.password, &script, Duration::from_secs(run_timeout_sec(&st))).await,
         other => (
             String::new(),
             String::new(),
@@ -1581,6 +1763,60 @@ async fn jobs(State(st): State<AppState>, _v: Viewer) -> Json<Value> {
 }
 
 // ---------------------------------------------------------------------------
+// v0.0.47 — the run-timeout setting (step 3's field)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct SettingsForm {
+    /// The new timeout in seconds. Taken as a raw Value so a
+    /// non-integer (2.5, "600", -3) is a clean 400 below, not a
+    /// serde type error with a framework message.
+    #[serde(default)]
+    pub timeout_sec: Option<Value>,
+}
+
+/// POST /api/remoteshell/settings — save the run timeout.
+/// Follows the page's mutation conventions exactly: the value
+/// is validated (a whole number inside MIN..=MAX, else a 400
+/// naming the range — the write path never silently clamps;
+/// clamping is the readers' defence against hand-edited
+/// files), the previous value is stashed for Undo (kind
+/// "remoteshell-settings", applied in trash.rs), and the store
+/// update persists atomically with its history snapshot (whose
+/// plain-language description comes from describe.rs).
+async fn update_settings(State(st): State<AppState>, _v: Viewer, Json(f): Json<SettingsForm>) -> Result<(HeaderMap, Json<Value>), AppError> {
+    require_app(&st)?;
+    let value = f
+        .timeout_sec
+        .as_ref()
+        .and_then(Value::as_u64)
+        .filter(|v| (MIN_TIMEOUT_SEC..=MAX_TIMEOUT_SEC).contains(v))
+        .ok_or_else(|| {
+            AppError::bad(crate::i18n::tf(
+                "remoteshell.err_timeout_range",
+                &[("min", &MIN_TIMEOUT_SEC.to_string()), ("max", &MAX_TIMEOUT_SEC.to_string())],
+            ))
+        })?;
+    let prev = st.remoteshell.get().timeout_sec;
+    let label = crate::i18n::t("remoteshell.timeout_undo_label");
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-settings",
+        &label,
+        json!(prev),
+        json!({ "field": "timeout_sec" }),
+    )?;
+    st.remoteshell.update(|file| {
+        file.timeout_sec = value;
+        Ok(())
+    })?;
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "edit"),
+        Json(json!({ "timeout_sec": value })),
+    ))
+}
+
+// ---------------------------------------------------------------------------
 // v0.0.3 — saved hosts, host groups, saved commands, lazy migration
 // ---------------------------------------------------------------------------
 
@@ -1592,6 +1828,34 @@ async fn jobs(State(st): State<AppState>, _v: Viewer) -> Json<Value> {
 fn ensure_migrated(st: &AppState) {
     let _ = st.remoteshell.update(|f| {
         migrate_legacy_groups(f);
+        Ok(())
+    });
+}
+
+/// v0.0.50 (item 1): the one-time saved-command order
+/// normalization. The list is drag-reorderable now and the
+/// stored array order IS the display order — but files written
+/// before this release hold the array in save order (oldest
+/// first; the page sorted at render time). The first load
+/// after the upgrade rewrites the array into display order
+/// (saved_at descending, legacy unstamped records last, stable
+/// — exactly the old render sort, so nobody's list visibly
+/// changes) and stamps `commands_ordered`; from then on the
+/// array is the user's order and is never re-sorted.
+fn ensure_commands_ordered(st: &AppState) {
+    if st.remoteshell.get().commands_ordered {
+        return;
+    }
+    let _ = st.remoteshell.update(|f| {
+        if !f.commands_ordered {
+            f.saved_commands.sort_by(|a, b| match (&a.saved_at, &b.saved_at) {
+                (Some(x), Some(y)) => y.cmp(x),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            });
+            f.commands_ordered = true;
+        }
         Ok(())
     });
 }
@@ -1618,7 +1882,21 @@ pub fn migrate_legacy_groups(file: &mut RemoteShellFile) -> usize {
     }
     let mut made = 0;
     for g in &file.groups {
-        let tags = parse_words(&g.name);
+        // v0.0.49 (item 2f): the migrated commands ARE the seeded
+        // examples, so they carry the literal `example` tag (the
+        // Manage "Erase seeded examples" reset keys off it, like
+        // every other app's seed items). The group names already
+        // yield an "Example" word — normalise that one to the
+        // lowercase marker instead of adding a duplicate.
+        let mut tags = parse_words(&g.name);
+        for t in tags.iter_mut() {
+            if t.eq_ignore_ascii_case("example") {
+                *t = "example".to_string();
+            }
+        }
+        if !tags.iter().any(|t| t == "example") {
+            tags.push("example".to_string());
+        }
         for c in &g.commands {
             // Find (or create) the saved host this command ran on.
             let host_id = match file
@@ -1658,6 +1936,15 @@ pub fn migrate_legacy_groups(file: &mut RemoteShellFile) -> usize {
                 target_group: String::new(),
                 created_at: now_iso(),
                 updated_at: now_iso(),
+                // v0.0.49 (item 2c/2d): migrated records are
+                // legacy — no saved_at stamp (they render "—"
+                // and sort last) — but the legacy command's own
+                // typed target + username ARE captured, so Load
+                // can restore them like any newer record.
+                saved_at: None,
+                target: c.target.clone(),
+                username: c.username.clone(),
+                password: String::new(),
             });
             made += 1;
         }
@@ -1675,7 +1962,7 @@ fn valid_method(m: &str) -> bool {
 
 fn require_app(st: &AppState) -> Result<(), AppError> {
     if !st.app_reachable("remoteshell") {
-        return Err(AppError::not_found("RemoteShell is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("remoteshell.err_disabled")));
     }
     Ok(())
 }
@@ -1707,18 +1994,15 @@ fn check_host_form(f: &HostForm) -> Result<(String, String, Vec<String>), AppErr
     let name = f.name.trim().to_string();
     let hostname = f.hostname.trim().to_string();
     if name.is_empty() || hostname.is_empty() {
-        return Err(AppError::bad("name and hostname are both required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_name_hostname_required")));
     }
     let method = normalize_method(&f.method);
     if !valid_method(&method) {
-        return Err(AppError::bad(format!(
-            "unknown method '{}' — use bash, ssh-key, ssh-password or powershell-winrm",
-            f.method
-        )));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_unknown_method", &[("method", &f.method)])));
     }
     // bash needs no user (it runs locally); the remote methods do.
     if method != "bash" && f.username.trim().is_empty() {
-        return Err(AppError::bad(format!("username is required for {method}.")));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_username_required", &[("method", &method)])));
     }
     Ok((method, f.username.trim().to_string(), parse_words(&f.tags)))
 }
@@ -1729,7 +2013,7 @@ async fn list_hosts(State(st): State<AppState>, _v: Viewer) -> Result<Json<Vec<R
     Ok(Json(st.remoteshell.get().hosts.clone()))
 }
 
-async fn create_host(State(st): State<AppState>, _v: Viewer, Json(f): Json<HostForm>) -> Result<Json<RemoteHost>, AppError> {
+async fn create_host(State(st): State<AppState>, _v: Viewer, Json(f): Json<HostForm>) -> Result<(HeaderMap, Json<RemoteHost>), AppError> {
     require_app(&st)?;
     let (method, username, tags) = check_host_form(&f)?;
     let host = RemoteHost {
@@ -1741,18 +2025,36 @@ async fn create_host(State(st): State<AppState>, _v: Viewer, Json(f): Json<HostF
         tags,
     };
     let saved = host.clone();
+    // v0.0.40: CREATE gets an undo (kind "remoteshell-new").
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-new",
+        &saved.name,
+        serde_json::to_value(&saved)?,
+        serde_json::json!({ "section": "hosts", "id": saved.id }),
+    )?;
     st.remoteshell.update(|file| {
         file.hosts.push(host);
         Ok(())
     })?;
-    Ok(Json(saved))
+    Ok((crate::trash::undo_headers_with_action(&token, &saved.name, "add"), Json(saved)))
 }
 
-async fn update_host(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<HostForm>) -> Result<Json<RemoteHost>, AppError> {
+async fn update_host(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<HostForm>) -> Result<(HeaderMap, Json<RemoteHost>), AppError> {
     require_app(&st)?;
     let (method, username, tags) = check_host_form(&f)?;
+    // v0.0.40: EDIT gets an undo (kind "remoteshell-edited").
+    let prev = st.remoteshell.get().hosts.iter().find(|h| h.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::tf("remoteshell.err_no_host_id", &[("id", &id)])))?;
+    let prev_name = prev.name.clone();
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-edited",
+        &prev_name,
+        serde_json::to_value(&prev)?,
+        serde_json::json!({ "section": "hosts" }),
+    )?;
     let saved = st.remoteshell.update(|file| {
-        let h = file.hosts.iter_mut().find(|h| h.id == id).ok_or_else(|| anyhow::anyhow!("no saved host with id '{id}'"))?;
+        let h = file.hosts.iter_mut().find(|h| h.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_host_id", &[("id", &id)])))?;
         h.name = f.name.trim().to_string();
         h.hostname = f.hostname.trim().to_string();
         h.method = method;
@@ -1760,7 +2062,7 @@ async fn update_host(State(st): State<AppState>, _v: Viewer, Path(id): Path<Stri
         h.tags = tags;
         Ok(h.clone())
     })?;
-    Ok(Json(saved))
+    Ok((crate::trash::undo_headers_with_action(&token, &prev_name, "edit"), Json(saved)))
 }
 
 async fn delete_host(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>) -> Result<Json<Value>, AppError> {
@@ -1774,7 +2076,7 @@ async fn delete_host(State(st): State<AppState>, _v: Viewer, Path(id): Path<Stri
     let (host, index) = {
         let file = st.remoteshell.get();
         let Some(pos) = file.hosts.iter().position(|h| h.id == id) else {
-            return Err(AppError::not_found(format!("no saved host with id '{id}'")));
+            return Err(AppError::not_found(crate::i18n::tf("remoteshell.err_no_host_id", &[("id", &id)])));
         };
         (file.hosts[pos].clone(), pos)
     };
@@ -1787,12 +2089,12 @@ async fn delete_host(State(st): State<AppState>, _v: Viewer, Path(id): Path<Stri
     )?;
     let removed = st.remoteshell.update(|file| {
         if file.saved_commands.iter().any(|c| c.target_host == id) {
-            anyhow::bail!("host is still the target of a saved command — retarget or delete that command first");
+            anyhow::bail!(crate::i18n::t("remoteshell.err_host_is_target"));
         }
         if file.host_groups.iter().any(|g| g.host_ids.iter().any(|h| h == &id)) {
-            anyhow::bail!("host is still in a host group — remove it from the group first");
+            anyhow::bail!(crate::i18n::t("remoteshell.err_host_in_group"));
         }
-        let pos = file.hosts.iter().position(|h| h.id == id).ok_or_else(|| anyhow::anyhow!("no saved host with id '{id}'"))?;
+        let pos = file.hosts.iter().position(|h| h.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_host_id", &[("id", &id)])))?;
         Ok(file.hosts.remove(pos))
     })?;
     Ok(Json(json!({ "deleted": removed.id, "undo_token": token, "undo_label": removed.name })))
@@ -1813,14 +2115,14 @@ pub struct HostGroupForm {
 fn check_host_group_form(st: &AppState, f: &HostGroupForm) -> Result<Vec<String>, AppError> {
     let name = f.name.trim().to_string();
     if name.is_empty() {
-        return Err(AppError::bad("name is required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_name_required")));
     }
     // Every member must be a real saved host — a group holding a
     // deleted host's id would fail half its runs.
     let file = st.remoteshell.get();
     for hid in &f.host_ids {
         if !file.hosts.iter().any(|h| &h.id == hid) {
-            return Err(AppError::bad(format!("no saved host with id '{hid}'")));
+            return Err(AppError::bad(crate::i18n::tf("remoteshell.err_no_host_id", &[("id", &hid)])));
         }
     }
     Ok(f.host_ids.clone())
@@ -1832,7 +2134,7 @@ async fn list_host_groups(State(st): State<AppState>, _v: Viewer) -> Result<Json
     Ok(Json(st.remoteshell.get().host_groups.clone()))
 }
 
-async fn create_host_group(State(st): State<AppState>, _v: Viewer, Json(f): Json<HostGroupForm>) -> Result<Json<RemoteHostGroup>, AppError> {
+async fn create_host_group(State(st): State<AppState>, _v: Viewer, Json(f): Json<HostGroupForm>) -> Result<(HeaderMap, Json<RemoteHostGroup>), AppError> {
     require_app(&st)?;
     let host_ids = check_host_group_form(&st, &f)?;
     let group = RemoteHostGroup {
@@ -1842,24 +2144,42 @@ async fn create_host_group(State(st): State<AppState>, _v: Viewer, Json(f): Json
         tags: parse_words(&f.tags),
     };
     let saved = group.clone();
+    // v0.0.40: CREATE gets an undo (kind "remoteshell-new").
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-new",
+        &saved.name,
+        serde_json::to_value(&saved)?,
+        serde_json::json!({ "section": "host_groups", "id": saved.id }),
+    )?;
     st.remoteshell.update(|file| {
         file.host_groups.push(group);
         Ok(())
     })?;
-    Ok(Json(saved))
+    Ok((crate::trash::undo_headers_with_action(&token, &saved.name, "add"), Json(saved)))
 }
 
-async fn update_host_group(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<HostGroupForm>) -> Result<Json<RemoteHostGroup>, AppError> {
+async fn update_host_group(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<HostGroupForm>) -> Result<(HeaderMap, Json<RemoteHostGroup>), AppError> {
     require_app(&st)?;
     let host_ids = check_host_group_form(&st, &f)?;
+    // v0.0.40: EDIT gets an undo (kind "remoteshell-edited").
+    let prev = st.remoteshell.get().host_groups.iter().find(|g| g.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::tf("remoteshell.err_no_group_id", &[("id", &id)])))?;
+    let prev_name = prev.name.clone();
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-edited",
+        &prev_name,
+        serde_json::to_value(&prev)?,
+        serde_json::json!({ "section": "host_groups" }),
+    )?;
     let saved = st.remoteshell.update(|file| {
-        let g = file.host_groups.iter_mut().find(|g| g.id == id).ok_or_else(|| anyhow::anyhow!("no host group with id '{id}'"))?;
+        let g = file.host_groups.iter_mut().find(|g| g.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_group_id", &[("id", &id)])))?;
         g.name = f.name.trim().to_string();
         g.host_ids = host_ids;
         g.tags = parse_words(&f.tags);
         Ok(g.clone())
     })?;
-    Ok(Json(saved))
+    Ok((crate::trash::undo_headers_with_action(&token, &prev_name, "edit"), Json(saved)))
 }
 
 async fn delete_host_group(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>) -> Result<Json<Value>, AppError> {
@@ -1871,7 +2191,7 @@ async fn delete_host_group(State(st): State<AppState>, _v: Viewer, Path(id): Pat
     let (group, index, cleared) = {
         let file = st.remoteshell.get();
         let Some(pos) = file.host_groups.iter().position(|g| g.id == id) else {
-            return Err(AppError::not_found(format!("no host group with id '{id}'")));
+            return Err(AppError::not_found(crate::i18n::tf("remoteshell.err_no_group_id", &[("id", &id)])));
         };
         let cleared: Vec<String> = file
             .saved_commands
@@ -1895,7 +2215,7 @@ async fn delete_host_group(State(st): State<AppState>, _v: Viewer, Path(id): Pat
             c.target_group = String::new();
             c.updated_at = now_iso();
         }
-        let pos = file.host_groups.iter().position(|g| g.id == id).ok_or_else(|| anyhow::anyhow!("no host group with id '{id}'"))?;
+        let pos = file.host_groups.iter().position(|g| g.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_group_id", &[("id", &id)])))?;
         Ok(file.host_groups.remove(pos))
     })?;
     Ok(Json(json!({ "deleted": removed.id, "undo_token": token, "undo_label": removed.name })))
@@ -1921,29 +2241,63 @@ pub struct SavedCommandForm {
     /// Host-group id, or "" for "no fixed group".
     #[serde(default)]
     pub target_group: String,
+    /// v0.0.49 (item 2d): the run form's typed one-off target,
+    /// username and password, captured at save time so Load can
+    /// restore every field. All optional (serde defaults) — an
+    /// older client that never sends them saves empty strings,
+    /// exactly the pre-v0.0.49 behaviour.
+    #[serde(default)]
+    pub target: String,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub password: String,
 }
 
-fn check_saved_command_form(st: &AppState, f: &SavedCommandForm) -> Result<(String, String, Vec<String>), AppError> {
+/// v0.0.56 (item 1): `exclude_id` is the command being edited
+/// (update only) — its own label never counts against it, so
+/// saving an unchanged label always passes. Create and clone
+/// pass None: a clone of "hostname" is refused until renamed.
+fn check_saved_command_form(st: &AppState, f: &SavedCommandForm, exclude_id: Option<&str>) -> Result<(String, String, Vec<String>), AppError> {
     let label = f.label.trim().to_string();
     let command = f.command.trim().to_string();
     if label.is_empty() || command.is_empty() {
-        return Err(AppError::bad("label and command are both required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_label_command_required")));
+    }
+    // v0.0.56 (item 1): saved-command labels are unique —
+    // trimmed, case-insensitive. The dialog flags a duplicate
+    // live while typing; this is the backstop, so a hand-rolled
+    // POST can never persist one. (The seed ships four commands
+    // all labelled "hostname": editing one of those now requires
+    // renaming it first.)
+    {
+        let existing: Vec<String> = st
+            .remoteshell
+            .get()
+            .saved_commands
+            .iter()
+            .filter(|c| exclude_id.map(|x| c.id != x).unwrap_or(true))
+            .map(|c| c.label.clone())
+            .collect();
+        if crate::model::dup_found(&existing, &label) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "remoteshell.err_label_duplicate",
+                &[("label", &label)],
+            )));
+        }
     }
     let method = normalize_method(&f.method);
     if !valid_method(&method) {
-        return Err(AppError::bad(format!(
-            "unknown method '{}' — use bash, ssh-key, ssh-password or powershell-winrm",
-            f.method
-        )));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_unknown_method", &[("method", &f.method)])));
     }
     // A fixed target must exist; a command may also have neither
     // (it is then run on whatever host the run form picks).
     let file = st.remoteshell.get();
     if !f.target_host.is_empty() && !file.hosts.iter().any(|h| h.id == f.target_host) {
-        return Err(AppError::bad(format!("no saved host with id '{}'", f.target_host)));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_no_host_id", &[("id", &f.target_host)])));
     }
     if !f.target_group.is_empty() && !file.host_groups.iter().any(|g| g.id == f.target_group) {
-        return Err(AppError::bad(format!("no host group with id '{}'", f.target_group)));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_no_group_id", &[("id", &f.target_group)])));
     }
     Ok((method, command, parse_words(&f.tags)))
 }
@@ -1951,12 +2305,13 @@ fn check_saved_command_form(st: &AppState, f: &SavedCommandForm) -> Result<(Stri
 async fn list_commands(State(st): State<AppState>, _v: Viewer) -> Result<Json<Vec<SavedCommand>>, AppError> {
     require_app(&st)?;
     ensure_migrated(&st);
+    ensure_commands_ordered(&st);
     Ok(Json(st.remoteshell.get().saved_commands.clone()))
 }
 
-async fn create_command(State(st): State<AppState>, _v: Viewer, Json(f): Json<SavedCommandForm>) -> Result<Json<SavedCommand>, AppError> {
+async fn create_command(State(st): State<AppState>, _v: Viewer, Json(f): Json<SavedCommandForm>) -> Result<(HeaderMap, Json<SavedCommand>), AppError> {
     require_app(&st)?;
-    let (method, command, tags) = check_saved_command_form(&st, &f)?;
+    let (method, command, tags) = check_saved_command_form(&st, &f, None)?;
     let now = now_iso();
     let cmd = SavedCommand {
         id: new_id(),
@@ -1968,21 +2323,143 @@ async fn create_command(State(st): State<AppState>, _v: Viewer, Json(f): Json<Sa
         target_host: f.target_host.trim().to_string(),
         target_group: f.target_group.trim().to_string(),
         created_at: now.clone(),
-        updated_at: now,
+        updated_at: now.clone(),
+        // v0.0.49 (item 2c): a NEW save stamps saved_at — the
+        // list's order + display field. (created_at is stamped
+        // with the same instant for backwards compat.)
+        saved_at: Some(now),
+        // v0.0.49 (item 2d): capture the connection for Load.
+        target: f.target.trim().to_string(),
+        username: f.username.trim().to_string(),
+        password: f.password.clone(),
     };
     let saved = cmd.clone();
+    // v0.0.40: CREATE gets an undo (kind "remoteshell-new").
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-new",
+        &saved.label,
+        serde_json::to_value(&saved)?,
+        serde_json::json!({ "section": "commands", "id": saved.id }),
+    )?;
     st.remoteshell.update(|file| {
-        file.saved_commands.push(cmd);
+        // v0.0.50 (item 1): the array IS the display order, and
+        // a new save lands at the TOP (the v0.0.49 newest-first
+        // behaviour, now structural instead of a render sort).
+        file.saved_commands.insert(0, cmd);
         Ok(())
     })?;
-    Ok(Json(saved))
+    Ok((crate::trash::undo_headers_with_action(&token, &saved.label, "add"), Json(saved)))
 }
 
-async fn update_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<SavedCommandForm>) -> Result<Json<SavedCommand>, AppError> {
+/// POST /api/remoteshell/commands/{id}/clone — v0.0.50 (item 1):
+/// duplicate a saved command. The body is the SAME form the edit
+/// dialog submits (the Clone button opens that dialog prefilled
+/// as a copy, label pre-selected), so a clone can adjust any
+/// field before saving. The copy gets a fresh id, a fresh
+/// saved_at, and lands DIRECTLY BELOW the original. Undo rides
+/// the create kind ("remoteshell-new": restore = remove the
+/// copy), with the "clone" toast verb.
+async fn clone_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<SavedCommandForm>) -> Result<(HeaderMap, Json<SavedCommand>), AppError> {
     require_app(&st)?;
-    let (method, command, tags) = check_saved_command_form(&st, &f)?;
+    let (method, command, tags) = check_saved_command_form(&st, &f, None)?;
+    let now = now_iso();
+    let cmd = SavedCommand {
+        id: new_id(),
+        label: f.label.trim().to_string(),
+        method,
+        command,
+        is_script: f.is_script,
+        tags,
+        target_host: f.target_host.trim().to_string(),
+        target_group: f.target_group.trim().to_string(),
+        created_at: now.clone(),
+        updated_at: now.clone(),
+        saved_at: Some(now),
+        target: f.target.trim().to_string(),
+        username: f.username.trim().to_string(),
+        password: f.password.clone(),
+    };
+    let saved = cmd.clone();
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-new",
+        &saved.label,
+        serde_json::to_value(&saved)?,
+        serde_json::json!({ "section": "commands", "id": saved.id }),
+    )?;
+    st.remoteshell.update(|file| {
+        let pos = file.saved_commands.iter().position(|c| c.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_command_id", &[("id", &id)])))?;
+        file.saved_commands.insert(pos + 1, cmd);
+        Ok(())
+    })?;
+    Ok((crate::trash::undo_headers_with_action(&token, &saved.label, "clone"), Json(saved)))
+}
+
+#[derive(Deserialize)]
+pub struct ReorderCommandsForm {
+    /// Every saved-command id in its new order.
+    pub ids: Vec<String>,
+    /// The command the drag moved (names the Undo toast).
+    #[serde(default)]
+    pub moved_id: String,
+}
+
+/// POST /api/remoteshell/commands/reorder — v0.0.50 (item 1):
+/// the saved list's drag-reorder. The stored array order IS the
+/// display order, so this one write is the whole feature — no
+/// parallel order store. The submitted id set must match the
+/// current list exactly (a stale page dragging against a list
+/// changed since gets a 400, never a silent partial reorder —
+/// the trees_reorder rule). Undoable: the previous id order is
+/// stashed as "remoteshell-commands-order".
+async fn reorder_commands(State(st): State<AppState>, _v: Viewer, Json(f): Json<ReorderCommandsForm>) -> Result<(HeaderMap, Json<Value>), AppError> {
+    require_app(&st)?;
+    let prev_ids: Vec<String> = st.remoteshell.get().saved_commands.iter().map(|c| c.id.clone()).collect();
+    let mut submitted_sorted = f.ids.clone();
+    let mut current_sorted = prev_ids.clone();
+    submitted_sorted.sort();
+    current_sorted.sort();
+    if f.ids.is_empty() || submitted_sorted != current_sorted {
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_order_stale")));
+    }
+    let moved_label = st.remoteshell.get().saved_commands.iter().find(|c| c.id == f.moved_id).map(|c| c.label.clone()).unwrap_or_else(|| crate::i18n::t("remoteshell.commands_order_label"));
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-commands-order",
+        &moved_label,
+        serde_json::json!({ "ids": prev_ids }),
+        serde_json::json!({}),
+    )?;
+    st.remoteshell.update(|file| {
+        let mut ordered: Vec<SavedCommand> = Vec::with_capacity(file.saved_commands.len());
+        for id in &f.ids {
+            if let Some(pos) = file.saved_commands.iter().position(|c| &c.id == id) {
+                ordered.push(file.saved_commands.remove(pos));
+            }
+        }
+        ordered.append(&mut file.saved_commands);
+        file.saved_commands = ordered;
+        Ok(())
+    })?;
+    Ok((crate::trash::undo_headers_with_action(&token, &moved_label, "drag"), Json(json!({ "ok": true }))))
+}
+
+async fn update_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Json(f): Json<SavedCommandForm>) -> Result<(HeaderMap, Json<SavedCommand>), AppError> {
+    require_app(&st)?;
+    let (method, command, tags) = check_saved_command_form(&st, &f, Some(&id))?;
+    // v0.0.40: EDIT gets an undo (kind "remoteshell-edited").
+    let prev = st.remoteshell.get().saved_commands.iter().find(|c| c.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::tf("remoteshell.err_no_command_id", &[("id", &id)])))?;
+    let prev_label = prev.label.clone();
+    let token = crate::trash::stash(
+        &st,
+        "remoteshell-edited",
+        &prev_label,
+        serde_json::to_value(&prev)?,
+        serde_json::json!({ "section": "commands" }),
+    )?;
     let saved = st.remoteshell.update(|file| {
-        let c = file.saved_commands.iter_mut().find(|c| c.id == id).ok_or_else(|| anyhow::anyhow!("no saved command with id '{id}'"))?;
+        let c = file.saved_commands.iter_mut().find(|c| c.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_command_id", &[("id", &id)])))?;
         c.label = f.label.trim().to_string();
         c.method = method;
         c.command = command;
@@ -1990,10 +2467,17 @@ async fn update_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<S
         c.tags = tags;
         c.target_host = f.target_host.trim().to_string();
         c.target_group = f.target_group.trim().to_string();
+        // v0.0.49 (item 2d): the captured connection updates with
+        // the record. saved_at is NOT restamped by an edit — it
+        // marks when the command was first saved (created_at's
+        // twin), so the list order stays save order.
+        c.target = f.target.trim().to_string();
+        c.username = f.username.trim().to_string();
+        c.password = f.password.clone();
         c.updated_at = now_iso();
         Ok(c.clone())
     })?;
-    Ok(Json(saved))
+    Ok((crate::trash::undo_headers_with_action(&token, &prev_label, "edit"), Json(saved)))
 }
 
 async fn delete_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>) -> Result<Json<Value>, AppError> {
@@ -2003,7 +2487,7 @@ async fn delete_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<S
     let (cmd, index) = {
         let file = st.remoteshell.get();
         let Some(pos) = file.saved_commands.iter().position(|c| c.id == id) else {
-            return Err(AppError::not_found(format!("no saved command with id '{id}'")));
+            return Err(AppError::not_found(crate::i18n::tf("remoteshell.err_no_command_id", &[("id", &id)])));
         };
         (file.saved_commands[pos].clone(), pos)
     };
@@ -2015,7 +2499,7 @@ async fn delete_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<S
         serde_json::json!({ "index": index }),
     )?;
     let removed = st.remoteshell.update(|file| {
-        let pos = file.saved_commands.iter().position(|c| c.id == id).ok_or_else(|| anyhow::anyhow!("no saved command with id '{id}'"))?;
+        let pos = file.saved_commands.iter().position(|c| c.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::tf("remoteshell.err_no_command_id", &[("id", &id)])))?;
         Ok(file.saved_commands.remove(pos))
     })?;
     Ok(Json(json!({ "deleted": removed.id, "undo_token": token, "undo_label": removed.label })))
@@ -2027,7 +2511,7 @@ async fn delete_command(State(st): State<AppState>, _v: Viewer, Path(id): Path<S
 // an old group): this runs ONE command/script on every host of a
 // host group. Each host uses its own saved method + username; the
 // password comes per request (ssh-password / WinRM) and is never
-// stored. Runs are sequential, each with its own 15 s budget, and
+// stored. Runs are sequential, each with its own configured-timeout budget, and
 // each records its own job (host = that host's id, tags = the
 // host's tags plus the group's tags).
 
@@ -2076,9 +2560,9 @@ async fn run_host_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<
         .iter()
         .find(|g| g.id == req.group_id)
         .cloned()
-        .ok_or_else(|| AppError::not_found(format!("no host group with id '{}'", req.group_id)))?;
+        .ok_or_else(|| AppError::not_found(crate::i18n::tf("remoteshell.err_no_group_id", &[("id", &req.group_id)])))?;
     if group.host_ids.is_empty() {
-        return Err(AppError::bad(format!("host group '{}' has no hosts.", group.name)));
+        return Err(AppError::bad(crate::i18n::tf("remoteshell.err_group_no_hosts", &[("name", &group.name)])));
     }
     // The text to run: a script when is_script (or a script body
     // with no single command), else the single command.
@@ -2088,7 +2572,7 @@ async fn run_host_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<
         req.command.trim().to_string()
     };
     if text.is_empty() {
-        return Err(AppError::bad("command (or script) is required."));
+        return Err(AppError::bad(crate::i18n::t("remoteshell.err_command_required")));
     }
     let label = if req.label.trim().is_empty() { text.clone() } else { req.label.trim().to_string() };
     // Resolve the hosts now (one get): a host deleted mid-run
@@ -2099,7 +2583,7 @@ async fn run_host_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<
         .filter_map(|hid| file.hosts.iter().find(|h| &h.id == hid).cloned())
         .collect();
     if hosts.is_empty() {
-        return Err(AppError::not_found(format!("host group '{}' has no hosts that still exist.", group.name)));
+        return Err(AppError::not_found(crate::i18n::tf("remoteshell.err_group_no_existing_hosts", &[("name", &group.name)])));
     }
 
     let mut results: Vec<HostGroupResult> = Vec::new();
@@ -2123,13 +2607,13 @@ async fn run_host_group(State(st): State<AppState>, _v: Viewer, Json(req): Json<
                         "bash" => {
                             let mut c = Command::new("bash");
                             c.arg("-c").arg(&text);
-                            run_timed(c).await
+                            run_timed(c, &run_timeout(&st)).await
                         }
                         "ssh-key" | "ssh-password" => match ssh_creds(&st, &h.hostname, &username, &method, &req.password) {
                             Ok(creds) => run_ssh_script(creds, text.clone()).await,
                             Err(e) => (String::new(), String::new(), -1, e),
                         },
-                        "powershell-winrm" => run_winrm(&h.hostname, &username, &req.password, &text).await,
+                        "powershell-winrm" => run_winrm_with_timeout(&h.hostname, &username, &req.password, &text, Duration::from_secs(run_timeout_sec(&st))).await,
                         other => (
                             String::new(),
                             String::new(),
@@ -2182,10 +2666,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn timeout_sec_clamp_bounds() {
+        // v0.0.47: the configured run timeout is clamped wherever
+        // read — 0 (or a hand-edited absurdity) can never reach
+        // a runner.
+        assert_eq!(clamp_timeout_sec(0), MIN_TIMEOUT_SEC);
+        assert_eq!(clamp_timeout_sec(1), 1);
+        assert_eq!(clamp_timeout_sec(15), 15);
+        assert_eq!(clamp_timeout_sec(600), 600);
+        assert_eq!(clamp_timeout_sec(3600), 3600);
+        assert_eq!(clamp_timeout_sec(999_999), MAX_TIMEOUT_SEC);
+        assert_eq!(DEFAULT_TIMEOUT_SEC, 15, "the default stays the historical 15 s");
+    }
+
+    #[test]
+    fn timeout_sec_serde_default_and_round_trip() {
+        // A pre-v28 file (no timeout_sec key) deserialises to
+        // the default 15; a stored 600 survives a load/save
+        // round-trip byte-for-value.
+        let old: RemoteShellFile = serde_json::from_str(r#"{"groups": [], "jobs": []}"#).unwrap();
+        assert_eq!(old.timeout_sec, 15);
+        assert_eq!(RemoteShellFile::default().timeout_sec, 15, "Default must agree with the serde default");
+        let stored: RemoteShellFile = serde_json::from_str(r#"{"timeout_sec": 600}"#).unwrap();
+        assert_eq!(stored.timeout_sec, 600);
+        let back: RemoteShellFile = serde_json::from_str(&serde_json::to_string(&stored).unwrap()).unwrap();
+        assert_eq!(back.timeout_sec, 600);
+    }
+
+    #[tokio::test]
+    async fn run_timed_kills_at_the_configured_timeout() {
+        // The runner honours the RunTimeout it is handed, and
+        // the kill message is the pre-rendered one (the catalog
+        // text with the CONFIGURED seconds in it).
+        let rt = RunTimeout {
+            sec: 1,
+            msg: "command took longer than 1 seconds (TIMEOUT_SEC) and was killed".to_string(),
+            ssh_msg: "SSH command took longer than 1 seconds (TIMEOUT_SEC) and was killed".to_string(),
+        };
+        let mut c = Command::new("bash");
+        c.arg("-c").arg("sleep 5");
+        let (_, _, rc, err) = run_timed(c, &rt).await;
+        assert_eq!(rc, -1);
+        assert_eq!(err, "command took longer than 1 seconds (TIMEOUT_SEC) and was killed");
+        // And a short command under a generous budget completes.
+        let rt = RunTimeout { sec: 10, ..rt };
+        let mut c = Command::new("bash");
+        c.arg("-c").arg("echo ok");
+        let (stdout, _, rc, err) = run_timed(c, &rt).await;
+        assert_eq!(rc, 0);
+        assert!(err.is_empty());
+        assert!(stdout.contains("ok"));
+    }
+
+    #[test]
     fn bash_guard_refuses_remote_targets() {
         // The v0.0.1 bug: these used to run locally and return the
         // container's hostname with rc=0.
-        for t in ["zelda", "linux-svr01", "192.168.1.10", "nas", "winbox.lan"] {
+        for t in ["myserver", "linux-svr01", "192.168.1.10", "nas", "winbox.lan"] {
             assert_eq!(
                 bash_guard("bash", t),
                 Some(BASH_REMOTE_MSG),
@@ -2202,7 +2739,7 @@ mod tests {
         assert_eq!(bash_guard("bash", &own), None, "bash + own hostname must be allowed");
         // ...but only for bash: remote methods are never guarded.
         for m in ["ssh-key", "ssh-password", "powershell-winrm"] {
-            assert_eq!(bash_guard(m, "zelda"), None, "{m} + zelda must not be guard-refused");
+            assert_eq!(bash_guard(m, "myserver"), None, "{m} + myserver must not be guard-refused");
         }
     }
 
@@ -2260,17 +2797,24 @@ mod tests {
                 },
             ],
             jobs: vec![],
+            timeout_sec: DEFAULT_TIMEOUT_SEC,
             ssh_key_path: None,
             hosts: vec![],
             host_groups: vec![],
             saved_commands: vec![],
+            // v0.0.50: a legacy file (pre-order-model) — the
+            // one-time order normalization has not run on it.
+            commands_ordered: false,
         };
         let made = migrate_legacy_groups(&mut file);
         assert_eq!(made, 8, "one SavedCommand per old RemoteCommand");
         assert_eq!(file.saved_commands.len(), 8);
-        // Tags come from the old group name (parse_words splits it).
-        assert_eq!(file.saved_commands[0].tags, vec!["Example".to_string(), "Linux".to_string()]);
-        assert_eq!(file.saved_commands[6].tags, vec!["Example".to_string(), "Windows".to_string()]);
+        // Tags come from the old group name (parse_words splits
+        // it) PLUS the v0.0.49 seeded-example marker (item 2f:
+        // the Manage erase-examples reset keys off the `example`
+        // tag, so the migrated seed commands must carry it).
+        assert_eq!(file.saved_commands[0].tags, vec!["example".to_string(), "Linux".to_string()]);
+        assert_eq!(file.saved_commands[6].tags, vec!["example".to_string(), "Windows".to_string()]);
         // The friendly example hosts: linux-svr01 / linux-svr02
         // (SSH) and windows-svr01 / windows-svr02 (WinRM), plus
         // the localhost bash host — five hosts total (distinct
@@ -2337,6 +2881,13 @@ mod tests {
             username: user,
             password: None,
             key_path: Some(PathBuf::from(key)),
+            // The default budget; the kill messages are unused
+            // here (the execs below succeed or fail on auth).
+            rt: RunTimeout {
+                sec: DEFAULT_TIMEOUT_SEC,
+                msg: String::new(),
+                ssh_msg: String::new(),
+            },
         };
         // Point the connection at the test port, not 22: rebuild
         // the address the same way ssh_connect does, via a direct
@@ -2347,23 +2898,27 @@ mod tests {
             .next()
             .expect("test addr must resolve to an address");
         let tcp = TcpStream::connect_timeout(&sock_addr, Duration::from_secs(10)).expect("connect to test sshd");
-        tcp.set_read_timeout(Some(Duration::from_secs(TIMEOUT_SEC))).unwrap();
-        tcp.set_write_timeout(Some(Duration::from_secs(TIMEOUT_SEC))).unwrap();
+        tcp.set_read_timeout(Some(Duration::from_secs(DEFAULT_TIMEOUT_SEC))).unwrap();
+        tcp.set_write_timeout(Some(Duration::from_secs(DEFAULT_TIMEOUT_SEC))).unwrap();
         let mut sess = ssh2::Session::new().expect("session");
         sess.set_tcp_stream(tcp);
-        sess.set_timeout((TIMEOUT_SEC * 1000) as u32);
+        sess.set_timeout((DEFAULT_TIMEOUT_SEC * 1000) as u32);
         sess.handshake().expect("SSH handshake with test sshd");
         let pubkey = creds.key_path.as_ref().map(|k| k.with_extension("pub"));
         sess.userauth_pubkey_file(&creds.username, pubkey.as_deref().filter(|p| p.exists()), creds.key_path.as_deref().unwrap(), None)
             .expect("key auth with test sshd");
         assert!(sess.authenticated(), "must be authenticated after key auth");
-        let (stdout, stderr, rc, error_msg) = ssh_exec(&sess, "hostname; id -un");
+        let (stdout, stderr, rc, error_msg) = ssh_exec(&sess, "hostname; id -un", &creds.rt);
         assert!(error_msg.is_empty(), "ssh exec error: {error_msg} (stderr: {stderr})");
         assert_eq!(rc, 0, "remote hostname must exit 0, got rc={rc}");
         assert!(!stdout.trim().is_empty(), "remote hostname must print something");
         eprintln!("ssh2 test: remote `hostname` returned {:?}; local hostname is {:?}", stdout.lines().next().unwrap_or(""), local_hostname());
     }
 }
+
+
+
+
 
 
 

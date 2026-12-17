@@ -1,3 +1,5 @@
+
+
 # Playwright suite — admindash4
 
 Browser tests for the three viewer roles (admin / editor / public),
@@ -83,7 +85,7 @@ shortcuts and toggle global switches.
 
 ## Known pending work (tripwires)
 
-Some tests assert behaviour whose implementation has not landed
+Some tests assert behavior whose implementation has not landed
 yet. They are marked `test.fail(true, "...")`: Playwright RUNS
 them, expects them to fail, and reports an **unexpected pass**
 the day the dependency lands — that is the signal to remove the
@@ -134,7 +136,7 @@ node harness).
   FIRST (v0.0.24 confirm modal) — the test must click
   #confirm-ok, or the order never changes. The drop point is the
   target row's top +5px ("before") or bottom −5px ("after"), not
-  the target grip's centre.
+  the target grip's center.
 - **Admin-project pages are logged in.** An "anonymous" assertion
   in an admin spec needs a fresh context with
   `storageState: undefined` — a bare `browser.newContext()`
@@ -172,3 +174,7 @@ frontend/tests-playwright/
   specs/admin/                    admin: board, buttonboard (+W5 placeholder), copypasta, manage, cleaner flow+gates, hidden-app, login menu
   specs/editor/                   editor role
 ```
+
+
+
+

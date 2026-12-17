@@ -1,3 +1,5 @@
+
+
 //! Users, sessions and the `Viewer` extractor.
 //!
 //! Every handler that needs to know "who is looking?" takes a `Viewer`.
@@ -38,39 +40,41 @@ use crate::{
 
 pub const SESSION_COOKIE: &str = "eu_session";
 pub const THEME_COOKIE: &str = "eu_theme";
-const SESSION_TTL: Duration = Duration::from_secs(12 * 3600);
+/// v0.0.58 (item 1): a password session lives 60 minutes, absolute
+/// from login — no sliding refresh (see `Sessions::get`, which
+/// never extends the expiry). The client timer in app.ts logs the
+/// browser out at the same 60 minutes and warns at 55; this TTL
+/// is the server half, so a tab with stale or disabled JS still
+/// loses its session on the next request after the hour. Domain /
+/// SSO auto-login has no server session (the trusted header
+/// re-authenticates every request), so the TTL cannot cover it —
+/// the client timer is its only logout, and the changelog says so.
+const SESSION_TTL: Duration = Duration::from_secs(60 * 60);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-    User,
-    Editor,
-    Admin,
-}
-
-impl Role {
-    pub fn parse(s: &str) -> Option<Role> {
-        match s.trim().to_lowercase().as_str() {
-            "user" => Some(Role::User),
-            "editor" => Some(Role::Editor),
-            "admin" => Some(Role::Admin),
-            _ => None,
-        }
-    }
-    pub fn label(&self) -> &'static str {
-        match self {
-            Role::User => "user",
-            Role::Editor => "editor",
-            Role::Admin => "admin",
-        }
-    }
-}
+// v0.0.73: Role / Group / AccessFile live in model.rs (the data
+// shapes' one home, and the only module the standalone migrator
+// binary links — schema.rs's v35->v36 step needs them). Re-exported
+// here so every existing `crate::auth::Role` path keeps working.
+pub use crate::model::{ACCESS_APPS, AccessFile, Group, Role};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UserRec {
     pub username: String,
     pub password: String,
     pub role: Role,
+    /// v0.0.73: the ACL group. Absent in a pre-v36 file (the
+    /// migration fills it from `role`); `group()` derives it when
+    /// absent, so the field is never load-bearing for old files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Group>,
+}
+
+impl UserRec {
+    /// This account's ACL group (stored, or derived from the
+    /// legacy role when the stored field is absent).
+    pub fn group(&self) -> Group {
+        self.group.unwrap_or_else(|| Group::from_role(self.role))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -128,6 +132,24 @@ pub struct Viewer {
     /// prefs only, no editing. Use it in templates to say *how* someone
     /// is logged in, e.g. "Logged in as alice (Windows)".
     pub domain: bool,
+    /// v0.0.67 (item 1): the Host this request arrived on
+    /// (lowercased, port stripped), and whether it is one of
+    /// the nginx short hostnames (cp / remoteshell — by Host
+    /// name, or by the X-Admindash4-Short-Host header nginx
+    /// sets on those server blocks, so a renamed short host
+    /// still counts). layout::home_href uses these so the
+    /// brand/home link escapes the short host instead of
+    /// bouncing back to its app. Empty/false in tests and
+    /// anywhere no request exists.
+    pub short_host: bool,
+    /// v0.0.73: the viewer's ACL group, resolved fresh from the
+    /// dataset on every request (see the extractor) — so a group
+    /// change, or deleting the account, takes effect on the very
+    /// next request, not at next login. None = anonymous (or a
+    /// test viewer, where the group derives from the role).
+    pub group: Option<Group>,
+    /// v0.0.73: the access matrix as of this request.
+    pub access: AccessFile,
 }
 
 impl Viewer {
@@ -137,11 +159,33 @@ impl Viewer {
     pub fn name(&self) -> Option<&str> {
         self.user.as_ref().map(|u| u.name.as_str())
     }
+    /// The viewer's ACL group (None when anonymous). Test viewers
+    /// that carry no resolved group derive it from the role, the
+    /// same mapping the migration uses.
+    pub fn group(&self) -> Option<Group> {
+        self.group
+            .or_else(|| self.user.as_ref().map(|u| Group::from_role(u.role)))
+    }
+    /// v0.0.73: may this viewer WRITE to this webapp (the matrix
+    /// row), as opposed to read-only? Anonymous viewers may write
+    /// to nothing through the matrix — handlers that historically
+    /// allowed anonymous writes keep their own rules, and the
+    /// acl_guard middleware only restricts logged-in viewers.
+    pub fn can_write(&self, app: &str) -> bool {
+        match self.group() {
+            Some(g) if self.logged_in() => self.access.can_write(g, app),
+            _ => false,
+        }
+    }
+    /// The old editor check, now meaning "may write the navbar
+    /// trees" — which is what nearly every call site (the navbar
+    /// pencils, the Manage tree editor, drag) actually meant.
+    /// Per-webapp call sites use `can_write` with their own row.
     pub fn can_edit(&self) -> bool {
-        self.user.as_ref().is_some_and(|u| u.role >= Role::Editor)
+        self.can_write("navbar")
     }
     pub fn is_admin(&self) -> bool {
-        self.user.as_ref().is_some_and(|u| u.role >= Role::Admin)
+        self.logged_in() && self.group() == Some(Group::Admin)
     }
     /// The name to pre-fill the board's Author field with (v3.9 §4):
     /// a domain (SSO) user's display name from the domain_users section when
@@ -194,6 +238,13 @@ impl Sessions {
     /// working under the new name — and pick up a role changed in the
     /// same edit — instead of logging them out. Sessions are keyed by
     /// token, not by username, so only the stored `User` changes.
+    /// v0.0.73: drop every live session for an account (user
+    /// delete). The extractor's fresh group lookup already
+    /// revokes a deleted account on its next request; this makes
+    /// the revocation immediate and explicit.
+    pub fn remove_user(&self, name: &str) {
+        self.map.lock().unwrap().retain(|_, (u, _)| u.name != name);
+    }
     pub fn rename_user(&self, old: &str, new: &str, role: Role) {
         let mut m = self.map.lock().unwrap();
         for (u, _) in m.values_mut() {
@@ -261,6 +312,41 @@ impl FromRequestParts<AppState> for Viewer {
                 }
             }
         }
+        // v0.0.73: resolve the ACL group fresh from the dataset on
+        // every request. A password session whose account was
+        // deleted (or renamed away) no longer resolves to a user
+        // at all — deleting an account revokes its live sessions
+        // on their next request. The env admin override and SSO
+        // identities have no users-section record: the override is
+        // admin group, a domain user is none group, and a remote
+        // (non-domain) SSO user maps from their configured role.
+        let mut group: Option<Group> = None;
+        if let Some(u) = &user {
+            if domain {
+                group = Some(Group::None);
+            } else if sso {
+                group = Some(Group::from_role(u.role));
+            } else if state
+                .cfg
+                .admin_override
+                .as_ref()
+                .is_some_and(|(name, _)| name == &u.name)
+            {
+                group = Some(Group::Admin);
+            } else {
+                match state.users.get().users.iter().find(|r| r.username == u.name) {
+                    Some(rec) => group = Some(rec.group()),
+                    None => user = None,
+                }
+            }
+        }
+        if let (Some(u), Some(g)) = (&mut user, group) {
+            // Keep the session's legacy role in step with the
+            // group, so role-reading guards and the user chip
+            // never disagree with the matrix.
+            u.role = g.role();
+        }
+        let access = state.access.get().as_ref().clone();
         // First sight of a user (password or domain): create their
         // server-side prefs record, so the login page can already show
         // them as logged in with their theme/prefs waiting.
@@ -277,7 +363,20 @@ impl FromRequestParts<AppState> for Viewer {
                 state.prefs.get().for_user(&u.name).theme.filter(|t| crate::prefs::valid_theme(t))
             })
         });
-        Ok(Viewer { user, theme, sso, domain })
+        let request_host = parts
+            .headers
+            .get(header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .map(|h| h.trim().to_lowercase())
+            .map(|h| h.rsplit_once(':').map(|(name, _)| name.to_string()).unwrap_or(h))
+            .unwrap_or_default();
+        let short_host = matches!(request_host.as_str(), "cp" | "remoteshell")
+            || parts
+                .headers
+                .get("x-admindash4-short-host")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| !v.trim().is_empty());
+        Ok(Viewer { user, theme, sso, domain, short_host, group, access })
     }
 }
 
@@ -319,44 +418,40 @@ fn safe_next(n: Option<String>) -> String {
 }
 
 fn login_markup(st: &AppState, v: &Viewer, next: &str, error: Option<&str>) -> Markup {
+    let login_title = crate::i18n::t("auth.login_title");
     // Already logged in (password session OR Windows/domain auto-login):
     // say so, instead of showing a login form to someone who is already in.
     // A domain user only ever gets theme + their own prefs here — no edit
     // controls are rendered for them anywhere else either.
     if let Some(u) = &v.user {
         let how = if v.domain {
-            "Windows auto-login (domain user)"
+            crate::i18n::t("auth.how_windows")
         } else if v.sso {
-            "single sign-on"
+            crate::i18n::t("auth.how_sso")
         } else {
-            "password login"
+            crate::i18n::t("auth.how_password")
         };
         return layout::shell(
             st,
             v,
-            Shell { title: "Login", current: "/login", search_index: None, async_css: false },
+            Shell { title: &login_title, current: "/login", search_index: None, async_css: false, frame_page: false },
             html! {
                 main.narrow {
-                    h1 { "You are logged in" }
-                    p { "Logged in as " strong { (u.name) } " (" (u.role.label()) ", " (how) ")." }
+                    h1 { (crate::i18n::t("auth.logged_in_heading")) }
+                    p { (crate::i18n::t("chrome.logged_in_prefix")) strong { (u.name) } (crate::i18n::tf("auth.logged_in_suffix", &[("role", u.role.label()), ("how", &how)])) }
                     @if v.domain {
-                        p.muted {
-                            "You were recognised from your Windows login. You have normal user "
-                            "permissions — you can switch themes and set your own "
-                            "message-board and panel preferences. To edit links or widgets, "
-                            "log out and sign in with an editor or admin password account."
-                        }
+                        p.muted { (crate::i18n::t("auth.domain_note")) }
                     }
                     div.actions {
                         // div (not span) for the group: it holds a
                         // <form> (Log out), and a form is flow
                         // content that cannot live inside a <span>.
                         div.actions-right {
-                            a.btn.primary href=(next) { "Continue to the dashboard →" }
+                            a.btn.primary href=(next) { (crate::i18n::t("auth.continue_dashboard")) }
                             @if !v.sso {
-                                form method="post" action="/logout" { button.btn type="submit" { "Log out" } }
+                                form method="post" action="/logout" { button.btn type="submit" { (crate::i18n::t("auth.log_out")) } }
                             } @else {
-                                span.muted { "SSO logins are ended by logging out of Windows / closing the browser." }
+                                span.muted { (crate::i18n::t("chrome.sso_logout_note")) }
                             }
                         }
                     }
@@ -368,37 +463,41 @@ fn login_markup(st: &AppState, v: &Viewer, next: &str, error: Option<&str>) -> M
     // The browser never sends a Windows username by itself, so if no
     // trusted header arrived, auto-login is simply not available on this
     // connection — see README.md ("Windows auto-login") to enable it.
-    let sso_configured = st.cfg.trust_header.is_some();
+    // (v0.0.68 item 2: `sso_configured` only chose which
+    // hint paragraph to show; with the hints hidden it is
+    // not read here any more. whoami still reports it.)
+    let _sso_configured = st.cfg.trust_header.is_some();
     layout::shell(
         st,
         v,
-        Shell { title: "Login", current: "/login", search_index: None, async_css: false },
+        Shell { title: &login_title, current: "/login", search_index: None, async_css: false, frame_page: false },
         html! {
             main.narrow {
-                h1 { "Log in" }
+                h1 { (crate::i18n::t("auth.log_in")) }
                 @if let Some(e) = error { p.error { (e) } }
                 form.stack method="post" action="/login" {
                     input type="hidden" name="next" value=(next);
-                    label { "Username" input name="username" autocomplete="username" required autofocus; }
-                    label { "Password" input type="password" name="password" autocomplete="current-password" required; }
-                    button.btn.primary type="submit" { "Log in" }
+                    label { (crate::i18n::t("auth.username")) input name="username" autocomplete="username" required autofocus; }
+                    label { (crate::i18n::t("auth.password")) input type="password" name="password" autocomplete="current-password" required; }
+                    button.btn.primary type="submit" { (crate::i18n::t("auth.log_in")) }
                 }
-                p.muted { "Default accounts live in data/admindash4.json (admin / admin, editor / editor, sas / operator)." }
-                @if sso_configured {
-                    p.muted {
-                        "Windows auto-login is configured on this server, but your browser did not "
-                        "prove a Windows identity on this connection (no trusted header arrived). "
-                        "That usually means you reached the app directly instead of through the "
-                        "reverse proxy, or the browser did not do Integrated Windows Auth. "
-                        "Add your Windows username to data/admindash4.json (domain_users) and come via the proxy."
-                    }
-                } @else {
-                    p.muted {
-                        "Windows auto-login is not configured on this server yet. To turn it on: "
-                        "put the proxy in front (TRUST_REMOTE_USER_HEADER) and list Windows "
-                        "usernames in data/admindash4.json (domain_users) — see README.md."
-                    }
-                }
+                // v0.0.68 (item 2): the default-accounts /
+                // Windows auto-login hint paragraphs that used
+                // to render here are hidden from the browser
+                // (Lock's ask). The text itself stays in the
+                // source — i18n keys auth.default_accounts,
+                // auth.sso_configured_note and
+                // auth.sso_not_configured_note in
+                // i18n/catalog.json — so re-showing it is
+                // putting these lines back:
+                //   p.muted { (crate::i18n::t("auth.default_accounts")) }
+                //   @if sso_configured {
+                //       p.muted { (crate::i18n::t("auth.sso_configured_note")) }
+                //   } @else {
+                //       p.muted { (crate::i18n::t("auth.sso_not_configured_note")) }
+                //   }
+                // The default accounts themselves and the
+                // auto-login behaviour are unchanged.
             }
         },
     )
@@ -406,6 +505,43 @@ fn login_markup(st: &AppState, v: &Viewer, next: &str, error: Option<&str>) -> M
 
 pub async fn login_page(State(st): State<AppState>, v: Viewer, Query(q): Query<NextQuery>) -> Markup {
     login_markup(&st, &v, &safe_next(q.next), None)
+}
+
+/// v0.0.64 (item 2): the login modal's form as a fragment, fetched
+/// by app.ts only when the modal is opened. The shell used to render
+/// this form (password field included) hidden in every page, which
+/// made Firefox warn "Password fields present on an insecure
+/// (http://) page" on every load. The markup is byte-for-byte the
+/// form the shell rendered before — same action, same fields, same
+/// hint/footer — so logging in behaves exactly as it did; only
+/// WHEN the password field enters the DOM changed. Public, like
+/// /login itself (it contains no data, only labels).
+pub async fn login_fragment() -> Markup {
+    html! {
+        form.stack method="post" action="/login" {
+            h2.modal-title { (crate::i18n::t("auth.log_in")) }
+            input type="hidden" name="next" value="/";
+            label { (crate::i18n::t("auth.username")) input name="username" autocomplete="username" required; }
+            label { (crate::i18n::t("auth.password")) input type="password" name="password" autocomplete="current-password" required; }
+            // Hint above the footer (v3.9 §2): the footer is
+            // a full-bleed sticky bar, so nothing may come
+            // after it in the form — it would scroll under
+            // the footer and be unreadable.
+            // v0.0.68 (item 2): was chrome.login_hint, whose
+            // second sentence was the Windows auto-login hint
+            // Lock asked to hide; the short key keeps only the
+            // "press \ again" part. The full text stays in
+            // i18n/catalog.json under chrome.login_hint.
+            p.muted { (crate::i18n::t("chrome.login_hint_short")) }
+            div.actions {
+                span.actions-left {}
+                span.actions-right {
+                    button.btn.primary type="submit" { (crate::i18n::t("auth.log_in")) }
+                    button.btn type="button" data-action="close-login" { (crate::i18n::t("chrome.cancel")) }
+                }
+            }
+        }
+    }
 }
 
 pub async fn login_submit(State(st): State<AppState>, v: Viewer, Form(f): Form<LoginForm>) -> Response {
@@ -422,12 +558,12 @@ pub async fn login_submit(State(st): State<AppState>, v: Viewer, Form(f): Form<L
             tracing::info!("[auth] login succeeded user={} role={}", user.name, user.role.label());
             crate::prefs::ensure_prefs(&st, &user.name);
             let token = st.sessions.create(user);
-            let c = format!("{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200");
+            let c = format!("{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600");
             ([(header::SET_COOKIE, c)], Redirect::to(&next)).into_response()
         }
         None => {
             tracing::warn!("[auth] login failed user={}", f.username.trim());
-            (StatusCode::UNAUTHORIZED, login_markup(&st, &v, &next, Some("Invalid username or password."))).into_response()
+            (StatusCode::UNAUTHORIZED, login_markup(&st, &v, &next, Some(&crate::i18n::t("auth.invalid_credentials")))).into_response()
         }
     }
 }
@@ -471,10 +607,9 @@ pub async fn set_theme(State(st): State<AppState>, v: Viewer, headers: axum::htt
     if f.theme != "system" && !crate::prefs::valid_theme(&f.theme) {
         return (
             StatusCode::BAD_REQUEST,
-            format!(
-                "Unknown theme {:?}. Expected one of: {}, or \"system\".",
-                f.theme,
-                crate::prefs::THEMES.join(", ")
+            crate::i18n::tf(
+                "auth.unknown_theme",
+                &[("theme", &format!("{:?}", f.theme)), ("themes", &crate::prefs::THEMES.join(", "))],
             ),
         )
             .into_response();
@@ -534,6 +669,7 @@ pub async fn whoami(State(st): State<AppState>, v: Viewer) -> axum::Json<serde_j
             "logged_in": true,
             "username": u.name,
             "role": u.role.label(),
+            "group": v.group().map(|g| g.label()),
             "sso": v.sso,
             "domain": v.domain,
         })),
@@ -552,3 +688,23 @@ pub async fn whoami(State(st): State<AppState>, v: Viewer) -> axum::Json<serde_j
 
 
 
+
+
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // v0.0.58 (item 1): the server half of the 60-minute autologout.
+    // A password session lives 60 minutes absolute from login — the
+    // client timer logs the browser out at the same hour, and this
+    // TTL is what still ends the session when the tab's JS is stale
+    // or disabled. Pinned here so a future "restore 12h" edit has
+    // to say why.
+    #[test]
+    fn session_ttl_is_sixty_minutes() {
+        assert_eq!(SESSION_TTL, Duration::from_secs(60 * 60));
+    }
+}

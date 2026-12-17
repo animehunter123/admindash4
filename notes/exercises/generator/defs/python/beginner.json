@@ -1,0 +1,662 @@
+
+{
+  "track": "python/beginner",
+  "lang": "python",
+  "title": "Python — Beginner",
+  "blurb": "A second fifty for beginners: deeper dicts and sets, comprehensions, flexible functions, files, exceptions, modules, dates, JSON, CSV, pathlib and small command-line projects. Hint-only, with playful builds that use the ideas from the first fifty in real combinations.",
+  "exercises": [
+    {
+      "n": 51,
+      "slug": "dict-setdefault-treasure",
+      "title": "The setdefault Treasure Chest",
+      "concept": "dict.setdefault(key, default) returns the existing value or inserts and returns the default.",
+      "task": "Group a list of (team, player) pairs into a dict of team to player lists for a very serious pirate league, creating each team's list only when it is first needed.",
+      "starter": "pairs = [('Red', 'Ada'), ('Blue', 'Bo'), ('Red', 'Cy')]\nteams = {}\n# TODO: group players by team\nprint(teams)",
+      "hints": [
+        "Call teams.setdefault(team, []) to get a list you can append to.",
+        "One line inside the loop can both create and fetch the list.",
+        "Compare this with the counting pattern using .get(key, 0)."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "dict-update-merge-menus",
+      "title": "Merging Two Cafe Menus",
+      "concept": "dict.update() and the | operator merge dicts, with the right-hand values winning on duplicate keys.",
+      "task": "Merge a weekday cafe menu with a weekend menu where weekend prices override weekday ones, then print how many items the combined menu has without changing either original menu.",
+      "starter": "weekday = {'soup': 5, 'tea': 3}\nweekend = {'tea': 4, 'cake': 6}\n# TODO: build a combined menu, leaving both originals unchanged\nprint(weekday, weekend)",
+      "hints": [
+        "The | operator returns a new dict; .update() mutates the dict it is called on.",
+        "Copy a dict first if you want to update the copy.",
+        "len() works on dicts and counts keys."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "dict-pop-vending-machine",
+      "title": "Pop Goes the Vending Machine",
+      "concept": "dict.pop(key, default) removes a key and returns its value, optionally with a safe fallback.",
+      "task": "Simulate a vending machine stored as a dict of slot to snack: dispense two requested slots, report the snack or 'empty slot' for each, and show what remains in stock.",
+      "starter": "machine = {'A1': 'crisps', 'B2': 'nuts'}\nrequests = ['A1', 'Z9']\n# TODO: dispense each request safely\nprint(machine)",
+      "hints": [
+        "Give .pop() a second argument so a missing slot does not raise KeyError.",
+        "The returned value is the snack; the dict loses that key.",
+        "Loop over requests instead of writing each dispense out by hand."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "dict-fromkeys-scoreboard",
+      "title": "fromkeys Scoreboard Reset",
+      "concept": "dict.fromkeys(keys, value) builds a dict with the same starting value for every key.",
+      "task": "Reset a game-night scoreboard so every player starts at 0, then add points to two players and print the board; watch out for what would happen if the starting value were a mutable list instead.",
+      "starter": "players = ['Ada', 'Bo', 'Cy']\nscores = {}\n# TODO: create the scoreboard, then add 10 to Ada and 5 to Bo\nprint(scores)",
+      "hints": [
+        "dict.fromkeys(players, 0) is a class-level call, not scores.fromkeys(...).",
+        "Integers are immutable, so sharing 0 between keys is safe.",
+        "Add points with scores[name] = scores[name] + points."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "set-union-intersection-clubs",
+      "title": "Clubs, Unions and Overlaps",
+      "concept": "Set union (|) combines members and intersection (&) keeps only members present in both sets.",
+      "task": "Given the chess club and robotics club rosters, print everyone in either club, everyone in both clubs, and how many students do at least one club.",
+      "starter": "chess = {'Ada', 'Bo', 'Cy'}\nrobotics = {'Bo', 'Cy', 'Dee'}\n# TODO: print the union and the intersection\nprint(len(chess))",
+      "hints": [
+        "Use chess | robotics for union and chess & robotics for intersection.",
+        "The methods .union() and .intersection() do the same jobs.",
+        "Sets have no duplicates, so len() of the union is the headcount."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "set-difference-guest-list",
+      "title": "Who Did Not RSVP?",
+      "concept": "Set difference (-) keeps items in the first set that are not in the second; symmetric_difference (^) keeps items in exactly one.",
+      "task": "From an invited-guest set and an RSVP set, print the guests who have not replied, and then the names that appear in exactly one of the two lists after a plus-one sneaks into the RSVPs.",
+      "starter": "invited = {'Ada', 'Bo', 'Cy', 'Dee'}\nrsvped = {'Bo', 'Dee', 'Eli'}\n# TODO: print non-responders and one-list-only names\nprint(invited)",
+      "hints": [
+        "invited - rsvped answers 'invited but not replied'.",
+        "Order matters for -, but not for ^.",
+        "Eli is in exactly one set, so Eli belongs in the second answer."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "set-add-remove-discard-pantry",
+      "title": "Pantry Sets: Add, Remove, Discard",
+      "concept": "set.add() inserts, .remove() raises KeyError if missing, and .discard() silently does nothing if missing.",
+      "task": "Maintain a pantry set: add two ingredients, remove one that is definitely there, and discard one that might not be there, printing the pantry after each step without ever crashing.",
+      "starter": "pantry = {'rice', 'beans'}\n# TODO: add 'pasta', remove 'beans', discard 'quinoa'\nprint(pantry)",
+      "hints": [
+        "Choose .discard() for the ingredient you are unsure about.",
+        ".remove() is the strict one — use it only when you know the item exists.",
+        "Sets print in no guaranteed order; that is fine."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "dict-comprehension-prices",
+      "title": "Dict Comprehension Price Tags",
+      "concept": "A dict comprehension {k: v for k, v in items.items() if cond} builds a transformed dict in one expression.",
+      "task": "From a dict of item to price, build a new dict of only the items under 10 with a 10 percent discount applied, leaving the original price list untouched.",
+      "starter": "prices = {'pen': 2, 'desk': 80, 'mug': 8}\n# TODO: build discounted dict for items under 10\nprint(prices)",
+      "hints": [
+        "Iterate prices.items() so you have both key and value.",
+        "Put the under-10 test after 'if' at the end of the comprehension.",
+        "Round the discounted price with round(value * 0.9, 2)."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "set-comprehension-initials",
+      "title": "Set Comprehension Initials",
+      "concept": "A set comprehension {expr for x in xs} collects unique transformed values, dropping duplicates automatically.",
+      "task": "From a guest list with repeated names in mixed case, build the set of unique lowercase first initials, then print them sorted for a place-card printer that insists on alphabetical order.",
+      "starter": "names = ['Ada', 'alan', 'Bo', 'Bea', 'Cy']\n# TODO: build the set of lowercase initials\nprint(names)",
+      "hints": [
+        "name[0].lower() gives one initial.",
+        "Wrap the comprehension in sorted() only when you print it.",
+        "The set itself removes the duplicate initials for you."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "comprehension-filter-map-inbox",
+      "title": "Filter and Map the Inbox",
+      "concept": "A list comprehension can transform and filter at once: [expr for x in xs if cond].",
+      "task": "From a list of email subject lines, build a list of the urgent ones in uppercase, where urgent means the subject contains the word 'urgent' in any case.",
+      "starter": "subjects = ['Hello', 'URGENT: server', 'Lunch?', 'urgent: invoice']\n# TODO: build the uppercase urgent list\nprint(subjects)",
+      "hints": [
+        "Test membership with 'urgent' in subject.lower().",
+        "Apply .upper() in the expression part, not the condition.",
+        "Compare your one-liner with a plain loop to check it matches."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "star-args-sum-cart",
+      "title": "A Cart That Takes Any Number of Prices",
+      "concept": "*args collects any number of positional arguments into a tuple inside the function.",
+      "task": "Write total(*prices) that sums any number of item prices, then call it with zero, one and four prices to prove the till accepts both a window shopper and a splurger.",
+      "starter": "# TODO: define total(*prices)\nprint(total())\nprint(total(5))\nprint(total(1, 2, 3, 4))",
+      "hints": [
+        "Define it as def total(*prices): and prices will be a tuple.",
+        "sum() works directly on that tuple.",
+        "An empty call should naturally give 0."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "kwargs-profile-card",
+      "title": "Profile Cards with **kwargs",
+      "concept": "**kwargs collects any keyword arguments into a dict inside the function.",
+      "task": "Write make_profile(name, **details) that prints a profile card with the name first and then each extra detail as 'key: value', and call it with different extras for two people.",
+      "starter": "# TODO: define make_profile(name, **details)\nmake_profile('Ada', city='Lisbon', hobby='chess')\nmake_profile('Bo', job='baker')",
+      "hints": [
+        "Loop over details.items() to print each extra.",
+        "The caller chooses the keyword names; your function does not list them.",
+        "Keep name as a normal parameter before **kwargs."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "unpacking-call-spreadsheet",
+      "title": "Unpacking a Row into a Function",
+      "concept": "Calling f(*list) unpacks a sequence into positional arguments and f(**dict) unpacks a dict into keyword arguments.",
+      "task": "Given a list [3, 4] and a dict of greeting options, call a rectangle-area function with the unpacked list and a greet function with the unpacked dict, instead of indexing or naming everything by hand.",
+      "starter": "def area(width, height):\n    return width * height\nrow = [3, 4]\noptions = {'name': 'Ada', 'punct': '!'}\n# TODO: call area with *row and define/call greet with **options",
+      "hints": [
+        "area(*row) passes 3 and 4 as separate arguments.",
+        "Define greet(name, punct='.') so the dict keys match its parameters.",
+        "The * belongs at the call site here, not only in definitions."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "lambda-basics-sorting-names",
+      "title": "Tiny Lambdas, Big Opinions",
+      "concept": "lambda params: expr creates a small anonymous function in one expression.",
+      "task": "Create a lambda that doubles a number and one that returns the last letter of a word, print results from both, then sort a list of words by their last letter using the second one as the key.",
+      "starter": "double = None  # TODO: replace with a lambda\nwords = ['banana', 'kiwi', 'plum']\n# TODO: sort words by last letter using a lambda key\nprint(words)",
+      "hints": [
+        "lambda x: x * 2 is a complete function.",
+        "For the key, lambda word: word[-1] extracts the sort value.",
+        "Pass the lambda as key= to sorted(), not as the list to sort."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "mutable-default-trap",
+      "title": "The Mutable Default Trap",
+      "concept": "A mutable default argument is created once and shared between calls; use None as the default to avoid it.",
+      "task": "Write add_to_cart(item, cart=None) that returns a fresh list per call when no cart is given, and demonstrate that two separate shoppers do not end up sharing the same bananas.",
+      "starter": "# TODO: define add_to_cart(item, cart=None)\nfirst = add_to_cart('banana')\nsecond = add_to_cart('apple')\nprint(first, second)",
+      "hints": [
+        "Inside the function, replace None with a new list before appending.",
+        "Do not use cart=[] as the default — that list is shared.",
+        "Return the cart so the caller can see the result."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "keyword-only-booking",
+      "title": "Keyword-Only Please",
+      "concept": "Parameters after a bare * in a definition must be passed by keyword, making call sites self-documenting.",
+      "task": "Write book(seat, *, window=False, meal='none') for a train booking, call it correctly for two passengers, and note in a comment what happens if you try to pass window positionally.",
+      "starter": "# TODO: define book(seat, *, window=False, meal='none')\nbook('4A', window=True, meal='veggie')\nbook('9C')",
+      "hints": [
+        "The bare * in the parameter list is not *args; it takes no values itself.",
+        "Callers must write window=True explicitly.",
+        "Return or print a readable booking summary string."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "fstring-alignment-receipt",
+      "title": "Receipts with Aligned Columns",
+      "concept": "f-string format specs like {value:<12} and {price:>6.2f} align text left/right and fix decimal places.",
+      "task": "Print a neat three-line cafe receipt where item names line up in a left-aligned column and prices line up right-aligned with two decimals, plus a total line.",
+      "starter": "items = [('soup', 5.5), ('tea', 3.0), ('cake', 4.25)]\n# TODO: print aligned rows and a total\nprint('done')",
+      "hints": [
+        "Use f'{name:<10}{price:>6.2f}' inside a loop.",
+        "Accumulate the total in a variable as you loop.",
+        "< aligns left, > aligns right, and .2f means two decimals."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "str-format-map-invitation",
+      "title": "Invitations with str.format_map",
+      "concept": "str.format_map(dict) fills {placeholders} in a template from a dict, raising KeyError for a missing key unless the dict supplies defaults.",
+      "task": "Fill a party invitation template from two different guest dicts, then try a dict missing the venue and handle or describe the error that follows.",
+      "starter": "template = 'Hi {name}, party at {venue} on {day}!'\nguest = {'name': 'Ada', 'venue': 'the hall', 'day': 'Friday'}\n# TODO: print the filled invitation\nprint(template)",
+      "hints": [
+        "template.format_map(guest) does the filling.",
+        "A plain dict raises KeyError for {venue} if it is absent.",
+        "Try collections.defaultdict or a dict subclass only if you want the bonus version."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "string-percent-and-pad-zeros",
+      "title": "Pad Those Badge Numbers",
+      "concept": "The f-string spec {n:04d} zero-pads an integer and {s:^9} centres a string within a width.",
+      "task": "Print employee badges for ids 7, 42 and 305 as four-digit zero-padded numbers, each next to a name centred in a nine-character field between pipe characters so the padding is visible.",
+      "starter": "staff = [(7, 'Ada'), (42, 'Bo'), (305, 'Cy')]\n# TODO: print one badge line per person\nprint(staff)",
+      "hints": [
+        "f'{id:04d}' turns 7 into 0007.",
+        "The ^ spec centres: f'{name:^9}'.",
+        "Surround the centred field with | characters to see the spaces."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "file-readlines-numbered",
+      "title": "Numbered Lines from a File",
+      "concept": "Iterating a file object yields lines one at a time; .readlines() returns all lines as a list.",
+      "task": "Write a short poem to poem.txt, reopen it, and print each line with its line number starting at 1, stripping the trailing newline so your numbers do not get lonely blank lines.",
+      "starter": "from pathlib import Path\nPath('poem.txt').write_text('Roses are red\\nCode is blue\\n')\n# TODO: read the file and print numbered lines\nprint('written')",
+      "hints": [
+        "Use enumerate(open(...), start=1) inside a with block.",
+        "line.rstrip() or .strip() removes the newline.",
+        "Keep the file object inside with so it closes even on error."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "file-writelines-shopping",
+      "title": "writelines Shopping List",
+      "concept": "file.writelines(list) writes each string as-is, so newline characters must be included in the strings themselves.",
+      "task": "Save a shopping list to shopping.txt using writelines(), then read it back and print the items as a Python list with the newlines removed.",
+      "starter": "items = ['milk', 'eggs', 'bread']\n# TODO: write items one per line with writelines, then read them back\nprint(items)",
+      "hints": [
+        "Build the lines to write with a comprehension adding '\\n' to each item.",
+        "writelines does not add separators for you.",
+        "Strip each line when reading back to recover the clean items."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "file-append-diary",
+      "title": "The Append-Only Diary",
+      "concept": "Opening a file in mode 'a' appends to the end without erasing existing content, unlike mode 'w'.",
+      "task": "Create diary.txt with one entry, append two more entries in separate with blocks (as if on later days), and print the whole diary to show nothing was overwritten.",
+      "starter": "# TODO: write entry 1 with mode 'w', append entries 2 and 3 with mode 'a'\n# TODO: read and print the diary\nprint('diary time')",
+      "hints": [
+        "Only the first write should use 'w'; the rest use 'a'.",
+        "End each entry string with '\\n'.",
+        "Read the file once at the end with mode 'r' or the default."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "exceptions-specific-catches",
+      "title": "Catch the Right Gremlin",
+      "concept": "Separate except blocks for different exception types let a program respond differently to each failure.",
+      "task": "Run three risky operations — dividing by zero, converting 'banana' to int, and indexing past the end of a list — catching each with its own except block that prints a specific, friendly message.",
+      "starter": "snacks = ['nuts']\n# TODO: three try/except blocks, one per gremlin\nprint('survived')",
+      "hints": [
+        "The three types are ZeroDivisionError, ValueError and IndexError.",
+        "Put only the risky line inside each try.",
+        "A generic except Exception would work but defeats the exercise — be specific."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "try-else-finally-vault",
+      "title": "else and finally at the Vault",
+      "concept": "The else block of try/except runs only when no exception occurred; finally runs either way.",
+      "task": "Write a vault-opening simulation: parse a numeric code from input text, print 'opened' from the else block on success, an error message on ValueError, and 'alarm reset' from finally in all cases; test it with a good and a bad code.",
+      "starter": "def try_code(text):\n    pass  # TODO: try int(text), with except, else and finally\ntry_code('1234')\ntry_code('banana')",
+      "hints": [
+        "Structure it as try / except ValueError / else / finally.",
+        "finally is where 'alarm reset' belongs so it always prints.",
+        "Call the function twice rather than using real input()."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "raising-exceptions-age-gate",
+      "title": "Raise Your Own Age Gate",
+      "concept": "raise ValueError('message') creates and throws an exception deliberately when input is invalid.",
+      "task": "Write check_age(age) that raises ValueError with a clear message for negative ages or ages over 150, returns 'ok' otherwise, and demonstrate catching your own raised error.",
+      "starter": "# TODO: define check_age(age)\nfor age in (25, -3, 999):\n    pass  # TODO: call check_age and catch ValueError\nprint('checked')",
+      "hints": [
+        "raise ValueError('...') goes inside an if guard.",
+        "Your caller can catch it with the same except ValueError as built-in errors.",
+        "Check both invalid ranges before returning 'ok'."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "import-alias-toolbox",
+      "title": "Import Aliases and the Toolbox",
+      "concept": "import module as alias shortens a module name; from module import name brings one name directly into scope.",
+      "task": "Use import datetime as dt to print today's date, from random import randint to roll a die, and from math import pi and sqrt to print both, all in one small toolbox script.",
+      "starter": "# TODO: three imports in the styles described\n# TODO: print today's date, a die roll, pi and sqrt(16)\nprint('toolbox')",
+      "hints": [
+        "dt.date.today() works once datetime is aliased as dt.",
+        "After from random import randint, call randint(1, 6) with no prefix.",
+        "Notice which names need a module prefix and which do not."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "make-your-own-module",
+      "title": "Your Very Own Module",
+      "concept": "Any .py file is a module: its functions can be imported by name from another file in the same folder.",
+      "task": "Create greetings.py with hello(name) and bye(name) functions, then in a second script import the module and call both functions; keep the two files' roles clear with comments.",
+      "starter": "# greetings.py would contain:\n# def hello(name): ...\n# main script:\n# TODO: import greetings and call both functions\nprint('see hints for the two-file setup')",
+      "hints": [
+        "Write greetings.py as a separate real file next to your script.",
+        "import greetings, then call greetings.hello('Ada').",
+        "The module file should define functions, not run prints at import time."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "name-main-guard",
+      "title": "The __main__ Guard",
+      "concept": "Code under if __name__ == '__main__': runs only when the file is executed directly, not when it is imported.",
+      "task": "Write a script with a reusable double(x) function and a demo print guarded by the __main__ check, then import the module from a second script and show the demo does not run on import.",
+      "starter": "def double(x):\n    return x * 2\n# TODO: add the __main__ guard with a demo print\nprint('module loaded')",
+      "hints": [
+        "The guard is exactly: if __name__ == '__main__':",
+        "Move the demo print under the guard and delete the stray 'module loaded' print.",
+        "Importing runs top-level code, so anything unguarded still runs."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "dates-strftime-strptime",
+      "title": "strftime, strptime, Party Time",
+      "concept": "strftime formats a date as text with codes like %Y-%m-%d; strptime parses text back into a date using the same codes.",
+      "task": "Parse the party date '2027-03-05' with strptime, print it in a friendlier format like '05 Mar 2027', and print the weekday name so guests know it is a Friday night (check: it is).",
+      "starter": "from datetime import datetime\ntext = '2027-03-05'\n# TODO: parse, reformat, and print the weekday\nprint(text)",
+      "hints": [
+        "datetime.strptime(text, '%Y-%m-%d') parses it.",
+        "strftime('%d %b %Y') gives the friendly form.",
+        "%A gives the full weekday name."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "dates-countdown-timedelta",
+      "title": "Countdown with timedelta",
+      "concept": "Subtracting two dates gives a timedelta whose .days counts whole days; adding a timedelta shifts a date.",
+      "task": "Given a launch date 30 days after today, print the launch date, the exact number of days until launch, and the date one week before launch as the freeze deadline.",
+      "starter": "from datetime import date, timedelta\ntoday = date.today()\n# TODO: compute launch, countdown and freeze dates\nprint(today)",
+      "hints": [
+        "launch = today + timedelta(days=30).",
+        "(launch - today).days is the countdown.",
+        "Subtract timedelta(weeks=1) from launch for the freeze date."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "random-seed-shuffle-sample",
+      "title": "Seeded Shuffle and Sample",
+      "concept": "random.seed(n) makes random choices reproducible; shuffle() reorders in place, sample() picks distinct items, choices() allows repeats.",
+      "task": "Seed the random module, shuffle a deck of eight cards, deal a sample of three distinct cards, and use choices() to flip three coins worth of 'H'/'T' picks where repeats are expected.",
+      "starter": "import random\ndeck = list(range(1, 9))\n# TODO: seed, shuffle, sample 3, and choices for coin flips\nprint(deck)",
+      "hints": [
+        "Call random.seed(42) before anything random so results repeat.",
+        "shuffle mutates deck; sample returns a new list and never repeats an item.",
+        "random.choices(['H', 'T'], k=3) is the with-repeats picker."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "json-dump-indent-files",
+      "title": "Pretty JSON to a File",
+      "concept": "json.dump(obj, file, indent=2) writes readable JSON; json.load(file) reads it back as Python objects.",
+      "task": "Save a settings dict for a game (player, level, muted, high scores list) to settings.json with indent=2, read it back, and print the player's level from the loaded data.",
+      "starter": "import json\nsettings = {'player': 'Ada', 'level': 3, 'muted': False, 'scores': [10, 25]}\n# TODO: dump to settings.json, load it back, print the level\nprint(settings)",
+      "hints": [
+        "Open the file in a with block and pass the file object to json.dump.",
+        "json.load returns plain dicts/lists — access with ['level'].",
+        "indent=2 only affects how pretty the file looks, not the data."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "json-nested-bookmarks",
+      "title": "Digging in Nested JSON",
+      "concept": "Loaded JSON becomes nested dicts and lists, navigated by alternating key lookups and indexing.",
+      "task": "Load a bookmarks JSON string shaped like a small link tree (folders containing link dicts with title and url), then print every link title with its folder name, tolerating a folder whose links list is empty.",
+      "starter": "import json\ndata = '{\"folders\": [{\"name\": \"Docs\", \"links\": [{\"title\": \"Python\", \"url\": \"https://example.com\"}]}]}'\nbookmarks = json.loads(data)\n# TODO: print folder name and title for every link\nprint(bookmarks.keys())",
+      "hints": [
+        "Loop folders, then loop folder['links'] inside.",
+        "An empty links list simply runs the inner loop zero times.",
+        "json.loads (with an s) parses a string; json.load parses a file."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "csv-writer-reader-scores",
+      "title": "CSV Scores Round Trip",
+      "concept": "csv.writer writes rows from lists and csv.reader reads them back as lists of strings.",
+      "task": "Write a small scores CSV with a header row and three players, read it back, skip the header, and print each player with their score converted to int (because CSV only knows strings).",
+      "starter": "import csv\nrows = [['name', 'score'], ['Ada', 30], ['Bo', 25]]\n# TODO: write scores.csv, read it back, print name and int score\nprint(rows)",
+      "hints": [
+        "Open CSV files with newline='' as the csv docs recommend.",
+        "writer.writerows(rows) writes the whole list at once.",
+        "Use next(reader) to skip the header row before looping."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "csv-dictreader-orders",
+      "title": "DictReader Orders",
+      "concept": "csv.DictReader maps each row to a dict keyed by the header row, so columns are accessed by name.",
+      "task": "Write an orders CSV (item, qty, price), read it with DictReader, and print the total revenue by multiplying qty by price for each row, converting the string values as you go.",
+      "starter": "import csv\nheader = ['item', 'qty', 'price']\ndata = [['pen', '2', '1.50'], ['mug', '1', '8.00']]\n# TODO: write orders.csv, read with DictReader, total the revenue\nprint(header)",
+      "hints": [
+        "Every value from DictReader is a string — convert with int() and float().",
+        "Write the file first with csv.writer so the exercise is self-contained.",
+        "Accumulate total += qty * price in the loop."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "pathlib-join-exists",
+      "title": "pathlib: Join and Check",
+      "concept": "Path objects join with /, and .exists(), .is_file() and .is_dir() test what a path points at.",
+      "task": "Build a path to a notes file inside a data folder using /, report whether the folder and file exist before creating anything, create them, and report again.",
+      "starter": "from pathlib import Path\nfolder = Path('data')\nnote = folder / 'notes.txt'\n# TODO: report existence, create folder and file, report again\nprint(note)",
+      "hints": [
+        "folder.mkdir(exist_ok=True) creates the folder safely.",
+        "note.write_text('hello') creates the file.",
+        "Print note.exists() and note.is_file() — they are method calls, not properties."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "pathlib-glob-treasure-hunt",
+      "title": "Glob Treasure Hunt",
+      "concept": "Path.glob(pattern) finds files matching a pattern like '*.txt' without listing everything by hand.",
+      "task": "Create a sandbox folder containing three .txt files, one .csv file and one .json file, then list only the .txt files sorted by name and count files of each extension.",
+      "starter": "from pathlib import Path\nbox = Path('sandbox')\nbox.mkdir(exist_ok=True)\n# TODO: create the five files, then glob and count\nprint(list(box.iterdir()))",
+      "hints": [
+        "Create files quickly with (box / name).write_text('x') in a loop.",
+        "sorted(box.glob('*.txt')) gives the text files by name.",
+        "file.suffix gives the extension like '.txt' for counting."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "pathlib-read-write-text",
+      "title": "read_text, write_text, No open()",
+      "concept": "Path.read_text() and Path.write_text() handle a whole file in one call, with no explicit open or close.",
+      "task": "Use pathlib only to save a haiku to a file, read it back, count its lines and characters, and rename the file by replacing its suffix with .md using with_suffix().",
+      "starter": "from pathlib import Path\np = Path('haiku.txt')\n# TODO: write, read back, count, and compute the .md path\nprint(p)",
+      "hints": [
+        "p.write_text(haiku) then p.read_text() — no with block needed.",
+        "Count lines with len(text.splitlines()).",
+        "p.with_suffix('.md') returns the new path; .rename() would move the file."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "sys-argv-greeter-cli",
+      "title": "A Greeter with sys.argv",
+      "concept": "sys.argv is the list of command-line arguments: argv[0] is the script name and the rest are the user's words.",
+      "task": "Write a greeter script that prints 'Hello, <name>!' using the first argument if one is given and 'Hello, stranger!' otherwise, and test it from the terminal both ways.",
+      "starter": "import sys\nargs = sys.argv[1:]\n# TODO: greet args[0] if present, else greet a stranger\nprint('argv demo:', args)",
+      "hints": [
+        "Check len(args) before touching args[0].",
+        "Run it as: python3 greeter.py Ada — and again with no name.",
+        "sys.argv itself is never empty; argv[0] is the script path."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "cli-menu-loop-project",
+      "title": "Mini Project: The Snack Bar Menu Loop",
+      "concept": "A while True loop with input(), if/elif dispatch and break builds a simple interactive CLI menu.",
+      "task": "Build a snack-bar CLI that loops showing a menu (1 add snack, 2 list snacks, 3 quit), keeps snacks in a list, and only exits on option 3 — politely scolding any other choice.",
+      "starter": "snacks = []\nwhile True:\n    choice = input('1 add, 2 list, 3 quit: ')\n    break  # TODO: replace with real dispatch; quit only on '3'\nprint(snacks)",
+      "hints": [
+        "input() returns a string, so compare choice == '3', not 3.",
+        "Use if/elif/else inside the loop; break only in the quit branch.",
+        "For option 1, ask a second input() for the snack name and append it."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "project-contact-book-json",
+      "title": "Mini Project: Contact Book in JSON",
+      "concept": "Combining dicts, functions and json.dump/load builds a persistent contact book in one file.",
+      "task": "Build a contact book with add(name, phone), find(name) and list_all() functions backed by a dict, save it to contacts.json after each add, and load it at startup if the file exists.",
+      "starter": "import json\nfrom pathlib import Path\nSTORE = Path('contacts.json')\ncontacts = {}\n# TODO: load if exists; define add/find/list_all; demo them\nprint(contacts)",
+      "hints": [
+        "Guard the load with STORE.exists() so the first run does not crash.",
+        "Save inside add() so persistence cannot be forgotten.",
+        "find() should use .get() and report a friendly miss."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "project-expense-tracker-csv",
+      "title": "Mini Project: Expense Tracker in CSV",
+      "concept": "Appending rows to a CSV and reading them back with DictReader turns a file into a tiny ledger.",
+      "task": "Build an expense tracker: add_expense(item, amount) appends a row to expenses.csv (writing a header only if the file is new), and total() reads the file and sums all amounts.",
+      "starter": "import csv\nfrom pathlib import Path\nLEDGER = Path('expenses.csv')\n# TODO: define add_expense and total, then demo both\nprint(LEDGER)",
+      "hints": [
+        "Check LEDGER.exists() before deciding to write the header.",
+        "Open in mode 'a' with newline='' when appending.",
+        "Amounts come back as strings — float() them in total()."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "project-quiz-game-json",
+      "title": "Mini Project: Quiz Game from JSON",
+      "concept": "Loading structured data from JSON and looping with input() and a score counter builds a complete quiz game.",
+      "task": "Store three quiz questions (question, answer) in quiz.json, load them, ask each one, compare answers case-insensitively, and print the final score with a verdict line.",
+      "starter": "import json\nquestions = [{'question': 'Capital of France?', 'answer': 'Paris'}]\n# TODO: save to quiz.json, load it, run the quiz, track score\nprint(questions)",
+      "hints": [
+        "Compare answer.strip().lower() with the stored answer lowercased.",
+        "Keep score as an int you increment inside the loop.",
+        "Write the JSON file in the script first so the project is self-contained."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "project-todo-file-persistence",
+      "title": "Mini Project: To-Do List That Remembers",
+      "concept": "Reading lines from a file into a list and writing the list back on every change gives a program memory between runs.",
+      "task": "Build a to-do tool with add, list and done(number) functions stored in todos.txt, one task per line, where done removes the task by its displayed number and saves immediately.",
+      "starter": "from pathlib import Path\nTODO = Path('todos.txt')\n# TODO: load tasks, define add/list/done, demo all three\nprint('todos')",
+      "hints": [
+        "Load with TODO.read_text().splitlines() if the file exists, else start empty.",
+        "Displayed numbers are 1-based; list indexes are 0-based — adjust carefully.",
+        "Save by joining tasks with '\\n' in write_text()."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "project-password-generator",
+      "title": "Mini Project: Password Generator",
+      "concept": "Combining string constants, random.choice and a loop (or comprehension) builds a random password generator.",
+      "task": "Write make_password(length) that builds a password from lowercase, uppercase, digits and punctuation, print three passwords of length 12 and check each one really is 12 characters long.",
+      "starter": "import random, string\nPOOL = string.ascii_letters + string.digits + string.punctuation\n# TODO: define make_password(length) and print three\nprint(len(POOL))",
+      "hints": [
+        "random.choice(POOL) picks one character per iteration.",
+        "Collect characters in a list and ''.join() them at the end.",
+        "string module constants save you typing the alphabets."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "project-word-frequency-file",
+      "title": "Mini Project: Word Frequency Detective",
+      "concept": "Reading a file, normalising words, counting with a dict and sorting by count finds a text's favourite words.",
+      "task": "Write a paragraph to a file, read it back, count each lowercase word with punctuation stripped, and print the top five words with counts in descending order.",
+      "starter": "from pathlib import Path\nPath('story.txt').write_text('The cat, the hat. The cat sat!')\n# TODO: read, normalise, count, print top 5\nprint('story written')",
+      "hints": [
+        "Lowercase everything, then strip punctuation from each word's edges.",
+        "Reuse the counting pattern: counts[w] = counts.get(w, 0) + 1.",
+        "Sort counts.items() by value with key=lambda pair: pair[1], reverse=True."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "project-log-analyser",
+      "title": "Mini Project: Tiny Log Analyser",
+      "concept": "Splitting log lines into fields and tallying levels with a dict turns raw text into a summary.",
+      "task": "Given log lines like 'INFO boot ok' and 'ERROR disk full', count how many lines have each level, list all the ERROR messages, and print the level counts in a tidy report.",
+      "starter": "lines = ['INFO boot ok', 'ERROR disk full', 'INFO ready', 'ERROR net down']\n# TODO: count levels and collect error messages\nprint(lines)",
+      "hints": [
+        "line.split(maxsplit=1) separates the level from the message.",
+        "Count levels in a dict; append messages only when level == 'ERROR'.",
+        "Guard against a blank line so split does not give an empty list."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "project-backup-copy-shutil",
+      "title": "Mini Project: Backup a File with shutil",
+      "concept": "shutil.copy(src, dst) copies a file; combining it with pathlib and dates makes a dated backup tool.",
+      "task": "Write backup(path) that copies a given file to a sibling file whose name includes today's date (like notes-2027-01-15.txt), prints where the backup went, and refuses gracefully if the source does not exist.",
+      "starter": "import shutil\nfrom pathlib import Path\nfrom datetime import date\n# TODO: define backup(path) and demo it on a file you create\nprint(date.today())",
+      "hints": [
+        "Build the new name from path.stem, the date and path.suffix.",
+        "Check path.exists() first and print a message instead of copying.",
+        "shutil.copy takes strings or Path objects for both arguments."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "project-dice-league",
+      "title": "Mini Project: Dice League",
+      "concept": "Combining random rolls, dicts of players, sorting and functions simulates a tiny tournament.",
+      "task": "Simulate a dice league: four players each roll three dice per round for three rounds, accumulate totals in a dict, and print a final leaderboard sorted by total with the champion announced.",
+      "starter": "import random\nplayers = ['Ada', 'Bo', 'Cy', 'Dee']\ntotals = {}\n# TODO: play 3 rounds, accumulate, print sorted leaderboard\nprint(players)",
+      "hints": [
+        "Initialise totals with dict.fromkeys(players, 0).",
+        "A player's round score is sum of three random.randint(1, 6) rolls.",
+        "Sort totals.items() by the total descending for the leaderboard."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "project-bookmarks-manager-cli",
+      "title": "Capstone Project: Bookmarks Manager",
+      "concept": "A small CLI combining JSON files, dicts, functions, pathlib and error handling manages a real bookmarks collection.",
+      "task": "Build a bookmarks manager: bookmarks live in bookmarks.json as a list of {title, url, tags}; provide add, search(word) matching title or tags, and list functions, save after every add, survive a missing or corrupt JSON file with a friendly message, and demo all three functions.",
+      "starter": "import json\nfrom pathlib import Path\nSTORE = Path('bookmarks.json')\n# TODO: load safely, define add/search/list_all, demo them\nprint('bookmarks manager')",
+      "hints": [
+        "Wrap the load in try/except json.JSONDecodeError and start empty on failure.",
+        "Search should check the word against the title and each tag, case-insensitively.",
+        "This mirrors real import tools: load, change, save — in that order, every time."
+      ]
+    }
+  ],
+  "path": "python/beginner"
+}
+
+

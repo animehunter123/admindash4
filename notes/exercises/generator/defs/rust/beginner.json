@@ -1,0 +1,1312 @@
+
+{
+  "track": "rust/beginner",
+  "lang": "rust",
+  "title": "Rust — Basic",
+  "blurb": "One hundred small, playful builds from your first println! through ownership, structs, enums, collections and Result — hint-only, in Rust Book chapters 1-10 order.",
+  "exercises": [
+    {
+      "n": 1,
+      "slug": "hello-cargo-bookmark",
+      "title": "Hello, Cargo!",
+      "concept": "Creating a Cargo project and printing with the println! macro.",
+      "task": "Start a new Cargo project for a bookmark hoarder and make main print a cheerful announcement that the hoard has begun, plus a second line naming the very first bookmark.",
+      "starter": "fn main() {\n    // TODO: print two lines welcoming the bookmark hoarder\n}",
+      "hints": [
+        "Cargo scaffolds src/main.rs for you; run it with cargo run.",
+        "println! takes a string literal and adds the newline itself.",
+        "Each call prints one line, so two lines means two calls."
+      ]
+    },
+    {
+      "n": 2,
+      "slug": "println-placeholder-party",
+      "title": "Placeholder Party",
+      "concept": "Positional and named placeholders in println! format strings.",
+      "task": "Print one sentence about a cat who owns three servers, using placeholders instead of gluing strings together, and print it a second time reusing the same values in a different order.",
+      "starter": "fn main() {\n    let cat = \"Miso\";\n    let servers = 3;\n    // TODO: print the sentence twice using placeholders\n}",
+      "hints": [
+        "Curly braces {} in the format string are filled in order.",
+        "You can also capture variables directly by name inside the braces.",
+        "The values after the string are arguments, separated by commas."
+      ]
+    },
+    {
+      "n": 3,
+      "slug": "immutable-snack-count",
+      "title": "The Untouchable Snacks",
+      "concept": "Variables are immutable by default in Rust.",
+      "task": "Declare a snack count for the office kitchen, print it, and write a comment explaining what the compiler would say if you tried to change it on the next line.",
+      "starter": "fn main() {\n    let snacks = 12;\n    // TODO: print the count, then comment on changing it\n}",
+      "hints": [
+        "let creates an immutable binding unless you ask otherwise.",
+        "Try the forbidden change locally and read the compiler error, then remove it.",
+        "println! can interpolate snacks directly in the string."
+      ]
+    },
+    {
+      "n": 4,
+      "slug": "mutable-coffee-counter",
+      "title": "Coffee Counter, Mutable Edition",
+      "concept": "Making a variable mutable with mut so it can be reassigned.",
+      "task": "Track a mutable coffee count that starts at zero, goes up by one three times (a rough morning), and prints the running total after each cup.",
+      "starter": "fn main() {\n    let mut coffees = 0;\n    // TODO: increment and print three times\n}",
+      "hints": [
+        "Reassignment uses a plain = once the binding exists.",
+        "coffees = coffees + 1 works; so does the += shorthand.",
+        "Print after each change, not only at the end."
+      ]
+    },
+    {
+      "n": 5,
+      "slug": "shadowing-costume-change",
+      "title": "Shadowing Costume Change",
+      "concept": "Shadowing a variable with a new let, including changing its type.",
+      "task": "Start with a string holding a number of dragons, shadow it into an actual number, then shadow it again doubled — printing after each costume change.",
+      "starter": "fn main() {\n    let dragons = \"4\";\n    // TODO: shadow dragons into a number, then into its double\n}",
+      "hints": [
+        "Shadowing means a brand-new let with the same name.",
+        "A shadowed binding may have a different type than the old one.",
+        "parse() can turn the text form into a number; unwrap it for now."
+      ]
+    },
+    {
+      "n": 6,
+      "slug": "constant-max-bookmarks",
+      "title": "The Sacred Limit",
+      "concept": "Constants with const, an explicit type, and SCREAMING_SNAKE_CASE naming.",
+      "task": "Declare a constant for the maximum bookmarks allowed before intervention (pick a dramatic number), then print how many slots a user with 37 bookmarks has left.",
+      "starter": "// TODO: declare the constant here, outside main\nfn main() {\n    let used = 37;\n}",
+      "hints": [
+        "Constants live outside functions and always state their type.",
+        "const values must be computable at compile time.",
+        "The remaining slots are simple subtraction using the constant's name."
+      ]
+    },
+    {
+      "n": 7,
+      "slug": "integer-type-zoo",
+      "title": "Integer Type Zoo",
+      "concept": "Signed and unsigned integer types such as i32, u8 and i64, and type annotations.",
+      "task": "Create a tiny zoo manifest: a u8 for geckos in one tank, an i32 for a temperature below zero, and an i64 for grains of sand — each annotated, each printed.",
+      "starter": "fn main() {\n    // TODO: declare geckos: u8, temperature: i32, sand: i64\n}",
+      "hints": [
+        "The number after i or u is the bit size.",
+        "Unsigned types cannot hold negative values.",
+        "Annotate after the name, like let x: u8 = 5;"
+      ]
+    },
+    {
+      "n": 8,
+      "slug": "arithmetic-pizza-split",
+      "title": "Pizza Math",
+      "concept": "Integer arithmetic operators, including division and remainder %.",
+      "task": "A crew orders 5 pizzas of 8 slices. Print the total slices, how many each of 7 crew members gets in a fair split, and how many slices start a custody dispute as the remainder.",
+      "starter": "fn main() {\n    let pizzas = 5;\n    let slices_each = 8;\n    let crew = 7;\n    // TODO: compute total, per-person, and leftover\n}",
+      "hints": [
+        "Integer division throws the fraction away.",
+        "The % operator gives what is left after division.",
+        "Store the three results in their own variables before printing."
+      ]
+    },
+    {
+      "n": 9,
+      "slug": "floaty-potion-prices",
+      "title": "Floaty Potion Prices",
+      "concept": "Floating-point types f64 and f32 and decimal arithmetic.",
+      "task": "A potion costs 4.75 gold and the tax rate is 0.08. Print the tax and the final price for one potion, then for a crate of six.",
+      "starter": "fn main() {\n    let price: f64 = 4.75;\n    let tax_rate: f64 = 0.08;\n    // TODO: compute tax and totals\n}",
+      "hints": [
+        "f64 is the default float type; mixing f32 and f64 needs matching types.",
+        "Tax is price multiplied by the rate.",
+        "Build the crate total from the single final price."
+      ]
+    },
+    {
+      "n": 10,
+      "slug": "boolean-gatekeeper",
+      "title": "The Boolean Gatekeeper",
+      "concept": "The bool type and comparison operators producing booleans.",
+      "task": "A clubhouse door opens for members aged 18 or over with a ticket. Store the age and ticket facts, compute a single can_enter boolean, and print the verdict.",
+      "starter": "fn main() {\n    let age = 21;\n    let has_ticket = true;\n    // TODO: compute can_enter and print it\n}",
+      "hints": [
+        "Comparisons like age >= 18 already produce a bool.",
+        "Combine two bools with && for 'both must hold'.",
+        "No if is needed yet — just compute and print the value."
+      ]
+    },
+    {
+      "n": 11,
+      "slug": "char-emoji-manifest",
+      "title": "One Char to Rule the Manifest",
+      "concept": "The char type: a single Unicode scalar value in single quotes.",
+      "task": "Print a three-line shipping manifest where each line pairs a label with a single char: a crab, a star, and the letter Z for the sleepy crate.",
+      "starter": "fn main() {\n    let crab = '🦀';\n    // TODO: add a star and a Z, then print three lines\n}",
+      "hints": [
+        "char uses single quotes; double quotes make a string.",
+        "One char can be a whole emoji, not just ASCII.",
+        "Each manifest line can interpolate its char with {}."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "tuple-treasure-split",
+      "title": "Tuple Treasure Split",
+      "concept": "Tuples group values of different types and can be destructured.",
+      "task": "Pack a treasure report (gold coins, a map name, whether cursed) into one tuple, destructure it into named variables, and print a warning only made of those pieces.",
+      "starter": "fn main() {\n    let treasure = (500, \"Sunken Atoll\", true);\n    // TODO: destructure and print the report\n}",
+      "hints": [
+        "Destructuring mirrors the tuple shape on the left of the =.",
+        "You can also reach fields with dot indices like treasure.0.",
+        "The bool prints as true or false with {}."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "array-picnic-row",
+      "title": "The Fixed Picnic Row",
+      "concept": "Arrays have a fixed length and one element type, stored on the stack.",
+      "task": "Make an array of five picnic item counts for the week, print Monday and Friday by index, and print how many days the array holds.",
+      "starter": "fn main() {\n    let picnic = [3, 1, 4, 1, 5];\n    // TODO: print first, last, and length\n}",
+      "hints": [
+        "Indexing starts at 0, so Friday is not index 5.",
+        "len() works on arrays just like on collections.",
+        "The last index is always len() minus one."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "array-repeat-fence",
+      "title": "Ten Identical Fence Posts",
+      "concept": "Array repeat syntax [value; count] for initialising many identical elements.",
+      "task": "Use repeat syntax to build a fence of ten posts all marked with the number 7, change the first post to 99 by assignment, and print the whole array with debug formatting.",
+      "starter": "fn main() {\n    // TODO: create the array with repeat syntax\n    // TODO: replace the first element, then debug-print\n}",
+      "hints": [
+        "The repeat form is [initial_value; number_of_elements].",
+        "The array must be mut before an element can be reassigned.",
+        "Print a whole array with {:?} instead of {}."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "function-greeter-bot",
+      "title": "Greeter Bot Function",
+      "concept": "Defining a function with a parameter and calling it from main.",
+      "task": "Write a greet function that takes a name and prints a personalised welcome to the library, then call it for two different visitors.",
+      "starter": "fn main() {\n    // TODO: call greet twice\n}\n// TODO: define greet below",
+      "hints": [
+        "Parameters are declared name: type inside the parentheses.",
+        "A &str parameter happily accepts string literals.",
+        "Functions can live after main in the same file."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "function-return-no-semicolon",
+      "title": "The Missing Semicolon Returns",
+      "concept": "A function's last expression is its return value; a semicolon turns it into a statement.",
+      "task": "Write a function that takes a number of laps and returns the metres swum (25 per lap), call it in main, and print the result.",
+      "starter": "fn metres_swum(laps: i32) -> i32 {\n    // TODO: return laps * 25 as an expression\n}\nfn main() {}",
+      "hints": [
+        "The arrow -> i32 in the signature promises the return type.",
+        "Leave the semicolon off the final expression.",
+        "Store the call's result in a variable in main, then print it."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "function-two-params-toast",
+      "title": "Toast Calculator",
+      "concept": "Functions with multiple parameters and a computed return value.",
+      "task": "Write a toast_time function taking slices and darkness level that returns total seconds (slices times darkness times ten), then print the breakfast forecast for 2 slices at level 3.",
+      "starter": "// TODO: define toast_time(slices, darkness) -> seconds\nfn main() {\n    // TODO: call it and print the forecast\n}",
+      "hints": [
+        "Multiple parameters are comma-separated, each with its type.",
+        "Do the multiplication as the final expression.",
+        "Call arguments must arrive in the declared order."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "comments-treasure-map",
+      "title": "Comments on a Treasure Map",
+      "concept": "Line comments with // explain intent without affecting the program.",
+      "task": "Take the working snippet in the starter and add comments that explain why the discount exists and what the magic number 42 means, without changing any behaviour.",
+      "starter": "fn main() {\n    let price = 100;\n    let discount = 42;\n    println!(\"You pay {}\", price - discount);\n}",
+      "hints": [
+        "Comments start with // and run to the end of the line.",
+        "Good comments explain why, not what the code already says.",
+        "Run the program before and after to prove nothing changed."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "if-else-dragon-door",
+      "title": "Dragon Door Policy",
+      "concept": "if/else expressions branching on a boolean condition.",
+      "task": "A dragon guards the door: if visitors bring at least 3 muffins they enter, otherwise they are sent to the bakery. Print the dragon's ruling for a visitor with 2 muffins, then for one with 5.",
+      "starter": "fn main() {\n    // TODO: rule on 2 muffins, then on 5\n}",
+      "hints": [
+        "The condition needs no parentheses in Rust.",
+        "else covers every case the if condition misses.",
+        "A small helper function taking muffins keeps main tidy."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "else-if-weather-ladder",
+      "title": "Weather Ladder",
+      "concept": "else if chains test conditions in order until one matches.",
+      "task": "Given a temperature, print outfit advice using a ladder: below 0 a parka, below 10 a coat, below 20 a jumper, otherwise shorts — and test it at -5, 7, 15 and 26.",
+      "starter": "fn outfit(temp: i32) {\n    // TODO: build the else if ladder\n}\nfn main() {\n    outfit(-5); outfit(7); outfit(15); outfit(26);\n}",
+      "hints": [
+        "The first true condition wins; later branches are skipped.",
+        "Order matters: test the coldest case first.",
+        "The final else needs no condition."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "if-in-let-snack-pass",
+      "title": "if in a let",
+      "concept": "if is an expression, so a let statement can take its value from either branch.",
+      "task": "Assign a snack pass string from an if expression — gold pass for members, paper pass otherwise — for both a member and a guest, printing each result.",
+      "starter": "fn main() {\n    let is_member = true;\n    // TODO: let pass = if ... ; then repeat for a guest\n}",
+      "hints": [
+        "Both branches must produce the same type.",
+        "The semicolon goes after the whole if expression.",
+        "No return keyword is involved; the blocks yield their last expressions."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "loop-break-treasure",
+      "title": "Loop Until Treasure",
+      "concept": "loop repeats forever until break, and break can hand back a value.",
+      "task": "Dig with a loop: each dig increments a counter, and on dig 4 you strike treasure and break with the counter as the loop's value. Print how many digs it took.",
+      "starter": "fn main() {\n    let mut digs = 0;\n    // TODO: let found = loop { ... };\n}",
+      "hints": [
+        "break value; passes that value out of the loop expression.",
+        "Increment before you test, or the count will be off by one.",
+        "Assign the whole loop to a variable with let."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "while-rocket-countdown",
+      "title": "While the Rocket Waits",
+      "concept": "while loops run while their condition stays true.",
+      "task": "Print a countdown from 5 to 1 with a while loop, then print Liftoff! exactly once after the loop ends.",
+      "starter": "fn main() {\n    let mut count = 5;\n    // TODO: while count is above zero, print and decrement\n}",
+      "hints": [
+        "The condition is checked before every iteration.",
+        "Something inside must change the condition, or it never ends.",
+        "Liftoff! belongs after the loop, not inside it."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "for-each-garden-row",
+      "title": "For Each Garden Row",
+      "concept": "for loops iterate over a collection's elements safely.",
+      "task": "Plant an array of four vegetable names and use a for loop to print a line tending each one, in order.",
+      "starter": "fn main() {\n    let rows = [\"carrots\", \"kale\", \"peas\", \"beets\"];\n    // TODO: for each row, print a tending line\n}",
+      "hints": [
+        "The pattern is for element in collection { ... }.",
+        "No manual index bookkeeping is needed.",
+        "The loop variable is yours to name; row reads well."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "for-range-rev-fireworks",
+      "title": "Fireworks in Reverse",
+      "concept": "Ranges with for, and .rev() to iterate a range backwards.",
+      "task": "Use a range to print rehearsal counts 1 to 3 forwards, then use a reversed range to print the real countdown 3 to 1 before the fireworks.",
+      "starter": "fn main() {\n    // TODO: for n in 1..=3 forwards\n    // TODO: for n in (1..=3).rev() backwards\n}",
+      "hints": [
+        "1..4 excludes 4; 1..=3 includes 3.",
+        ".rev() wraps the range in parentheses first.",
+        "The same loop body can serve both loops."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "loop-label-escape",
+      "title": "Escape the Nested Loop",
+      "concept": "Loop labels like 'outer let you break out of an enclosing loop.",
+      "task": "Search a 3-by-3 grid of locker numbers with nested loops for locker 7, print each locker you check, and use a labelled break to escape both loops the moment it is found.",
+      "starter": "fn main() {\n    // TODO: nested loops over rows and columns, labelled break\n}",
+      "hints": [
+        "A label starts with a single quote, as in 'search: loop {.",
+        "break 'search; targets the labelled loop specifically.",
+        "Compute the locker number from row and column indices."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "string-vs-str-library",
+      "title": "Two Kinds of Text",
+      "concept": "String is owned and growable; &str is a borrowed string slice, often a literal.",
+      "task": "Store a library name as a string literal, turn it into an owned String, append the words ' — Est. 1897' to the owned one, and print both to show only one could grow.",
+      "starter": "fn main() {\n    let literal = \"City Library\";\n    // TODO: make an owned String from it and grow it\n}",
+      "hints": [
+        "String::from(literal) creates an owned copy.",
+        "push_str appends a &str to a String.",
+        "The literal's type is &str and it cannot be pushed onto."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "move-mascot-handover",
+      "title": "The Mascot Handover",
+      "concept": "Move semantics: assigning a String moves it, and the old binding becomes invalid.",
+      "task": "Create a String naming the team mascot, move it to a second variable, and print it from its new home — with a comment explaining why printing from the first variable fails.",
+      "starter": "fn main() {\n    let mascot = String::from(\"Ferris\");\n    // TODO: move mascot to a new variable and print from there\n}",
+      "hints": [
+        "Heap data moves on assignment; it is not copied.",
+        "Try the forbidden print, read the compiler's 'value moved' error, then remove it.",
+        "The move keeps exactly one owner at all times."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "clone-twin-posters",
+      "title": "Clone the Poster",
+      "concept": "clone() makes a deep copy so both owners stay valid.",
+      "task": "A poster String needs to hang in two halls. Clone it for the second hall, add different stickers to each copy with push_str, and print both final posters.",
+      "starter": "fn main() {\n    let mut poster_a = String::from(\"Rust Fest\");\n    // TODO: clone for poster_b, sticker both, print both\n}",
+      "hints": [
+        "Call .clone() on the original when creating the second binding.",
+        "Both variables need mut if both will be pushed onto.",
+        "After cloning, the two Strings live independent lives."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "copy-types-free-pass",
+      "title": "Integers Travel Free",
+      "concept": "Stack-only types like integers implement Copy, so assignment copies instead of moving.",
+      "task": "Assign one integer ticket number to a second variable and print both, then write a comment contrasting this with what happened to the mascot String two exercises ago.",
+      "starter": "fn main() {\n    let ticket_a = 42;\n    // TODO: bind ticket_b from ticket_a and print both\n}",
+      "hints": [
+        "No clone() call is needed for i32.",
+        "Copy happens automatically for types stored entirely on the stack.",
+        "If the compiler stays silent, that silence is the lesson."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "takes-ownership-souvenir",
+      "title": "The Souvenir Eater",
+      "concept": "Passing a String to a function moves it into the function's parameter.",
+      "task": "Write a function that takes a souvenir String and prints it being shelved. Call it from main, and comment on why main cannot use the souvenir afterwards.",
+      "starter": "fn shelve(souvenir: String) {\n    // TODO: print the shelving\n}\nfn main() {\n    let mug = String::from(\"I went to the borrow checker and all I got was this mug\");\n}",
+      "hints": [
+        "A parameter typed String takes ownership on the call.",
+        "The value is dropped when the function ends.",
+        "Pass mug by value — no & anywhere yet."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "gives-back-ownership",
+      "title": "The Generous Factory",
+      "concept": "A function can create a value and return it, transferring ownership to the caller.",
+      "task": "Write a factory function that builds a String naming a fresh robot and returns it. Call it twice in main and introduce both robots.",
+      "starter": "fn make_robot() -> String {\n    // TODO: build and return a String\n}\nfn main() {}",
+      "hints": [
+        "The return type is String, not &str.",
+        "The created String is the function's final expression.",
+        "Each call hands the caller a brand-new owner."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "takes-and-returns-ribbon",
+      "title": "Ribbon In, Ribbon Out",
+      "concept": "A function can take ownership and return it, handing the value back to the caller.",
+      "task": "Write a gift-wrap function that takes a String, appends ' [wrapped]' to it, and returns it. In main, rebind the returned ribbon and print its final form.",
+      "starter": "fn wrap(mut gift: String) -> String {\n    // TODO: append and return\n}\nfn main() {\n    let ribbon = String::from(\"red ribbon\");\n}",
+      "hints": [
+        "The parameter must be mut to push onto it.",
+        "Rebind in main with let ribbon = wrap(ribbon); — shadowing in action.",
+        "Forgetting to use the returned value loses the gift forever."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "reference-length-look",
+      "title": "Look, Don't Take",
+      "concept": "Passing a reference &String borrows the value so the caller keeps ownership.",
+      "task": "Write a function that takes &String and returns its length. Call it on your favourite book title, then print the title itself afterwards to prove you still own it.",
+      "starter": "fn length_of(title: &String) -> usize {\n    // TODO: return the length\n}\nfn main() {\n    let title = String::from(\"The Left Hand of Darkness\");\n}",
+      "hints": [
+        "Call it with &title to lend, not give.",
+        "Inside, title.len() works through the reference.",
+        "len() returns usize."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "mutable-reference-makeover",
+      "title": "Mutable Borrow Makeover",
+      "concept": "A mutable reference &mut lets a function change the borrowed value in place.",
+      "task": "Write a shout function that takes &mut String and appends three exclamation marks. Apply it to a sleepy announcement and print the newly loud result.",
+      "starter": "fn shout(text: &mut String) {\n    // TODO: append the exclamation marks\n}\nfn main() {\n    let mut announcement = String::from(\"the library is open\");\n}",
+      "hints": [
+        "Three things need mut flavour: the variable, the call, and the parameter type.",
+        "push_str works through a mutable reference.",
+        "Nothing is returned; the change happens in place."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "borrow-rules-tug-of-war",
+      "title": "Borrow Tug-of-War",
+      "concept": "You may have many immutable borrows OR one mutable borrow at a time — never both.",
+      "task": "Repair the starter's tug-of-war: it tries to hold two reader borrows while also borrowing mutably. Restructure it so the readers finish before the writer borrows, and the final text prints.",
+      "starter": "fn main() {\n    let mut note = String::from(\"draft\");\n    let r1 = &note; let r2 = &note;\n    // TODO: use r1 and r2 BEFORE borrowing mutably\n    // let w = &mut note; // this line starts the fight\n}",
+      "hints": [
+        "A borrow ends at its last use, not at the end of the block.",
+        "Print r1 and r2 first, then take the mutable borrow.",
+        "Non-lexical lifetimes mean order of use is what matters."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "scoped-mutable-borrow",
+      "title": "Borrow in a Bubble",
+      "concept": "Curly-brace scopes end borrows early so a second mutable borrow can follow.",
+      "task": "Append ' Act I' to a play script inside a scope using one mutable borrow, let that borrow expire, then take a fresh mutable borrow to append ' Act II' and print the script.",
+      "starter": "fn main() {\n    let mut script = String::from(\"Hamlet:\");\n    // TODO: first &mut borrow inside { } braces\n    // TODO: second &mut borrow after the braces\n}",
+      "hints": [
+        "A bare { } block inside main creates a scope anywhere.",
+        "Name the two borrows differently, or use them and let them drop.",
+        "push_str through each borrow while its scope lasts."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "first-word-slice",
+      "title": "First Word, Sliced",
+      "concept": "A string slice &str borrows part of a String without owning it.",
+      "task": "Write a function that takes &str and returns a slice of just the first word (up to the first space). Print the first word of a dramatic sentence, then the whole sentence.",
+      "starter": "fn first_word(s: &str) -> &str {\n    // TODO: find the first space and slice up to it\n}\nfn main() {\n    let sentence = String::from(\"To borrow or not\");\n}",
+      "hints": [
+        "Iterate s.as_bytes() with enumerate() hunting for b' '.",
+        "Return &s[..i] when you find the space, &s[..] if you never do.",
+        "The returned slice borrows the caller's text."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "slice-middle-chunk",
+      "title": "Slice the Middle Chunk",
+      "concept": "Range syntax [start..end] slices Strings and arrays by byte or element index.",
+      "task": "From the word 'borrowchecker', slice out and print 'borrow' and 'checker' as two separate slices, plus the middle two characters as a third.",
+      "starter": "fn main() {\n    let word = String::from(\"borrowchecker\");\n    // TODO: take three slices and print them\n}",
+      "hints": [
+        "String slices index bytes; this word is pure ASCII so bytes equal chars.",
+        "The end index is excluded from the slice.",
+        "Bind each slice to a variable with a &word[..] expression."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "array-slice-parade",
+      "title": "Slice Parade",
+      "concept": "Functions taking &[i32] accept slices of arrays and Vecs alike.",
+      "task": "Write a sum_slice function taking &[i32] and returning the total. Feed it a whole array, then just the middle three elements as a slice, printing both totals.",
+      "starter": "fn sum_slice(numbers: &[i32]) -> i32 {\n    // TODO: total the elements\n}\nfn main() {\n    let scores = [10, 20, 30, 40, 50];\n}",
+      "hints": [
+        "A slice parameter is written &[i32].",
+        "Pass &scores for everything, &scores[1..4] for the middle.",
+        "Iterate the slice with for n in numbers and accumulate."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "struct-bookmark-card",
+      "title": "Bookmark, Structured",
+      "concept": "Defining a struct with named fields and instantiating it.",
+      "task": "Define a Bookmark struct with title, url and visits fields. Create one for your most-visited page and print a sentence built from its fields.",
+      "starter": "struct Bookmark {\n    // TODO: title: String, url: String, visits: u32\n}\nfn main() {}",
+      "hints": [
+        "Field access uses dot notation: bookmark.title.",
+        "Instances are built with the struct name and every field supplied.",
+        "String::from makes the owned text fields."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "struct-mutable-cat",
+      "title": "A Struct That Ages",
+      "concept": "A struct instance must be entirely mut before any field can change.",
+      "task": "Define a Cat struct with name and naps fields, create a mutable cat, add two naps after a long afternoon, and print the final nap tally.",
+      "starter": "struct Cat { name: String, naps: u32 }\nfn main() {\n    // TODO: create a mut cat and update naps\n}",
+      "hints": [
+        "mut goes on the instance binding, not on the struct definition.",
+        "cat.naps += 2 changes just that field.",
+        "Rust has no per-field mutability for ordinary structs."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "struct-update-syntax",
+      "title": "Second Account, Less Typing",
+      "concept": "Struct update syntax .. fills remaining fields from another instance.",
+      "task": "Create a User with email, username and level, then create a second user with a different email but everything else borrowed from the first using update syntax. Print both usernames.",
+      "starter": "struct User { email: String, username: String, level: u32 }\nfn main() {\n    // TODO: build user1, then user2 with ..user1\n}",
+      "hints": [
+        "The ..instance goes last in the field list.",
+        "Fields you name explicitly override the copied ones.",
+        "Remember String fields move — order your prints carefully."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "tuple-struct-colour",
+      "title": "Tuple Struct Paint Pots",
+      "concept": "Tuple structs give a distinct type to unnamed fields accessed by index.",
+      "task": "Define Colour(u8, u8, u8) and Point(i32, i32) tuple structs, mix a sunset colour and a treasure point, and print their components by index.",
+      "starter": "struct Colour(u8, u8, u8);\nstruct Point(i32, i32);\nfn main() {\n    // TODO: create both and print their parts\n}",
+      "hints": [
+        "Construction looks like a function call: Colour(255, 128, 0).",
+        "Access is colour.0, colour.1, colour.2.",
+        "Colour and Point are different types even if shapes matched."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "struct-rectangle-area",
+      "title": "Rectangle Fields at Work",
+      "concept": "Struct data can be passed to functions that compute from its fields.",
+      "task": "Define a Rectangle with width and height, write an area function taking &Rectangle, and report the area of a poster and of a postage stamp.",
+      "starter": "struct Rectangle { width: u32, height: u32 }\nfn area(rect: &Rectangle) -> u32 {\n    // TODO: multiply the fields\n}\nfn main() {}",
+      "hints": [
+        "Borrow the rectangle; area does not need to own it.",
+        "rect.width reads a field through the reference.",
+        "Two instances, two calls, two printed areas."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "impl-method-can-hold",
+      "title": "Methods in an impl Block",
+      "concept": "Methods are functions inside impl that take &self as their first parameter.",
+      "task": "Give Rectangle an impl block with an area method and a can_hold method that checks whether another rectangle fits inside it, then test a suitcase against a sandwich.",
+      "starter": "struct Rectangle { width: u32, height: u32 }\nimpl Rectangle {\n    // TODO: fn area(&self) and fn can_hold(&self, other: &Rectangle)\n}\nfn main() {}",
+      "hints": [
+        "Method calls use dot syntax: rect.area().",
+        "&self borrows the instance the method was called on.",
+        "can_hold compares both dimensions with &&."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "associated-function-square",
+      "title": "Square, No Instance Required",
+      "concept": "Associated functions without self are called with :: and often act as constructors.",
+      "task": "Add a square associated function to Rectangle that takes one size and returns a Rectangle with equal sides. Build a tile with it and print its area using your method from before.",
+      "starter": "struct Rectangle { width: u32, height: u32 }\nimpl Rectangle {\n    // TODO: fn square(size: u32) -> Self\n}\nfn main() {}",
+      "hints": [
+        "No self parameter means it is an associated function.",
+        "Call it as Rectangle::square(5).",
+        "Self is an alias for the type inside its own impl."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "debug-print-rectangle",
+      "title": "Debug Goggles",
+      "concept": "#[derive(Debug)] plus {:?} prints a struct's internals for debugging.",
+      "task": "Derive Debug for your Rectangle, print one with {:?} and again with pretty {:#?}, and notice in a comment which you would paste into a bug report.",
+      "starter": "// TODO: put the derive attribute above the struct\nstruct Rectangle { width: u32, height: u32 }\nfn main() {\n    let poster = Rectangle { width: 30, height: 50 };\n}",
+      "hints": [
+        "The attribute is #[derive(Debug)] on the line above the struct.",
+        "{:?} is compact; {:#?} spreads fields over lines.",
+        "Without the derive, the compiler refuses both formats."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "enum-traffic-light",
+      "title": "Traffic Light Enum",
+      "concept": "Enums let a value be one of a fixed set of variants.",
+      "task": "Define a TrafficLight enum with Red, Yellow and Green, write a function that returns how many seconds each light lasts using the variants, and print all three durations.",
+      "starter": "enum TrafficLight { // TODO: Red, Yellow, Green\n}\nfn seconds(light: TrafficLight) -> u32 {\n    // TODO: decide per variant — match arrives soon, if-chains work too\n}\nfn main() {}",
+      "hints": [
+        "Variants are named like TrafficLight::Red.",
+        "An enum value is exactly one variant at a time.",
+        "For now, a chain comparing with matches! or sequential logic is fine; the next exercises formalise match."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "enum-with-data-message",
+      "title": "Messages That Carry Cargo",
+      "concept": "Enum variants can hold data of different shapes, like struct variants and tuple variants.",
+      "task": "Define a Message enum with a Quit variant, a Move variant holding x and y fields, and a Write variant holding a String. Construct one of each and store them in variables.",
+      "starter": "enum Message {\n    // TODO: Quit, Move { x: i32, y: i32 }, Write(String)\n}\nfn main() {\n    // TODO: construct all three variants\n}",
+      "hints": [
+        "Struct-style variants use braces, tuple-style use parentheses.",
+        "Construction mirrors definition: Message::Write(String::from(...)).",
+        "Unused-variable warnings are fine here — prefix names with _ to hush them."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "option-treasure-map",
+      "title": "Maybe Treasure",
+      "concept": "Option<T> is Some(value) or None — Rust's answer to null.",
+      "task": "Write a function that returns Some(gold) when given a map with an X on it and None for a blank map (decide by a bool). Print what each of the two maps yields using debug formatting.",
+      "starter": "fn treasure(has_x: bool) -> Option<u32> {\n    // TODO: Some(100) or None\n}\nfn main() {\n    println!(\"{:?}\", treasure(true));\n}",
+      "hints": [
+        "Option and its variants live in the prelude; no import needed.",
+        "An Option<u32> prints nicely with {:?}.",
+        "Returning None needs no value inside the parentheses — there are none."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "match-coin-sorter",
+      "title": "Coin Sorter Match",
+      "concept": "match compares a value against patterns and runs the matching arm; arms must be exhaustive.",
+      "task": "Define a Coin enum (Penny, Nickel, Dime, Quarter) and a value_in_cents function using match. Print the value of every coin in your pocket.",
+      "starter": "enum Coin { Penny, Nickel, Dime, Quarter }\nfn value_in_cents(coin: Coin) -> u32 {\n    // TODO: match coin { ... }\n}\nfn main() {}",
+      "hints": [
+        "Each arm is Pattern => value, separated by commas.",
+        "Delete one arm and read the compiler's non-exhaustive error.",
+        "match here is an expression — it can be the function's last line."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "match-binding-dice",
+      "title": "Dice With Bindings",
+      "concept": "Match arms can bind the matched value to a name, and ranges like 2..=6 are patterns too.",
+      "task": "Match a dice roll: 1 prints a critical fumble, 6 prints a jackpot, and any other roll binds to a variable and prints how many steps the pawn moves.",
+      "starter": "fn main() {\n    let roll = 4;\n    // TODO: match roll with arms for 1, 6, and the rest\n}",
+      "hints": [
+        "A bare name as a pattern captures whatever reached it.",
+        "Arm order matters — specific arms before the capturing one.",
+        "The capturing arm can use its variable in a println!."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "match-option-plus-one",
+      "title": "Plus One, Maybe",
+      "concept": "Matching on Option transforms Some contents while None passes through.",
+      "task": "Write plus_one that takes Option<i32> and returns Some with the value increased by one, or None unchanged. Show it working on both a number and an absence.",
+      "starter": "fn plus_one(x: Option<i32>) -> Option<i32> {\n    // TODO: match on x\n}\nfn main() {\n    // TODO: print plus_one(Some(5)) and plus_one(None)\n}",
+      "hints": [
+        "The Some arm pattern binds the inner value: Some(i).",
+        "Rebuild with Some(i + 1) rather than mutating.",
+        "Two arms cover Option completely — no wildcard needed."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "match-catchall-underscore",
+      "title": "The Underscore Net",
+      "concept": "The _ placeholder pattern catches everything not matched above it.",
+      "task": "Match a u8 lucky number: print a prize for 3 and for 7, and let the underscore net catch all other numbers with a polite 'no prize'. Test 3, 7 and 42.",
+      "starter": "fn main() {\n    // TODO: a small fn or loop over [3, 7, 42] with a match\n}",
+      "hints": [
+        "_ must come last or it swallows the specific arms.",
+        "The compiler requires exhaustiveness; _ is how you provide it cheaply.",
+        "Looping over an array of test values keeps main short."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "if-let-one-pattern",
+      "title": "if let, the Shortcut",
+      "concept": "if let runs a block for one pattern and skips the rest — concise match for a single case.",
+      "task": "Given Some(hat) as an Option<String>, use if let to print a celebration only when a hat exists, then repeat with None and confirm silence. No full match allowed.",
+      "starter": "fn main() {\n    let find1: Option<String> = Some(String::from(\"wizard hat\"));\n    let find2: Option<String> = None;\n    // TODO: if let Some(hat) = find1 { ... }\n}",
+      "hints": [
+        "The pattern goes left of =, the value on the right — backwards from match intuition.",
+        "The bound name exists only inside the block.",
+        "An else can tag along, but the exercise is about skipping it."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "while-let-unpack",
+      "title": "while let Unpacking",
+      "concept": "while let keeps looping while a pattern matches, handy for draining stacks.",
+      "task": "Push 1, 2 and 3 onto a Vec used as a stack, then use while let with pop() to print them as they come off — 3, 2, 1, like a countdown of snacks.",
+      "starter": "fn main() {\n    let mut stack = Vec::new();\n    // TODO: push three values\n    // TODO: while let Some(top) = stack.pop() { ... }\n}",
+      "hints": [
+        "pop() returns Option<T>: Some until the Vec is empty, then None.",
+        "The loop ends by itself when the pattern stops matching.",
+        "The stack needs mut for both push and pop."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "mod-garden-shed",
+      "title": "A Module in the Garden",
+      "concept": "mod groups related code into a named module inside the same file.",
+      "task": "Create a garden module containing a water function that prints its action, and call it from main using the module path.",
+      "starter": "mod garden {\n    // TODO: a water function (visibility is the next lesson — peek if stuck)\n}\nfn main() {\n    // TODO: call garden::water()\n}",
+      "hints": [
+        "Paths use :: between module and item: garden::water().",
+        "If the compiler mentions privacy, you have found the next exercise's topic.",
+        "Modules nest inside files without any new file being created."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "pub-open-the-shed",
+      "title": "pub Opens the Shed",
+      "concept": "Items are private by default; pub makes a module item visible to outside code.",
+      "task": "Your garden module's water function refuses to be called from main. Fix it with the smallest possible change, then also expose a public constant for the hose length and print it.",
+      "starter": "mod garden {\n    fn water() { println!(\"Watering the kale\"); }\n}\nfn main() {\n    garden::water();\n}",
+      "hints": [
+        "One three-letter keyword before fn is the whole fix.",
+        "Constants inside modules follow the same privacy rule.",
+        "Privacy is checked per item, not per module."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "use-shortcut-paths",
+      "title": "use the Shortcut",
+      "concept": "use brings a path into scope so you can refer to it by its short name.",
+      "task": "Bring std::collections::HashMap into scope with use, create one, and note in a comment how the fully qualified name compares with the short one you now type.",
+      "starter": "// TODO: use statement here\nfn main() {\n    let mut scores = HashMap::new();\n    scores.insert(\"crabs\", 1);\n    println!(\"{:?}\", scores);\n}",
+      "hints": [
+        "The use line sits at the top of the file, outside main.",
+        "After the import, HashMap::new() needs no std::collections:: prefix.",
+        "Idiomatic use imports types and modules, not usually functions."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "vec-push-guest-list",
+      "title": "Guest List Grows",
+      "concept": "Vec::new plus push builds a growable list of one element type.",
+      "task": "Start an empty guest list Vec, push four party guests one by one, and print the list and its length after the final push.",
+      "starter": "fn main() {\n    let mut guests: Vec<String> = Vec::new();\n    // TODO: push four guests, print list and len\n}",
+      "hints": [
+        "push appends one element at the end.",
+        "The Vec must be mut to accept pushes.",
+        "Print the whole Vec with {:?}."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "vec-macro-scores",
+      "title": "vec! Instant Podium",
+      "concept": "The vec! macro creates a populated Vec in one expression.",
+      "task": "Create a Vec of five arcade scores with vec!, print the first and third scores by index, and print the whole podium.",
+      "starter": "fn main() {\n    let scores = vec![900, 750, 820, 610, 999];\n    // TODO: print index 0, index 2, and all scores\n}",
+      "hints": [
+        "Indexing a Vec works like indexing an array.",
+        "scores[2] is the third score, not the second.",
+        "An out-of-bounds index would panic — stay inside 0..5."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "vec-get-safe-lookup",
+      "title": "get, the Polite Lookup",
+      "concept": "Vec indexing panics out of bounds, while .get() returns Option<&T> instead.",
+      "task": "Ask a snack Vec for index 1 and index 99 using get, matching on each result so the program prints the snack or a graceful apology — and never panics.",
+      "starter": "fn main() {\n    let snacks = vec![\"nuts\", \"figs\", \"cake\"];\n    // TODO: match snacks.get(1) and snacks.get(99)\n}",
+      "hints": [
+        "get returns Some(&value) or None.",
+        "Match arms here deal in references — print with {} works through them.",
+        "Try the panicking index version in a scratch run to feel the difference."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "vec-iterate-mutate",
+      "title": "Every Score Gets a Bonus",
+      "concept": "Iterating with &mut lets a loop change each element through a mutable reference.",
+      "task": "Give every score in a mutable Vec a 10-point bonus by iterating mutably and dereferencing, then print the upgraded scores.",
+      "starter": "fn main() {\n    let mut scores = vec![10, 20, 30];\n    // TODO: for score in &mut scores { ... }\n    println!(\"{:?}\", scores);\n}",
+      "hints": [
+        "The loop shape is for x in &mut vec — the &mut is essential.",
+        "Inside, *score += 10 writes through the reference.",
+        "Iterating by value would consume the Vec and ruin the final print."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "string-grow-recipe",
+      "title": "A String That Grows",
+      "concept": "String::new, push_str for slices and push for a single char.",
+      "task": "Build a recipe title starting from an empty String: push_str the dish name, push a space, push_str the style, and push a final '!'. Print the finished title.",
+      "starter": "fn main() {\n    let mut title = String::new();\n    // TODO: grow the title in four steps\n}",
+      "hints": [
+        "push_str takes a &str; push takes a char in single quotes.",
+        "The String must be mut from the start.",
+        "An empty String has len 0 but is ready to grow."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "string-format-greeting",
+      "title": "format! the Invitation",
+      "concept": "format! builds a new String from placeholders without printing; + concatenates but moves the left operand.",
+      "task": "Use format! to assemble an invitation from a host name, a party name and a date held in separate variables, store it, and print it — keeping all three originals usable afterwards.",
+      "starter": "fn main() {\n    let host = String::from(\"Ada\");\n    let party = \"Borrow-Checker Ball\";\n    let date = \"Friday\";\n    // TODO: let invite = format!(...);\n}",
+      "hints": [
+        "format! uses the same placeholder rules as println!.",
+        "Unlike +, format! only borrows its arguments.",
+        "Print host after building the invite to prove it survived."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "string-chars-not-bytes",
+      "title": "Chars, Not Bytes",
+      "concept": "Strings are UTF-8 bytes; iterate .chars() for characters and .bytes() for raw bytes, never index by position.",
+      "task": "Take the greeting 'héllo 🦀' and print each char on its own line with its position from enumerate, then print the byte count and char count side by side.",
+      "starter": "fn main() {\n    let greeting = \"héllo 🦀\";\n    // TODO: enumerate chars, print counts\n}",
+      "hints": [
+        "greeting.chars() iterates Unicode scalar values.",
+        ".chars().count() and .len() give different numbers here — that gap is the lesson.",
+        "enumerate() wraps an iterator with (index, item) pairs."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "hashmap-insert-scores",
+      "title": "Scoreboard HashMap",
+      "concept": "HashMap stores key-value pairs; insert adds or replaces an entry.",
+      "task": "Build a scoreboard HashMap from team names to scores, insert three teams, re-insert one team with a corrected score, and print the map to see the correction win.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let mut scores = HashMap::new();\n    // TODO: insert three teams, then re-insert one\n}",
+      "hints": [
+        "Keys here are &str, values are i32 — one type each.",
+        "Inserting an existing key replaces its value silently.",
+        "Print the map with {:?} to inspect all pairs at once."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "hashmap-get-default",
+      "title": "Look It Up, Politely",
+      "concept": "HashMap get returns Option; copied() plus unwrap_or supplies a default.",
+      "task": "From your scoreboard, look up a real team and a fictional one, converting each lookup into a plain score with 0 for the missing team, and print both.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let mut scores = HashMap::new();\n    scores.insert(\"Crabs\", 12);\n    // TODO: get both teams with a default of 0\n}",
+      "hints": [
+        "get takes &key and returns Option<&i32>.",
+        ".copied() turns Option<&i32> into Option<i32>.",
+        "unwrap_or(0) unwraps the value or falls back to 0."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "hashmap-entry-word-count",
+      "title": "entry Counts the Words",
+      "concept": "The entry API with or_insert inserts only when a key is absent — the counting pattern.",
+      "task": "Count how often each word appears in 'the crab and the crabby cat' by splitting on whitespace and using entry().or_insert(0), then print the counts map.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let text = \"the crab and the crabby cat\";\n    let mut counts = HashMap::new();\n    // TODO: loop over split_whitespace and count\n}",
+      "hints": [
+        "text.split_whitespace() yields &str words.",
+        "or_insert returns a mutable reference to the stored count.",
+        "*count += 1 through that reference does the tallying."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "hashmap-iterate-inventory",
+      "title": "Wander the Warehouse",
+      "concept": "Iterating a HashMap yields (key, value) pairs in arbitrary order.",
+      "task": "Stock a warehouse HashMap of item names to quantities, iterate it printing one 'item: qty' line per pair, and also print the total quantity summed during the same loop.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let mut stock = HashMap::new();\n    // TODO: insert four items, iterate and total\n}",
+      "hints": [
+        "The loop pattern is for (item, qty) in &stock.",
+        "Do not expect alphabetical order — HashMap order is arbitrary.",
+        "A mut total outside the loop accumulates the sum."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "hashmap-ownership-moves-in",
+      "title": "Keys That Move In",
+      "concept": "Inserting owned Strings into a HashMap moves them; the map becomes their owner.",
+      "task": "Create two String variables for a player and their guild, insert them as a key-value pair, and add a comment explaining why printing the original variables afterwards fails.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let player = String::from(\"Figa\");\n    let guild = String::from(\"Borrowers\");\n    // TODO: insert and note the move\n}",
+      "hints": [
+        "Types that are Copy (like &str) are copied in; Strings are moved in.",
+        "Insert with roster.insert(player, guild); and watch ownership change hands.",
+        "Borrowing with &player at insert time would keep the originals alive — a design choice."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "panic-lifeboat-drill",
+      "title": "panic! Lifeboat Drill",
+      "concept": "panic! aborts the current thread with a message when the program reaches an impossible state.",
+      "task": "Write a countdown function that panics with a clear message if asked to start below zero, call it safely once, and leave the unsafe call commented out with a note about what it prints.",
+      "starter": "fn countdown_from(n: i32) {\n    // TODO: panic! if n is negative, else print n\n}\nfn main() {\n    countdown_from(3);\n}",
+      "hints": [
+        "panic!(\"message\") behaves like println! for formatting.",
+        "Run the bad call once in a scratch copy to read a real panic message and backtrace note.",
+        "Panics are for bugs and impossibilities, not everyday bad input — that is Result's job."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "result-parse-match",
+      "title": "Parse It, Match It",
+      "concept": "Operations like str::parse return Result<T, E> with Ok and Err variants to match on.",
+      "task": "Parse the strings '42' and 'banana' into i32, matching on each Result to print the number or a friendly failure line naming the offending text.",
+      "starter": "fn main() {\n    let good = \"42\";\n    let bad = \"banana\";\n    // TODO: parse both and match on the Results\n}",
+      "hints": [
+        "Annotate the target type: let n: Result<i32, _> or use the match directly on \"42\".parse::<i32>().",
+        "The Err arm binds the error; printing it with {} shows the reason.",
+        "Both arms are required — Result matching is exhaustive too."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "question-mark-parse-chain",
+      "title": "The ? Express",
+      "concept": "The ? operator returns early on Err and unwraps Ok, replacing match boilerplate.",
+      "task": "Write a function returning Result<i32, std::num::ParseIntError> that parses a string and doubles it using ?, then print its result for '21' and for 'oops' from main with debug formatting.",
+      "starter": "fn double_from(text: &str) -> Result<i32, std::num::ParseIntError> {\n    // TODO: let n = text.parse::<i32>()?; then Ok(...)\n}\nfn main() {}",
+      "hints": [
+        "? only works inside functions that return Result (or Option).",
+        "After ?, you hold the plain value, not the wrapper.",
+        "Wrap the success path in Ok(...) to match the return type."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "question-mark-option-first",
+      "title": "? Works on Option Too",
+      "concept": "? in an Option-returning function returns None early when a step yields None.",
+      "task": "Write a function that takes a &str and returns Option<char> for its first character, using ? on chars().next() — handling the empty string without any match or unwrap.",
+      "starter": "fn first_char(text: &str) -> Option<char> {\n    // TODO: let c = text.chars().next()?;\n}\nfn main() {\n    println!(\"{:?}\", first_char(\"rust\"));\n}",
+      "hints": [
+        "chars().next() already returns Option<char>.",
+        "The function must return Option for ? to be legal here.",
+        "Finish by wrapping the char in Some."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "expect-with-context",
+      "title": "expect Leaves a Note",
+      "concept": "expect panics with your message plus the error, making failures self-explaining; unwrap panics bare.",
+      "task": "Parse a port number string with expect and a message that says which config value failed, then in a comment explain when expect beats unwrap and when neither belongs (hint: user input).",
+      "starter": "fn main() {\n    let port_text = \"8080\";\n    // TODO: parse with expect and a helpful message\n}",
+      "hints": [
+        "expect is called on the Result, before any unwrapping happens.",
+        "Write the message as the situation, not the word error.",
+        "A value the program itself guarantees is expect's natural home."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "propagate-two-parses",
+      "title": "Two Parses, One ?",
+      "concept": "Chaining fallible steps in one function propagates the first Err automatically with ?.",
+      "task": "Write add_inputs taking two &str values and returning Result<i32, ParseIntError>: parse both with ?, return their sum in Ok. Print results for ('2', '3') and ('2', 'x').",
+      "starter": "use std::num::ParseIntError;\nfn add_inputs(a: &str, b: &str) -> Result<i32, ParseIntError> {\n    // TODO: parse both with ?, Ok the sum\n}\nfn main() {}",
+      "hints": [
+        "Each parse gets its own ? on its own line.",
+        "If the first parse fails, the second never runs.",
+        "main prints the Result with {:?} to see Ok and Err shapes."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "stdin-read-a-line",
+      "title": "The Program Listens",
+      "concept": "std::io::stdin().read_line appends a line of user input into a mutable String.",
+      "task": "Prompt for a favourite tool, read one line into a String, trim it, and echo a greeting using the trimmed name — then run it twice with different answers.",
+      "starter": "use std::io;\nfn main() {\n    println!(\"What is your favourite tool?\");\n    let mut answer = String::new();\n    // TODO: read_line, trim, greet\n}",
+      "hints": [
+        "read_line returns a Result — expect() with a message is idiomatic here.",
+        "Input arrives with a trailing newline; trim() removes it.",
+        "read_line appends, so start from an empty String."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "temperature-function-table",
+      "title": "Temperature Table",
+      "concept": "Combining functions, a range loop and float arithmetic into a small converter tool.",
+      "task": "Write celsius_to_fahrenheit and use a loop to print a conversion table for -20, -10, 0, 10, 20, 30 and 40 degrees, one neat line per row.",
+      "starter": "fn celsius_to_fahrenheit(c: f64) -> f64 {\n    // TODO: c * 9.0 / 5.0 + 32.0 as an expression\n}\nfn main() {\n    // TODO: loop over the steps and print rows\n}",
+      "hints": [
+        "Step through an array of the seven values, or a range with step_by.",
+        "Format floats with {:.1} for one decimal place.",
+        "The formula's pieces are all in the starter comment — assemble them."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "fizzbuzz-classic-referee",
+      "title": "FizzBuzz Referee",
+      "concept": "Combining if/else if with the remainder operator inside a for range.",
+      "task": "Print FizzBuzz for 1 to 30: Fizz for multiples of 3, Buzz for multiples of 5, FizzBuzz for both, and the number itself otherwise.",
+      "starter": "fn main() {\n    // TODO: for n in 1..=30 with the referee ladder\n}",
+      "hints": [
+        "Test the both-divisible case before the single cases.",
+        "n % 3 == 0 is the divisibility test.",
+        "An else if ladder inside the loop keeps one output per number."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "fibonacci-loop-machine",
+      "title": "Fibonacci Loop Machine",
+      "concept": "Updating paired mutable variables in a loop to generate a sequence.",
+      "task": "Write a function returning the nth Fibonacci number using a loop with two running variables, and print the first ten numbers by calling it in a range loop.",
+      "starter": "fn fib(n: u32) -> u32 {\n    // TODO: loop with a, b and a temp swap\n}\nfn main() {}",
+      "hints": [
+        "Keep (a, b) as the current pair; each step advances both.",
+        "A tuple assignment can swap-and-advance in one line.",
+        "Handle n of 0 and 1 before the loop gets clever."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "prime-detective",
+      "title": "Prime Detective",
+      "concept": "A helper function returning bool, using an early return inside a loop.",
+      "task": "Write is_prime that checks divisibility up to the number's square-root-ish range (n/2 is fine here), then print every prime between 2 and 50 on one line.",
+      "starter": "fn is_prime(n: u32) -> bool {\n    // TODO: try divisors, return false early\n}\nfn main() {}",
+      "hints": [
+        "Finding any divisor lets you return false immediately.",
+        "If the loop finishes, return true as the final expression.",
+        "Numbers below 2 are not prime — handle them first."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "collatz-escalator",
+      "title": "Collatz Escalator",
+      "concept": "A while loop with if/else updating a value by two different rules until a stop value.",
+      "task": "Count the Collatz steps from 27 down to 1: halve when even, triple-plus-one when odd. Print the step count and complain cheerfully that 27 took the scenic route.",
+      "starter": "fn main() {\n    let mut n = 27;\n    let mut steps = 0;\n    // TODO: while n != 1 { apply the rule, count }\n}",
+      "hints": [
+        "n % 2 == 0 decides which rule applies.",
+        "Both rules run inside the same loop body via if/else.",
+        "The loop condition is simply n not yet being 1."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "word-counter-project",
+      "title": "Project: Pocket Word Counter",
+      "concept": "Project combining split_whitespace, HashMap entry counting and iteration.",
+      "task": "Feed a two-sentence review of a crab restaurant (write a fun one) into your word counter, print each word with its count, and also print the total word count.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let review = \"\"; // TODO: write your review\n    // TODO: count, print per-word and total\n}",
+      "hints": [
+        "Reuse the entry().or_insert(0) pattern from exercise 70.",
+        "A separate total can increment once per word seen.",
+        "Lowercase consistency is optional — note in a comment what 'The' vs 'the' does."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "bookmark-vault-project",
+      "title": "Project: Bookmark Vault",
+      "concept": "Project combining a struct, a Vec of structs, and a search function returning Option<&Bookmark>.",
+      "task": "Define Bookmark, store four bookmarks in a Vec, write find_by_title that returns Option<&Bookmark>, and print the URL for a hit and a 'not found' line for a miss.",
+      "starter": "struct Bookmark { title: String, url: String, visits: u32 }\nfn find_by_title(vault: &[Bookmark], title: &str) -> Option<&Bookmark> {\n    // TODO: loop and return Some(bookmark) on a title match\n}\nfn main() {}",
+      "hints": [
+        "Iterate with for b in vault and compare b.title to the search text.",
+        "Returning the loop variable gives a reference tied to the vault slice.",
+        "Return None after the loop if nothing matched."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "log-level-parser-project",
+      "title": "Project: Log Level Parser",
+      "concept": "Project combining an enum, a parse function returning Result, and match on the outcome.",
+      "task": "Define a LogLevel enum (Info, Warn, Error), write parse_level that maps text to Result<LogLevel, String>, and run it over ['info', 'WARN', 'error', 'meh'] printing a symbol per success and the error text per failure.",
+      "starter": "#[derive(Debug)]\nenum LogLevel { Info, Warn, Error }\nfn parse_level(text: &str) -> Result<LogLevel, String> {\n    // TODO: lowercase the text, match it, Ok or Err\n}\nfn main() {}",
+      "hints": [
+        "text.to_lowercase() makes the match case-insensitive.",
+        "The Err variant can carry format! text naming the bad input.",
+        "Match arms on a &str pattern use string literals."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "log-line-analyser-project",
+      "title": "Project: Log Line Analyser",
+      "concept": "Project combining string slices, lines() iteration, HashMap counting and the log-level enum idea.",
+      "task": "Analyse a hard-coded multi-line log: count lines per level word (INFO/WARN/ERROR) into a HashMap, print the counts, and print the first ERROR line in full as the culprit.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let log = \"INFO boot ok\\nWARN disk warm\\nERROR crab escaped\\nINFO done\";\n    // TODO: iterate log.lines(), count first words, find first ERROR\n}",
+      "hints": [
+        "log.lines() yields one &str per line.",
+        "split_whitespace().next() grabs the level word for counting.",
+        "A variable holding Option<&str> can remember the first ERROR line."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "basket-total-project",
+      "title": "Project: Market Basket",
+      "concept": "Project combining a HashMap price list, a Vec shopping list, and a total computed with safe lookups.",
+      "task": "Price five market items in a HashMap, put four items (one deliberately unpriced) in a Vec basket, and total the basket using get with a default so the mystery item costs 0 and gets a printed warning.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let mut prices = HashMap::new();\n    // TODO: price the items, build the basket, total it\n}",
+      "hints": [
+        "Loop over &basket and look each item up in prices.",
+        "Match on the Option from get to print the warning for None.",
+        "Keep money as integer cents to dodge float surprises."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "median-and-mode-project",
+      "title": "Project: Median and Mode",
+      "concept": "Project combining Vec sorting, indexing, and HashMap frequency counting (the Rust Book chapter 8 classic).",
+      "task": "Given a Vec of thirteen integers, compute and print the median after sorting a copy, and the mode using a HashMap of counts — handling the data exactly as the classic exercise intends.",
+      "starter": "use std::collections::HashMap;\nfn main() {\n    let mut numbers = vec![7, 3, 9, 3, 1, 3, 8, 5, 2, 9, 3, 6, 4];\n    // TODO: median from a sorted copy, mode from counts\n}",
+      "hints": [
+        "Sort a clone so the original order survives for the mode pass.",
+        "The median of an odd-length list is the middle index.",
+        "For mode, track the (value, count) pair with the highest count while iterating the map."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "pig-latin-transformer",
+      "title": "Pig Latin Transformer",
+      "concept": "Project combining char iteration, String building, and first-letter rules from chapter 8.",
+      "task": "Convert 'rust is fun' word by word: words starting with a vowel get '-hay' appended, others move their first letter to the end plus '-ay'. Print the transformed sentence.",
+      "starter": "fn pig_word(word: &str) -> String {\n    // TODO: inspect word.chars().next(), build with format!\n}\nfn main() {\n    // TODO: map pig_word over split_whitespace and join\n}",
+      "hints": [
+        "Slicing word[1..] gives everything after the first ASCII letter.",
+        "Check membership in a vowels array or a match on the first char.",
+        "Collect transformed words into a Vec and join with spaces."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "menu-loop-project",
+      "title": "Project: Snack Bar Menu Loop",
+      "concept": "Project combining loop, stdin reading, and match on a trimmed command string.",
+      "task": "Run a snack-bar loop that reads commands: 'menu' prints the snacks, 'order' asks for and echoes one item name, 'quit' breaks with a goodbye. Anything else gets a confused-but-friendly reply.",
+      "starter": "use std::io;\nfn main() {\n    loop {\n        // TODO: prompt, read_line into a String, match its trim()\n    }\n}",
+      "hints": [
+        "Match on the trimmed string with string-literal arms and a _ arm.",
+        "Each iteration needs a fresh input String.",
+        "break inside the 'quit' arm ends the loop."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "temperature-log-project",
+      "title": "Project: Temperature Log Book",
+      "concept": "Project combining a Vec of float readings, helper functions, and Option returns for empty data.",
+      "task": "Store a week of temperature readings, write average, hottest and coldest functions returning Option<f64> (None for an empty log), and print all three stats plus a None demonstration on an empty Vec.",
+      "starter": "fn average(readings: &[f64]) -> Option<f64> {\n    // TODO: None if empty, else Some(sum / len)\n}\nfn main() {\n    let week = vec![18.0, 21.5, 19.0, 23.5, 20.0, 17.5, 22.0];\n}",
+      "hints": [
+        "Guard the empty case before dividing — division by zero len is the None story.",
+        "hottest/coldest can fold through a loop keeping a running champion.",
+        "Convert len with as f64 for the average division."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "rectangle-contest-project",
+      "title": "Project: Rectangle Contest",
+      "concept": "Project combining structs, methods, Vec iteration and finding a maximum by a computed key.",
+      "task": "Enter five rectangles into a Vec, use your area method to crown the largest poster, and print the winner's dimensions and area. Ties go to the first contestant — note that in a comment.",
+      "starter": "struct Rectangle { width: u32, height: u32 }\nimpl Rectangle { fn area(&self) -> u32 { self.width * self.height } }\nfn main() {\n    // TODO: build the Vec, track the biggest by area\n}",
+      "hints": [
+        "Keep a reference to the current champion and compare area() each round.",
+        "Start the champion as the first element via indexing or iter().",
+        "Print the winner's fields, not just the area."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "bookmark-importer-project",
+      "title": "Project: Bookmark Importer",
+      "concept": "Project combining lines, split_once, struct construction, and counting successes versus Result-style failures.",
+      "task": "Import lines formatted 'title | url' into Bookmark structs: good lines become bookmarks in a Vec, lines missing the separator are counted as rejects. Print the vault size, the reject count, and every imported title.",
+      "starter": "struct Bookmark { title: String, url: String, visits: u32 }\nfn main() {\n    let raw = \"Rust Book | rust-lang.org\\nbad line here\\nDocs | doc.rust-lang.org\";\n    // TODO: iterate raw.lines(), split_once('|'), build or reject\n}",
+      "hints": [
+        "split_once returns Option<(&str, &str)> — match or if let it.",
+        "trim() both halves before storing them as Strings.",
+        "visits can start at 0 for fresh imports."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "module-toolbox-project",
+      "title": "Project: Module Toolbox",
+      "concept": "Project combining two modules with pub functions called from main via paths and use.",
+      "task": "Build a toolbox with a measure module (celsius_to_fahrenheit) and a shout module (make_loud appending '!'), bring both into scope with use, and use them to announce today's temperature, loudly.",
+      "starter": "mod measure { // TODO: pub fn celsius_to_fahrenheit\n}\nmod shout { // TODO: pub fn make_loud(text: &str) -> String\n}\n// TODO: use statements\nfn main() {}",
+      "hints": [
+        "Each module needs pub on the function you call from main.",
+        "use crate::measure::celsius_to_fahrenheit; works at the top of a single file.",
+        "make_loud can format! its input plus the punctuation."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "enum-command-desk-project",
+      "title": "Project: Command Desk",
+      "concept": "Project combining an enum with data, a Vec of commands, and match dispatch to functions.",
+      "task": "Model desk commands as an enum — Add(String), Remove(String), List, Quit — queue four in a Vec, and dispatch each with match, printing what a real bookmark CLI would do for each.",
+      "starter": "enum Command { // TODO: Add(String), Remove(String), List, Quit\n}\nfn run(cmd: Command) {\n    // TODO: match and print the action\n}\nfn main() {}",
+      "hints": [
+        "Bind the String inside Add and Remove in their match arms.",
+        "Dispatch consumes each Command — fine, the queue is one-shot.",
+        "A for loop over the Vec calling run keeps main tiny."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "reverse-words-project",
+      "title": "Project: Backwards Noticeboard",
+      "concept": "Project combining split_whitespace, Vec collection, reversed iteration and String joining.",
+      "task": "Take the notice 'the meeting moved to friday' and print it word-reversed ('friday to moved meeting the'), then print each word backwards by chars for a second, sillier notice.",
+      "starter": "fn main() {\n    let notice = \"the meeting moved to friday\";\n    // TODO: collect words, reverse order, join and print\n    // TODO: print each word's chars in reverse\n}",
+      "hints": [
+        "collect::<Vec<_>>() gathers the split words.",
+        ".iter().rev() walks the Vec backwards without sorting anything.",
+        "chars().rev() plus collect::<String>() flips a single word."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "inventory-report-project",
+      "title": "Project: Inventory Report",
+      "concept": "Project combining a struct, HashMap of structs, entry-style updates and a formatted report loop.",
+      "task": "Define an Item struct (name, qty, price_cents), store four in a HashMap keyed by SKU, apply a delivery that raises one item's qty via a mutable get, and print a report with each line's total value and a grand total.",
+      "starter": "use std::collections::HashMap;\nstruct Item { name: String, qty: u32, price_cents: u32 }\nfn main() {\n    let mut stock: HashMap<String, Item> = HashMap::new();\n    // TODO: insert, restock one, report\n}",
+      "hints": [
+        "get_mut returns Option<&mut Item> — if let it to restock safely.",
+        "Line total is qty times price_cents, both read from the struct.",
+        "Accumulate the grand total during the same report loop."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-dashboard-cli",
+      "title": "Capstone: Pocket Dashboard",
+      "concept": "Capstone combining structs, an enum, Vec, HashMap, modules, match dispatch and Result — everything from chapters 1-10.",
+      "task": "Assemble a pocket dashboard: a stats module computing average and mode of a Vec<i32>, a Bookmark vault with find_by_title, and a Command enum menu dispatched by match. Wire all three into main printing one tidy dashboard report.",
+      "starter": "mod stats { // TODO: pub fn average(numbers: &[i32]) -> Option<f64>\n}\nstruct Bookmark { title: String, url: String, visits: u32 }\nfn main() {\n    // TODO: build data, run the three parts, print the report\n}",
+      "hints": [
+        "Reuse patterns, not code files: entry counting for mode, Option for empty average, if let for the bookmark hit.",
+        "Keep each part in its own function so main reads like a table of contents.",
+        "If it compiles and prints a coherent report, you have finished the basic track — nicely done."
+      ]
+    }
+  ],
+  "path": "rust/beginner"
+}
+
+

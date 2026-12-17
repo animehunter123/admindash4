@@ -1,3 +1,5 @@
+
+
 // Real-browser reproduction for the v0.0.6 board-drag bug, using
 // Puppeteer + headless Chromium (a devDependency — jsdom cannot model
 // native HTML5 drags, and the jsdom board-drag harness passes against
@@ -115,7 +117,12 @@ try {
   await clonePost("Third post");
   await clonePost("Third post");
   console.log("after 2 clones:", (await titles()).join(" | "));
-  check("clones landed", (await titles()).filter((t) => t.includes("(copy)")).length === 2);
+  // v0.0.57 (item 1): cloning twice names the copies "(copy)"
+  // then "(copy 2)" — the old check counted titles containing
+  // "(copy)", which only matched the first copy; "(copy 2)" does
+  // not contain the closing paren after "copy". Count the
+  // "(copy" prefix instead: both copies land.
+  check("clones landed", (await titles()).filter((t) => t.includes("(copy")).length === 2);
 
   async function dragPost(dragTitle, targetTitle) {
     const handles = await page.$$eval("#board-list [data-post-id]", (els) =>
@@ -241,6 +248,10 @@ try {
 
 console.log(failures === 0 ? "board-drag-browser: all passed" : `board-drag-browser: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

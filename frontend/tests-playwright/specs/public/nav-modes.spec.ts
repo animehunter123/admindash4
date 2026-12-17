@@ -1,3 +1,5 @@
+
+
 // Nav modes + sidebar state (public project, anonymous).
 //
 // Nav position (top/left) lives in localStorage `ad4_nav_position`;
@@ -79,3 +81,7 @@ test("collapsed rail offers a login toggle", async ({ page }) => {
   await railLogin.first().click();
   await expect(page.locator("#login-modal")).toHaveJSProperty("open", true);
 });
+
+
+
+

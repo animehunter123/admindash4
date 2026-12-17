@@ -1,3 +1,5 @@
+
+
 // admindash4 v0.0.27 §12 My Bookmarks as a real tree — browser checks, real Chromium via Puppeteer.
 // 1. Top-nav mode, logged in: the "Mine" dropdown is present, lists the
 //    viewer's own bookmarks as the SAME .tree-row rows as Bookmarks /
@@ -100,6 +102,19 @@ try {
   }
 
   await login();
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
   // --- Add two bookmarks via the sidebar (left mode) so there is
   // something to measure in both navs.
@@ -111,10 +126,12 @@ try {
       const details = [...document.querySelectorAll("#sidebar details.side-bookmarks")].find((d) => d.querySelector("summary")?.textContent.includes("My Bookmarks"));
       if (!details) throw new Error("no My Bookmarks section in the sidebar");
       // Open the My Bookmarks <details> (it starts collapsed) and
-      // click its + Add button (its own row, outside the summary).
+      // click its + button. v0.0.39: the standalone "+ Add" row is
+      // gone — the + now lives in the list HEADER (button.nav-add),
+      // exactly like the site trees' headers.
       details.open = true;
-      const add = details.querySelector(".my-bookmarks-add button");
-      if (!add) throw new Error("no My Bookmarks + Add button in the sidebar");
+      const add = details.querySelector("button.nav-add");
+      if (!add) throw new Error("no My Bookmarks + button in the sidebar header");
       add.click();
     });
     await page.waitForFunction(() => {
@@ -122,6 +139,12 @@ try {
       return dlg?.open && !!document.querySelector('#modal-body input[name="title"]');
     });
     await page.type('#modal-body input[name="title"]', title);
+    // v0.0.50 (item 2): a top-level add defaults Type=Folder and
+    // the URL field is hidden+disabled for folders — adding a
+    // URL bookmark means choosing Type=URL first, exactly like
+    // a user (typing into the hidden field would land in the
+    // title).
+    await page.select('#modal-body select[name="kind"]', "link");
     await page.type('#modal-body input[name="url"]', url);
     await page.click('#modal-body button[type="submit"]');
     await page.waitForFunction(() => !document.querySelector("#modal")?.open);
@@ -219,7 +242,9 @@ try {
       return {
         rows,
         head: fly?.querySelector(".my-bookmarks-head")?.textContent.trim() ?? null,
-        hasAdd: !!fly?.querySelector('.my-bookmarks-head button[hx-get="/bookmarks/new"]'),
+        // v0.0.39: the + is the shared header button (button.nav-add,
+        // hx-get /bookmarks/new?list=…) — the standalone add row is gone.
+        hasAdd: !!fly?.querySelector('.my-bookmarks-head button.nav-add'),
       };
     }, label);
   }
@@ -258,3 +283,7 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\nmybookmarks-topnav: all passed");
+
+
+
+

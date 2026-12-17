@@ -1,3 +1,5 @@
+
+
 //! DNS/DHCP Cleaner — PURE comparison logic (v0.0.28).
 //!
 //! Everything in this file is deterministic and WinRM-free, so it
@@ -638,19 +640,19 @@ pub struct SuggestionRow {
 /// know the scope — see `leases_without_reservation`), so the
 /// Scope column is empty there and the row is found by IP/MAC
 /// instead; that is honest, not a guess.
-pub fn suggestion_record_type(step: u8) -> &'static str {
+pub fn suggestion_record_type(step: u8) -> String {
     match step {
-        1 => "DNS A record",
-        2 => "Live device (no DNS record)",
-        3 => "DHCP reservation (to create)",
-        4 => "DHCP reservation",
-        5 => "DHCP lease",
-        6 => "DHCP reservation",
-        7 => "DNS A record",
-        8 => "DNS PTR record",
-        9 => "DNS A + PTR records",
-        10 => "DNS PTR record",
-        _ => "Record",
+        1 => crate::i18n::t("dnsdhcp.rect_1"),
+        2 => crate::i18n::t("dnsdhcp.rect_2"),
+        3 => crate::i18n::t("dnsdhcp.rect_3"),
+        4 => crate::i18n::t("dnsdhcp.rect_4"),
+        5 => crate::i18n::t("dnsdhcp.rect_5"),
+        6 => crate::i18n::t("dnsdhcp.rect_4"),
+        7 => crate::i18n::t("dnsdhcp.rect_1"),
+        8 => crate::i18n::t("dnsdhcp.rect_8"),
+        9 => crate::i18n::t("dnsdhcp.rect_9"),
+        10 => crate::i18n::t("dnsdhcp.rect_8"),
+        _ => crate::i18n::t("dnsdhcp.rect_default"),
     }
 }
 
@@ -675,7 +677,7 @@ pub fn suggestion_action_kind(step: u8, detail: &str) -> &'static str {
 
 fn display_name(hostname: &str) -> String {
     if hostname.trim().is_empty() {
-        "(no hostname)".to_string()
+        crate::i18n::t("dnsdhcp.no_hostname")
     } else {
         hostname.to_string()
     }
@@ -689,30 +691,34 @@ fn display_name(hostname: &str) -> String {
 /// records for X: a, b — mismatched: c"); anything unparseable
 /// falls back to the A record itself rather than guessing.
 pub fn suggestion_current_value(step: u8, hostname: &str, ip: &str, mac: &str, zone: &str, scope: &str, detail: &str) -> String {
+    let hn = display_name(hostname);
+    let zone_d = if zone.is_empty() { crate::i18n::t("dnsdhcp.unknown_zone") } else { zone.to_string() };
+    let scope_d = if scope.is_empty() { crate::i18n::t("dnsdhcp.unknown_scope") } else { scope.to_string() };
+    let mac_d = if mac.is_empty() { crate::i18n::t("dnsdhcp.no_mac") } else { mac.to_string() };
     match step {
-        1 => format!("A record {} → {} (zone {})", display_name(hostname), ip, if zone.is_empty() { "(unknown zone)" } else { zone }),
-        2 => format!("Live device at {} — no DNS record exists", ip),
-        3 => format!("No DHCP reservation exists for {}", ip),
-        4 => format!("Reservation {} → {}, MAC {}, scope {}", display_name(hostname), ip, mac, if scope.is_empty() { "(unknown scope)" } else { scope }),
-        5 => format!("Lease {} → {}, MAC {}", display_name(hostname), ip, if mac.is_empty() { "(no MAC)" } else { mac }),
-        6 => format!("Reservation {} → {}, MAC {}", display_name(hostname), ip, if mac.is_empty() { "(no MAC)" } else { mac }),
-        7 => format!("A records for {}: {}", ip, hostname),
-        8 => format!("PTR records for {}: {}", ip, hostname),
+        1 => crate::i18n::tf("dnsdhcp.sugg_cur_1", &[("hostname", &hn), ("ip", ip), ("zone", &zone_d)]),
+        2 => crate::i18n::tf("dnsdhcp.sugg_cur_2", &[("ip", ip)]),
+        3 => crate::i18n::tf("dnsdhcp.sugg_cur_3", &[("ip", ip)]),
+        4 => crate::i18n::tf("dnsdhcp.sugg_cur_4", &[("hostname", &hn), ("ip", ip), ("mac", mac), ("scope", &scope_d)]),
+        5 => crate::i18n::tf("dnsdhcp.sugg_cur_5", &[("hostname", &hn), ("ip", ip), ("mac", &mac_d)]),
+        6 => crate::i18n::tf("dnsdhcp.sugg_cur_6", &[("hostname", &hn), ("ip", ip), ("mac", &mac_d)]),
+        7 => crate::i18n::tf("dnsdhcp.sugg_cur_7", &[("ip", ip), ("hostname", hostname)]),
+        8 => crate::i18n::tf("dnsdhcp.sugg_cur_8", &[("ip", ip), ("hostname", hostname)]),
         9 => {
             if detail.contains("no PTR") {
-                format!("A record {} → {} — no PTR record exists", display_name(hostname), ip)
+                crate::i18n::tf("dnsdhcp.sugg_cur_9_none", &[("hostname", &hn), ("ip", ip)])
             } else if let Some(rest) = detail.split("pointing at ").nth(1) {
                 let target = rest.split(" —").next().unwrap_or(rest).trim();
-                format!("PTR for {} points at {} (wrong — should be {})", ip, target, display_name(hostname))
+                crate::i18n::tf("dnsdhcp.sugg_cur_9_wrong", &[("ip", ip), ("target", target), ("hostname", &hn)])
             } else if let Some(rest) = detail.split(": ").nth(1) {
                 let targets = rest.split(" — mismatched").next().unwrap_or(rest).trim();
-                format!("PTR records for {}: {}", ip, targets)
+                crate::i18n::tf("dnsdhcp.sugg_cur_9_multi", &[("ip", ip), ("targets", targets)])
             } else {
-                format!("A record {} → {}", display_name(hostname), ip)
+                crate::i18n::tf("dnsdhcp.sugg_cur_9_fallback", &[("hostname", &hn), ("ip", ip)])
             }
         }
-        10 => format!("PTR {} ({})", display_name(hostname), ip),
-        _ => format!("{} ({})", display_name(hostname), ip),
+        10 => crate::i18n::tf("dnsdhcp.sugg_cur_10", &[("hostname", &hn), ("ip", ip)]),
+        _ => crate::i18n::tf("dnsdhcp.sugg_cur_default", &[("hostname", &hn), ("ip", ip)]),
     }
 }
 
@@ -723,26 +729,31 @@ pub fn suggestion_current_value(step: u8, hostname: &str, ip: &str, mac: &str, z
 /// PTR target); review rows say what to decide, with the record
 /// identity attached so the row is still findable.
 pub fn suggestion_fix_value(step: u8, hostname: &str, ip: &str, mac: &str, zone: &str, scope: &str, detail: &str) -> String {
+    let hn = display_name(hostname);
+    let zone_d = if zone.is_empty() { crate::i18n::t("dnsdhcp.unknown_zone") } else { zone.to_string() };
+    let scope3_d = if scope.is_empty() { crate::i18n::t("dnsdhcp.no_scope_configured") } else { scope.to_string() };
+    let mac5_d = if mac.is_empty() { crate::i18n::t("dnsdhcp.no_mac_name_first") } else { mac.to_string() };
+    let scope5_d = if scope.is_empty() { crate::i18n::t("dnsdhcp.scope_from_lease") } else { scope.to_string() };
     match step {
-        1 => format!("Delete the A record {} → {} (zone {})", display_name(hostname), ip, if zone.is_empty() { "(unknown zone)" } else { zone }),
-        2 => format!("Create a DNS A record for {} — use the hostname from the device (no DNS name is known yet)", ip),
-        3 => format!("Create DHCP reservation: {} → {}, MAC {}, scope {}", display_name(hostname), ip, mac, if scope.is_empty() { "(no scope configured — set the scope first)" } else { scope }),
-        4 => format!("Delete the DHCP reservation for {} ({} → {}, MAC {})", ip, display_name(hostname), ip, mac),
-        5 => format!("Create DHCP reservation: {} → {}, MAC {}, scope {}", display_name(hostname), ip, if mac.is_empty() { "(no MAC — name it first)" } else { mac }, if scope.is_empty() { "(scope from the lease — check the DHCP GUI)" } else { scope }),
-        6 => format!("Delete the reservation {} → {} if the machine is gone; leave it if the machine has a static IP", display_name(hostname), ip),
-        7 => format!("Delete the extra A record(s) for {} — keep one hostname, delete the rest: {}", ip, hostname),
-        8 => format!("Delete the extra PTR record(s) for {} — keep one target, delete the rest: {}", ip, hostname),
+        1 => crate::i18n::tf("dnsdhcp.sugg_fix_1", &[("hostname", &hn), ("ip", ip), ("zone", &zone_d)]),
+        2 => crate::i18n::tf("dnsdhcp.sugg_fix_2", &[("ip", ip)]),
+        3 => crate::i18n::tf("dnsdhcp.sugg_fix_3", &[("hostname", &hn), ("ip", ip), ("mac", mac), ("scope", &scope3_d)]),
+        4 => crate::i18n::tf("dnsdhcp.sugg_fix_4", &[("ip", ip), ("hostname", &hn), ("mac", mac)]),
+        5 => crate::i18n::tf("dnsdhcp.sugg_fix_5", &[("hostname", &hn), ("ip", ip), ("mac", &mac5_d), ("scope", &scope5_d)]),
+        6 => crate::i18n::tf("dnsdhcp.sugg_fix_6", &[("hostname", &hn), ("ip", ip)]),
+        7 => crate::i18n::tf("dnsdhcp.sugg_fix_7", &[("ip", ip), ("hostname", hostname)]),
+        8 => crate::i18n::tf("dnsdhcp.sugg_fix_8", &[("ip", ip), ("hostname", hostname)]),
         9 => {
             if detail.contains("no PTR") {
-                format!("Create PTR record: {} → {}", ip, display_name(hostname))
+                crate::i18n::tf("dnsdhcp.sugg_fix_9_create", &[("ip", ip), ("hostname", &hn)])
             } else if detail.contains("single PTR") {
-                format!("Fix the PTR record for {} so it points at {}", ip, display_name(hostname))
+                crate::i18n::tf("dnsdhcp.sugg_fix_9_fix", &[("ip", ip), ("hostname", &hn)])
             } else {
-                format!("Keep the PTR record for {} that points at {}; delete the rest", ip, display_name(hostname))
+                crate::i18n::tf("dnsdhcp.sugg_fix_9_keep", &[("ip", ip), ("hostname", &hn)])
             }
         }
-        10 => format!("Delete the PTR record {} ({})", display_name(hostname), ip),
-        _ => format!("Review manually: {} ({})", display_name(hostname), ip),
+        10 => crate::i18n::tf("dnsdhcp.sugg_fix_10", &[("hostname", &hn), ("ip", ip)]),
+        _ => crate::i18n::tf("dnsdhcp.sugg_fix_default", &[("hostname", &hn), ("ip", ip)]),
     }
 }
 
@@ -752,45 +763,45 @@ pub fn suggestion_fix_value(step: u8, hostname: &str, ip: &str, mac: &str, zone:
 /// host may be a switched-off machine (not a stale record) and an
 /// inactive reservation may be a static-IP machine, so neither is
 /// ever a blind "delete".
-pub fn suggested_action(step: u8, detail: &str) -> &'static str {
+pub fn suggested_action(step: u8, detail: &str) -> String {
     match step {
-        1 => "Review manually — delete the DNS A record if the host is really gone",
-        2 => "Create a DNS A record for this live device (or review manually)",
-        3 => "Create the stub DHCP reservation",
-        4 => "Delete the DHCP reservation",
-        5 => "Create a DHCP reservation (or review manually)",
-        6 => "Review manually — delete the reservation if the machine is gone (ignore it if the machine has a static IP)",
-        7 => "Delete the duplicate A record",
-        8 => "Delete the duplicate PTR record",
+        1 => crate::i18n::t("dnsdhcp.action_1"),
+        2 => crate::i18n::t("dnsdhcp.action_2"),
+        3 => crate::i18n::t("dnsdhcp.action_3"),
+        4 => crate::i18n::t("dnsdhcp.action_4"),
+        5 => crate::i18n::t("dnsdhcp.action_5"),
+        6 => crate::i18n::t("dnsdhcp.action_6"),
+        7 => crate::i18n::t("dnsdhcp.action_7"),
+        8 => crate::i18n::t("dnsdhcp.action_8"),
         9 => {
             if detail.contains("no PTR") {
-                "Create the missing PTR record"
+                crate::i18n::t("dnsdhcp.action_9_create")
             } else if detail.contains("single PTR") {
-                "Fix the PTR record so it points at this host"
+                crate::i18n::t("dnsdhcp.action_9_fix")
             } else {
-                "Fix the PTR records — keep the one that matches the A record, delete the rest"
+                crate::i18n::t("dnsdhcp.action_9_multi")
             }
         }
-        10 => "Delete the orphan PTR record",
-        _ => "Review manually",
+        10 => crate::i18n::t("dnsdhcp.action_10"),
+        _ => crate::i18n::t("dnsdhcp.action_default"),
     }
 }
 
 /// The step names the suggestions sheets use (short forms — the
 /// sheet names must stay under Excel's 31-character limit).
-pub fn suggestion_sheet_name(step: u8) -> &'static str {
+pub fn suggestion_sheet_name(step: u8) -> String {
     match step {
-        1 => "Step 1 dead hosts",
-        2 => "Step 2 live no DNS",
-        3 => "Step 3 stub reservations",
-        4 => "Step 4 stale reservations",
-        5 => "Step 5 leases no reservation",
-        6 => "Step 6 inactive reservations",
-        7 => "Step 7 duplicate A records",
-        8 => "Step 8 duplicate PTR records",
-        9 => "Step 9 A-PTR mismatches",
-        10 => "Step 10 orphan PTR records",
-        _ => "Step ?",
+        1 => crate::i18n::t("dnsdhcp.sheet_step_1"),
+        2 => crate::i18n::t("dnsdhcp.sheet_step_2"),
+        3 => crate::i18n::t("dnsdhcp.sheet_step_3"),
+        4 => crate::i18n::t("dnsdhcp.sheet_step_4"),
+        5 => crate::i18n::t("dnsdhcp.sheet_step_5"),
+        6 => crate::i18n::t("dnsdhcp.sheet_step_6"),
+        7 => crate::i18n::t("dnsdhcp.sheet_step_7"),
+        8 => crate::i18n::t("dnsdhcp.sheet_step_8"),
+        9 => crate::i18n::t("dnsdhcp.sheet_step_9"),
+        10 => crate::i18n::t("dnsdhcp.sheet_step_10"),
+        _ => crate::i18n::t("dnsdhcp.sheet_step_default"),
     }
 }
 
@@ -825,7 +836,7 @@ pub fn collect_suggestions(runs: &[crate::model::DnsDhcpRun]) -> Vec<SuggestionR
                         mac: p.mac.clone(),
                         zone: String::new(),
                         scope: p.scope.clone(),
-                        reason: format!("{} — {}", p.description, if p.scope.is_empty() { "no scope configured".to_string() } else { format!("scope {}", p.scope) }),
+                        reason: format!("{} — {}", p.description, if p.scope.is_empty() { crate::i18n::t("dnsdhcp.sugg_no_scope") } else { crate::i18n::tf("dnsdhcp.sugg_scope", &[("scope", &p.scope)]) }),
                         action: suggested_action(3, "").to_string(),
                         record_type: suggestion_record_type(3).to_string(),
                         current_value: suggestion_current_value(3, &p.hostname, &p.ip, &p.mac, "", &p.scope, ""),
@@ -1378,3 +1389,7 @@ mod tests {
         assert!(inactive_reservations(&[weird]).is_empty());
     }
 }
+
+
+
+

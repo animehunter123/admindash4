@@ -1,8 +1,43 @@
+
+
 /* Loaded after first paint (non-blocking on the home page). Panels, forms, admin editor. */
 h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
 h2 { font-size: 1.15rem; margin: 0; }
 h3 { font-size: 1rem; margin: 0; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; flex-wrap: wrap; }
+/* v0.0.54 (item 1) — the Widgets template picker must not force
+ * its own line: a <details> is display:block by default, so the
+ * picker wrapped the header onto two rows at Lock's width. It is
+ * inline-flex now (it rides in the head's .actions span next to
+ * "+ New"), and its template list drops as an absolute popover
+ * under the button instead of an in-flow block — with inline-flex
+ * an in-flow list would sit BESIDE the summary, and an in-flow
+ * column would shove the widget list down while open. The popover
+ * matches the CopyPasta search popover's shape (app.css). */
+.widget-template-picker { display: inline-flex; position: relative; }
+/* v0.0.55 (item 1): "+ New" and the template picker ride in
+ * ONE nowrap group — the v0.0.54 inline-flex picker still
+ * wrapped on its own because the two buttons were separate
+ * flex children of the wrapping .actions span. The group is
+ * flex:none, so the two buttons never split; if the whole
+ * header cannot fit (narrow widths) the group wraps as ONE
+ * unit under the filter instead of splitting in two. The
+ * filter is the part that shrinks: its basis drops to 160px
+ * and its input has min-width: 0, so at 1440px the header
+ * stays one row. */
+.widget-new-group { display: inline-flex; gap: .5rem; flex: none; }
+#panel-widgets label.board-search { flex: 1 1 160px; max-width: 360px; }
+#panel-widgets label.board-search input { min-width: 0; }
+.widget-template-picker > summary { list-style: none; }
+.widget-template-picker > summary::-webkit-details-marker { display: none; }
+.widget-template-picker > .widget-template-list {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 40;
+  min-width: 220px; max-width: min(320px, calc(100vw - 16px));
+  max-height: 320px; overflow-y: auto;
+  padding: .35rem; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: var(--shadow); gap: .25rem;
+}
+.widget-template-picker > .widget-template-list > button { width: 100%; justify-content: flex-start; text-align: left; }
 /* NOTE (v3.8 §3): this file used to define `.actions { display:
  * inline-flex; ... }` — a leftover from before the v3.7 footer
  * audit. It loaded AFTER app.css with equal specificity, so it
@@ -25,9 +60,10 @@ h3 { font-size: 1rem; margin: 0; }
 .links .lnk { color: var(--accent); }
 .links .lnk:hover { text-decoration: underline; }
 .links ul.links { margin-left: .9rem; border-left: 1px solid var(--border); padding-left: .6rem; }
-.links li.sep { margin: .35rem 0; display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .8em; text-transform: uppercase; }
-.links li.sep::before, .links li.sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.links li.sep:not(:has(span))::after { display: none; }
+/* v0.0.71 (item 4): line + optional label + hover pencil
+ * (the shared .sep-line/.sep-label in app.css; the pencil
+ * reveals via .links li:hover > .nav-edit below). */
+.links li.sep { height: auto; background: none; margin: .35rem .4rem; display: flex; align-items: center; gap: .5rem; }
 details > summary { cursor: pointer; }
 .chip.off { background: transparent; border: 1px solid var(--border); color: var(--muted); }
 
@@ -113,6 +149,37 @@ details > summary { cursor: pointer; }
 .stack label { display: flex; flex-direction: column; gap: .2rem; font-size: .9em; color: var(--muted); }
 .stack label.inline { flex-direction: row; align-items: center; gap: .4rem; }
 .checks { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+/* v0.0.76 (item 1): the board composer's "Show fully
+ * expanded" row (.expanded-flag, directly above Mark-as-new)
+ * shares the label rules below — same checkbox-row look, its
+ * own row so the Mark-as-new one-line rule still holds. */
+/* v0.0.56 (item 8): the "Mark as new!" row (board composer,
+ * widget form, node modal — all three share div.checks.new-flag
+ * with a checkbox label + a "for" label holding the duration
+ * select). The row wrapped to two lines because the global form
+ * rule below sets every select to width: 100% — inside the
+ * "for" label the select took the whole line for itself and the
+ * word "for" sat alone on line one (Lock's photo: checkbox +
+ * "Mark as new!" + "for", dropdown underneath). The select is
+ * auto-width here, the two labels are nowrap flex rows that can
+ * never split internally, and the "New until …" span (edit
+ * forms only) is the one child allowed to wrap onto its own
+ * line when the viewport is too narrow for all three. */
+.new-flag label.inline, .expanded-flag label.inline { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; flex: none; white-space: nowrap; }
+.new-flag select { width: auto; flex: none; }
+/* v0.0.56 (item 8): at phone widths the board panel is only
+ * ~200px wide (58px icon rail + shell/main padding + the
+ * composer's own padding), while the row needs ~230px at full
+ * size — the labels are nowrap by design, so without this the
+ * "for" label wraps under the checkbox label. Tighten the gaps,
+ * the select padding and the font just enough to fit on one
+ * line; the modal forms (node / widget) are wider and never
+ * reach this branch. */
+@media (max-width: 480px) {
+  .new-flag, .expanded-flag { gap: .2rem; font-size: .85em; }
+  .new-flag label.inline, .expanded-flag label.inline { gap: .2rem; }
+  .new-flag select { padding: .3rem .4rem; }
+}
 input:not([type=checkbox]), select, textarea { padding: .45rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; }
@@ -153,11 +220,21 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88
    per command (or a single Launch). No iframes on the page, so the
    home page stays light; the widget only runs when launched. */
 .widget-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
-.widget-row { display: flex; align-items: center; gap: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem 1rem; box-shadow: var(--shadow); }
-.widget-main { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
-.widget-name { font-size: 1rem; }
+/* v0.0.55 (item 4): the widget row WRAPS now. It used to be a
+ * no-wrap flex row: the actions span (~459px of buttons) claimed
+ * its width first and the name column was squeezed to ~92px, so
+ * the title wrapped one word per line (photo 2: sidebar dragged
+ * to 373px, shell ~998px). The row wraps below the main column
+ * when it cannot fit, the main column keeps a 16rem basis so it
+ * never shrinks to a sliver, and the actions keep min-width: 0
+ * so they wrap among themselves instead of pushing the row
+ * wider than the panel. The name itself may wrap (it is a
+ * title, not a code snippet) — but never one word per line. */
+.widget-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem 1rem; box-shadow: var(--shadow); }
+.widget-main { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1 1 16rem; }
+.widget-name { font-size: 1rem; overflow-wrap: break-word; }
 .widget-preview { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.widget-row .actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+.widget-row .actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 
 /* widget form: the command rows (v3.11 §2). One row = a button
    label + a JavaScript textarea + a remove button. */
@@ -211,6 +288,9 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88
 .tok-prop { color: #0184bc; }
 .tok-val { color: #50a14f; }
 .tok-fn { color: #4078f2; }
+/* v0.0.48: shell / PowerShell variables in the RemoteShell script
+   editor ($NAME, ${NAME}, $env:PATH). */
+.tok-var { color: #e07b39; }
 
 .widget-preview-head { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
 .widget-frame { width: 100%; border: 1px dashed var(--border); border-radius: 8px; background: #fff; color-scheme: light dark; }
@@ -258,8 +338,19 @@ table.history tr.row-changed > td { animation: row-changed-flash 5s ease-out for
   0% { background: color-mix(in srgb, var(--accent) 30%, var(--hover)); }
   100% { background: transparent; }
 }
-.tree .title { font-weight: 600; }
-.tree .meta { color: var(--muted); font-size: .85em; flex: 1; display: inline-flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+/* v0.0.55 (item 9): a long title truncates with an ellipsis
+ * instead of claiming the whole row — it is a flex child with
+ * a 10rem basis and min-width: 0, so it shares the row with
+ * the URL meta and shrinks; the full title is on the title
+ * attribute (admin.rs tree_item). */
+.tree .title { font-weight: 600; flex: 1 1 10rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v0.0.55 (item 9): the meta used to be `flex: 1` (basis 0%),
+ * so it only got whatever was left after the title took its
+ * full content width — at Lock's width that was ~56px, and
+ * the URL then broke anywhere (overflow-wrap: anywhere)
+ * down to one character per line (photo 4). The meta now
+ * has a 16rem basis, so it claims a fair share up front. */
+.tree .meta { color: var(--muted); font-size: .85em; flex: 1 1 16rem; display: inline-flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .mini { border: 1px solid var(--border); background: var(--panel); border-radius: 5px; padding: .1rem .45rem; cursor: pointer; }
 .mini:hover { background: var(--accent); color: var(--accent-text); }
 .subtree > summary { color: var(--muted); font-size: .8em; margin-left: .5rem; }
@@ -267,6 +358,17 @@ dialog { --dialog-pad: 1.2rem; border: 1px solid var(--border); border-radius: 1
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
 table.history { width: 100%; border-collapse: collapse; }
 table.history td { padding: .35rem .5rem; border-bottom: 1px solid var(--border); }
+/* v0.0.39: the plain-language change description on History rows
+   sits above the minidiff lines. */
+.history-desc { margin: 0 0 .3rem; }
+/* v0.0.41: the changed part of each minidiff line on History is
+   wrapped in .diff-hl so the eye lands on it while scrolling.
+   A translucent amber (not a solid #fff3a0) is used on purpose:
+   the themes drive every other colour through CSS variables and
+   there is no per-theme diff token, and rgba(255, 213, 79, .45)
+   reads as a light-yellow highlight on the light themes while
+   staying visible — without glaring — on the dark ones. */
+.diff-hl { background: rgba(255, 213, 79, .45); color: inherit; padding: 0 .15em; border-radius: 3px; }
 /* v0.0.7 §6a — MANAGE TABLES HOVER, EVERYWHERE: every table on the
  * Manage page (Pages & sections, Users, Shortcuts, the Backup /
  * History tables — they are all `table.history` in admin.rs) is
@@ -402,6 +504,23 @@ details > summary:hover .nav-edit { display: inline-block; }
 /* ---- toasts: the "ok" kind app.ts already sends ---- */
 .toast.ok { border-color: var(--accent); }
 
+/* v0.0.78 (item 6): the non-standard-URL toast (app.ts
+   showNonStandardUrlToast). Unlike the plain toast it is
+   interactive — pointer-events back on so the URL text can
+   be selected and the Copy / × buttons clicked — and it
+   does not auto-expire: it stays until dismissed, because
+   its whole job is giving the user time to copy the text.
+   The URL and comments wrap anywhere (a malformed URL may
+   have no spaces to break at) and are selectable. */
+.toast.nonstandard { pointer-events: auto; user-select: text; border-color: var(--danger); }
+.toast.nonstandard .nonstandard-head { display: flex; align-items: center; gap: .6rem; }
+.toast.nonstandard .nonstandard-head strong { flex: 1; min-width: 0; }
+.toast.nonstandard .nonstandard-dismiss { flex: none; padding: .1rem .45rem; border: none; background: transparent; color: var(--muted); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.toast.nonstandard .nonstandard-hint { color: var(--muted); font-size: .9em; margin-top: .3rem; }
+.toast.nonstandard .nonstandard-url { display: block; margin-top: .4rem; padding: .4rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--hover); overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
+.toast.nonstandard .nonstandard-comments { margin-top: .4rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.toast.nonstandard .nonstandard-copy { margin-top: .5rem; padding: .3rem .8rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+
 /* v0.0.30 §undo-delete — the Undo toast (see app.ts Ad4Undo):
  *  the message, an Undo button, a dismiss ×, and a countdown bar
  *  that drains over the 20 s window (the bar's width transition is
@@ -416,6 +535,96 @@ details > summary:hover .nav-edit { display: inline-block; }
 .toast.undo .undo-btn:disabled { opacity: .6; cursor: default; }
 .toast.undo .undo-dismiss { flex: none; padding: .1rem .45rem; border: none; background: transparent; color: var(--muted); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
 .toast.undo .undo-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); }
+
+/* v0.0.65 — the sync toast (app.ts): persistent until the user
+ * reloads, stays, or the countdown reloads for them. Same
+ * shape as the Undo toast; accent border so it reads as
+ * information, not an error. */
+.toast.sync { display: flex; align-items: center; gap: .6rem; border-color: var(--accent); pointer-events: none; }
+.toast.sync .sync-msg { flex: 1; min-width: 0; }
+.toast.sync .sync-reload, .toast.sync .sync-stay { pointer-events: auto; flex: none; padding: .3rem .8rem; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
+.toast.sync .sync-reload { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+.toast.sync .sync-stay { border: 1px solid var(--border); background: transparent; color: var(--muted); }
+
+/* v0.0.66 — the Sync page (/sync, sync.rs sync_page): status
+   badge in the cp-subnav, guided steps, and the disabled
+   settings fieldset (grey + unclickable while Enable Sync is
+   off — the fieldset's own disabled attribute does the
+   unclickable half, this does the grey half). Badge colours:
+   off = muted grey, setup = amber, syncing = accent (pulsing),
+   ok = good green, error/conflict = danger red. */
+.sync-subnav { align-items: center; }
+/* v0.0.69 (item 1): the floating subnav's inside layout. The
+   bar itself (sticky, surface, shadow) is .cp-subnav from
+   pages.css, which /sync now loads like CopyPasta does.
+   Title+badge left, controls right as one group with real
+   gaps between them (they used to sit tight against the
+   badge on the same wrapped line), and the badge message
+   on its own full-width row under both. */
+.sync-subnav .sync-subnav-status { gap: .3rem .8rem; }
+.sync-subnav .sync-subnav-controls { gap: .3rem .8rem; margin-left: auto; }
+.sync-subnav .sync-badge-msg { flex: 1 1 100%; }
+.sync-badge { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .7rem; border-radius: 999px; border: 1px solid var(--border); font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.sync-badge::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); flex: none; }
+.sync-badge-off { color: var(--muted); }
+.sync-badge-setup { color: #b45309; border-color: #b45309; }
+.sync-badge-setup::before { background: #f59e0b; }
+.sync-badge-syncing { color: var(--accent); border-color: var(--accent); }
+.sync-badge-syncing::before { background: var(--accent); animation: sync-badge-pulse 1s ease-in-out infinite alternate; }
+.sync-badge-ok { color: var(--good); border-color: var(--good); }
+.sync-badge-ok::before { background: var(--good); }
+.sync-badge-error, .sync-badge-conflict { color: var(--danger); border-color: var(--danger); }
+.sync-badge-error::before, .sync-badge-conflict::before { background: var(--danger); }
+@keyframes sync-badge-pulse { from { opacity: .35; } to { opacity: 1; } }
+.sync-badge-msg { font-size: .9rem; }
+/* v0.0.68 (item 1): the badge row's on/off checkbox + force-sync
+   icon. The checkbox is the same switch as Manage's Enable Sync;
+   the icon button is a square .btn holding only the refresh-cw
+   glyph. Disabled = greyed (off / not set up yet); while a check
+   runs sync.ts adds .spinning and disables it, so a double click
+   cannot start a second cycle. */
+.sync-toggle-form, .sync-force-form { display: inline-flex; align-items: center; }
+.sync-toggle { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; white-space: nowrap; }
+button.sync-force { display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; padding: 0; }
+button.sync-force svg { width: 18px; height: 18px; }
+button.sync-force:disabled { opacity: .45; cursor: not-allowed; }
+button.sync-force.spinning svg { animation: sync-force-spin .8s linear infinite; }
+@keyframes sync-force-spin { to { transform: rotate(360deg); } }
+.sync-step { border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem 1rem; margin: .8rem 0; background: var(--surface); }
+.sync-step h2 { margin-top: 0; }
+fieldset.sync-settings { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.sync-settings:disabled { opacity: .45; filter: grayscale(.6); }
+pre.sync-cli { overflow-x: auto; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: .88rem; line-height: 1.5; }
+
+/* v0.0.65 — Sync settings form (now on the Sync page). */
+.sync-token-row { display: flex; gap: .5rem; align-items: center; }
+.sync-token-row input { flex: 1; min-width: 0; font-family: monospace; }
+.sync-numbers { display: flex; gap: 1rem; flex-wrap: wrap; }
+.sync-numbers input { width: 6rem; }
+table.sync-peers, table.sync-status { width: 100%; border-collapse: collapse; }
+/* v0.0.69 (item 1): at phone widths the peers table's inputs
+   + buttons are wider than the page (measured 412px in a
+   390px viewport, pushing the whole page sideways). Let the
+   table scroll inside its own box instead. */
+@media (max-width: 640px) {
+  table.sync-peers, table.sync-status { display: block; overflow-x: auto; max-width: 100%; }
+}
+table.sync-peers td, table.sync-peers th, table.sync-status td, table.sync-status th { padding: .3rem .4rem; text-align: left; vertical-align: top; }
+table.sync-peers input { width: 100%; box-sizing: border-box; }
+.sync-candidate { border: 1px solid var(--danger); border-radius: 8px; padding: .7rem .9rem; margin: .6rem 0; }
+/* v0.0.74: the conflict minidiff inside each candidate card —
+   a plain list like the History minidiff, first lines shown,
+   the rest in a <details>. Theme variables only, both themes. */
+.sync-conflict-basis { margin: .4rem 0; }
+.sync-diff-count { margin: .5rem 0 .25rem; }
+ul.sync-diff { margin: .25rem 0 .5rem; padding-left: 1.2rem; font-size: .92rem; }
+ul.sync-diff li { margin: .15rem 0; overflow-wrap: anywhere; }
+details.sync-diff-more summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+details.sync-diff-more summary:hover { color: var(--text); }
+.sync-conflict-export { margin: .8rem 0 .4rem; }
+.sync-error { color: var(--danger); }
+ul.sync-log { font-size: .85rem; padding-left: 1.2rem; }
+ul.sync-log li { margin: .15rem 0; overflow-wrap: anywhere; }
 
 
 
@@ -551,6 +760,11 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
  * differently for Lock because of that setting (after the copy
  * flash). */
 .ddc-spinner { display: inline-block; width: 1rem; height: 1rem; flex-shrink: 0; vertical-align: -0.15rem; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: ddc-spin 0.9s linear infinite; }
+/* v0.0.46 (item 2): the RemoteShell step-3 Run button carries the
+ * same ring while a run is in flight (remoteshell.ts setRunBusy
+ * prepends it and disables the button until the run settles). */
+.rs-run-big .ddc-spinner { margin-right: .5rem; }
+.rs-run-big.rs-running { cursor: progress; }
 .ddc-spinner[hidden] { display: none; }
 @keyframes ddc-spin { to { transform: rotate(360deg); } }
 @keyframes ddc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
@@ -614,11 +828,33 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
    editor (Bookmarks / Administrative). The active tab is filled;
    the Administrative tab is red-tinted like its navbar list. */
 .tree-switch { display: flex; gap: .5rem; margin: .5rem 0 .25rem; }
+/* v0.0.42 (responsive-viewports): the tabs wrap instead of
+   pushing the Manage page sideways at phone widths, and a tree
+   row's URL meta may shrink + break — a long unbroken URL in
+   .meta code otherwise overflows the row (and the document).
+   v0.0.55 (item 9): "may break" was the bug — overflow-wrap:
+   anywhere let a long URL wrap to one character per line in
+   a 56px column (photo 4). The URL now truncates with an
+   ellipsis (white-space: nowrap, flex: 1 1 auto so it shrinks
+   inside the meta) and the full URL is on the code's title
+   attribute (admin.rs tree_item). */
+.tree-switch { flex-wrap: wrap; }
+.tree .meta { min-width: 0; }
+.tree .meta code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
 .tree-switch-tab { padding: .35rem .9rem; border: 1px solid var(--border); border-radius: 999px; color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
 .tree-switch-tab:hover { background: var(--hover); }
 .tree-switch-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tree-switch-tab.admin { color: #d43a2f; }
 .tree-switch-tab.admin.active { background: #d43a2f; border-color: #d43a2f; color: #fff; }
+
+/* v0.0.57 (item 3): the Manage > Trees button group — + New Tree,
+   Rename tree, Clone tree and (clones only) Delete tree are four
+   `btn small` buttons in ONE wrapping row, the same location and
+   styling. The rename/clone inline forms and the Delete hover
+   flyout are gone (v0.0.56 items 5/10); the buttons open the same
+   modals the navbar headers use, and Delete asks the shared
+   confirm modal first. */
+.tree-admin { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
 
 
 /* Widget login-only checkbox: keep the control and its long explanatory
@@ -675,17 +911,106 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
  *    logged-out key is just the 🔑 glyph, dimmed, with its
  *    meaning in the title tooltip. */
 #bb-modal { max-width: min(56rem, 94vw); }
+/* v0.0.51 (item 4): maximised, the folder modal fills the
+   viewport (the shared .maximized geometry) and its body —
+   capped at 24rem tall in app.css for the normal size — grows
+   to fill the dialog instead of leaving empty space below the
+   list. Flex column: header fixed, body takes the rest and
+   scrolls internally. */
+/* v0.0.63 (item 3): a LONG folder list (>8 items; the
+ * renderLevel script adds .bb-modal-long) gets a wider,
+ * taller dialog — but it must not cover the top navbar,
+ * the left navbar, or the search box. So instead of the
+ * native centred position it is pinned into the free
+ * rectangle: below a 9rem top reserve (topbar + search
+ * hero), right of the sidebar in left mode, 1rem from
+ * the other edges, capped at 56rem wide. The body
+ * scrolls inside; short lists keep today's centred
+ * 28rem dialog untouched. Explicit maximise (double-
+ * click title) still fills the viewport, as before. */
+/* v0.0.64 (item 3): ONE scrollbar, and centred in the free
+ * rectangle. Two measured faults in the v0.0.63 geometry with a
+ * 35-URL folder: (a) the dialog itself scrolled as well as the
+ * body (scrollHeight = clientHeight + 10px at every width
+ * 360–2048) — the shared `dialog { overflow: auto }` plus the
+ * body's own max-height cap (100dvh - 13.5rem) plus the header
+ * added up to slightly more than the dialog's max-height
+ * (100dvh - 10rem), so BOTH scrollbars showed (Lock's photo);
+ * (b) margin-left pinned the modal to the left edge of the free
+ * rectangle instead of centring it there (at 2048px wide it sat
+ * at x=234 with ~1000px of empty space to its right).
+ * Fix: the open dialog is a flex column that never scrolls
+ * itself (overflow: hidden — CSS resize still works, it only
+ * needs overflow != visible); the header is fixed and the body
+ * is the single scroll container (flex: 1, min-height: 0, no
+ * separate max-height arithmetic to drift out of sync).
+ * Centring: a native <dialog> centres with left:0/right:0 +
+ * margin auto; moving `left` to the sidebar's right edge makes
+ * the auto margins split the FREE rectangle, so the modal
+ * centres between the navbar and the viewport edge. Short
+ * lists keep the centred 28rem dialog (now also one scrollbar:
+ * the body's existing 60vh/24rem cap is the only scroll). */
+#bb-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
+#bb-modal .bb-modal-head { flex: none; }
+#bb-modal .bb-modal-body { flex: 1; min-height: 0; }
+#bb-modal.bb-modal-long:not(.maximized) {
+  /* the shared dialog min-width:320px would push this
+     past a 360px viewport once the rail is cleared */
+  min-width: 0;
+  width: min(56rem, calc(100vw - 2rem));
+  max-width: min(56rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 10rem);
+  margin: 9rem auto 1rem;
+  left: 0;
+  right: 0;
+}
+#bb-modal.bb-modal-long:not(.maximized) .bb-modal-body {
+  max-height: none;
+}
+body.nav-left #bb-modal.bb-modal-long:not(.maximized) {
+  width: min(56rem, calc(100vw - var(--sidebar-width, 220px) - 4rem));
+  max-width: min(56rem, calc(100vw - var(--sidebar-width, 220px) - 4rem));
+  /* centre in the rectangle right of the sidebar (+ its 16px
+     inset and a 1rem breathing gap on each side) */
+  left: calc(var(--sidebar-width, 220px) + 2rem);
+}
+body.nav-left.sidebar-collapsed #bb-modal.bb-modal-long:not(.maximized) {
+  width: min(56rem, calc(100vw - 64px - 4rem));
+  max-width: min(56rem, calc(100vw - 64px - 4rem));
+  left: calc(64px + 2rem);
+}
+@media (max-width: 860px) {
+  body.nav-left #bb-modal.bb-modal-long:not(.maximized) {
+    width: min(56rem, calc(100vw - 64px - 3rem));
+    max-width: min(56rem, calc(100vw - 64px - 3rem));
+    left: calc(64px + 1.5rem);
+  }
+}
+#bb-modal.maximized { display: flex; flex-direction: column; }
+#bb-modal.maximized .bb-modal-body { max-height: none; flex: 1; min-height: 0; }
 .bb-modal-row a, .bb-modal-row .bb-row-btn {
   align-items: flex-start;
   white-space: normal;
 }
 .bb-modal-row .ic { flex: none; margin-top: .15rem; }
-.bb-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; }
-.bb-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v0.0.64 (item 3): the row text must be CONSTRAINED to the row.
+   Measured: with a long title the title box was 821px wide
+   inside a 778px row — as a column-flex item its automatic
+   minimum width is its max-content, so the box itself overflowed
+   and the ellipsis never engaged; the row link's overflow:hidden
+   just clipped the text mid-word (the truncated "LM / ht" rows
+   in Lock's photo). overflow:hidden on the text block plus
+   max-width:100% on the title make the title ellipsise inside
+   the row and the meta line wrap within it. */
+.bb-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; overflow: hidden; }
+.bb-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .bb-row-meta { display: flex; flex-wrap: wrap; gap: .1rem .6rem; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
 .bb-row-url { overflow-wrap: anywhere; }
 .bb-row-comments { overflow-wrap: anywhere; font-style: italic; }
-.bb-row-secret { color: var(--bad); overflow-wrap: anywhere; }
+/* v0.0.47 (item 4): inline-flex so the key icon and the secret
+   text stay one unit (gap 0, never split across lines) — the
+   same adjacency the search dropdown's .secret-pair enforces. */
+.bb-row-secret { display: inline-flex; align-items: center; gap: 0; color: var(--bad); overflow-wrap: anywhere; }
 .bb-row-key { opacity: .7; }
 
 /* The shared resize grip, sized for THIS dialog (v0.0.27 §8).
@@ -704,3 +1029,7 @@ mark.manage-search-mark { background: color-mix(in srgb, var(--accent) 35%, tran
  * pre-existing app.ts interaction, see the fragment for the patch);
  * the visible handle is the JS one. */
 #bb-modal .ad4-resize-handle { width: 28px; height: 28px; right: 0; bottom: 0; }
+
+
+
+

@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the protected-delete second confirm (v0.0.30).
 //
 // Puppeteer + headless Chromium against the real server on a temp data
@@ -351,6 +353,15 @@ try {
   check("widget protected: confirming both modals deletes the widget", !(await widgetPresent(protWidgetId)));
 
   // 3. Unprotected widget: one confirm only -> deleted.
+  // v0.0.53 (item 1): the widgets header slimmed down (filter
+  // in the head row), which shifted this swap's timing — the
+  // row-gone wait above resolves mid-swap, and clicking the
+  // just-swapped-in button before htmx finishes processing it
+  // is a no-op (probed: htmx:confirm never fires). Wait for
+  // the swap's own completion signal — the undo toast — then
+  // click. Same assertions; only the synchronization is real.
+  await page.waitForSelector(".toast.undo.show", { timeout: 5000 }).catch(() => {});
+  await sleep(200);
   await page.click(`[data-widget-row="${plainWidgetId}"] button[hx-delete="/panels/widgets/${plainWidgetId}"]`);
   await confirmTitleIs(page, "Delete widget?");
   await page.click("#confirm-ok");
@@ -367,3 +378,7 @@ try {
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

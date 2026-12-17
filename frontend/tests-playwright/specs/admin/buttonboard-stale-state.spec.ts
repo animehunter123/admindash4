@@ -1,3 +1,5 @@
+
+
 // ButtonBoard stale-state regression (v0.0.29 §8).
 //
 // Editing an item (e.g. Virtualization) saved a comment/secret
@@ -64,3 +66,7 @@ test("edited secret shows in the folder modal immediately, no F5", async ({
   await expect(page.locator("#modal")).toHaveJSProperty("open", false, { timeout: 10_000 });
   await expect(page.locator("#bb-modal-body")).toContainText("new-secret-value");
 });
+
+
+
+

@@ -1,32 +1,31 @@
-// Real-browser test for the home ButtonBoard fullscreen default
-// (v0.0.36 item 8).
+
+// Real-browser test for the home Button Board (v0.0.45 rewrite).
 //
-// CONTEXT (parent note): the `buttonboard_open_full_default`
-// setting already existed (v0.0.27 §7, model.rs `default_true` —
-// the seed ships without the field, so it already defaulted ON).
-// What was still wrong with ON:
-//   * the board was split into a 12/6 main grid plus an OPEN
-//     <details> holding the rest, so a 13th Bookmark rendered
-//     AFTER the Administrative tiles (and after the clones) — the
-//     board's order was not the navbar's order;
-//   * the whole Administrative tree was missing: every seed
-//     Administrative top-level node is a folder, and the home
-//     panel rendered no tile for an admin folder at all.
-// AFTER: with the setting ON (the default) the home board IS the
-// full board, in place — one grid, every tile, in exactly the
-// navbar's order (Bookmarks, then Administrative, then clones,
-// each in stored tree order) — no click, no <details>. The
-// "Open full board" link stays and navigates to /buttonboard
-// (folder drilling + Tag Editor live there), so it is not a dead
-// control. With the setting OFF the old collapsed subset view
-// (first 12 + 6, rest behind a closed "Show all (N more)")
-// still works — that is how the collapsed state stays reachable.
-//
-// The seed needs a board bigger than the 12/6 cut to tell the
-// orders apart (as in buttonboard-modal.test.mjs §7): eight
-// extra Bookmarks links, plus one Administrative LEAF inserted
-// early (index 1, so the old split put it before the 13th
-// Bookmark in the DOM while the navbar puts it after all 15).
+// HISTORY: this file tested the `buttonboard_open_full_default`
+// setting (v0.0.27 §7, v0.0.36 item 8): ON = one full grid in
+// navbar order; OFF = a collapsed 12/6 subset behind a "Show
+// all" <details>. v0.0.45 RETIRED the setting and the summary
+// view entirely (Figa's ask): the home section rendered the
+// FULL boards, GROUPED PER TREE with the tree name as the
+// heading, through the same renderer as the /buttonboard
+// page. v0.0.70 narrowed the HOME panel to ONE board (the
+// DEFAULT_SITE_BOARD tree, or only Bookmarks when unset —
+// this harness sets no variable); the /buttonboard page
+// still shows every board. What this suite pins now:
+//   * Boot A (the stored field absent): the home panel shows
+//     ONLY the Bookmarks group, its tiles the tree's full top
+//     level in the board's display order (stored order,
+//     autosorted when the site setting is on — the seed ships
+//     autosort on); the Administrative group, with the early
+//     admin leaf inside it, is on the /buttonboard page; there
+//     is no "Show all" details and no "Open full board" link.
+//   * Boot B (the stored field explicitly FALSE): the board is
+//     STILL full and grouped — the retired field is ignored —
+//     and Manage's Site settings form no longer offers the
+//     checkbox at all.
+// The seed edits mirror buttonboard-modal.test.mjs §7: eight
+// extra Bookmarks links (a board bigger than the old 12/6 cut)
+// plus one Administrative LEAF inserted early (index 1).
 //
 // Run: node frontend/tests/buttonboard-fullscreen-default.test.mjs
 import puppeteer from "puppeteer";
@@ -38,9 +37,6 @@ import { join } from "node:path";
 const ROOT = new URL("../..", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Seed edits shared by both boots: top nav (deterministic navbar
-// DOM), ButtonBoard on the home screen (seed ships homepage off),
-// a board bigger than the 12/6 cut, and an early admin leaf.
 function makeData(openFull) {
   const DATA = mkdtempSync(join(tmpdir(), "ad4-bb-fullscreen-"));
   const d = JSON.parse(readFileSync(join(ROOT, "backend/seed/admindash4.json"), "utf8"));
@@ -71,14 +67,19 @@ function makeData(openFull) {
   writeFileSync(join(DATA, "admindash4.json"), JSON.stringify(d));
   return { DATA, d };
 }
-// The navbar's top-level order, from the seed data itself: stored
-// tree order, non-dividers with in_navbar set — the same filter
-// layout.rs renders the nav dropdowns with.
-function expectedOrder(d) {
-  const top = (nodes) => (nodes || [])
-    .filter((n) => n.kind !== "divider" && n.in_navbar !== false)
-    .map((n) => n.title);
-  return [...top(d.tree.nodes), ...top(d.admin_tree.nodes)];
+// The board's display order for one tree: every non-divider
+// top-level node (the page renderer does not filter in_navbar),
+// autosorted by title when the site setting is on (the seed
+// ships it on) — the same rule prepare_bb applies.
+function expectedSection(d, nodes) {
+  const items = (nodes || []).filter((n) => n.kind !== "divider");
+  if (!d.site.autosort) return items.map((n) => n.title);
+  // v0.0.67 autosort: leaf URLs first sorted, then folders
+  // sorted (folder = children, or no URL and no widget).
+  const isFolder = (n) => (n.children || []).length > 0 || (!n.kind || n.kind === "link") && !n.url && !n.widget_id;
+  const byTitle = (a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase());
+  return [...items.filter((n) => !isFolder(n)).sort(byTitle),
+          ...items.filter(isFolder).sort(byTitle)].map((n) => n.title);
 }
 
 const BIN_DIR = mkdtempSync(join(homedir(), ".cache", "ad4-harness-"));
@@ -138,75 +139,85 @@ try {
       page.waitForNavigation({ waitUntil: "domcontentloaded" }),
       page.keyboard.press("Enter"),
     ]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
   }
-  // Top-level navbar order: the Bookmarks + Administrative
-  // dropdowns' direct rows, in DOM order (nested flyout rows are
-  // inside .tree-flyout[aria-label$=" submenu"], not these).
-  const navbarOrder = () => ev(() => Array.from(document.querySelectorAll(
-    'nav.topnav div.tree-flyout[aria-label="Bookmarks menu"] > ul.tree-flyout-list > li.tree-node > div.tree-row span.tree-label,'
-    + ' nav.topnav div.tree-flyout[aria-label="Administrative menu"] > ul.tree-flyout-list > li.tree-node > div.tree-row span.tree-label',
-  )).map((el) => el.textContent.trim()));
-  // Visible home-board tiles, in DOM order. The label's first
-  // text node is the title (a live "new" badge, if any, is a
-  // sibling span, not part of it).
-  const homeTiles = () => ev(() => Array.from(document.querySelectorAll("#panel-buttonboard .bb-btn"))
+  const sectionTiles = (key) => ev((k) => Array.from(document.querySelectorAll(`#panel-buttonboard [data-bb-section="${k}"] .bb-btn`))
     .filter((el) => el.checkVisibility())
-    .map((el) => el.querySelector(".bb-btn-label")?.childNodes[0]?.textContent?.trim() ?? ""));
-  // --- Server A: open-full ON (the shipped default) --------------
+    .map((el) => el.querySelector(".bb-btn-label")?.childNodes[0]?.textContent?.trim() ?? ""), key);
+
+  // --- Boot A: stored field absent (the shipped default) --------
   const A = makeData(true);
-  const expected = expectedOrder(A.d);
+  const expBm = expectedSection(A.d, A.d.tree.nodes);
+  const expAd = expectedSection(A.d, A.d.admin_tree.nodes);
   const BASE_A = await startServer(A.DATA);
   try {
     await login(BASE_A);
     await page.goto(`${BASE_A}/`, { waitUntil: "domcontentloaded" });
     await sleep(1000);
-    check("ON: ButtonBoard panel is on the home screen", await ev(() => !!document.getElementById("panel-buttonboard")));
-    const nav = await navbarOrder();
-    const home = await homeTiles();
-    check("ON: navbar order matches the stored tree order", JSON.stringify(nav) === JSON.stringify(expected), `nav=${JSON.stringify(nav)} expected=${JSON.stringify(expected)}`);
-    check("ON: home tiles match the navbar order exactly (no click)", JSON.stringify(home) === JSON.stringify(nav), `home=${JSON.stringify(home)} nav=${JSON.stringify(nav)}`);
-    check("ON: all expected tiles are visible by default", home.length === expected.length, `${home.length} vs ${expected.length}`);
-    check("ON: Extra H (15th Bookmark) is visible with no click", home.includes("Extra H"), JSON.stringify(home));
-    check("ON: the early admin leaf sits after all 15 Bookmarks", home.indexOf("ZZ Admin Leaf") === 16, `index=${home.indexOf("ZZ Admin Leaf")} home=${JSON.stringify(home)}`);
-    check("ON: no 'Show all' details in the full board", await ev(() => !document.querySelector("#panel-buttonboard details.bb-home-more")));
-    // The "Open full board" link is a live navigation, not a dead
-    // icon: clicking it lands on /buttonboard.
-    check("ON: 'Open full board' link points at /buttonboard", await ev(() => document.querySelector("#panel-buttonboard .panel-head a.btn")?.getAttribute("href") === "/buttonboard"));
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      page.click("#panel-buttonboard .panel-head a.btn"),
-    ]);
-    check("ON: clicking 'Open full board' lands on /buttonboard", page.url().endsWith("/buttonboard") && (await ev(() => document.querySelector("h1")?.textContent === "Button Board")), page.url());
+    check("A: ButtonBoard panel is on the home screen", await ev(() => !!document.getElementById("panel-buttonboard")));
+    const bm = await sectionTiles("bookmarks");
+    const adHome = await sectionTiles("admin");
+    check("A: Bookmarks group = the tree's full top level, in board order",
+      JSON.stringify(bm) === JSON.stringify(expBm), `got=${JSON.stringify(bm)} want=${JSON.stringify(expBm)}`);
+    check("A: home panel shows ONLY Bookmarks (v0.0.70, no env var)",
+      adHome.length === 0 && await ev(() =>
+        [...document.querySelectorAll("#panel-buttonboard .bb-section")].length === 1),
+      JSON.stringify(adHome));
+    check("A: Extra H (15th Bookmark) is visible with no click", bm.includes("Extra H"), JSON.stringify(bm));
+    check("A: home group heading names the Bookmarks tree", await ev(() =>
+      [...document.querySelectorAll("#panel-buttonboard .bb-section h2")].some((h) => h.textContent.includes("Bookmarks"))));
+    // The Administrative group lives on the /buttonboard page.
+    await page.goto(`${BASE_A}/buttonboard`, { waitUntil: "domcontentloaded" });
+    await sleep(800);
+    const ad = await ev(() => Array.from(document.querySelectorAll('.bb-page [data-bb-section="admin"] .bb-btn'))
+      .filter((el) => el.checkVisibility())
+      .map((el) => el.querySelector(".bb-btn-label")?.childNodes[0]?.textContent?.trim() ?? ""));
+    check("A: Administrative group = the tree's full top level, in board order (/buttonboard page)",
+      JSON.stringify(ad) === JSON.stringify(expAd), `got=${JSON.stringify(ad)} want=${JSON.stringify(expAd)}`);
+    check("A: the early admin leaf sits inside the ADMIN group", ad.includes("ZZ Admin Leaf") && !bm.includes("ZZ Admin Leaf"), `ad=${JSON.stringify(ad)}`);
+    check("A: /buttonboard group headings name the trees", await ev(() =>
+      [...document.querySelectorAll(".bb-page .bb-section h2")].some((h) => h.textContent.includes("Bookmarks"))
+      && [...document.querySelectorAll(".bb-page .bb-section h2")].some((h) => h.textContent.includes("Administrative"))));
+    await page.goto(`${BASE_A}/`, { waitUntil: "domcontentloaded" });
+    await sleep(800);
+    check("A: no 'Show all' details and no 'Open full board' link", await ev(() =>
+      !document.querySelector("#panel-buttonboard details.bb-home-more")
+      && !document.querySelector('#panel-buttonboard a[href="/buttonboard"]')));
   } finally {
     stopServer();
     rmSync(A.DATA, { recursive: true, force: true });
   }
 
-  // --- Server B: open-full OFF (collapsed state reachable) -------
+  // --- Boot B: stored field FALSE — retired, must be ignored ----
   const B = makeData(false);
   const BASE_B = await startServer(B.DATA);
   try {
     await login(BASE_B);
     await page.goto(`${BASE_B}/`, { waitUntil: "domcontentloaded" });
     await sleep(1000);
-    const homeOff = await homeTiles();
-    check("OFF: Extra H (15th Bookmark) is hidden", !homeOff.includes("Extra H"), JSON.stringify(homeOff));
-    check("OFF: Extra F and G are hidden too", !homeOff.includes("Extra F") && !homeOff.includes("Extra G"), JSON.stringify(homeOff));
-    check("OFF: the first 12 Bookmarks still show", ["Extra A", "Extra B", "Extra C", "Extra D", "Extra E"].every((t) => homeOff.includes(t)), JSON.stringify(homeOff));
-    check("OFF: the early admin leaf still shows (first 6 admin)", homeOff.includes("ZZ Admin Leaf"), JSON.stringify(homeOff));
-    check("OFF: extras sit in a closed 'Show all' control", await ev(() => {
-      const d = document.querySelector("#panel-buttonboard details.bb-home-more");
-      return !!d && !d.open && (d.querySelector("summary")?.textContent ?? "").includes("Show all (5 more)");
-    }), await ev(() => document.querySelector("#panel-buttonboard details.bb-home-more summary")?.textContent ?? "no details"));
-    // The control works: expanding it reveals the hidden tiles.
-    // (Expanded DOM order is the legacy split — main grid then
-    // details grid — so only the SET is asserted here; exact
-    // navbar order is the ON/default view's guarantee above.)
-    await page.click("#panel-buttonboard details.bb-home-more summary");
-    await sleep(400);
-    const homeExpanded = await homeTiles();
-    check("OFF: expanding 'Show all' reveals Extra H", homeExpanded.includes("Extra H"), JSON.stringify(homeExpanded));
-    check("OFF: expanded board holds the same tile set", JSON.stringify([...homeExpanded].sort()) === JSON.stringify([...expectedOrder(B.d)].sort()), JSON.stringify(homeExpanded));
+    const bmB = await sectionTiles("bookmarks");
+    check("B: field=false changes nothing — Extra H still visible (full Bookmarks board)",
+      bmB.includes("Extra H"), JSON.stringify(bmB));
+    check("B: still only Bookmarks at home, still no 'Show all' control", await ev(() =>
+      !!document.querySelector('#panel-buttonboard [data-bb-section="bookmarks"]')
+      && !document.querySelector('#panel-buttonboard [data-bb-section="admin"]')
+      && !document.querySelector("#panel-buttonboard details.bb-home-more")));
+    await page.goto(`${BASE_B}/admin/tree`, { waitUntil: "domcontentloaded" });
+    await sleep(500);
+    check("B: Manage Site settings no longer offers the retired checkbox", await ev(() =>
+      !document.querySelector('input[name="buttonboard_open_full_default"]')));
   } finally {
     stopServer();
     rmSync(B.DATA, { recursive: true, force: true });
@@ -216,5 +227,8 @@ try {
   stopServer();
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+

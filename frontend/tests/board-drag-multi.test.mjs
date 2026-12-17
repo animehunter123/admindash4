@@ -1,3 +1,5 @@
+
+
 // Board-drag multi (v0.0.27 §5): SEVERAL sequential drags onto
 // DIFFERENT targets — above/below, first/last, onto a pinned post,
 // onto a child element (title text, grip), into the margin gap
@@ -619,3 +621,7 @@ try {
 
 console.log(failures === 0 ? "board-drag-multi: all passed" : `board-drag-multi: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

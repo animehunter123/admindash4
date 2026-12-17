@@ -1,3 +1,5 @@
+
+
 // download-assets + check-icons — the "bike" failure (v0.0.36).
 //
 // Lock pasted a download-assets.sh run that FAILED on "bike" while
@@ -348,3 +350,7 @@ function spriteSymbols(tree) {
 
 console.log(failures === 0 ? "ALL PASS" : `${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

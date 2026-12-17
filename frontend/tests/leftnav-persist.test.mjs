@@ -1,3 +1,5 @@
+
+
 // Left-nav persistence (§17, v0.0.27): in left-nav mode the
 // sidebar's chevron-collapsed state and the Bookmarks /
 // Administrative / My Bookmarks trees' open state survive a reload
@@ -73,6 +75,19 @@ try {
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
     page.keyboard.press("Enter"),
   ]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
   // Force left mode via the stored nav choice, then reload.
   await page.evaluate(() => localStorage.setItem("ad4_nav_position", "left"));
@@ -176,3 +191,7 @@ try {
 
 console.log(failures === 0 ? "leftnav-persist: all passed" : `leftnav-persist: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

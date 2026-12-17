@@ -1,7 +1,3 @@
-[
-  "#dioxus",
-  "#docs",
-  "#rust",
-  "#tests",
-  "#ubuntu"
-]
+
+["#network","#infra","#storage","#rust","#docs","#dev"]
+

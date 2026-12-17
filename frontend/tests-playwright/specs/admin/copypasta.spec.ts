@@ -1,3 +1,5 @@
+
+
 // CopyPasta as admin (admin project).
 //
 // New card via the `n` key + Ctrl+Enter save, and the favourite
@@ -60,3 +62,7 @@ test("copy button copies the content and toasts", async ({ page, adminRequest })
   await card.locator("[data-cp-copy]").click();
   await expect(page.locator("#toasts")).toContainText(/copied to clipboard/i, { timeout: 10_000 });
 });
+
+
+
+

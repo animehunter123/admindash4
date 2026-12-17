@@ -1,3 +1,5 @@
+
+
 //! Active Directory settings page (`/admin/ad`, SPEC §9).
 //!
 //! Admin-only. Stores the domain name, the domain service-account
@@ -290,7 +292,7 @@ async fn page(State(st): State<AppState>, v: Viewer, Query(q): Query<SavedQuery>
     layout::shell(
         &st,
         &v,
-        Shell { title: "Active Directory", current: "/admin/ad", search_index: None, async_css: false },
+        Shell { title: "Active Directory", current: "/admin/ad", search_index: None, async_css: false, frame_page: false },
         page_markup(&st, q.saved.as_deref() == Some("1")),
     )
     .into_response()
@@ -320,6 +322,17 @@ async fn save(State(st): State<AppState>, v: Viewer, Form(f): Form<AdForm>) -> R
     let password = f.password.unwrap_or_default();
     let enabled = f.enabled.is_some();
     let cleaner_enabled = f.cleaner_enabled.is_some();
+    // v0.0.40: undoable — stash the whole previous AD section
+    // (kind "ad-config"); the redirect carries the token and the
+    // landing page's initPendingUndos offers the Undo toast.
+    let prev = st.ad.get().as_ref().clone();
+    let token = crate::trash::stash(
+        &st,
+        "ad-config",
+        "AD settings",
+        serde_json::to_value(&prev)?,
+        serde_json::json!({}),
+    )?;
     st.ad.update(|file| {
         file.domain = domain;
         file.username = username;
@@ -328,7 +341,7 @@ async fn save(State(st): State<AppState>, v: Viewer, Form(f): Form<AdForm>) -> R
         file.cleaner_enabled = cleaner_enabled;
         Ok(())
     })?;
-    Ok(Redirect::to("/admin/ad?saved=1").into_response())
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action("/admin/ad?saved=1", &token, "AD settings", "edit")).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -430,6 +443,10 @@ async fn test_connection(
         },
     })
 }
+
+
+
+
 
 
 

@@ -1,0 +1,987 @@
+
+{
+  "track": "rust/advanced",
+  "lang": "rust",
+  "title": "Rust",
+  "blurb": "Deep-dive Rust from the middle of The Rust Book onward: lifetimes, smart pointers, concurrency, serde, testing, macros, a taste of unsafe, and mini-projects echoing admindash4's JSON-backed web app. Hint-only, no solutions.",
+  "exercises": [
+    {
+      "n": 26,
+      "slug": "slices-and-str-windows",
+      "title": "Slice and Dice",
+      "concept": "Slices (&[T] and &str) borrow a contiguous run of someone else's data without owning it.",
+      "task": "Write first_word(s: &str) -> &str and max_run(nums: &[i32]) -> &[i32] helpers for a headline trimmer that never allocates. Prove with tests that both work on String, literals, Vec slices, and array slices alike.",
+      "starter": "fn first_word(s: &str) -> &str {\n    // TODO: scan bytes, return a borrowed slice\n    todo!()\n}\nfn main() { let owned = String::from(\"hello wide world\"); println!(\"{}\", first_word(&owned)); }",
+      "hints": [
+        "Iterate s.as_bytes() with enumerate to find the first b' '.",
+        "A string slice is just &s[..i] — the borrow checker ties its lifetime to the input.",
+        "For max_run, track the start index and length of the longest equal-value run, then slice once at the end."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "string-vs-str-conversions",
+      "title": "String, &str, and the Border Crossings",
+      "concept": "to_string(), .to_owned(), .clone(), as_str(), &String deref coercion, and format! each cross the owned/borrowed border differently.",
+      "task": "Build a greeting-card maker that stores owned names in a Vec<String> but formats cards through functions taking &str, with zero unnecessary clones. Add a counter-based test or comments marking exactly where each allocation happens.",
+      "starter": "fn card(name: &str, event: &str) -> String {\n    todo!() // TODO: one format!, no clones of the inputs\n}\nfn main() { let names = vec![\"Figa\".to_string()]; }",
+      "hints": [
+        "&String coerces to &str automatically at call sites — lean on deref coercion.",
+        "format! allocates one new String; pushing into a reused buffer with push_str allocates less often.",
+        "If a function only reads, its parameter should be &str, never String."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "hashmap-entry-api",
+      "title": "The Entry API Bouncer",
+      "concept": "HashMap's entry(key).or_insert_with / and_modify API checks a key once instead of the contains-then-insert double lookup.",
+      "task": "Count tag frequencies across a pile of bookmark titles and tags for a Tag Cloud page, using only the entry API — no contains_key anywhere. Return the counts sorted by frequency descending, then alphabetically.",
+      "starter": "use std::collections::HashMap;\nfn tag_counts(tags: &[Vec<String>]) -> HashMap<String, usize> {\n    todo!() // TODO: entry API only\n}",
+      "hints": [
+        "*counts.entry(tag).or_insert(0) += 1 is the classic one-liner shape.",
+        "or_insert_with takes a closure — handy when the default is expensive to build.",
+        "Sort by collecting into a Vec of (String, usize) and sort_by with a two-key comparison."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "btreemap-and-sets",
+      "title": "Sorted Shelves and Guest Lists",
+      "concept": "BTreeMap/BTreeSet keep keys sorted on iteration; HashSet gives O(1) membership and set operations like union, intersection, and difference.",
+      "task": "Make an alphabetical index of bookmarks grouped by first letter using a BTreeMap, and a permissions checker that answers 'which of these required tags is this user missing?' with HashSet difference.",
+      "starter": "use std::collections::{BTreeMap, HashSet};\nfn index_by_letter(titles: &[String]) -> BTreeMap<char, Vec<String>> {\n    todo!()\n}",
+      "hints": [
+        "BTreeMap iteration is already sorted — no sort call needed afterwards.",
+        "title.chars().next() gives the first letter; decide what to do with lowercase and digits.",
+        "a.difference(&b) yields items in a but not b, as references."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "vecdeque-and-vec-tricks",
+      "title": "Queues, Drains, and Retains",
+      "concept": "VecDeque is a ring-buffer queue with cheap push_front/pop_front; Vec::retain, drain, and dedup reshape a Vec in place.",
+      "task": "Implement a print-shop job queue on VecDeque (VIP jobs jump the front) and a cleanup pass that retains only bookmarks whose URL starts with https, draining the rejects into a separate Vec for a warning list.",
+      "starter": "use std::collections::VecDeque;\nstruct JobQueue { jobs: VecDeque<String> }\n// TODO: push, push_vip, next_job\n// TODO: fn split_by_https(urls: Vec<String>) -> (Vec<String>, Vec<String>)",
+      "hints": [
+        "VecDeque::pop_front returns Option<T> — perfect for 'no jobs left'.",
+        "retain keeps elements where the closure is true and drops the rest silently.",
+        "drain(..) with a filter, or partition on an iterator, splits owned data without clones."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "self-receivers",
+      "title": "Three Flavours of self",
+      "concept": "&self borrows, &mut self borrows mutably, and self consumes — the receiver type is a method's ownership contract.",
+      "task": "Model a coffee loyalty card three ways: stamp() needs &mut self, balance() takes &self, and redeem() consumes self and returns a receipt String so a spent card cannot be reused. Let the compiler be your bouncer: try calling balance after redeem in a commented-out line.",
+      "starter": "struct LoyaltyCard { stamps: u32 }\nimpl LoyaltyCard {\n    // TODO: balance(&self), stamp(&mut self), redeem(self) -> String\n}",
+      "hints": [
+        "A consuming method makes later calls a compile error — that is the feature, not a bug.",
+        "redeem can format! using self.stamps before self is dropped.",
+        "Keep the commented-out misuse in the file with a note on the error it produces."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "clone-vs-copy",
+      "title": "Clone Is a Confession",
+      "concept": "Deriving Clone makes .clone() explicit and potentially expensive; Copy is only for small, plain-data types where duplication is free.",
+      "task": "Audit a small bookmark model: make Point and Rgb derive Copy, keep Node deriving only Clone, and write a function that duplicates a whole tree while counting (via a wrapper or a test comment) why deriving Copy for Node would be a lie. Remove every clone the compiler lets you remove.",
+      "starter": "#[derive(Debug, Clone)]\nstruct Node { title: String, children: Vec<Node> }\n// TODO: Point + Rgb as Copy types; fn clone_tree(&Node) -> Node",
+      "hints": [
+        "Copy requires Clone, and every field must itself be Copy — String and Vec are not.",
+        "If a function only reads a field, borrow it instead of cloning it out.",
+        "grep your own starter for .clone() and justify each survivor in a comment."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "deref-coercion",
+      "title": "Deref: The Polite Fiction",
+      "concept": "Implementing Deref lets a wrapper act like its inner type, and deref coercion turns &Box<T>, &String, and &Vec<T> into &T, &str, and &[T] automatically.",
+      "task": "Build a Shouty(String) newtype that implements Deref<Target = str> so it can be passed anywhere &str is expected, plus a loud() method of its own. Show a plain fn shout(&str) accepting a &Shouty, a &String, and a &Box<str> with no manual conversions.",
+      "starter": "use std::ops::Deref;\nstruct Shouty(String);\n// TODO: impl Deref for Shouty with Target = str\nfn shout(s: &str) -> String { s.to_uppercase() }",
+      "hints": [
+        "deref() returns &Self::Target — here, &self.0 as &str via &self.0[..].",
+        "Deref is for smart-pointer-like types; ordinary structs should use explicit methods instead.",
+        "The coercion happens at call sites, so shout needs no overloads."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "drop-and-raii",
+      "title": "Drop It Like It's Scoped",
+      "concept": "The Drop trait runs cleanup when a value leaves scope — RAII guards, temp files, and lock releases all hang off it.",
+      "task": "Write a Timer guard that records its label on creation and prints elapsed time on drop, and a TempNote that deletes its backing file on drop. Nest them in scopes and predict the exact drop order in a comment before running.",
+      "starter": "use std::time::Instant;\nstruct Timer { label: String, start: Instant }\n// TODO: Timer::new + impl Drop printing elapsed time",
+      "hints": [
+        "Values drop in reverse order of creation within a scope.",
+        "std::mem::drop(x) forces an early drop when scope end is too late.",
+        "In Drop, use if-let / let _ for fallible cleanup — panicking during drop is trouble."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "lifetimes-in-structs",
+      "title": "Structs That Borrow",
+      "concept": "A struct holding references needs lifetime parameters: struct Excerpt<'a> { text: &'a str } promises the excerpt never outlives its source.",
+      "task": "Build a search-result highlighter: a Hit<'a> struct borrowing the matched line and the query from caller-owned Strings, with a method returning the line with the match wrapped in *asterisks*. Construct one from data that lives in main and explain the lifetime in a comment.",
+      "starter": "struct Hit<'a> { line: &'a str, query: &'a str }\nimpl<'a> Hit<'a> {\n    // TODO: fn highlighted(&self) -> String\n}",
+      "hints": [
+        "The struct's lifetime parameter appears on both the struct and its impl block.",
+        "str::find gives a byte index you can slice with — watch out for char boundaries.",
+        "If the compiler suggests 'static, ask which owned value actually dies too early instead."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "lifetime-elision-and-static",
+      "title": "Elision and the 'static Mirage",
+      "concept": "Lifetime elision rules cover most function signatures; 'static means owned-or-forever, and T: 'static bounds are about not borrowing short-lived data.",
+      "task": "Fix a grab-bag of five small broken signatures (provided as commented sketches in your notes): a longest-of-two needing an explicit lifetime, a first-item getter covered by elision, and a thread-spawn helper that truly needs owned data. Write each correctly and label which elision rule applied.",
+      "starter": "// fn longest(a: &str, b: &str) -> &str  // needs help\n// fn first<T>(xs: &[T]) -> Option<&T>   // elision covers it\nfn longest<'a>(a: &'a str, b: &'a str) -> &'a str { todo!() }",
+      "hints": [
+        "Elision: each input lifetime gets its own parameter, &self wins, otherwise the output borrows from all inputs and needs annotation.",
+        "'static on a reference means it points to data that lives forever, like string literals.",
+        "A T: 'static bound accepts owned types — it does not force leaks."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "trait-objects-dyn",
+      "title": "dyn and the Animal Orchestra",
+      "concept": "Trait objects (Box<dyn Trait>) trade static dispatch for runtime flexibility: one Vec can hold many concrete types behind one trait.",
+      "task": "Run a very serious animal orchestra: define a Noise trait, implement it for Cat, Duck, and AlarmClock, and store them all in one Vec<Box<dyn Noise>> that performs in order. Then write one generic fn perform<T: Noise> and note in a comment when you'd pick each style.",
+      "starter": "trait Noise { fn sound(&self) -> String; }\nstruct Cat; struct Duck; struct AlarmClock;\n// TODO: impls + fn concert(band: &[Box<dyn Noise>]) -> Vec<String>",
+      "hints": [
+        "A trait is object-safe when its methods don't return Self or use generics.",
+        "Box<dyn Noise> owns each performer, so the Vec can outlive the originals.",
+        "Call methods straight through the Box — deref handles the vtable lookup."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "where-clauses-and-bounds",
+      "title": "Where the Bounds Live",
+      "concept": "where clauses move heavy trait bounds out of the angle brackets so signatures with several generics stay readable.",
+      "task": "Write a report printer summarise_all<T, U>(items: &[T], header: U) where T: Display + Clone and U: AsRef<str>, plus a stricter version requiring T: Ord to print sorted. Keep the angle brackets empty and let where do the talking.",
+      "starter": "use std::fmt::Display;\nfn summarise_all<T, U>(items: &[T], header: U) -> String\nwhere\n    // TODO: bounds here\n{ todo!() }",
+      "hints": [
+        "Each bound goes on its own line in the where clause for readability.",
+        "AsRef<str> accepts String, &str, and &String — try all three in tests.",
+        "sort() needs Ord; sort_by with a closure is the escape hatch when you only have PartialOrd."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "associated-types",
+      "title": "Associated Types: One Right Answer",
+      "concept": "An associated type (type Item in Iterator) lets each implementor pick exactly one concrete type, unlike a generic parameter which allows many.",
+      "task": "Define a Source trait with an associated type Record and a next_record method, then implement it for a Vec-backed source of bookmarks and a counter source of page numbers. Write a generic drain<S: Source> that collects records into a Vec<S::Record>.",
+      "starter": "trait Source {\n    type Record;\n    fn next_record(&mut self) -> Option<Self::Record>;\n}\n// TODO: VecSource + CounterSource + drain()",
+      "hints": [
+        "Inside the impl you write type Record = Node; — one fixed choice per implementor.",
+        "Consumers refer to the type as S::Record in signatures.",
+        "This is exactly why Iterator has type Item instead of being Iterator<T>."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "from-into-and-operators",
+      "title": "From, Into, and a Pinch of Add",
+      "concept": "Implementing From gives you Into for free, and std::ops traits (Add, Mul) let your types use +, *, and friends.",
+      "task": "Give a Metres and a Feet type honest From conversions both ways, then implement Add for a Vec2 so map pins can be offset with +. Deliberately do NOT implement a lossy From<Feet> for u32, and say why in a comment.",
+      "starter": "struct Metres(f64); struct Feet(f64);\n// TODO: impl From<Metres> for Feet and back\n#[derive(Debug, Clone, Copy)] struct Vec2 { x: f64, y: f64 }\n// TODO: impl std::ops::Add for Vec2",
+      "hints": [
+        "impl From<A> for B automatically provides Into<B> for A — implement From only.",
+        "Operator impls take self by value for small Copy types; Output is an associated type.",
+        "From should never fail or lose information silently; fallible conversions belong to TryFrom."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "display-vs-debug",
+      "title": "Display Is for Humans",
+      "concept": "Display is the user-facing format you implement by hand; Debug is the developer format you usually derive, with {:#?} for pretty-printing.",
+      "task": "Give a board Post a hand-written Display that prints '📌 Title (3 tags)' style one-liners for end users, keep derived Debug for logs, and add a format argument demo ({:>20}, {:.2}) in a receipt printer for prices.",
+      "starter": "use std::fmt;\nstruct Post { title: String, tags: Vec<String>, pinned: bool }\n// TODO: impl fmt::Display for Post by hand",
+      "hints": [
+        "Display's fmt writes into f with write! and returns fmt::Result.",
+        "Never implement Display by delegating to Debug output — users deserve better.",
+        "{:>20} right-pads alignment, {:.2} limits precision for floats and strings."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "iterator-adapters-advanced",
+      "title": "Adapter Buffet",
+      "concept": "enumerate, zip, chain, windows, chunks, step_by, take_while, and scan transform iterator shapes without collecting intermediate Vecs.",
+      "task": "Analyse a week's temperature readings: pair days with readings via zip, find the first three-day warming streak with windows(3), and group readings into chunks of 7 for weekly averages — all as lazy chains with a single collect at the end of each.",
+      "starter": "fn warming_streak(readings: &[i32]) -> Option<usize> {\n    todo!() // TODO: windows(3) + position\n}\nfn weekly_averages(readings: &[f64]) -> Vec<f64> { todo!() }",
+      "hints": [
+        "windows(n) yields overlapping slices; chunks(n) yields non-overlapping ones.",
+        "position consumes the iterator and returns the index of the first match.",
+        "scan is fold's iterator-shaped cousin when you need running state plus output."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "implementing-iterator",
+      "title": "Build Your Own Iterator",
+      "concept": "Implementing Iterator means writing one method — next(&mut self) -> Option<Self::Item> — and every adapter comes free.",
+      "task": "Create a Countdown iterator that yields n down to 1 then None forever, and a PageNumbers iterator yielding (page, total) pairs. Prove the freebies work by using map, filter, and collect on them in tests.",
+      "starter": "struct Countdown { next: u32 }\nimpl Iterator for Countdown {\n    type Item = u32;\n    fn next(&mut self) -> Option<u32> { todo!() }\n}",
+      "hints": [
+        "Return None once exhausted, and keep returning None — fused behaviour is expected.",
+        "Guard against decrementing past zero: check before you subtract.",
+        "Once next works, .map(), .filter(), .sum() all work — test one to feel it."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "returning-closures",
+      "title": "Closures in Boxes",
+      "concept": "Returning a closure needs impl Fn(...) -> ... in return position or Box<dyn Fn(...)>; each call site gets one concrete hidden type.",
+      "task": "Write a discount factory: make_discount(percent) returns a closure that prices items, and a greeter factory returning Box<dyn Fn(&str) -> String> chosen by language code at runtime. Use the factory closures to price a small shopping basket.",
+      "starter": "fn make_discount(percent: f64) -> impl Fn(f64) -> f64 {\n    move |price| todo!() // TODO: apply the captured percent\n}\nfn greeter(lang: &str) -> Box<dyn Fn(&str) -> String> { todo!() }",
+      "hints": [
+        "impl Fn in return position works when only one closure type can come out.",
+        "Different branches returning different closures need Box<dyn Fn> to unify them.",
+        "move forces the closure to own percent instead of borrowing a dying local."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "box-recursive-types",
+      "title": "Box Thinks Inside the Box",
+      "concept": "Box<T> gives a recursive type a known size: enum List { Cons(i32, Box<List>), Nil } compiles where the unboxed version cannot.",
+      "task": "Build a cons-list of your weekend plans with Box, write length and contains methods that walk it recursively, and a from_vec constructor. Then add a Tree enum (Leaf/Branch with two Boxes) and count its leaves.",
+      "starter": "enum List { Cons(i32, Box<List>), Nil }\nuse List::{Cons, Nil};\n// TODO: len(), contains(x), from_vec(&[i32]) -> List",
+      "hints": [
+        "Match on self with a reference pattern to walk without consuming the list.",
+        "from_vec is easiest built back-to-front: fold from the tail.",
+        "The compiler error for the unboxed version literally suggests Box — recreate it in a comment."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "rc-shared-ownership",
+      "title": "Rc: Many Owners, One Value",
+      "concept": "Rc<T> is a reference-counted pointer for single-threaded shared ownership; the value dies when the last Rc drops.",
+      "task": "Share one central Tag registry between three bookmark folders using Rc<Vec<String>>, clone the Rc (not the Vec) into each folder, and print Rc::strong_count at each step to watch the count rise and fall as folders drop.",
+      "starter": "use std::rc::Rc;\nstruct Folder { name: String, tags: Rc<Vec<String>> }\n// TODO: build registry, share it, print strong_count along the way",
+      "hints": [
+        "Rc::clone(&rc) bumps the count cheaply; rc.clone() works too but hides the cheapness.",
+        "Rc is not Send — the compiler will stop you moving it into a thread, by design.",
+        "Drop folders in a scope to see the count fall in your prints."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "refcell-interior-mutability",
+      "title": "RefCell: Borrow Rules at Runtime",
+      "concept": "RefCell<T> moves borrow checking to runtime via borrow()/borrow_mut() guards, enabling mutation through a shared reference — and panics on rule-breaking instead of not compiling.",
+      "task": "Build a view-counter for board posts that increments through &self (because the posts sit behind shared references in a cache), using RefCell<usize>. Then deliberately trigger the double-borrow panic in a test marked #[should_panic] and write what rule you broke.",
+      "starter": "use std::cell::RefCell;\nstruct Post { title: String, views: RefCell<usize> }\nimpl Post { fn view(&self) { todo!() } }",
+      "hints": [
+        "*self.views.borrow_mut() += 1 — the guard derefs to the inner value.",
+        "Keep guards short-lived: a borrow held across a call that also borrows will panic.",
+        "RefCell is single-threaded; its multi-thread sibling arrives with Mutex later."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "rc-refcell-combo",
+      "title": "Rc<RefCell<T>>: The Dynamic Duo",
+      "concept": "Rc<RefCell<T>> combines shared ownership with shared mutability — the classic single-threaded graph and tree-with-observers pattern.",
+      "task": "Model a chat room where several members hold Rc<RefCell<Vec<String>>> pointing at one shared message log; each member can post and read through their handle. Show that a message posted through one handle is visible through another.",
+      "starter": "use std::{cell::RefCell, rc::Rc};\ntype Log = Rc<RefCell<Vec<String>>>;\nstruct Member { name: String, log: Log }\n// TODO: post(&self, msg) and read_all(&self) -> Vec<String>",
+      "hints": [
+        "Cloning the Member's log handle clones the Rc, not the Vec inside.",
+        "borrow() to read, borrow_mut() to push — never hold one while taking the other.",
+        "read_all will need to clone the Vec out, or return the guard — decide and justify."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "weak-refs-and-cycles",
+      "title": "Weak Links Break Cycles",
+      "concept": "Rc cycles leak memory because the count never reaches zero; Weak<T> references don't keep values alive and must be upgrade()d, returning Option<Rc<T>>.",
+      "task": "Build a parent/children tree node where children own parents only weakly (Rc down, Weak up). Write a test proving a detached subtree actually frees: create a cycle the strong way in a comment, then show Weak::upgrade returning None after the parent drops.",
+      "starter": "use std::{cell::RefCell, rc::{Rc, Weak}};\nstruct Node { name: String, parent: RefCell<Weak<Node>>, children: RefCell<Vec<Rc<Node>>> }\n// TODO: add_child(parent: &Rc<Node>, child: Rc<Node>)",
+      "hints": [
+        "Rc::downgrade(&rc) makes a Weak; weak.upgrade() gives Option<Rc<Node>>.",
+        "A child pointing strongly at its parent plus parent at child is the classic leak.",
+        "Use Rc::strong_count and weak_count prints to watch the cycle not form."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "threads-spawn-join",
+      "title": "Threads: Spawn, Move, Join",
+      "concept": "thread::spawn takes a move closure, returns a JoinHandle, and join() both waits and retrieves the thread's return value (or its panic).",
+      "task": "Split a long list of URLs across four worker threads that each count how many start with https, move their chunk into each thread, join all handles, and total the counts. Then make one worker return its chunk's longest URL instead of a count.",
+      "starter": "use std::thread;\nfn count_https(chunks: Vec<Vec<String>>) -> usize {\n    let handles: Vec<_> = chunks.into_iter().map(|chunk| thread::spawn(move || todo!())).collect();\n    todo!()\n}",
+      "hints": [
+        "move is required because the thread may outlive the caller's stack frame.",
+        "handle.join().unwrap() yields the closure's return value.",
+        "Collect handles first, join later — joining inside the spawn loop serialises everything."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "channels-mpsc",
+      "title": "Channels: Don't Share, Send",
+      "concept": "std::sync::mpsc channels transfer ownership through messages: multiple producers (clone the Sender), one receiver, iteration ends when all senders drop.",
+      "task": "Run a sandwich kitchen: three producer threads each send five order-ready messages with their station name, main collects exactly all of them by iterating the receiver, and the count proves the channel closed on its own. No sleeps allowed to 'wait for messages'.",
+      "starter": "use std::{sync::mpsc, thread};\nfn kitchen() -> Vec<String> {\n    let (tx, rx) = mpsc::channel();\n    // TODO: clone tx per station, spawn, drop the original, iterate rx\n    todo!()\n}",
+      "hints": [
+        "for msg in rx iterates until every Sender is dropped — including the original tx.",
+        "tx.clone() gives each producer its own handle to the same channel.",
+        "send() moves the value; if you need it afterwards, clone before sending."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "arc-mutex-shared-state",
+      "title": "Arc<Mutex<T>>: The Sequel",
+      "concept": "Arc is Rc for threads (atomic counts), Mutex is RefCell for threads (runtime locking) — together they share mutable state safely across threads.",
+      "task": "Rebuild exercise 47's view counter for a multi-threaded server: an Arc<Mutex<HashMap<String, usize>>> shared by five threads each recording 100 post views, then print the totals. Keep lock scopes tiny and never hold a lock while joining.",
+      "starter": "use std::{collections::HashMap, sync::{Arc, Mutex}, thread};\nfn main() {\n    let counts = Arc::new(Mutex::new(HashMap::new()));\n    // TODO: clone Arc per thread, lock, increment, join all\n}",
+      "hints": [
+        "Arc::clone(&counts) per thread, moved into each closure.",
+        "let mut guard = counts.lock().unwrap(); — the guard derefs to the HashMap.",
+        "Drop the guard before any expensive work: scope it in a block."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "rwlock-and-deadlock",
+      "title": "RwLock and the Deadlock Detective",
+      "concept": "RwLock allows many readers or one writer; deadlock happens when locks are taken in inconsistent order or a thread re-locks what it holds.",
+      "task": "Build a settings store on Arc<RwLock<HashMap<String, String>>> with many reader threads and one writer. Then, in a separate clearly-labelled experiment binary or test, create a two-Mutex deadlock with reversed lock order, observe the hang with a timeout, and fix it by imposing a global lock order.",
+      "starter": "use std::{collections::HashMap, sync::RwLock};\nstruct Settings { inner: RwLock<HashMap<String, String>> }\n// TODO: get(&self, key) -> Option<String> and set(&self, key, value)",
+      "hints": [
+        "read() guards can coexist; write() is exclusive — prefer read for pure lookups.",
+        "Deadlock needs no error message: the program just stops, which is your clue.",
+        "Consistent ordering (always lock A before B) is the standard prevention."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "scoped-threads-send-sync",
+      "title": "Scoped Threads Borrow Politely",
+      "concept": "thread::scope lets spawned threads borrow stack data safely because the scope joins them all before it ends; Send/Sync marker traits govern what may cross or be shared.",
+      "task": "Use thread::scope to split a borrowed &[i32] into halves and compute both halves' sums in parallel without cloning or Arc. In comments, explain why plain spawn rejected the borrow and what scope guarantees instead.",
+      "starter": "fn parallel_sum(xs: &[i32]) -> i32 {\n    let (left, right) = xs.split_at(xs.len() / 2);\n    std::thread::scope(|s| {\n        // TODO: spawn two scoped threads, join, add\n        todo!()\n    })\n}",
+      "hints": [
+        "Scoped threads may capture references because scope won't return until they finish.",
+        "join inside the scope gives you each thread's return value.",
+        "split_at panics on non-char-boundary only for strings — for slices just mind the midpoint."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "custom-error-enum",
+      "title": "Errors with Names",
+      "concept": "A custom error enum with one variant per failure mode, implementing Display and std::error::Error by hand, beats Stringly-typed errors.",
+      "task": "Design a StoreError enum for a JSON bookmark store (Io, Parse, NotFound(id), Validation(String)) with hand-written Display messages a user could actually understand, and wire a load function to return it. Match on the variant in main to print different recovery advice per failure.",
+      "starter": "use std::fmt;\n#[derive(Debug)]\nenum StoreError { NotFound(u64), Validation(String) /* TODO: Io, Parse */ }\n// TODO: impl fmt::Display and std::error::Error by hand",
+      "hints": [
+        "Display messages should name the failing thing: the id, the field, the path.",
+        "The Error trait needs Debug + Display; derive Debug, hand-write Display.",
+        "Keep the underlying io::Error inside the variant so no information is lost."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "error-source-chaining",
+      "title": "thiserror Thinking, By Hand",
+      "concept": "Error::source() chains causes (io error inside parse error inside load error), and #[from]-style From impls let ? convert automatically — thiserror just derives what you can write manually.",
+      "task": "Extend StoreError with From<std::io::Error> and From<serde_json::Error> impls so ? works seamlessly in a load function, implement source() to return the wrapped cause, and print the full cause chain by walking source() in a loop like a real crash report.",
+      "starter": "// Reuse StoreError from the previous exercise.\n// TODO: impl From<io::Error> for StoreError\n// TODO: impl Error::source() and fn print_chain(e: &dyn Error)",
+      "hints": [
+        "? converts the error via From automatically when the return type's error has the impl.",
+        "source() returns Option<&(dyn Error + 'static)> pointing at the inner error.",
+        "thiserror's #[from] and #[error(transparent)] generate exactly this boilerplate — now you know what it writes."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "boxed-errors-and-context",
+      "title": "Box<dyn Error> and Context Clues",
+      "concept": "Box<dyn Error> erases error types for quick prototyping, while attaching context strings ('while loading bookmarks') preserves the story that type-erasure throws away.",
+      "task": "Write a scrappy import tool whose internals return Box<dyn Error>, then wrap each fallible step with a small context helper of your own (a trait or function adding 'while doing X' text). Compare in a comment what you gained and lost versus the named StoreError enum.",
+      "starter": "type BoxResult<T> = Result<T, Box<dyn std::error::Error>>;\nfn import(path: &str) -> BoxResult<usize> { todo!() }\n// TODO: a Context-style helper that prefixes step descriptions",
+      "hints": [
+        "Box<dyn Error> accepts any error with ? — no From impls needed.",
+        "A helper like .ctx(\"reading file\") can map_err into a new error carrying both messages.",
+        "Callers can no longer match on variants — that's the trade you're documenting."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "serde-field-attributes",
+      "title": "Serde Attributes: Defaults and Aliases",
+      "concept": "#[serde(default)], rename, alias, and skip give old JSON files forward compatibility: missing fields fall back, renamed fields still load.",
+      "task": "Evolve a bookmark Node struct: add a pinned field that old data files lack (must default to false), accept the legacy key 'url' for a field now called href via alias, and skip serialising an empty tags list. Prove it by deserialising a v1-shaped JSON string in a test.",
+      "starter": "use serde::{Deserialize, Serialize};\n#[derive(Serialize, Deserialize, Debug)]\nstruct Node { title: String, /* TODO: href with alias, pinned with default, tags with skip */ }\nconst V1_JSON: &str = r#\"{\"title\":\"Docs\",\"url\":\"https://doc.rust-lang.org\"}\"#;",
+      "hints": [
+        "#[serde(default)] uses the field type's Default; bool defaults to false for free.",
+        "alias accepts the old name on read while rename changes the written name — pick carefully.",
+        "skip_serializing_if = \"Vec::is_empty\" keeps output files tidy."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "serde-enum-representations",
+      "title": "Tagged, Untagged, Adjacent",
+      "concept": "Serde's enum representations (externally tagged by default, internally/adjacently tagged, untagged) decide the exact JSON shape of each variant.",
+      "task": "Model tree nodes as an enum — Link { title, href } versus Folder { title, children } — and produce JSON shaped {\"kind\":\"folder\", ...} using internal tagging. Round-trip a small tree through serde_json and assert the JSON contains the tag field you chose.",
+      "starter": "use serde::{Deserialize, Serialize};\n#[derive(Serialize, Deserialize, Debug)]\n// TODO: #[serde(tag = \"kind\", rename_all = \"lowercase\")]\nenum Node { Link { title: String, href: String }, Folder { title: String, children: Vec<Node> } }",
+      "hints": [
+        "Internal tagging requires the enum to serialise as a map — struct variants only.",
+        "rename_all = \"lowercase\" makes variant names match JSON conventions.",
+        "Untagged tries variants in order and hides failures — powerful, but debugging gets spooky."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "serde-json-value",
+      "title": "serde_json::Value: JSON Without a Map",
+      "concept": "Value is serde_json's dynamic type (Null/Bool/Number/String/Array/Object) for JSON whose shape you don't know at compile time, accessed with indexing and as_* conversions.",
+      "task": "Write a nosy config inspector that takes arbitrary JSON text and prints every key path with its value's type ('site.theme: string'), recursing into objects and arrays. Handle the as_object/as_array returning None cases without panicking.",
+      "starter": "use serde_json::Value;\nfn inspect(v: &Value, path: &str) {\n    // TODO: match on v, print type, recurse with extended path\n}\nfn main() { let v: Value = serde_json::from_str(\"{\\\"a\\\":[1,2]}\").unwrap(); inspect(&v, \"\"); }",
+      "hints": [
+        "Indexing a Value with [\"key\"] yields Value::Null on misses rather than panicking — mostly.",
+        "Match on the Value variant to recurse; numbers distinguish i64/u64/f64 via as_i64 etc.",
+        "Build child paths with format!(\"{path}.{key}\") and [i] for array indices."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "file-io-buffered",
+      "title": "Files, Buffers, and Lines",
+      "concept": "File::open/create plus BufReader::lines and BufWriter beat read_to_string for large files: streaming, one line at a time, with flush discipline.",
+      "task": "Write a log-file summariser that streams a (fake, generated) access log line by line counting status codes, and writes a summary report through a BufWriter. Generate a 10,000-line test log in the test itself so no fixture file is needed.",
+      "starter": "use std::{fs::File, io::{BufRead, BufReader}};\nfn summarise(path: &str) -> std::io::Result<std::collections::HashMap<String, usize>> {\n    let reader = BufReader::new(File::open(path)?);\n    todo!() // TODO: lines(), count the status token\n}",
+      "hints": [
+        "reader.lines() yields io::Result<String> items — propagate with ? inside the loop's collection or fold.",
+        "BufWriter only flushes on drop if you let it — call flush() explicitly before checking the file.",
+        "split_whitespace finds the status token without regex."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "pathbuf-surgery",
+      "title": "PathBuf Surgery",
+      "concept": "Path/PathBuf methods (join, extension, file_stem, with_extension, components) manipulate paths as structured data, never string concatenation.",
+      "task": "Write an upload-file organiser: given paths like 'uploads/2024/Photo.JPG', produce a safe storage name (lowercased stem, extension checked against an allow-list of image/office types, directories stripped). Reject anything with a '..' component and explain why string surgery would have missed it.",
+      "starter": "use std::path::Path;\nfn safe_name(p: &Path) -> Option<String> {\n    // TODO: components check, file_stem, extension allow-list\n    todo!()\n}",
+      "hints": [
+        "path.components() exposes ParentDir components explicitly — match on Component variants.",
+        "extension() returns Option<&OsStr>; compare case-insensitively via to_string_lossy().to_lowercase().",
+        "join() with an absolute or '..' argument does surprising things — that's the lesson."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "env-and-args",
+      "title": "Args and Env: The Outside World",
+      "concept": "std::env::args yields program arguments (first is the binary name) and env::var reads configuration from the environment, returning Result for missing keys.",
+      "task": "Give your bookmark tool a tiny CLI: a --port flag parsed from args with a PORT environment variable as fallback and 8080 as the final default, plus a --help that prints usage. Factor the parsing into a pure function taking an iterator of Strings so it is unit-testable without spawning processes.",
+      "starter": "struct Config { port: u16 }\nfn parse_args(args: impl Iterator<Item = String>) -> Result<Config, String> {\n    todo!() // TODO: pure and testable; main() feeds env::args()\n}",
+      "hints": [
+        "Pure parse functions are the difference between testable CLIs and prayer-based CLIs.",
+        "env::var returns Err for missing AND non-Unicode values — decide how each should behave.",
+        "Precedence order (flag > env > default) should be visible in the code structure."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "unit-tests-and-assertions",
+      "title": "Tests That Actually Test",
+      "concept": "#[cfg(test)] modules with #[test] functions, assert_eq!/assert!/panic expectations, and Result-returning tests keep test code beside the code it guards.",
+      "task": "Take the pagination helper from your notes (or write one: page_slice(items, page, per_page)) and arm it with tests for first page, last partial page, page past the end, per_page of zero, and empty input. Use assert_eq! with a message argument on at least one assertion.",
+      "starter": "fn page_slice<T>(items: &[T], page: usize, per_page: usize) -> &[T] { todo!() }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test] fn first_page() { todo!() }\n}",
+      "hints": [
+        "Decide the contract for per_page = 0 before writing code: empty slice or panic — then test it.",
+        "Slices compare by value with assert_eq! when elements are PartialEq + Debug.",
+        "A test returning Result<(), E> can use ? — handy when setup itself is fallible."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "doc-tests-and-integration",
+      "title": "Doc Tests Pull Double Duty",
+      "concept": "Code fences in /// doc comments compile and run as tests (keeping docs honest), while tests/ folder integration tests exercise only the crate's public API.",
+      "task": "Document a slugify() function with two doc examples (including one edge case with punctuation), then write an integration-style test module that uses slugify plus a tree-flatten helper strictly through their public signatures, as a stranger would.",
+      "starter": "/// Turns a title into a URL slug.\n///\n/// ```\n/// // TODO: an example the compiler will run\n/// ```\npub fn slugify(title: &str) -> String { todo!() }",
+      "hints": [
+        "cargo test runs doc tests separately — watch for the 'Doc-tests' line in output.",
+        "Hidden lines in doc examples start with # so setup doesn't clutter the docs.",
+        "If the integration test needs a private helper, that's the API design talking to you."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "crates-reexports-workspaces",
+      "title": "pub use and Tidy Crates",
+      "concept": "pub use re-exports items at a shorter path, lib.rs curates the public API, and a Cargo workspace lets several crates share one lockfile and target dir.",
+      "task": "Refactor a pretend store module: bury models::nodes::Node behind a clean pub use crate::models::Node re-export, mark genuinely internal helpers pub(crate), and sketch (in comments plus a real folder layout you create) how admindash4's store could split into a data crate and a web crate in one workspace.",
+      "starter": "// lib.rs sketch in a single file:\nmod models { pub struct Node { pub title: String } }\n// TODO: pub use models::Node; and a pub(crate) helper inside models",
+      "hints": [
+        "Users of your crate should import from the curated path, not the internal folder maze.",
+        "pub(crate) is the sweet spot for 'shared inside, hidden outside'.",
+        "A workspace root Cargo.toml has [workspace] and members — no [package]."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "cargo-features",
+      "title": "Features: Optional Superpowers",
+      "concept": "Cargo features gate optional dependencies and code with #[cfg(feature = \"...\")], letting consumers pay compile-time only for what they enable.",
+      "task": "Add a pretend 'colours' feature to a small crate: when enabled, a banner function returns an ANSI-coloured string; when disabled it returns plain text — same signature either way. Verify both builds compile and test the plain path unconditionally.",
+      "starter": "// Cargo.toml sketch: [features] colours = []\nfn banner(msg: &str) -> String {\n    #[cfg(feature = \"colours\")]\n    { todo!() }\n    #[cfg(not(feature = \"colours\"))]\n    { msg.to_string() }\n}",
+      "hints": [
+        "cfg blocks that return values need the function structured so exactly one branch produces the return.",
+        "Features are additive — enabling one must never break code that compiled without it.",
+        "Test both with cargo test and cargo test --features colours."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "macro-rules-basics",
+      "title": "macro_rules!: Say It Once",
+      "concept": "Declarative macros match syntax patterns ($name:ident, $expr:expr) and expand to code, removing boilerplate that functions can't (varied argument counts and shapes).",
+      "task": "Write a vec_of_strings! macro that turns vec_of_strings![\"a\", \"b\"] into a Vec<String> without the caller writing .to_string() forty times, and a assert_contains! test helper macro that fails with a message showing both the haystack and the needle.",
+      "starter": "macro_rules! vec_of_strings {\n    // TODO: match a comma-separated list of expressions\n    () => {};\n}\nfn main() { let v = vec_of_strings![\"docs\", \"rust\"]; }",
+      "hints": [
+        "The repetition syntax is $( $x:expr ),* for comma-separated repeats.",
+        "In the expansion, wrap results in a block so the macro is one expression.",
+        "Macros expand before type checking — test errors point at expansion, so keep expansions small."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "macro-rules-repetition",
+      "title": "Macros: Repetition and Recursion",
+      "concept": "macro_rules! handles repetition with $(...)* / $(...),+ and can call itself recursively to process inputs one piece at a time, like a tiny syntax compiler.",
+      "task": "Write a hashmap_literal! macro accepting hashmap_literal!{ \"a\" => 1, \"b\" => 2 } that builds a HashMap, supporting a trailing comma and the empty case. Then write a count_tts! macro that counts its token trees at compile time for a fixed-size array initialiser.",
+      "starter": "macro_rules! hashmap_literal {\n    // TODO: key => value pairs, optional trailing comma, empty case\n    () => {};\n}",
+      "hints": [
+        "Multiple matcher arms are tried in order — put the empty case first or last carefully.",
+        "Build the map in a block: create, insert per repetition, yield the map.",
+        "Recursion depth is limited (default 128) — fine for literals, not for novels."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "unsafe-raw-pointers",
+      "title": "unsafe: Read the Warning Label",
+      "concept": "unsafe grants five superpowers (raw pointer deref, unsafe fn calls, mutable statics, unsafe traits, union fields) and makes YOU the borrow checker's guarantor inside that block.",
+      "task": "In a single-file playground, create raw pointers *const i32 and *mut i32 from safe references, read and modify through them inside small unsafe blocks, and write a comment over every unsafe block stating the invariant you're upholding. Keep every pointer derived from live, aligned, initialised data.",
+      "starter": "fn main() {\n    let mut n = 41;\n    let r1 = &n as *const i32;\n    let r2 = &mut n as *mut i32;\n    // SAFETY: TODO — write the invariant, then read/increment in unsafe blocks\n}",
+      "hints": [
+        "Creating a raw pointer is safe; dereferencing it is the unsafe part.",
+        "Shrink unsafe blocks to the exact lines that need them — auditability is the point.",
+        "If you can't write the SAFETY comment convincingly, the code isn't ready."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "unsafe-safe-wrappers",
+      "title": "Safe Wrappers Around Sharp Edges",
+      "concept": "The standard pattern for unsafe is a safe API whose implementation uses unsafe internally — like split_at_mut — where the wrapper's logic proves the invariants.",
+      "task": "Implement your own split_at_mut(xs: &mut [i32], mid: usize) -> (&mut [i32], &mut [i32]) using as_mut_ptr and slice::from_raw_parts_mut, first writing the safe version that fails to compile with two mutable borrows, so you feel exactly why the unsafe version exists.",
+      "starter": "fn my_split_at_mut(xs: &mut [i32], mid: usize) -> (&mut [i32], &mut [i32]) {\n    let len = xs.len();\n    let ptr = xs.as_mut_ptr();\n    // SAFETY: TODO — argue non-overlap, bounds, alignment, then build both slices\n    todo!()\n}",
+      "hints": [
+        "Assert mid <= len before touching the pointer — panics are safe, UB is not.",
+        "The two output slices must never overlap: ptr and ptr.add(mid) with lengths mid and len - mid.",
+        "from_raw_parts_mut is unsafe because the caller must guarantee validity — that's you, in the comment."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "const-generics",
+      "title": "Const Generics: Sizes in Types",
+      "concept": "Const generics parameterise types by values: struct Grid<T, const N: usize> gives stack arrays whose size is part of the type, checked at compile time.",
+      "task": "Build a FixedBoard<T, const N: usize> wrapping [Option<T>; N] with put/get/count methods for a kanban board with a hard column limit, plus a transpose for a square Matrix<T, const N: usize> of numbers. Show in a test that a 3-board and a 4-board are different types.",
+      "starter": "struct FixedBoard<T, const N: usize> { slots: [Option<T>; N] }\n// TODO: new(), put(index, item), count()\n// Tip: [None, None] style init needs care when T isn't Copy",
+      "hints": [
+        "std::array::from_fn(|_| None) initialises arrays without requiring T: Copy.",
+        "Indexing panics like Vec indexing — decide if that's your contract and document it.",
+        "Const parameters appear in the impl block too: impl<T, const N: usize> FixedBoard<T, N>."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "newtype-pattern",
+      "title": "Newtypes: Types That Mean Something",
+      "concept": "A tuple struct wrapper (struct UserId(u64)) gives a primitive a distinct type, preventing argument mix-ups and letting you impl foreign traits on it.",
+      "task": "Refactor a pretend API that took (u64, u64, String) — user id, post id, title, in some order nobody remembers — into UserId and PostId newtypes with constructors that validate (ids start at 1). Update the function signatures so swapping the ids is a compile error, and prove it with a commented-out wrong call.",
+      "starter": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\nstruct UserId(u64);\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\nstruct PostId(u64);\n// TODO: validating constructors + fn rename_post(user: UserId, post: PostId, title: &str)",
+      "hints": [
+        "Access the inner value inside the module as id.0; outside, provide a .get() accessor.",
+        "Deriving Hash + Eq lets newtypes be HashMap keys directly.",
+        "The commented-out swapped call is the deliverable: the type system as documentation."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "type-aliases-and-never",
+      "title": "Aliases, and the ! Type",
+      "concept": "type aliases rename complex types for readability (type Thunk = Box<dyn Fn()>), and the never type ! marks functions that never return (panic, exit, infinite loop).",
+      "task": "Tidy a callback registry: alias the gnarly HashMap<String, Box<dyn Fn(&str) -> Result<String, String>>> into a Handlers type, then write a bail(message) -> ! helper that logs and panics, and use it in a match arm so the match's type unifies without a dummy value.",
+      "starter": "use std::collections::HashMap;\ntype Handlers = HashMap<String, Box<dyn Fn(&str) -> Result<String, String>>>;\nfn bail(msg: &str) -> ! { todo!() }",
+      "hints": [
+        "Aliases create no new type — UserId-style safety needs a struct, aliases are just shorthand.",
+        "! coerces to any type, which is why match arms ending in bail type-check.",
+        "continue and break also have type ! — same trick inside loops."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "orphan-rule-workarounds",
+      "title": "The Orphan Rule Detour",
+      "concept": "You can't impl a foreign trait for a foreign type; the newtype wrapper is the standard detour for adding behaviour to types like Vec<T> from other crates.",
+      "task": "You want Display for Vec<String> (a shopping-list format) but the orphan rule says no. Wrap it in a ShoppingList(Vec<String>) newtype, implement Display and Deref<Target = [String]> for it, and format a list as '1. milk  2. eggs' — then write the two-line comment explaining which rule you routed around.",
+      "starter": "use std::fmt;\nstruct ShoppingList(Vec<String>);\n// TODO: impl fmt::Display (numbered lines) + Deref to [String]",
+      "hints": [
+        "The rule: either the trait or the type must be local to your crate.",
+        "Deref to a slice gives you iteration and indexing for free without exposing the Vec mutably.",
+        "Local helper traits are the other detour — define your own trait and impl it for the foreign type freely."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "sorting-and-ord",
+      "title": "Sorting with Convictions",
+      "concept": "sort vs sort_unstable, sort_by with Ordering, sort_by_key, and derived Ord (field order matters) cover nearly every ordering need; floats need partial_cmp care.",
+      "task": "Sort a board's posts the admindash way: pinned first, then newest timestamp first, then title A-Z as tiebreak — one sort_by with a chained comparison. Separately sort prices (f64) descending, handling the partial_cmp Option properly instead of unwrapping blindly.",
+      "starter": "use std::cmp::Ordering;\nstruct Post { title: String, pinned: bool, ts: u64 }\nfn sort_posts(posts: &mut [Post]) {\n    // TODO: pinned desc, ts desc, title asc — one comparison chain\n}",
+      "hints": [
+        "bool sorts false < true; .reverse() on a comparison flips just that key.",
+        "Ordering::then_with chains tiebreaks lazily.",
+        "For f64, partial_cmp returns None only for NaN — decide a policy (treat as greatest) and encode it."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "fromstr-parsing",
+      "title": "FromStr: Parse Like You Mean It",
+      "concept": "Implementing FromStr lets \"red\".parse::<Colour>() work, with your own error type as the Err — the standard front door for text-to-value conversion.",
+      "task": "Implement FromStr for a Priority enum (low/medium/high, case-insensitive, also accepting 1/2/3) with a ParsePriorityError that Display's the offending input, and for a simple rgb(1,2,3) Colour parser. Use both through .parse() in tests, including failure cases.",
+      "starter": "use std::str::FromStr;\n#[derive(Debug, PartialEq)] enum Priority { Low, Medium, High }\n// TODO: impl FromStr with type Err = ParsePriorityError",
+      "hints": [
+        "Normalise first: trim + to_lowercase before matching arms.",
+        "The Err type should carry the original input so the message can quote it.",
+        "str::parse uses FromStr — implementing the trait is all it takes."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "builder-pattern",
+      "title": "The Builder Pattern",
+      "concept": "A builder collects optional settings through chainable &mut self -> &mut Self methods and validates everything at once in build() -> Result<T, String>.",
+      "task": "Build a SearchQueryBuilder for bookmark search: required query text, optional scope (bookmarks/administrative), optional tag filter, page size defaulting to 20 and validated to 1..=200. build() returns all validation problems it can find, not just the first.",
+      "starter": "struct SearchQuery { text: String, scope: String, tag: Option<String>, per_page: usize }\nstruct SearchQueryBuilder { /* TODO: mirror fields, all optional-ish */ }\n// TODO: new(text), scope(), tag(), per_page(), build() -> Result<SearchQuery, Vec<String>>",
+      "hints": [
+        "Builder methods take &mut self and return &mut Self for chaining.",
+        "Collect errors into a Vec<String> in build() — users fix everything in one pass.",
+        "Defaults live in the builder's new(), not scattered at call sites."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "state-machine-enums",
+      "title": "Enums as State Machines",
+      "concept": "Modelling states as enum variants (with per-state data) makes illegal transitions unrepresentable: a function takes Draft and returns Published, never a flag soup.",
+      "task": "Model a kanban card lifecycle: Draft -> InReview -> Published -> Archived, where InReview carries a reviewer name and Published carries a timestamp. Write transition functions that consume one state and return Result<NextState, String>, and reject skipping review with a clear error.",
+      "starter": "enum Card { Draft { title: String }, InReview { title: String, reviewer: String }, Published { title: String, at: u64 }, Archived { title: String } }\n// TODO: submit(card, reviewer), approve(card, at), archive(card)",
+      "hints": [
+        "Consume the old state (take self by value) so a used Draft can't be submitted twice.",
+        "Match exhaustively and return Err for transitions that don't make sense from that state.",
+        "Move shared fields (title) out of the matched variant into the new one."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "tree-find-node",
+      "title": "Mini-Project: Find in the Tree",
+      "concept": "Recursive search over a tree enum/struct: check self, then recurse into children, returning the first match by reference.",
+      "task": "For admindash4's bookmark tree (Node { id, title, children } for folders, links as leaf nodes), write find_node(&root, id) -> Option<&Node> and find_path(&root, id) -> Option<Vec<String>> returning the breadcrumb of titles from root to target. Test on a three-level tree with the target buried deep.",
+      "starter": "#[derive(Debug)]\nstruct Node { id: u64, title: String, href: Option<String>, children: Vec<Node> }\nfn find_node<'a>(root: &'a Node, id: u64) -> Option<&'a Node> { todo!() }",
+      "hints": [
+        "Check root.id first, then loop children and return early on the first Some.",
+        "For the path, prepend your own title when a child reports success.",
+        "href: Some marks a link, None a folder — leaves simply have empty children either way."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "tree-mutate-insert",
+      "title": "Mini-Project: Surgery on the Tree",
+      "concept": "Mutable recursive search mirrors the borrowed version with &mut: find the parent folder by id, then push a new child — borrow checker permitting.",
+      "task": "Write insert_node(root: &mut Node, parent_id, new_node) -> Result<(), String> that inserts under the named folder and errors if the parent is a link or missing, plus rename_node(root, id, new_title) -> bool. Test that a failed insert leaves the tree untouched.",
+      "starter": "fn insert_node(root: &mut Node, parent_id: u64, new_node: Node) -> Result<(), String> {\n    todo!() // TODO: recurse with &mut children\n}",
+      "hints": [
+        "Iterate children with iter_mut() and recurse into the first that reports success.",
+        "Check 'is this a link?' via href.is_some() before pushing children into it.",
+        "Return Err only after the whole subtree has been searched — structure the recursion accordingly."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "tree-flatten-breadcrumbs",
+      "title": "Mini-Project: Flatten the Tree",
+      "concept": "A depth-first walk with an accumulator (and a path stack) flattens nested trees into rows — the shape search indexes and exports are built from.",
+      "task": "Flatten a bookmark tree into Vec<FlatRow> where each row carries the link's title, href, depth, and full breadcrumb ('Bookmarks / Dev / Rust'), skipping folder rows themselves but including their names in breadcrumbs. Preserve document order exactly.",
+      "starter": "struct FlatRow { title: String, href: String, depth: usize, crumb: String }\nfn flatten(root: &Node, out: &mut Vec<FlatRow>, trail: &mut Vec<String>) {\n    todo!() // TODO: push self to trail, recurse, pop\n}",
+      "hints": [
+        "Push the current title onto trail before recursing and pop it after — the classic backtracking rhythm.",
+        "Join the trail with ' / ' at row-creation time to snapshot the breadcrumb.",
+        "Depth is just trail.len() at the moment you emit the row."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "undo-stack-basics",
+      "title": "Mini-Project: An Undo Stack",
+      "concept": "An undo system stores inverse operations (or snapshots) on a stack; undo pops and applies, and any fresh edit clears the redo future.",
+      "task": "Build an undoable text buffer for a note editor: operations Insert(pos, text) and Delete(pos, len) each know their inverse, an UndoStack applies and records them, and undo() reverses the last one exactly. Keep it honest: deleting must capture the deleted text before it vanishes.",
+      "starter": "enum Op { Insert { pos: usize, text: String }, Delete { pos: usize, text: String } }\nstruct Editor { text: String, history: Vec<Op> }\n// TODO: apply(op), undo() -> bool",
+      "hints": [
+        "Store the INVERSE op in history: the inverse of Insert is Delete of the same range.",
+        "For Delete, construct the inverse from the substring you're about to remove — capture before mutation.",
+        "pos is a byte index; stick to ASCII in tests or respect char boundaries."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "undo-redo-two-stacks",
+      "title": "Mini-Project: Undo, Redo, Regret",
+      "concept": "Two stacks implement undo/redo: undo pops from done, applies inverse, pushes to undone; any new edit clears the redo stack because the future it described no longer exists.",
+      "task": "Extend the undoable editor with redo(), a bounded history (max 50 entries, oldest discarded), and an operation counter so a UI could show 'Undo: Insert text'. Test the sequence edit, edit, undo, undo, redo, new-edit — and assert redo is now impossible.",
+      "starter": "// Extend Editor: history: Vec<Op>, redo: Vec<Op>\n// TODO: redo() -> bool, fn can_redo(&self), const MAX_HISTORY: usize = 50",
+      "hints": [
+        "undo() must push the op it just reversed onto the redo stack — in its forward form.",
+        "Clear redo inside apply() for genuinely new operations, not inside undo/redo themselves.",
+        "Bound the history when pushing: if len > MAX, remove index 0 (or use a VecDeque)."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "schema-migration-v1-v2",
+      "title": "Mini-Project: Migration as a Pure Function",
+      "concept": "A schema migration is a data transform: parse the old shape (structs or Value), produce the new shape, never mutate files in the migration function itself.",
+      "task": "Write migrate_v1_to_v2(v1_json: &str) -> Result<String, StoreError-ish> converting {\"links\": [{\"name\", \"url\"}]} into {\"version\": 2, \"tree\": [{\"title\", \"href\", \"children\": []}]}. The function must be pure and unit-testable: string in, string out, no file access anywhere.",
+      "starter": "use serde::Deserialize;\n#[derive(Deserialize)] struct V1 { links: Vec<V1Link> }\n#[derive(Deserialize)] struct V1Link { name: String, url: String }\nfn migrate_v1_to_v2(input: &str) -> Result<String, String> { todo!() }",
+      "hints": [
+        "Parse into V1 structs, build V2 structs, serialise — three boring steps, zero cleverness.",
+        "Field renames (name->title, url->href) are just constructor arguments.",
+        "Pretty-print the output (to_string_pretty) so humans can diff migrated files."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "migration-chain",
+      "title": "Mini-Project: The Migration Chain",
+      "concept": "Versioned data upgrades step by step (v1->v2->v3) via a dispatcher that reads the version field and applies each step in order, so any old file reaches current.",
+      "task": "Add a v2->v3 step (v3 adds a 'pinned': false to every node and renames 'tree' to 'bookmarks') and a migrate_to_current(json) dispatcher that detects versions 1, 2, or 3 and chains the right steps. A v3 input must come back semantically unchanged, and an unknown version must error, not guess.",
+      "starter": "fn version_of(v: &serde_json::Value) -> Option<u64> { v.get(\"version\").and_then(|x| x.as_u64()) }\nfn migrate_to_current(input: &str) -> Result<String, String> { todo!() }",
+      "hints": [
+        "Working on serde_json::Value suits dispatching; typed structs suit each individual step — mixing is fine.",
+        "Match on the detected version and loop/chain until you reach current.",
+        "Missing version field: decide (treat as v1? error?) and encode the decision in a test."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "atomic-save-pattern",
+      "title": "Mini-Project: Save Without Tears",
+      "concept": "Atomic save = write to a temp file in the same directory, flush, then rename over the target — a crash mid-save can never leave a half-written data file.",
+      "task": "Implement save_atomic(path, contents) for the JSON store, plus a load_or_seed(path, seed) that returns the seed (and saves it) when the file is missing but propagates parse errors loudly instead of overwriting corrupt data. Test both paths in a temp directory.",
+      "starter": "use std::{fs, path::Path};\nfn save_atomic(path: &Path, contents: &str) -> std::io::Result<()> {\n    // TODO: write to path.with_extension(\"tmp\"), rename over path\n    todo!()\n}",
+      "hints": [
+        "Rename only replaces atomically when temp and target share a filesystem — same folder guarantees it.",
+        "Distinguish ErrorKind::NotFound (seed it) from parse failure (never silently reseed over user data).",
+        "Tests can use std::env::temp_dir() plus a unique subfolder name per test."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "search-index-inverted",
+      "title": "Mini-Project: A Tiny Search Index",
+      "concept": "An inverted index maps each word to the ids containing it (HashMap<String, Vec<Id>>), so queries intersect posting lists instead of scanning every document.",
+      "task": "Build an index over bookmark titles + tags: tokenise (lowercase, split on non-alphanumeric), map word -> node ids, and answer multi-word queries with AND semantics by intersecting id sets. A query word missing from the index must yield an empty result, fast.",
+      "starter": "use std::collections::{HashMap, HashSet};\nstruct Index { by_word: HashMap<String, Vec<u64>> }\n// TODO: Index::build(nodes: &[Node]) and search(&self, query: &str) -> Vec<u64>",
+      "hints": [
+        "Reuse the flatten walk from exercise 82 to visit every node once.",
+        "Avoid duplicate ids in a posting list when a word repeats in one title.",
+        "Intersect starting from the smallest posting list — fewer comparisons."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "search-scoring",
+      "title": "Mini-Project: Ranking the Results",
+      "concept": "Scoring functions turn matches into rankings: weight title hits over tag hits over breadcrumb hits, then sort by score with deterministic tiebreaks.",
+      "task": "Score search results for a bookmark app: +10 per query word in the title, +5 in tags, +2 in the breadcrumb, exact-title bonus +50. Return results sorted by score descending with title A-Z breaking ties, and unit-test a case where a tag-heavy result must NOT beat a title hit.",
+      "starter": "fn score(row: &FlatRow, words: &[String]) -> i64 { todo!() }\nfn ranked(rows: &[FlatRow], query: &str) -> Vec<(i64, FlatRow)> { todo!() }",
+      "hints": [
+        "Normalise case once (lowercase copies) before comparing words.",
+        "sort_by with b.score.cmp(&a.score).then(a.title.cmp(&b.title)) gives the full ordering.",
+        "Cloned FlatRows in results are fine at this scale — note the cost in a comment."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "generic-pagination",
+      "title": "Mini-Project: Pagination, Generically",
+      "concept": "A generic paginate<T>(items: &[T], page, per_page) -> Page<T> with total_pages computed by ceiling division serves every list in the app from one implementation.",
+      "task": "Write Page<T> { items: Vec<&T>, page, per_page, total_items, total_pages, has_prev, has_next } and paginate() handling page 0 (clamp or treat as 1 — pick and document), per_page 0 (error or clamp), and pages past the end (empty items, honest totals). Test with both &str and a struct type.",
+      "starter": "struct Page<'a, T> { items: Vec<&'a T>, page: usize, total_pages: usize, has_next: bool /* TODO: the rest */ }\nfn paginate<T>(items: &[T], page: usize, per_page: usize) -> Page<'_, T> { todo!() }",
+      "hints": [
+        "total_pages = (total + per_page - 1) / per_page is ceiling division — guard per_page = 0 first.",
+        "saturating_mul / checked arithmetic keeps page * per_page from overflowing in debug builds.",
+        "Returning references avoids cloning the whole collection per page."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "validation-many-errors",
+      "title": "Validation: Report Everything",
+      "concept": "Validation that accumulates Vec<Error> instead of failing fast lets a form show every problem at once; Result<T, Vec<E>> is the signature.",
+      "task": "Write validate_node(title, href, tags) -> Result<ValidNode, Vec<String>> checking: title non-empty and <= 80 chars, href starts with http://, https://, or /, at most 5 tags, no duplicate tags, no tag over 24 chars. A node breaking three rules must return exactly three messages, in field order.",
+      "starter": "fn validate_node(title: &str, href: &str, tags: &[String]) -> Result<(), Vec<String>> {\n    let mut errors = Vec::new();\n    // TODO: push a message per broken rule, Ok only if errors is empty\n    todo!()\n}",
+      "hints": [
+        "Push into errors as you go; the final if errors.is_empty() decides Ok vs Err(errors).",
+        "Duplicate detection: compare tags.len() with a HashSet of tags' length.",
+        "Keep messages user-shaped: name the field and the limit, not the code."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "config-layering-merge",
+      "title": "Mini-Project: Layered Config",
+      "concept": "Configuration layering merges sources by priority (defaults < file < environment < flags), with Option fields distinguishing 'not set' from 'set to the default'.",
+      "task": "Merge three config layers for a pretend server: a Defaults struct with concrete values, and File/Env layers as structs of Option fields. Write apply(base, layer) so Some overrides and None keeps, chain both layers, and test that an env port beats a file port which beats the default 8080.",
+      "starter": "#[derive(Clone)] struct Settings { port: u16, theme: String, autosort: bool }\nstruct Layer { port: Option<u16>, theme: Option<String>, autosort: Option<bool> }\nfn apply(base: &mut Settings, layer: Layer) { todo!() }",
+      "hints": [
+        "if let Some(v) = layer.port { base.port = v; } — repeat per field; a macro from exercise 68 could help.",
+        "Option<bool> matters: 'autosort not mentioned' differs from 'autosort = false'.",
+        "Serde's #[serde(default)] on a Layer-shaped struct makes file parsing nearly free."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "lru-cache-toy",
+      "title": "Mini-Project: A Toy Cache",
+      "concept": "A simple cache pairs a HashMap for lookup with a Vec/VecDeque tracking recency; eviction removes the least-recently-used key when capacity is exceeded.",
+      "task": "Build a Cache<K, V> with capacity 3 for memoising page renders: get() returns a clone and marks the key recent, put() evicts the stalest entry when full. It doesn't need to be O(1) — clarity wins — but eviction order must be provably correct in tests.",
+      "starter": "use std::collections::HashMap;\nstruct Cache<K, V> { cap: usize, map: HashMap<K, V>, order: Vec<K> }\n// TODO: get(&mut self, k) -> Option<V>, put(k, v) with eviction",
+      "hints": [
+        "order as a Vec: on access, remove the key and push it to the back (most recent).",
+        "Evict from the front of order when map.len() exceeds cap after a put.",
+        "Bounds needed: K: Eq + Hash + Clone, V: Clone — let the compiler tell you."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "csv-export-escaping",
+      "title": "Mini-Project: Export Without Breaking CSV",
+      "concept": "CSV escaping is a small spec: quote fields containing commas, quotes, or newlines, and double any inner quotes — hand-rolled correctly beats almost-right.",
+      "task": "Write a board exporter producing CSV text from posts (title, author, tags joined by ';', body) that survives titles like 'He said \"hi\", twice' and multi-line bodies. Include the header row, and test by asserting the exact expected output string for nasty inputs.",
+      "starter": "fn csv_field(s: &str) -> String {\n    // TODO: quote when needed, double inner quotes\n    todo!()\n}\nfn export_csv(posts: &[Post]) -> String { todo!() }",
+      "hints": [
+        "The trigger set is exactly three characters: comma, double-quote, newline.",
+        "tags joined with ';' sidesteps commas inside the list itself — a deliberate format choice.",
+        "Build output with a String and push_str; end every row with \\n including the last."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "html-escaping-function",
+      "title": "Mini-Project: Escape Like Maud Does",
+      "concept": "HTML escaping replaces &, <, >, \", ' with entities — ampersand FIRST, or you double-escape the entities you just wrote.",
+      "task": "Write escape_html(&str) -> String suitable for splicing user text into markup, and a tiny render_title(title) that wraps the escaped title in an <h1>. Test with '<script>alert(\"x\")</script>' and with a pre-escaped '&amp;' input to demonstrate the ordering trap and document the behaviour you chose.",
+      "starter": "fn escape_html(s: &str) -> String {\n    // TODO: char-by-char or chained replaces — order matters\n    todo!()\n}",
+      "hints": [
+        "Iterating chars and pushing into a String avoids the replace-ordering bug entirely.",
+        "Escaping is for text nodes and attribute values; it does not make URLs safe — different problem.",
+        "Maud does this automatically per splice, which is why admindash reaches for PreEscaped so rarely."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "worker-pool-channels",
+      "title": "Mini-Project: A Tiny Worker Pool",
+      "concept": "A worker pool shares one channel receiver among threads via Arc<Mutex<Receiver>>, dispatching jobs and collecting results on a second channel.",
+      "task": "Build a pool of 3 workers that processes render jobs (id, title) into HTML-ish strings and returns all results to main, order unspecified. Shut it down cleanly by dropping the job sender and joining every handle — no detached threads, no sleeps.",
+      "starter": "use std::sync::{mpsc, Arc, Mutex};\n// TODO: spawn 3 workers sharing Arc<Mutex<rx>>, each sending results on a results channel\n// TODO: send 10 jobs, drop sender, collect 10 results, join",
+      "hints": [
+        "The Mutex around Receiver exists only to share it; each worker locks, recv()s one job, unlocks, then works.",
+        "Locking across the whole job would serialise the pool — lock only for the recv.",
+        "Results channel closes when all worker clones of its sender drop."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "trait-based-store-mock",
+      "title": "Mini-Project: Trait Stores and Test Doubles",
+      "concept": "Programming against a trait (trait Store { load, save }) lets tests swap the real JSON-file store for an in-memory fake — dependency inversion in miniature.",
+      "task": "Define a Store trait for bookmark data, implement JsonStore (real file via your atomic save) and MemoryStore (RefCell<Vec> inside), and write the business function add_bookmark<S: Store>(store: &S, ...) once. Test add_bookmark against MemoryStore only, and note how the handler-shaped code never knows which store it got.",
+      "starter": "trait Store {\n    fn load(&self) -> Result<Vec<Node>, String>;\n    fn save(&self, nodes: &[Node]) -> Result<(), String>;\n}\n// TODO: MemoryStore with RefCell, add_bookmark<S: Store>",
+      "hints": [
+        "Methods take &self, so interior mutability (RefCell/Mutex) does the storing for the fake.",
+        "Generic <S: Store> monomorphises; Box<dyn Store> also works — try the generic first.",
+        "This is the seam admindash's store.rs provides for swapping JSON for sqlite later."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "mini-router-dispatch",
+      "title": "Mini-Project: A Router Without a Framework",
+      "concept": "Routing is matching: split a path into segments, match on (method, segments) tuples, and return a Response value — frameworks automate exactly this.",
+      "task": "Write a tiny router for a bookmark app: routes GET /, GET /board, GET /nodes/{id}, POST /nodes/{id}/delete, and a 404 fallback, dispatching to handler functions that take a &Store-ish struct and return (status, body) pairs. Parse {id} as u64 and return 400 for a non-numeric id on a matched shape.",
+      "starter": "fn route(method: &str, path: &str) -> (u16, String) {\n    let segs: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();\n    // TODO: match (method, segs.as_slice())\n    todo!()\n}",
+      "hints": [
+        "Matching on a slice pattern like [\"nodes\", id] is the clean core of the whole thing.",
+        "Distinguish shape-matched-but-bad-id (400) from no shape at all (404).",
+        "Handlers as plain fns returning (u16, String) keep the framework-shaped idea testable."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "capstone-bookmark-cli",
+      "title": "Capstone: Bookmark CLI",
+      "concept": "Capstone: combine serde JSON storage, tree recursion, the entry API, FromStr, and Result-based errors into one small but complete command-line program.",
+      "task": "Build a bookmark CLI storing a tree in a JSON file: commands add <parent-id> <title> <url>, list (indented tree), find <word> (breadcrumb results), remove <id>, each a subcommand parsed from args. Every command loads, transforms, and atomically saves; errors print friendly messages and exit non-zero.",
+      "starter": "fn main() {\n    let args: Vec<String> = std::env::args().collect();\n    // TODO: dispatch on args[1]: add | list | find | remove\n    // Reuse: Node, find/insert/flatten, save_atomic, StoreError\n}",
+      "hints": [
+        "Write each command as its own function returning Result<(), YourError> and let main print + set the exit code.",
+        "std::process::exit(1) after printing the error keeps main tidy.",
+        "Test the pure transforms (insert/find/flatten) as unit tests; test the binary by running it once manually."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-web-app-core",
+      "title": "Capstone: Web App Core, No Framework",
+      "concept": "Capstone: a whole admindash-shaped core — state behind Arc<Mutex>, handler functions, undo, migrations, search — composed from every pattern in this track, minus the HTTP layer.",
+      "task": "Assemble AppCore: it boots by loading a data file (migrating old versions, seeding if missing), exposes handler-shaped methods search(q), add_node(parent, title, href) with undo support, board_page(page) with pagination, and save() with atomic writes. Write an end-to-end test that boots from a v1 file, adds and undoes a bookmark, searches for it, and checks page 1 of the board.",
+      "starter": "struct AppCore { state: std::sync::Arc<std::sync::Mutex<Vec<Node>>>, path: std::path::PathBuf /* TODO: history stacks */ }\nimpl AppCore {\n    fn boot(path: std::path::PathBuf) -> Result<Self, String> { todo!() }\n    // TODO: search, add_node, undo, board_page, save\n}",
+      "hints": [
+        "Compose, don't reinvent: nearly every method is an earlier exercise wearing a new hat.",
+        "Lock once per method and clone out what handlers need — never hold the guard across a save's I/O if you can avoid it (document your choice).",
+        "The end-to-end test is the real deliverable: if it reads like a user story, the design is right."
+      ]
+    }
+  ],
+  "path": "rust/advanced"
+}
+
+

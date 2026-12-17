@@ -1,10 +1,20 @@
+
+
 // admindash4 v0.0.8 browser checks — real Chromium via Puppeteer.
 // 1. Brand active: no underline (no box-shadow, no text-decoration) on home, top + left.
 // 2. Top-mode search at the right: search slot hugs Login at 1440px, bar one row;
 //    empty slot on /admin/tree is still a spacer (:empty matches, Login at right edge);
 //    live switch left->top on home keeps the slot fixed-width (not a flex share).
-// 3. Hidden-from-visitors: no "hidden" pill in either nav when logged in;
-//    RemoteShell link is .nav-hidden, muted, titled "Hidden from visitors", in both themes.
+// 3. Graying (v0.0.49 rule, superseding the v0.0.45 all-four-
+//    off rule): a nav row is grayed ⟺ BOTH logged-out boxes are
+//    off (homepage_anon AND navbar_anon); logged-in flags no
+//    longer affect graying. RemoteShell's seed row (both anon
+//    off, navbar_logged_in on) is exactly the grayed case, so
+//    for the admin it renders GRAYED (muted color, dimmed icon,
+//    "Hidden from logged-out visitors" title) in both navs and
+//    both themes; and there is still no "hidden" pill/badge
+//    anywhere. The full truth table is covered by
+//    v049-graying-browser (and v045-features-browser section B).
 // Usage: node frontend/tests/browser-v008.test.mjs  (from the project root)
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -86,6 +96,12 @@ try {
       // v0.0.24: the Theme control joined the top bar in v0.0.20
       // and is now the slot's immediate neighbour — the "hug"
       // invariant is about the NEXT control, whoever it is.
+      // v0.0.45: the Button Board quick toggle sits between the
+      // slot and Theme now — it is the slot's immediate neighbour.
+      // v0.0.46 (item 10): the BB toggle MOVED to before the mode
+      // switch (left cluster), so the slot's immediate neighbour
+      // is the Theme control again — drop the toggle from the
+      // chain or the "gap" measures across the whole bar.
       gapSlotToNext: (() => { const n = document.querySelector("header.topbar .nav-theme") ?? login; const nr = n?.getBoundingClientRect(); return (nr?.left ?? 0) - (sr?.right ?? 0); })(),
       gapLoginToBarEdge: (br?.right ?? 0) - (lr?.right ?? 0),
     };
@@ -110,7 +126,7 @@ try {
   });
   check("left brand: active, no underline, no shadow, tinted", !!leftBrand && leftBrand.active && leftBrand.decoration === "none" && leftBrand.shadow === "none" && leftBrand.bg !== "rgba(0, 0, 0, 0)", JSON.stringify(leftBrand));
 
-  // --- 3. Log in as admin; check hidden treatment in both navs, both themes.
+  // --- 3. Log in as admin; check the graying treatment in both navs, both themes.
   await page.evaluate(() => localStorage.setItem("ad4_nav_position", "top"));
   await page.goto(`${BASE}/login`, { waitUntil: "networkidle0" });
   await page.type('input[name="username"]', "admin");
@@ -124,6 +140,12 @@ try {
       const cs = rs ? getComputedStyle(rs) : null;
       const icon = rs?.querySelector(".ic");
       const muted = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim();
+      // The resolved rgb() of var(--muted), via a probe element.
+      const probe = document.createElement("span");
+      probe.style.color = "var(--muted)";
+      document.body.appendChild(probe);
+      const mutedColor = getComputedStyle(probe).color;
+      probe.remove();
       return {
         navHasHiddenBadge: navHtml.includes("hidden-badge"),
         navHasHiddenText: />hidden</.test(navHtml),
@@ -133,6 +155,7 @@ try {
         rsColor: cs?.color ?? null,
         rsIconOpacity: icon ? getComputedStyle(icon).opacity : null,
         mutedVar: muted,
+        mutedColor,
         rsTopnav: !!document.querySelector("header.topbar a[href='/remoteshell']"),
         rsSidebar: !!document.querySelector("#sidebar a[href='/remoteshell']"),
       };
@@ -145,24 +168,31 @@ try {
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   const dark = await navHiddenState();
   check("hidden: no hidden-badge in nav HTML (dark, top)", !dark.navHasHiddenBadge && !dark.navHasHiddenText, JSON.stringify(dark));
-  check("hidden: RemoteShell link present + .nav-hidden (dark, top)", dark.rsPresent && dark.rsNavHidden && dark.rsTopnav, JSON.stringify(dark));
-  check("hidden: title says Hidden from visitors (dark)", dark.rsTitle === "RemoteShell — Hidden from visitors", `title=${dark.rsTitle}`);
-  check("hidden: link colour is the muted variable (dark)", dark.rsColor === "rgb(139, 147, 163)", `color=${dark.rsColor} --muted=${dark.mutedVar}`);
-  check("hidden: icon dimmed to 0.55 (dark)", dark.rsIconOpacity === "0.55", `opacity=${dark.rsIconOpacity}`);
+  // v0.0.49 RULE CHANGE (supersedes the v0.0.45 all-four-off
+  // rule this suite asserted before): grayed ⟺ BOTH logged-out
+  // boxes off (homepage_anon AND navbar_anon); logged-in flags
+  // no longer affect graying. RemoteShell's seed row is exactly
+  // that case (both anon off, navbar_logged_in ON), so its row
+  // is now GRAYED for the admin — muted color, dimmed icon, and
+  // the "Hidden from logged-out visitors" title.
+  check("hidden: RemoteShell link present + GRAYED (dark, top) [v0.0.49 rule]", dark.rsPresent && dark.rsNavHidden && dark.rsTopnav, JSON.stringify(dark));
+  check("hidden: title names the logged-out hiding (dark)", dark.rsTitle === "RemoteShell — Hidden from logged-out visitors", `title=${dark.rsTitle}`);
+  check("hidden: link colour is the muted colour (dark)", dark.rsColor === dark.mutedColor, `color=${dark.rsColor} muted=${dark.mutedColor}`);
+  check("hidden: icon dimmed (dark)", dark.rsIconOpacity === "0.55", `opacity=${dark.rsIconOpacity}`);
 
   // Light theme, top mode (cookie, then reload).
   await page.evaluate(() => { document.cookie = "eu_theme=light; path=/"; });
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   const light = await navHiddenState();
   check("hidden: no hidden-badge in nav HTML (light, top)", !light.navHasHiddenBadge && !light.navHasHiddenText, JSON.stringify(light));
-  check("hidden: link colour is the muted variable (light)", light.rsColor === "rgb(106, 114, 128)", `color=${light.rsColor} --muted=${light.mutedVar}`);
-  check("hidden: icon dimmed to 0.55 (light)", light.rsIconOpacity === "0.55", `opacity=${light.rsIconOpacity}`);
+  check("hidden: link colour is the muted colour (light) [v0.0.49 rule]", light.rsColor === light.mutedColor, `color=${light.rsColor} muted=${light.mutedColor}`);
+  check("hidden: icon dimmed (light)", light.rsIconOpacity === "0.55", `opacity=${light.rsIconOpacity}`);
 
   // Sidebar (left mode), dark theme.
   await page.evaluate(() => { document.cookie = "eu_theme=dark; path=/"; localStorage.setItem("ad4_nav_position", "left"); });
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   const left = await navHiddenState();
-  check("hidden: sidebar RemoteShell .nav-hidden + title (left)", left.rsSidebar && left.rsNavHidden && left.rsTitle === "RemoteShell — Hidden from visitors", JSON.stringify(left));
+  check("hidden: sidebar RemoteShell present + GRAYED + logged-out title (left) [v0.0.49 rule]", left.rsSidebar && left.rsNavHidden && left.rsTitle === "RemoteShell — Hidden from logged-out visitors", JSON.stringify(left));
   check("hidden: no hidden-badge in nav HTML (left)", !left.navHasHiddenBadge && !left.navHasHiddenText, JSON.stringify(left));
 
   // --- 2b. Manage page (logged in, top mode): empty slot still a spacer, Login right.
@@ -197,6 +227,9 @@ try {
     // The slot's immediate neighbour is the Theme control since
     // v0.0.20 (before that it was Manage / the chip directly) —
     // the search hugs the next control, whatever follows it.
+    // v0.0.46 (item 10): the BB toggle no longer sits after the
+    // slot (it moved before the mode switch), so it is out of
+    // this chain — Theme is the neighbour again.
     const next = document.querySelector("header.topbar .nav-theme") ?? document.querySelector("header.topbar a[href='/admin/tree']") ?? document.querySelector("header.topbar .user-chip, header.topbar a[href='/login']");
     const sr = slot?.getBoundingClientRect();
     const lr = next?.getBoundingClientRect();
@@ -240,6 +273,10 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\nbrowser-v008: all passed");
+
+
+
+
 
 
 

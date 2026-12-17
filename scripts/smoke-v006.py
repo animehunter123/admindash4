@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env python3
 """admindash4 v0.0.6 smoke test — run against a temp data dir on PORT 9999.
 Covers every v0.0.6 item that is checkable over HTTP (see notes/TODO.md).
@@ -321,6 +323,10 @@ finally:
 
 print(f"\n{'ALL SMOKE CHECKS PASSED' if not failures else f'{len(failures)} FAILURES: {failures}'}")
 sys.exit(1 if failures else 0)
+
+
+
+
 
 
 

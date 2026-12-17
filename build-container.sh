@@ -1,3 +1,5 @@
+
+
 #!/bin/bash
 # Build the image tagged with  <VERSION>-<git hash>  and :latest (quick version of
 # Dockerfile_BuildContainer_from_cwd.sh — build + optional export, no prompts).
@@ -25,7 +27,28 @@ if [[ ! -f backend/Cargo.lock ]]; then
   echo "WARNING: backend/Cargo.lock is missing; generating one from the local Cargo cache (offline)."
   (cd backend && cargo generate-lockfile --offline)
 fi
-(cd backend && cargo build --locked --offline --release)
+# v0.0.62 (items 1+2) — MUSL + vendored OpenSSL: the backend
+# builds for x86_64-unknown-linux-musl (the build script and
+# dev.sh install the musl target + musl-gcc for you — run one of
+# those first if this fails on a missing target or linker), so
+# the binary is STATIC — no system libssl, no system libc at
+# runtime. That replaces the v0.0.61 REMEMBER reminder (recompile
+# on Rocky): the check below proves the binary has no libssl
+# NEEDED entries instead of hoping. The musl binary lands at
+# backend/target/x86_64-unknown-linux-musl/release/admindash4
+# (the Dockerfile COPY and .dockerignore use that path).
+(cd backend && cargo build --locked --offline --release --target x86_64-unknown-linux-musl)
+if command -v readelf >/dev/null 2>&1; then
+  musl_linked=$(readelf -d backend/target/x86_64-unknown-linux-musl/release/admindash4 2>/dev/null | grep -i 'libssl\|libcrypto' || true)
+  if [ -n "$musl_linked" ]; then
+    echo "BUILD: WARNING — the musl binary still links a system OpenSSL: $musl_linked" >&2
+    echo "BUILD: the vendored-OpenSSL build broke somewhere — check backend/Cargo.toml (ssh2 vendored-openssl) before deploying." >&2
+  else
+    echo "BUILD: musl binary: no libssl/libcrypto linked (static, vendored OpenSSL) — runs on any x86_64 Linux, Rocky 9 included. No recompile-on-target needed."
+  fi
+else
+  echo "BUILD: (no readelf here — check the musl binary by hand: readelf -d backend/target/x86_64-unknown-linux-musl/release/admindash4 | grep -i libssl)"
+fi
 echo "DOCKER: stopping any running container first..."
 docker compose down || true
 echo "DOCKER: building admindash4:$version (packaging only, no network)..."
@@ -36,7 +59,11 @@ if [[ "$a" =~ ^[Yy]$ ]]; then
   ls -lh "/tmp/admindash4_$version.tar.bz2"
   echo "On the destination:  bzcat admindash4_$version.tar.bz2 | docker load"
 fi
-echo "Done. Start it with ./restart-docker-containers.sh"
+echo "Done. Start it with ./docker-restart-containers.sh (stop: ./docker-stop-containers.sh; upgrade in place with backup: ./docker-upgrade-inplace.sh)"
+
+
+
+
 
 
 

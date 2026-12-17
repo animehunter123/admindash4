@@ -1,0 +1,3862 @@
+
+{
+ "board.all": {
+  "en": "All",
+  "ja": "すべて"
+ },
+ "board.author": {
+  "en": "Author",
+  "ja": "投稿者"
+ },
+ "board.author_locked_title": {
+  "en": "The post's author — it cannot be changed here.",
+  "ja": "投稿の投稿者 — ここでは変更できません。"
+ },
+ "board.cancel": {
+  "en": "Cancel",
+  "ja": "キャンセル"
+ },
+ "board.clear": {
+  "en": "Clear",
+  "ja": "クリア"
+ },
+ "board.clone": {
+  "en": " Clone",
+  "ja": " 複製"
+ },
+ "board.clone_form_title": {
+  "en": "Clone this post (clones the saved post; unsaved edits in this form are not included)",
+  "ja": "この投稿を複製する（保存済みの投稿が複製されます。このフォームの未保存の編集は含まれません）"
+ },
+ "board.clone_post": {
+  "en": "Clone this post",
+  "ja": "この投稿を複製する"
+ },
+ "board.col_attachments": {
+  "en": "Attachments",
+  "ja": "添付ファイル"
+ },
+ "board.col_content_html": {
+  "en": "Content (HTML)",
+  "ja": "内容（HTML）"
+ },
+ "board.col_content_text": {
+  "en": "Content (text)",
+  "ja": "内容（テキスト）"
+ },
+ "board.col_created": {
+  "en": "Created",
+  "ja": "作成日時"
+ },
+ "board.col_images": {
+  "en": "Images",
+  "ja": "画像"
+ },
+ "board.col_pinned": {
+  "en": "Pinned",
+  "ja": "ピン留め"
+ },
+ "board.col_protected": {
+  "en": "Protected",
+  "ja": "保護"
+ },
+ "board.col_title": {
+  "en": "Title",
+  "ja": "タイトル"
+ },
+ "board.col_updated": {
+  "en": "Updated",
+  "ja": "更新日時"
+ },
+ "board.delete": {
+  "en": " Delete",
+  "ja": " 削除"
+ },
+ "board.delete_post": {
+  "en": "Delete this post",
+  "ja": "この投稿を削除する"
+ },
+ "board.drag_reorder": {
+  "en": "Drag to re-order this post",
+  "ja": "ドラッグして投稿を並べ替える"
+ },
+ "board.edit_post": {
+  "en": "Edit this post",
+  "ja": "この投稿を編集する"
+ },
+ "board.err_attachment_cap": {
+  "en": "A post can have at most {max} file attachments — this one has {count}. Remove some files and try again.",
+  "ja": "投稿に添付できるファイルは最大{max}個までです — この投稿には{count}個あります。ファイルをいくつか削除してから再試行してください。"
+ },
+ "board.err_author_too_long": {
+  "en": "The author name must be 100 characters or fewer.",
+  "ja": "投稿者名は100文字以内にしてください。"
+ },
+ "board.err_empty": {
+  "en": "The post is empty.",
+  "ja": "投稿が空です。"
+ },
+ "board.err_needs_author": {
+  "en": "The post needs an author.",
+  "ja": "投稿には投稿者が必要です。"
+ },
+ "board.err_needs_title": {
+  "en": "The post needs a title.",
+  "ja": "投稿にはタイトルが必要です。"
+ },
+ "board.err_only_own": {
+  "en": "You need Message Board read/write access to edit posts.",
+  "ja": "投稿を編集するにはメッセージボードの読み書き権限が必要です。"
+ },
+ "board.err_protected_edit": {
+  "en": "This post is protected — only a Message Board read/write user can edit it.",
+  "ja": "この投稿は保護されています — 編集できるのはメッセージボードの読み書きユーザーのみです。"
+ },
+ "board.err_protected_move": {
+  "en": "This post is protected — only a Message Board read/write user can move it.",
+  "ja": "この投稿は保護されています — 移動できるのはメッセージボードの読み書きユーザーのみです。"
+ },
+ "board.err_title_duplicate": {
+  "en": "A post called “{title}” already exists — pick a different title.",
+  "ja": "「{title}」という投稿はすでにあります。別のタイトルにしてください。"
+ },
+ "board.expanded_hint": {
+  "en": "Off = one line, click to expand (the default). On = the full post shows in the list without clicking.",
+  "ja": "オフ = 1行表示、クリックで展開（デフォルト）。オン = クリックなしで投稿全体がリストに表示されます。"
+ },
+ "board.expanded_text": {
+  "en": " Show fully expanded",
+  "ja": " 完全に展開して表示"
+ },
+ "board.excel": {
+  "en": " Excel",
+  "ja": " Excel"
+ },
+ "board.excel_title": {
+  "en": "Download the whole message board as an Excel file",
+  "ja": "掲示板全体をExcelファイルとしてダウンロードする"
+ },
+ "board.filter_hint": {
+  "en": "Filters the list as you type.",
+  "ja": "入力すると同時に一覧が絞り込まれます。"
+ },
+ "board.filter_placeholder": {
+  "en": "Filter by title or content…",
+  "ja": "タイトルまたは内容で絞り込む…"
+ },
+ "board.filter_title": {
+  "en": "Filter posts by title or content",
+  "ja": "タイトルまたは内容で投稿を絞り込む"
+ },
+ "board.has_attachment": {
+  "en": "Has an attachment",
+  "ja": "添付ファイルあり"
+ },
+ "board.help_logged_in": {
+  "en": "Drag a post by its grip handle to re-order the board. Pin sticks a post to the top, Copy clones it, the lock protects it. You have read/write access, so you can edit and delete any post — a protected post asks twice before it deletes.",
+  "ja": "投稿のグリップハンドルをドラッグすると並べ替えできます。ピンは投稿を一番上に固定し、コピーは複製、鍵は保護します。あなたは読み書きできるので、どの投稿も編集・削除できます — 保護された投稿の削除では2回確認します。"
+ },
+ "board.help_logged_out": {
+  "en": "Log in to post or edit — the board is read-only when you are logged out.",
+  "ja": "投稿や編集にはログインが必要です — ログアウト時は閲覧のみです。"
+ },
+ "board.help_read_only": {
+  "en": "You have read-only access to the Message Board: you can read, search and export posts, but not post, edit or delete. An admin can tick your group for the Message Board in Manage → Role access to change that.",
+  "ja": "メッセージボードは読み取り専用です：投稿の閲覧・検索・エクスポートはできますが、投稿・編集・削除はできません。管理者が Manage → Role access であなたのグループにメッセージボードのチェックを入れると変更できます。"
+ },
+ "board.loading_editor": {
+  "en": "Loading editor…",
+  "ja": "エディターを読み込み中…"
+ },
+ "board.md_hint_bullet": {
+  "en": " + space = bullet list, ",
+  "ja": " + スペース = 箇条書き、"
+ },
+ "board.md_hint_code": {
+  "en": " = code block.",
+  "ja": " = コードブロック。"
+ },
+ "board.md_hint_heading": {
+  "en": " = heading, ",
+  "ja": " = 見出し、"
+ },
+ "board.md_hint_numbered": {
+  "en": " = numbered list, ",
+  "ja": " = 番号付きリスト、"
+ },
+ "board.md_hint_or": {
+  "en": " or ",
+  "ja": " または "
+ },
+ "board.md_hint_prefix": {
+  "en": "Markdown shortcuts: ",
+  "ja": "Markdownショートカット: "
+ },
+ "board.md_hint_quote": {
+  "en": " = quote, ",
+  "ja": " = 引用、"
+ },
+ "board.new_post": {
+  "en": " New post",
+  "ja": " 新規投稿"
+ },
+ "board.next": {
+  "en": "Next →",
+  "ja": "次へ →"
+ },
+ "board.no_posts": {
+  "en": "No posts yet.",
+  "ja": "まだ投稿がありません。"
+ },
+ "board.no_posts_match": {
+  "en": "No posts match \"{query}\".",
+  "ja": "「{query}」に一致する投稿はありません。"
+ },
+ "board.page_of": {
+  "en": " · page {page} of {pages}",
+  "ja": " · {pages} ページ中 {page} ページ目"
+ },
+ "board.pages_label": {
+  "en": "Message board pages",
+  "ja": "掲示板のページ"
+ },
+ "board.per_page_label": {
+  "en": "Per page ",
+  "ja": "表示件数 "
+ },
+ "board.per_page_suffix": {
+  "en": " per page",
+  "ja": " 件/ページ"
+ },
+ "board.pin_post": {
+  "en": "Pin this post to the top",
+  "ja": "投稿を一番上にピン留めする"
+ },
+ "board.pinned_to_top": {
+  "en": "Pinned to the top",
+  "ja": "一番上にピン留め中"
+ },
+ "board.post_not_found": {
+  "en": "post not found",
+  "ja": "投稿が見つかりません"
+ },
+ "board.posts_match": {
+  "en": " posts match \"{query}\"",
+  "ja": " 件が「{query}」に一致"
+ },
+ "board.posts_suffix": {
+  "en": " posts",
+  "ja": " 件の投稿"
+ },
+ "board.prev": {
+  "en": "← Prev",
+  "ja": "← 前へ"
+ },
+ "board.protect_post": {
+  "en": "Protect this post (deleting it then asks twice)",
+  "ja": "投稿を保護する（削除時に2回確認するようになります）"
+ },
+ "board.protected": {
+  "en": "Protected",
+  "ja": "保護中"
+ },
+ "board.protected_delete_hint": {
+  "en": "Protected — deleting this post asks twice",
+  "ja": "保護中 — この投稿の削除では2回確認します"
+ },
+ "board.save": {
+  "en": "Save",
+  "ja": "保存"
+ },
+ "board.search": {
+  "en": " Search",
+  "ja": " 検索"
+ },
+ "board.single_line_off": {
+  "en": "Single-line: off",
+  "ja": "1行表示: オフ"
+ },
+ "board.single_line_on": {
+  "en": "Single-line: on",
+  "ja": "1行表示: オン"
+ },
+ "board.single_line_title": {
+  "en": "One line per post; click a post to expand it",
+  "ja": "投稿を1行で表示します。クリックすると展開します"
+ },
+ "board.sort_alpha": {
+  "en": "Alphabetical",
+  "ja": "アルファベット順"
+ },
+ "board.sort_attachment": {
+  "en": "Has attachment",
+  "ja": "添付ファイルあり"
+ },
+ "board.sort_label": {
+  "en": "Sort ",
+  "ja": "並び替え "
+ },
+ "board.sort_newest": {
+  "en": "Newest first",
+  "ja": "新しい順"
+ },
+ "board.sort_oldest": {
+  "en": "Oldest first",
+  "ja": "古い順"
+ },
+ "board.timestamp_utc": {
+  "en": "{created} (UTC)",
+  "ja": "{created} (UTC)"
+ },
+ "board.title": {
+  "en": "Message board",
+  "ja": "掲示板"
+ },
+ "board.title_placeholder": {
+  "en": "Title",
+  "ja": "タイトル"
+ },
+ "board.unpin_post": {
+  "en": "Unpin this post",
+  "ja": "投稿のピンを外す"
+ },
+ "board.unprotect_post": {
+  "en": "Unprotect this post",
+  "ja": "投稿の保護を解除する"
+ },
+ "board.yes": {
+  "en": "yes",
+  "ja": "はい"
+ },
+ "board.your_name": {
+  "en": "Your name",
+  "ja": "あなたの名前"
+ },
+ "buttonboard.add_tag": {
+  "en": "Add tag",
+  "ja": "タグを追加"
+ },
+ "buttonboard.administrative": {
+  "en": " Administrative",
+  "ja": " 管理"
+ },
+ "buttonboard.autosort": {
+  "en": " Autosort ",
+  "ja": " 自動ソート "
+ },
+ "buttonboard.autosort_label": {
+  "en": "Button Board autosort",
+  "ja": "ボタンボードの自動ソート"
+ },
+ "buttonboard.autosort_title": {
+  "en": "Autosort: when ON, both lists display sorted by title and drag-and-drop is off. When OFF, tiles show in their stored order and editors can drag them.",
+  "ja": "自動ソート: オンにすると両リストがタイトル順に表示され、ドラッグ＆ドロップはオフになります。オフにするとタイルは保存された順序で表示され、編集者がドラッグできます。"
+ },
+ "buttonboard.back": {
+  "en": " Back",
+  "ja": " 戻る"
+ },
+ "buttonboard.bookmarks": {
+  "en": " Bookmarks",
+  "ja": " ブックマーク"
+ },
+ "buttonboard.close": {
+  "en": "Close",
+  "ja": "閉じる"
+ },
+ "buttonboard.close_tag_editor": {
+  "en": "Close Tag Editor",
+  "ja": "タグエディターを閉じる"
+ },
+ "buttonboard.delete": {
+  "en": "Delete",
+  "ja": "削除"
+ },
+ "buttonboard.drag_title": {
+  "en": "Drag to re-order — drop on another tile to place before/after it, on a folder's middle to move inside it, or on the other list to move it there. Alt+drop clones instead.",
+  "ja": "ドラッグして並べ替え — 他のタイルにドロップするとその前後に配置、フォルダの中央にドロップするとその中へ移動、もう一方のリストにドロップするとそちらへ移動します。Alt+ドロップで代わりに複製します。"
+ },
+ "buttonboard.edit": {
+  "en": "Edit",
+  "ja": "編集"
+ },
+ "buttonboard.err_new_tag_word": {
+  "en": "Give the new tag as one word, e.g. rust or #rust.",
+  "ja": "新しいタグは1単語で指定してください。例: rust または #rust。"
+ },
+ "buttonboard.err_tag_word": {
+  "en": "Give the tag as one word, e.g. rust or #rust.",
+  "ja": "タグは1単語で指定してください。例: rust または #rust。"
+ },
+ "buttonboard.err_which_tag": {
+  "en": "Which tag?",
+  "ja": "どのタグですか？"
+ },
+ "buttonboard.intro": {
+  "en": "Same links as the Bookmarks tree — click a folder to drill in, or a tile to open. Editors can pencil-edit any tile.",
+  "ja": "ブックマークツリーと同じリンクです — フォルダをクリックすると中に入り、タイルをクリックすると開きます。編集者はどのタイルも鉛筆アイコンで編集できます。"
+ },
+ "buttonboard.intro_drag": {
+  "en": " Drag a tile by its grip to re-order it, move it into a folder (drop on its middle) or to the other list; Alt+drop clones instead of moving.",
+  "ja": " タイルのグリップをドラッグすると並べ替え、フォルダへの移動（中央にドロップ）、またはもう一方のリストへの移動ができます。Alt+ドロップでは移動の代わりに複製します。"
+ },
+ "buttonboard.items": {
+  "en": "Items",
+  "ja": "アイテム"
+ },
+ "buttonboard.items_count": {
+  "en": "{count} items",
+  "ja": "{count} 件のアイテム"
+ },
+ "buttonboard.new_badge": {
+  "en": "new",
+  "ja": "new"
+ },
+ "buttonboard.new_name": {
+  "en": "New name",
+  "ja": "新しい名前"
+ },
+ "buttonboard.new_tag_placeholder": {
+  "en": "New tag (one word)",
+  "ja": "新しいタグ（1単語）"
+ },
+ "buttonboard.new_until": {
+  "en": "New until {date}",
+  "ja": "{date} まで新規"
+ },
+ "buttonboard.off": {
+  "en": "OFF",
+  "ja": "オフ"
+ },
+ "buttonboard.on": {
+  "en": "ON",
+  "ja": "オン"
+ },
+ "buttonboard.open_full_board": {
+  "en": "Open full board",
+  "ja": "フルボードを開く"
+ },
+ "buttonboard.open_js_item": {
+  "en": "Open JavaScript item: {title}",
+  "ja": "JavaScriptアイテムを開く: {title}"
+ },
+ "buttonboard.open_widget": {
+  "en": "Open widget: {title}",
+  "ja": "ウィジェットを開く: {title}"
+ },
+ "buttonboard.rename": {
+  "en": "Rename",
+  "ja": "名前を変更"
+ },
+ "buttonboard.show_all_more": {
+  "en": "Show all ({count} more)",
+  "ja": "すべて表示（あと {count} 件）"
+ },
+ "buttonboard.tag_editor": {
+  "en": "Tag Editor",
+  "ja": "タグエディター"
+ },
+ "buttonboard.tag_editor_btn": {
+  "en": " Tag Editor",
+  "ja": " タグエディター"
+ },
+ "buttonboard.tag_editor_intro": {
+  "en": "Tags live on the items in BOTH trees (and in the site tag list). Renaming or deleting a tag rewrites it everywhere at once — the Button Board, the navbar trees and search all read the same data.",
+  "ja": "タグは両方のツリーのアイテム（およびサイトのタグリスト）に付けられています。タグの名前変更や削除はすべての場所に一括で反映されます — ボタンボード、ナビバーのツリー、検索はすべて同じデータを参照します。"
+ },
+ "buttonboard.tag_item_one": {
+  "en": "{count} item",
+  "ja": "{count} 件のアイテム"
+ },
+ "buttonboard.tag_label": {
+  "en": "Tag {tag}",
+  "ja": "タグ {tag}"
+ },
+ "buttonboard.title": {
+  "en": "Button Board",
+  "ja": "ボタンボード"
+ },
+ "buttonboard.widget_meta": {
+  "en": "Widget",
+  "ja": "ウィジェット"
+ },
+ "copypasta.add_favorite": {
+  "en": "Add favorite",
+  "ja": "お気に入りに追加"
+ },
+ "copypasta.age_warning": {
+  "en": "WARNING — CopyPasta cards AUTOMATICALLY EXPIRE and are PERMANENTLY DELETED (default 14 days; choose Never, 1, 7, 14 or 30 days when creating one) unless favorited, attachments included. For anything permanent, use the Message Board.",
+  "ja": "警告 — CopyPasta のカードは自動的に期限切れになり、完全に削除されます（既定で14日。作成時に「なし」、1日、7日、14日、30日から選べます）。お気に入り以外は添付ファイルも含めて消えます。ずっと残したいものはメッセージボードへ。"
+ },
+ "copypasta.all": {
+  "en": "All",
+  "ja": "すべて"
+ },
+ "copypasta.all_items": {
+  "en": "All {count} items",
+  "ja": "全{count}件のアイテム"
+ },
+ "copypasta.attached_image_preview": {
+  "en": "Attached image preview",
+  "ja": "添付画像のプレビュー"
+ },
+ "copypasta.cancel": {
+  "en": "Cancel",
+  "ja": "キャンセル"
+ },
+ "copypasta.choose_file": {
+  "en": "Choose a file to upload",
+  "ja": "アップロードするファイルを選択"
+ },
+ "copypasta.click_select_file": {
+  "en": "Click to select a file",
+  "ja": "クリックしてファイルを選択"
+ },
+ "copypasta.close": {
+  "en": "Close",
+  "ja": "閉じる"
+ },
+ "copypasta.close_help": {
+  "en": "Close Help",
+  "ja": "ヘルプを閉じる"
+ },
+ "copypasta.close_image_preview": {
+  "en": "Close image preview",
+  "ja": "画像プレビューを閉じる"
+ },
+ "copypasta.close_new_card": {
+  "en": "Close New Card",
+  "ja": "新規カードを閉じる"
+ },
+ "copypasta.content_placeholder": {
+  "en": "Type or paste text…",
+  "ja": "テキストを入力または貼り付け…"
+ },
+ "copypasta.copy_content": {
+  "en": "Copy content",
+  "ja": "内容をコピー"
+ },
+ "copypasta.copy_recent": {
+  "en": "Copy Recent",
+  "ja": "最近のものをコピー"
+ },
+ "copypasta.copy_recent_title": {
+  "en": "Copy Recent Text Card (Press 'C' key)",
+  "ja": "最近のテキストカードをコピー（「C」キーを押す）"
+ },
+ "copypasta.create_new": {
+  "en": "Create New Item",
+  "ja": "新しいアイテムを作成"
+ },
+ "copypasta.create_new_title": {
+  "en": "Create New Item (Press 'N' key)",
+  "ja": "新しいアイテムを作成（「N」キーを押す）"
+ },
+ "copypasta.created": {
+  "en": "Created {date}",
+  "ja": "作成日時 {date}"
+ },
+ "copypasta.days_left_many": {
+  "en": "{days} days left · expires {date}",
+  "ja": "残り{days}日 · 有効期限 {date}"
+ },
+ "copypasta.days_left_one": {
+  "en": "{days} day left · expires {date}",
+  "ja": "残り{days}日 · 有効期限 {date}"
+ },
+ "copypasta.delete": {
+  "en": "Delete",
+  "ja": "削除"
+ },
+ "copypasta.delete_all": {
+  "en": "Delete All",
+  "ja": "すべて削除"
+ },
+ "copypasta.delete_all_body_1": {
+  "en": "This deletes every CopyPasta item (",
+  "ja": "すべての CopyPasta アイテム（"
+ },
+ "copypasta.delete_all_body_2": {
+  "en": ") — including favorites. This cannot be undone.",
+  "ja": "件）をお気に入りを含めて削除します。この操作は取り消せません。"
+ },
+ "copypasta.delete_all_q": {
+  "en": "Delete all items?",
+  "ja": "すべてのアイテムを削除しますか？"
+ },
+ "copypasta.delete_all_title": {
+  "en": "Delete All Items (Press 'D' key)",
+  "ja": "すべてのアイテムを削除（「D」キーを押す）"
+ },
+ "copypasta.delete_item_q": {
+  "en": "Delete this item?",
+  "ja": "このアイテムを削除しますか？"
+ },
+ "copypasta.delete_protected_q": {
+  "en": "Delete a protected item?",
+  "ja": "保護されたアイテムを削除しますか？"
+ },
+ "copypasta.discard_body": {
+  "en": "You have work in this modal that has not been saved. Close it and lose those changes?",
+  "ja": "このモーダルには未保存の作業があります。閉じて変更を失いますか？"
+ },
+ "copypasta.discard_changes": {
+  "en": "Discard Changes",
+  "ja": "変更を破棄"
+ },
+ "copypasta.discard_q": {
+  "en": "Discard unsaved changes?",
+  "ja": "未保存の変更を破棄しますか？"
+ },
+ "copypasta.disk_loading": {
+  "en": "Disk: loading…",
+  "ja": "ディスク: 読み込み中…"
+ },
+ "copypasta.disk_title": {
+  "en": "Free space on the data partition",
+  "ja": "データパーティションの空き容量"
+ },
+ "copypasta.download": {
+  "en": "Download",
+  "ja": "ダウンロード"
+ },
+ "copypasta.download_content": {
+  "en": "Download content",
+  "ja": "内容をダウンロード"
+ },
+ "copypasta.download_file": {
+  "en": "Download file",
+  "ja": "ファイルをダウンロード"
+ },
+ "copypasta.duplicate_item": {
+  "en": "Duplicate item",
+  "ja": "アイテムを複製"
+ },
+ "copypasta.duplicate_title": {
+  "en": "Duplicate — creates a copy titled “X (copy)”",
+  "ja": "複製 — 「X (copy)」というタイトルのコピーを作成します"
+ },
+ "copypasta.edit_content": {
+  "en": "Edit content",
+  "ja": "内容を編集"
+ },
+ "copypasta.edit_note": {
+  "en": "Edit Note",
+  "ja": "メモを編集"
+ },
+ "copypasta.empty": {
+  "en": "Nothing here yet — add a note or upload a file.",
+  "ja": "まだ何もありません — メモを追加するか、ファイルをアップロードしてください。"
+ },
+ "copypasta.err_cannot_store": {
+  "en": "cannot store file: {error}",
+  "ja": "ファイルを保存できません: {error}"
+ },
+ "copypasta.err_disabled": {
+  "en": "CopyPasta is disabled.",
+  "ja": "CopyPasta は無効になっています。"
+ },
+ "copypasta.err_duplicate_failed": {
+  "en": "could not duplicate item: {error}",
+  "ja": "アイテムを複製できませんでした: {error}"
+ },
+ "copypasta.err_file_not_on_disk": {
+  "en": "file not found on disk",
+  "ja": "ディスク上にファイルが見つかりません"
+ },
+ "copypasta.err_file_too_big": {
+  "en": "File is over the 50 MB limit.",
+  "ja": "ファイルが50 MBの上限を超えています。"
+ },
+ "copypasta.err_no_file": {
+  "en": "No file was uploaded.",
+  "ja": "ファイルがアップロードされていません。"
+ },
+ "copypasta.err_protected_delete": {
+  "en": "This item is protected — log in to delete it.",
+  "ja": "このアイテムは保護されています — 削除するにはログインしてください。"
+ },
+ "copypasta.err_protected_edit": {
+  "en": "This item is protected — log in to edit it.",
+  "ja": "このアイテムは保護されています — 編集するにはログインしてください。"
+ },
+ "copypasta.err_title_content_required": {
+  "en": "Title and content are both required.",
+  "ja": "タイトルと内容の両方が必要です。"
+ },
+ "copypasta.err_upload_failed": {
+  "en": "upload failed: {error}",
+  "ja": "アップロードに失敗しました: {error}"
+ },
+ "copypasta.expires_14_days": {
+  "en": "expires in 14 days",
+  "ja": "14日後に期限切れ"
+ },
+ "copypasta.expires_1_day": {
+  "en": "expires in 1 day",
+  "ja": "1日後に期限切れ"
+ },
+ "copypasta.expires_30_days": {
+  "en": "expires in 30 days",
+  "ja": "30日後に期限切れ"
+ },
+ "copypasta.expires_7_days": {
+  "en": "expires in 7 days",
+  "ja": "7日後に期限切れ"
+ },
+ "copypasta.expires_never": {
+  "en": "never expires",
+  "ja": "期限切れなし"
+ },
+ "copypasta.expiring_soon": {
+  "en": "Expiring soon · expires {date}",
+  "ja": "まもなく期限切れ · 有効期限 {date}"
+ },
+ "copypasta.favorite_line": {
+  "en": "FAVORITE · Protected from automatic 14-day cleanup",
+  "ja": "お気に入り · 14日後の自動クリーンアップから保護されています"
+ },
+ "copypasta.favorite_title": {
+  "en": "Favorite — protect from automatic 14-day cleanup",
+  "ja": "お気に入り — 14日後の自動クリーンアップから保護します"
+ },
+ "copypasta.favorites_excluded_title": {
+  "en": "Favorites are excluded from automatic expiration cleanup",
+  "ja": "お気に入りは自動期限切れクリーンアップの対象外です"
+ },
+ "copypasta.field_expires": {
+  "en": "Expires",
+  "ja": "有効期限"
+ },
+ "copypasta.field_language": {
+  "en": "Language",
+  "ja": "言語"
+ },
+ "copypasta.field_title": {
+  "en": "Title",
+  "ja": "タイトル"
+ },
+ "copypasta.filter_all": {
+  "en": "All ({count})",
+  "ja": "すべて ({count})"
+ },
+ "copypasta.filter_files": {
+  "en": "Files ({count})",
+  "ja": "ファイル ({count})"
+ },
+ "copypasta.filter_notes": {
+  "en": "Notes ({count})",
+  "ja": "メモ ({count})"
+ },
+ "copypasta.help": {
+  "en": "Help",
+  "ja": "ヘルプ"
+ },
+ "copypasta.help_cancel_editing": {
+  "en": " Cancel editing",
+  "ja": " 編集をキャンセル"
+ },
+ "copypasta.help_copy_card": {
+  "en": " Copy the selected card — or the most recent text card when nothing is selected",
+  "ja": " 選択中のカードをコピー — 何も選択されていない場合は最新のテキストカードをコピー"
+ },
+ "copypasta.help_delete_all_cards": {
+  "en": " Delete all cards",
+  "ja": " すべてのカードを削除"
+ },
+ "copypasta.help_delete_line": {
+  "en": " Delete the current line",
+  "ja": " 現在の行を削除"
+ },
+ "copypasta.help_dup_line": {
+  "en": " Duplicate the current line (or selection) up / down",
+  "ja": " 現在の行（または選択範囲）を上 / 下に複製"
+ },
+ "copypasta.help_edit_1": {
+  "en": "Type in the text area code or paste text.",
+  "ja": "テキストエリアにコードを入力するか、テキストを貼り付けてください。"
+ },
+ "copypasta.help_edit_screen": {
+  "en": "Card Edit Screen",
+  "ja": "カード編集画面"
+ },
+ "copypasta.help_heading": {
+  "en": "Need help on using CopyPasta?",
+  "ja": "CopyPasta の使い方でお困りですか？"
+ },
+ "copypasta.help_indent": {
+  "en": " Indent / outdent the selection (two spaces)",
+  "ja": " 選択範囲をインデント / アウトデント（スペース2つ）"
+ },
+ "copypasta.help_keyboard": {
+  "en": "Keyboard tricks (in the code editor)",
+  "ja": "キーボードの技（コードエディター内）"
+ },
+ "copypasta.help_main_1": {
+  "en": "Drag & drop is not available in this version — cards are favorites-first, newest-first.",
+  "ja": "このバージョンではドラッグ＆ドロップは使えません — カードはお気に入り優先、新しい順に並びます。"
+ },
+ "copypasta.help_main_screen": {
+  "en": "Main Screen",
+  "ja": "メイン画面"
+ },
+ "copypasta.help_move_line": {
+  "en": " Move the current line (or selection) up / down",
+  "ja": " 現在の行（または選択範囲）を上 / 下に移動"
+ },
+ "copypasta.help_move_or": {
+  "en": " (or ",
+  "ja": "（または "
+ },
+ "copypasta.help_move_sel": {
+  "en": ") Move the selection between cards",
+  "ja": "）カード間の選択を移動"
+ },
+ "copypasta.help_new_card": {
+  "en": " Create a new card",
+  "ja": " 新しいカードを作成"
+ },
+ "copypasta.help_palette": {
+  "en": " Command palette — every trick plus the page shortcuts, filterable by typing",
+  "ja": " コマンドパレット — すべての技とページのショートカット、入力で絞り込み可能"
+ },
+ "copypasta.help_paste_image": {
+  "en": "Paste an image (Ctrl+V) in the editor to attach it as a file — it uploads when you save.",
+  "ja": "エディターに画像を貼り付け (Ctrl+V) するとファイルとして添付されます — 保存時にアップロードされます。"
+ },
+ "copypasta.help_save": {
+  "en": " Save",
+  "ja": " 保存"
+ },
+ "copypasta.help_switch_file": {
+  "en": " Switch to File Upload",
+  "ja": " ファイルアップロードに切り替え"
+ },
+ "copypasta.help_switch_text": {
+  "en": " Switch to Text Note",
+  "ja": " テキストメモに切り替え"
+ },
+ "copypasta.help_title": {
+  "en": "Help (Press '?' key)",
+  "ja": "ヘルプ（「?」キーを押す）"
+ },
+ "copypasta.help_toggle_comment": {
+  "en": " Toggle a line comment (//, #, -- or <!-- --> depending on the language)",
+  "ja": " 行コメントを切り替え（言語に応じて //、#、--、<!-- -->）"
+ },
+ "copypasta.hint_edit": {
+  "en": "Ctrl+Enter to Save · Esc to Cancel · Ctrl+Shift+P lists every editor trick",
+  "ja": "Ctrl+Enter で保存 · Esc でキャンセル · Ctrl+Shift+P でエディターの技がすべて表示されます"
+ },
+ "copypasta.hint_new": {
+  "en": "Click Save to create your text note · paste an image (Ctrl+V) to attach it as a file · Ctrl+Shift+P lists every editor trick",
+  "ja": "「保存」をクリックするとテキストメモが作成されます · 画像を貼り付け (Ctrl+V) するとファイルとして添付されます · Ctrl+Shift+P でエディターの技がすべて表示されます"
+ },
+ "copypasta.hint_upload": {
+  "en": "Click Upload to save this file",
+  "ja": "「アップロード」をクリックしてこのファイルを保存"
+ },
+ "copypasta.image": {
+  "en": "Image",
+  "ja": "画像"
+ },
+ "copypasta.image_preview": {
+  "en": "Image preview",
+  "ja": "画像プレビュー"
+ },
+ "copypasta.intro_1": {
+  "en": "Quick copy/paste: notes and files, newest first, favorites on top. ",
+  "ja": "クイックコピー/ペースト: メモとファイル、新しい順、お気に入りが一番上です。 "
+ },
+ "copypasta.intro_copy": {
+  "en": " to copy the selected card — or the most recent text card when nothing is selected. ",
+  "ja": " で選択中のカードをコピーします — 何も選択されていない場合は最新のテキストカードをコピーします。 "
+ },
+ "copypasta.intro_expiry": {
+  "en": "Favorites never expire; other items expire after 14 days.",
+  "ja": "お気に入りは期限切れになりません。その他のアイテムは14日後に期限切れになります。"
+ },
+ "copypasta.intro_press": {
+  "en": "Press ",
+  "ja": "キーを押す: "
+ },
+ "copypasta.item_not_found": {
+  "en": "item not found",
+  "ja": "アイテムが見つかりません"
+ },
+ "copypasta.keep_editing": {
+  "en": "Keep Editing",
+  "ja": "編集を続ける"
+ },
+ "copypasta.live_connecting": {
+  "en": "Live updates: connecting…",
+  "ja": "ライブ更新: 接続中…"
+ },
+ "copypasta.live_title": {
+  "en": "Live updates from other tabs and users",
+  "ja": "他のタブやユーザーからのライブ更新"
+ },
+ "copypasta.never_expires": {
+  "en": "Never expires",
+  "ja": "期限切れなし"
+ },
+ "copypasta.new_card": {
+  "en": "New Card",
+  "ja": "新規カード"
+ },
+ "copypasta.new_item": {
+  "en": "New Item",
+  "ja": "新規アイテム"
+ },
+ "copypasta.open_file_tab": {
+  "en": "Open file in a new tab",
+  "ja": "ファイルを新しいタブで開く"
+ },
+ "copypasta.open_link_tab": {
+  "en": "Open link from the content in a new tab",
+  "ja": "内容中のリンクを新しいタブで開く"
+ },
+ "copypasta.open_new_tab": {
+  "en": "Open in new tab",
+  "ja": "新しいタブで開く"
+ },
+ "copypasta.open_note_tab": {
+  "en": "Open note content in a new tab",
+  "ja": "メモの内容を新しいタブで開く"
+ },
+ "copypasta.protect_item": {
+  "en": "Protect item",
+  "ja": "アイテムを保護"
+ },
+ "copypasta.protect_title": {
+  "en": "Protect — only logged-in users can edit or delete",
+  "ja": "保護 — 編集・削除できるのはログイン中のユーザーのみです"
+ },
+ "copypasta.protected_label": {
+  "en": "Protected",
+  "ja": "保護中"
+ },
+ "copypasta.protected_lock": {
+  "en": "🔒 protected",
+  "ja": "🔒 保護中"
+ },
+ "copypasta.refresh_title": {
+  "en": "Click to refresh page",
+  "ja": "クリックしてページを更新"
+ },
+ "copypasta.remove_favorite": {
+  "en": "Remove favorite",
+  "ja": "お気に入りを解除"
+ },
+ "copypasta.rename_file": {
+  "en": "Rename file",
+  "ja": "ファイル名を変更"
+ },
+ "copypasta.save": {
+  "en": "Save",
+  "ja": "保存"
+ },
+ "copypasta.save_changes": {
+  "en": "Save Changes",
+  "ja": "変更を保存"
+ },
+ "copypasta.show_preview": {
+  "en": "Show preview",
+  "ja": "プレビューを表示"
+ },
+ "copypasta.switch_grid": {
+  "en": "Switch to grid view",
+  "ja": "グリッド表示に切り替える"
+ },
+ "copypasta.switch_view": {
+  "en": "Switch view",
+  "ja": "表示を切り替える"
+ },
+ "copypasta.text_note": {
+  "en": "Text Note",
+  "ja": "テキストメモ"
+ },
+ "copypasta.text_note_title": {
+  "en": "Text Note (Alt+1)",
+  "ja": "テキストメモ (Alt+1)"
+ },
+ "copypasta.title": {
+  "en": "CopyPasta",
+  "ja": "CopyPasta"
+ },
+ "copypasta.title_placeholder": {
+  "en": "Title (defaults to the first line)",
+  "ja": "タイトル（省略時は1行目が使われます）"
+ },
+ "copypasta.total_size": {
+  "en": "Total Size: {size}",
+  "ja": "合計サイズ: {size}"
+ },
+ "copypasta.total_size_title": {
+  "en": "Total size of all CopyPasta items",
+  "ja": "すべての CopyPasta アイテムの合計サイズ"
+ },
+ "copypasta.unfavorite_title": {
+  "en": "Unfavorite — automatic 14-day cleanup will apply again",
+  "ja": "お気に入りを解除 — 14日後の自動クリーンアップが再び適用されます"
+ },
+ "copypasta.unprotect_item": {
+  "en": "Unprotect item",
+  "ja": "アイテムの保護を解除"
+ },
+ "copypasta.unprotect_title": {
+  "en": "Unprotect — allow anonymous edits/deletes again",
+  "ja": "保護を解除 — 匿名での編集・削除を再び許可します"
+ },
+ "copypasta.upload_file": {
+  "en": "Upload File",
+  "ja": "ファイルをアップロード"
+ },
+ "copypasta.upload_file_title": {
+  "en": "Upload File (Alt+2)",
+  "ja": "ファイルをアップロード (Alt+2)"
+ },
+ "copypasta.upload_sub": {
+  "en": "Maximum file size: 50MB · expires after 14 days",
+  "ja": "最大ファイルサイズ: 50MB · 14日後に期限切れ"
+ },
+ "copypasta.uploading": {
+  "en": "Uploading…",
+  "ja": "アップロード中…"
+ },
+ "copypasta.yes_delete": {
+  "en": "Yes, delete it",
+  "ja": "はい、削除します"
+ },
+ "dnsdhcp.a_records": {
+  "en": "{count} A records",
+  "ja": "Aレコード {count} 件"
+ },
+ "dnsdhcp.a_records_detail": {
+  "en": "{count} A records ({breakdown})",
+  "ja": "Aレコード {count} 件（{breakdown}）"
+ },
+ "dnsdhcp.action_1": {
+  "en": "Review manually — delete the DNS A record if the host is really gone",
+  "ja": "手動で確認してください — ホストが本当に存在しない場合はDNS Aレコードを削除してください"
+ },
+ "dnsdhcp.action_10": {
+  "en": "Delete the orphan PTR record",
+  "ja": "孤立したPTRレコードを削除してください"
+ },
+ "dnsdhcp.action_2": {
+  "en": "Create a DNS A record for this live device (or review manually)",
+  "ja": "この稼働中デバイスのDNS Aレコードを作成してください（または手動で確認）"
+ },
+ "dnsdhcp.action_3": {
+  "en": "Create the stub DHCP reservation",
+  "ja": "スタブDHCP予約を作成してください"
+ },
+ "dnsdhcp.action_4": {
+  "en": "Delete the DHCP reservation",
+  "ja": "DHCP予約を削除してください"
+ },
+ "dnsdhcp.action_5": {
+  "en": "Create a DHCP reservation (or review manually)",
+  "ja": "DHCP予約を作成してください（または手動で確認）"
+ },
+ "dnsdhcp.action_6": {
+  "en": "Review manually — delete the reservation if the machine is gone (ignore it if the machine has a static IP)",
+  "ja": "手動で確認してください — マシンが存在しない場合は予約を削除してください（静的IPのマシンであれば無視してください）"
+ },
+ "dnsdhcp.action_7": {
+  "en": "Delete the duplicate A record",
+  "ja": "重複したAレコードを削除してください"
+ },
+ "dnsdhcp.action_8": {
+  "en": "Delete the duplicate PTR record",
+  "ja": "重複したPTRレコードを削除してください"
+ },
+ "dnsdhcp.action_9_create": {
+  "en": "Create the missing PTR record",
+  "ja": "不足しているPTRレコードを作成してください"
+ },
+ "dnsdhcp.action_9_fix": {
+  "en": "Fix the PTR record so it points at this host",
+  "ja": "PTRレコードをこのホストを指すよう修正してください"
+ },
+ "dnsdhcp.action_9_multi": {
+  "en": "Fix the PTR records — keep the one that matches the A record, delete the rest",
+  "ja": "PTRレコードを修正してください — Aレコードと一致するものを残し、残りを削除してください"
+ },
+ "dnsdhcp.action_default": {
+  "en": "Review manually",
+  "ja": "手動で確認してください"
+ },
+ "dnsdhcp.badge_info": {
+  "en": "information only",
+  "ja": "情報のみ"
+ },
+ "dnsdhcp.badge_mutating": {
+  "en": "mutating — dry-run + confirm",
+  "ja": "変更あり — ドライラン＋確認"
+ },
+ "dnsdhcp.banner_body": {
+  "en": "Steps 1, 2 and 4–10 only read. Step 3 is the only step that writes anything — and it only writes after a dry-run you review, a typed-scope confirmation, and a backup checkbox. ",
+  "ja": "ステップ1、2、4〜10は読み取りのみです。ステップ3だけが書き込みを行い、それも確認済みのドライラン、スコープ入力による確認、バックアップのチェックボックスの後でのみ行います。"
+ },
+ "dnsdhcp.banner_change": {
+  "en": ") — change it in Settings below.",
+  "ja": "） — 下の設定で変更できます。"
+ },
+ "dnsdhcp.banner_strong": {
+  "en": "Back up / snapshot DHCP & DNS before proceeding. ",
+  "ja": "続行する前にDHCPとDNSのバックアップ/スナップショットを取ってください。"
+ },
+ "dnsdhcp.banner_tail": {
+  "en": "Step 11 is information only. Active site: ",
+  "ja": "ステップ11は情報のみです。アクティブなサイト: "
+ },
+ "dnsdhcp.cancel": {
+  "en": "Cancel",
+  "ja": "キャンセル"
+ },
+ "dnsdhcp.col_current_value": {
+  "en": "Current value",
+  "ja": "現在の値"
+ },
+ "dnsdhcp.col_description": {
+  "en": "Description",
+  "ja": "説明"
+ },
+ "dnsdhcp.col_findings": {
+  "en": "Findings",
+  "ja": "検出結果"
+ },
+ "dnsdhcp.col_fix_value": {
+  "en": "Value to create / fix",
+  "ja": "作成 / 修正する値"
+ },
+ "dnsdhcp.col_hostname": {
+  "en": "Hostname",
+  "ja": "ホスト名"
+ },
+ "dnsdhcp.col_ip": {
+  "en": "IP",
+  "ja": "IP"
+ },
+ "dnsdhcp.col_ip_address": {
+  "en": "IP address",
+  "ja": "IPアドレス"
+ },
+ "dnsdhcp.col_item": {
+  "en": "Item",
+  "ja": "項目"
+ },
+ "dnsdhcp.col_mac": {
+  "en": "MAC",
+  "ja": "MAC"
+ },
+ "dnsdhcp.col_mac_address": {
+  "en": "MAC address",
+  "ja": "MACアドレス"
+ },
+ "dnsdhcp.col_note": {
+  "en": "Note",
+  "ja": "メモ"
+ },
+ "dnsdhcp.col_record_type": {
+  "en": "Record type",
+  "ja": "レコード種別"
+ },
+ "dnsdhcp.col_reviewed": {
+  "en": "Reviewed",
+  "ja": "確認済み"
+ },
+ "dnsdhcp.col_scope": {
+  "en": "Scope",
+  "ja": "スコープ"
+ },
+ "dnsdhcp.col_scope_dhcp": {
+  "en": "Scope (DHCP)",
+  "ja": "スコープ (DHCP)"
+ },
+ "dnsdhcp.col_started": {
+  "en": "Started",
+  "ja": "開始"
+ },
+ "dnsdhcp.col_state": {
+  "en": "State",
+  "ja": "状態"
+ },
+ "dnsdhcp.col_status": {
+  "en": "Status",
+  "ja": "状態"
+ },
+ "dnsdhcp.col_step": {
+  "en": "Step",
+  "ja": "ステップ"
+ },
+ "dnsdhcp.col_step_name": {
+  "en": "Step name",
+  "ja": "ステップ名"
+ },
+ "dnsdhcp.col_suggested_action": {
+  "en": "Suggested action",
+  "ja": "推奨アクション"
+ },
+ "dnsdhcp.col_target": {
+  "en": "Target",
+  "ja": "ターゲット"
+ },
+ "dnsdhcp.col_value": {
+  "en": "Value",
+  "ja": "値"
+ },
+ "dnsdhcp.col_what_wrong": {
+  "en": "What is wrong",
+  "ja": "問題点"
+ },
+ "dnsdhcp.col_zone": {
+  "en": "Zone",
+  "ja": "ゾーン"
+ },
+ "dnsdhcp.col_zone_dns": {
+  "en": "Zone (DNS)",
+  "ja": "ゾーン (DNS)"
+ },
+ "dnsdhcp.connect_admin": {
+  "en": "Domain admin (test credentials)",
+  "ja": "ドメイン管理者（テスト用資格情報）"
+ },
+ "dnsdhcp.connect_badge": {
+  "en": "fill these in first",
+  "ja": "まずこれらを入力"
+ },
+ "dnsdhcp.connect_h": {
+  "en": "Step 0 · Connect — the required fields",
+  "ja": "ステップ0 · 接続 — 必須フィールド"
+ },
+ "dnsdhcp.connect_p1": {
+  "en": "Everything a step needs to talk to your domain, in one place. ",
+  "ja": "ステップがドメインと通信するために必要なすべてを1か所にまとめました。"
+ },
+ "dnsdhcp.connect_p2": {
+  "en": " — either reuse the AD service account from /admin/ad, or type a test domain-admin username + password here (stored in plain text, homelab rule, same as the AD service account). ",
+  "ja": " — /admin/ad のADサービスアカウントを再利用するか、テスト用ドメイン管理者のユーザー名＋パスワードをここに入力してください（平文で保存されます。ホームラボルールで、ADサービスアカウントと同じです）。"
+ },
+ "dnsdhcp.connect_p3": {
+  "en": " is the network step 2 sweeps for live devices with no DNS entry — one CIDR range, e.g. 10.0.1.0/24. ",
+  "ja": "は、ステップ2がDNSエントリのない稼働中デバイスを求めてスイープするネットワークです — CIDR範囲を1つ、例: 10.0.1.0/24。"
+ },
+ "dnsdhcp.connect_p4": {
+  "en": "The values ship as placeholders (example.local, dc01.example.local, 10.0.0.0/16) — replace them with your real servers before running a step against real AD. ",
+  "ja": "値はプレースホルダー（example.local、dc01.example.local、10.0.0.0/16）として出荷されます — 実際のADに対してステップを実行する前に、実際のサーバーに置き換えてください。"
+ },
+ "dnsdhcp.connect_p5": {
+  "en": "Test connection checks each server answers over WinRM; Fetch DNS / Fetch DHCP (next section) load the baseline the steps compare.",
+  "ja": "接続テストは各サーバーがWinRMで応答するかを確認します。DNS取得 / DHCP取得（次のセクション）はステップが比較するベースラインを読み込みます。"
+ },
+ "dnsdhcp.connect_subnet": {
+  "en": "Subnet to ping",
+  "ja": "ping対象のサブネット"
+ },
+ "dnsdhcp.cred_missing_ad": {
+  "en": "{field} is empty — the AD service account on /admin/ad has no {field_lower}; set it there, or uncheck “Use the AD service account” in Step 0 · Connect and type a username + password here.",
+  "ja": "{field}が空です — /admin/ad のADサービスアカウントに{field_lower}がありません。そこで設定するか、ステップ0・接続で「ADサービスアカウントを使用」のチェックを外し、ここにユーザー名とパスワードを入力してください。"
+ },
+ "dnsdhcp.cred_missing_override": {
+  "en": "{field} is empty — enter it in Step 0 · Connect (Admin test account).",
+  "ja": "{field}が空です — ステップ0・接続（管理者テストアカウント）で入力してください。"
+ },
+ "dnsdhcp.dryrun_btn": {
+  "en": "Dry-run step 3",
+  "ja": "ステップ3をドライラン"
+ },
+ "dnsdhcp.err_backup_check": {
+  "en": "Check “I have a backup/snapshot of DHCP & DNS” to confirm — step 3 writes DHCP reservations.",
+  "ja": "確認のため「DHCPとDNSのバックアップ/スナップショットがある」にチェックしてください — ステップ3はDHCP予約を書き込みます。"
+ },
+ "dnsdhcp.err_domain": {
+  "en": "domain is required.",
+  "ja": "ドメインは必須です。"
+ },
+ "dnsdhcp.err_dryrun_expired": {
+  "en": "That dry-run has expired — run the dry-run again and review the plan before confirming.",
+  "ja": "そのドライランは期限切れです — ドライランを再実行し、計画を確認してから確定してください。"
+ },
+ "dnsdhcp.err_excel_failed": {
+  "en": "Excel export failed: {error}",
+  "ja": "Excelエクスポートに失敗しました: {error}"
+ },
+ "dnsdhcp.err_failover": {
+  "en": "All {count} reservations were created, but the failover replication to {target} failed: {detail}",
+  "ja": "{count} 件の予約はすべて作成されましたが、{target} へのフェイルオーバーレプリケーションに失敗しました: {detail}"
+ },
+ "dnsdhcp.err_kind": {
+  "en": "kind must be dns or dhcp.",
+  "ja": "kindはdnsまたはdhcpでなければなりません。"
+ },
+ "dnsdhcp.err_no_baseline": {
+  "en": "No baseline yet — Fetch DNS and Fetch DHCP first, then download the Excel backup. Nothing was exported.",
+  "ja": "ベースラインがまだありません — 先にDNS取得とDHCP取得を行ってから、Excelバックアップをダウンロードしてください。何もエクスポートされていません。"
+ },
+ "dnsdhcp.err_no_finding": {
+  "en": "no such finding",
+  "ja": "そのような検出結果はありません"
+ },
+ "dnsdhcp.err_no_job": {
+  "en": "no such job.",
+  "ja": "そのようなジョブはありません。"
+ },
+ "dnsdhcp.err_no_run": {
+  "en": "no such run",
+  "ja": "そのような実行はありません"
+ },
+ "dnsdhcp.err_no_scope_planned": {
+  "en": "One or more planned reservations have no scope configured — fix the scopes in Settings first. Nothing was created.",
+  "ja": "計画中の予約の1つ以上にスコープが設定されていません — 先に設定でスコープを修正してください。何も作成されていません。"
+ },
+ "dnsdhcp.err_no_suggestions": {
+  "en": "No suggestions yet — run the steps first (Run all, or any single step), then download the suggestions. Nothing was exported.",
+  "ja": "提案がまだありません — 先にステップを実行（すべて実行、または任意の単一ステップ）してから、提案をダウンロードしてください。何もエクスポートされていません。"
+ },
+ "dnsdhcp.err_not_cidr": {
+  "en": "{range} is not a CIDR range.",
+  "ja": "{range} はCIDR範囲ではありません。"
+ },
+ "dnsdhcp.err_server_hostname": {
+  "en": "server must be a plain hostname.",
+  "ja": "serverはプレーンなホスト名でなければなりません。"
+ },
+ "dnsdhcp.err_site_fields": {
+  "en": "every site needs a key, a DNS server and a DHCP server.",
+  "ja": "すべてのサイトにキー、DNSサーバー、DHCPサーバーが必要です。"
+ },
+ "dnsdhcp.err_site_hostnames": {
+  "en": "site server names must be plain hostnames.",
+  "ja": "サイトのサーバー名はプレーンなホスト名でなければなりません。"
+ },
+ "dnsdhcp.err_site_network": {
+  "en": "site {site} network is not a CIDR range.",
+  "ja": "サイト {site} のネットワークがCIDR範囲ではありません。"
+ },
+ "dnsdhcp.err_site_required": {
+  "en": "at least one site is required.",
+  "ja": "サイトが少なくとも1つ必要です。"
+ },
+ "dnsdhcp.err_snapshot_failed": {
+  "en": "snapshot: the system backup before the change failed ({error}) — refusing to create anything without a before-backup.",
+  "ja": "スナップショット: 変更前のシステムバックアップに失敗しました（{error}） — 変更前バックアップなしでは何も作成しません。"
+ },
+ "dnsdhcp.err_step11_info": {
+  "en": "Step 11 is information only — read the guide on the page, there is nothing to run.",
+  "ja": "ステップ11は情報のみです — ページ上のガイドをお読みください。実行するものはありません。"
+ },
+ "dnsdhcp.err_step3_never": {
+  "en": "Step 3 never runs from here — use the dry-run button, review the plan, then confirm.",
+  "ja": "ステップ3はここからは決して実行されません — ドライランボタンを使い、計画を確認してから確定してください。"
+ },
+ "dnsdhcp.err_stopped_at": {
+  "en": "Stopped at item {n} of {total} — {result} — the failover replication did NOT run.",
+  "ja": "{total} 件中 {n} 件目で停止しました — {result} — フェイルオーバーレプリケーションは実行されませんでした。"
+ },
+ "dnsdhcp.err_suggestions_failed": {
+  "en": "Suggestions export failed: {error}",
+  "ja": "提案のエクスポートに失敗しました: {error}"
+ },
+ "dnsdhcp.err_type_scope": {
+  "en": "Type the scope to confirm: expected “{expected}”.",
+  "ja": "確認のためスコープを入力してください: 期待値は「{expected}」です。"
+ },
+ "dnsdhcp.err_unknown_step": {
+  "en": "unknown step.",
+  "ja": "不明なステップです。"
+ },
+ "dnsdhcp.excel_needs": {
+  "en": "Needs Fetch DNS + Fetch DHCP first — the export comes from the stored baseline, never an empty workbook.",
+  "ja": "先にDNS取得 + DHCP取得が必要です — エクスポートは保存されたベースラインから行われ、空のブックには決してなりません。"
+ },
+ "dnsdhcp.excel_ready": {
+  "en": "Exports the stored baseline (DNS A + PTR, DHCP reservations + leases, summary) — download it before step 3 writes anything.",
+  "ja": "保存されたベースライン（DNS A + PTR、DHCP予約 + リース、概要）をエクスポートします — ステップ3が何か書き込む前にダウンロードしてください。"
+ },
+ "dnsdhcp.fetch_bad_field": {
+  "en": "{label} fetch failed: one {singular} could not be read — {record} has a {field} that is not text. {retry}",
+  "ja": "{label}の取得に失敗しました: {singular}の1件を読み取れませんでした — {record}の{field}がテキストではありません。{retry}"
+ },
+ "dnsdhcp.fetch_bad_record": {
+  "en": "{label} fetch failed: one {singular} could not be read — record {record} is not shaped like a {singular}. {retry}",
+  "ja": "{label}の取得に失敗しました: {singular}の1件を読み取れませんでした — レコード{record}が{singular}の形式ではありません。{retry}"
+ },
+ "dnsdhcp.fetch_bad_server_names": {
+  "en": "the active site's DNS/DHCP server names are not valid hostnames — fix them in Settings first.",
+  "ja": "アクティブなサイトのDNS/DHCPサーバー名が有効なホスト名ではありません — 先に設定で修正してください。"
+ },
+ "dnsdhcp.fetch_bad_shape": {
+  "en": "{label} fetch failed: one {singular} could not be read — a record is not shaped the way the cleaner expects. {retry}",
+  "ja": "{label}の取得に失敗しました: {singular}の1件を読み取れませんでした — レコードがクリーナーの想定する形式ではありません。{retry}"
+ },
+ "dnsdhcp.fetch_dhcp_b": {
+  "en": "Fetch DHCP",
+  "ja": "DHCP取得"
+ },
+ "dnsdhcp.fetch_dns_b": {
+  "en": "Fetch DNS",
+  "ja": "DNS取得"
+ },
+ "dnsdhcp.fetch_failed": {
+  "en": "{label} fetch failed: {error}",
+  "ja": "{label}の取得に失敗しました: {error}"
+ },
+ "dnsdhcp.fetch_failed_exit": {
+  "en": "{label} fetch failed (exit {rc}): {stderr}. Nothing was saved — Retry the fetch, or check the server log.",
+  "ja": "{label}の取得に失敗しました（終了コード {rc}）: {stderr}。何も保存されていません — 取得を再試行するか、サーバーログを確認してください。"
+ },
+ "dnsdhcp.fetch_h": {
+  "en": "Fetch data — load the baseline",
+  "ja": "データ取得 — ベースラインを読み込む"
+ },
+ "dnsdhcp.fetch_no_list": {
+  "en": "{label} fetch failed: the server answered ok, but it sent no list of records. {retry}",
+  "ja": "{label}の取得に失敗しました: サーバーはokと応答しましたが、レコードの一覧を送信しませんでした。{retry}"
+ },
+ "dnsdhcp.fetch_not_json": {
+  "en": "{label} fetch failed: the server's answer was not JSON. Nothing was saved — Retry the fetch, or check the server log.",
+  "ja": "{label}の取得に失敗しました: サーバーの応答がJSONではありませんでした。何も保存されていません — 取得を再試行するか、サーバーログを確認してください。"
+ },
+ "dnsdhcp.fetch_not_ok": {
+  "en": "{label} fetch failed: the server did not answer ok. Nothing was saved — Retry the fetch, or check the server log.",
+  "ja": "{label}の取得に失敗しました: サーバーがokと応答しませんでした。何も保存されていません — 取得を再試行するか、サーバーログを確認してください。"
+ },
+ "dnsdhcp.fetch_p1": {
+  "en": "Two fetches, nothing written. ",
+  "ja": "2回の取得で、何も書き込まれません。"
+ },
+ "dnsdhcp.fetch_p2": {
+  "en": " pulls every DNS A record and PTR record from the DNS server — every forward zone it has, not just the two configured zones (a zone the server has but the config does not name still shows up, with its own count); ",
+  "ja": "はDNSサーバーからすべてのDNS AレコードとPTRレコードを取得します — 設定された2つのゾーンだけでなく、サーバーが持つすべての前方ゾーンが対象です（サーバーにあって設定で名前が指定されていないゾーンも、独自の件数とともに表示されます）。"
+ },
+ "dnsdhcp.fetch_p3": {
+  "en": " pulls every DHCP reservation and lease from the DHCP server. ",
+  "ja": "はDHCPサーバーからすべてのDHCP予約とリースを取得します。"
+ },
+ "dnsdhcp.fetch_p4": {
+  "en": "The steps below compare these two snapshots — that is why a step cannot run before its fetch: without the snapshot there is nothing to compare, and a failed fetch aborts instead of guessing. ",
+  "ja": "下のステップはこの2つのスナップショットを比較します — だからこそステップは取得の前に実行できません。スナップショットがなければ比較するものがなく、取得に失敗すれば推測せずに中止します。"
+ },
+ "dnsdhcp.fetch_p5": {
+  "en": "The counts next to each button are per zone / per scope, so a zone that fetched 0 is visible as absent instead of hiding inside one total.",
+  "ja": "各ボタンの横の件数はゾーン別 / スコープ別なので、0件取得したゾーンは合計の中に隠れず、不在として見えます。"
+ },
+ "dnsdhcp.fetch_retry": {
+  "en": "Nothing was saved — the steps still use the previous baseline. Retry the fetch; if it keeps failing, check the server log.",
+  "ja": "何も保存されていません — ステップは引き続き前回のベースラインを使用します。取得を再試行してください。失敗が続く場合はサーバーログを確認してください。"
+ },
+ "dnsdhcp.fetched_dhcp": {
+  "en": "Fetched ✓ — {res}; {leases} · {at}",
+  "ja": "取得済み ✓ — {res}; {leases} · {at}"
+ },
+ "dnsdhcp.fetched_line": {
+  "en": "Fetched ✓ — {a}; {ptr} · {at}",
+  "ja": "取得済み ✓ — {a}; {ptr} · {at}"
+ },
+ "dnsdhcp.fetched_line_warn": {
+  "en": "Fetched ✓ — {a}; {ptr} · {at} — ⚠ {warning}",
+  "ja": "取得済み ✓ — {a}; {ptr} · {at} — ⚠ {warning}"
+ },
+ "dnsdhcp.field_password": {
+  "en": "Password",
+  "ja": "パスワード"
+ },
+ "dnsdhcp.field_password_lower": {
+  "en": "password",
+  "ja": "パスワード"
+ },
+ "dnsdhcp.field_username": {
+  "en": "Username",
+  "ja": "ユーザー名"
+ },
+ "dnsdhcp.field_username_lower": {
+  "en": "username",
+  "ja": "ユーザー名"
+ },
+ "dnsdhcp.finding_live_no_dns": {
+  "en": "Live device {ip} ({chunk}) has no DNS A record",
+  "ja": "稼働中のデバイス {ip}（{chunk}）にDNS Aレコードがありません"
+ },
+ "dnsdhcp.gate_ad": {
+  "en": "DNS/DHCP Cleaner is disabled in Active Directory settings (/admin/ad) — turn on “Enable DNS/DHCP Cleaner” there.",
+  "ja": "DNS/DHCPクリーナーはActive Directory設定（/admin/ad）で無効です — そこで「DNS/DHCPクリーナーを有効化」をオンにしてください。"
+ },
+ "dnsdhcp.gate_apps": {
+  "en": "DNS/DHCP Cleaner is off — turn on at least one visibility box on Manage (/admin/tree), in the Pages & sections section.",
+  "ja": "DNS/DHCPクリーナーはオフです — 管理（/admin/tree）の「ページとセクション」で表示チェックボックスを少なくとも1つオンにしてください。"
+ },
+ "dnsdhcp.gate_config": {
+  "en": "DNS/DHCP Cleaner is disabled in its own settings — turn on “Enable cleaner” in the Settings section of the cleaner page.",
+  "ja": "DNS/DHCPクリーナーは独自の設定で無効です — クリーナーページの設定セクションで「クリーナーを有効化」をオンにしてください。"
+ },
+ "dnsdhcp.gate_master": {
+  "en": "DNS/DHCP Cleaner is disabled — turn on “Active Directory / DNS tools” in Manage (Site settings, /admin/tree).",
+  "ja": "DNS/DHCPクリーナーは無効です — 管理（サイト設定、/admin/tree）で「Active Directory / DNSツール」をオンにしてください。"
+ },
+ "dnsdhcp.guide2_li1": {
+  "en": "RDP into a domain controller and open ADSI Edit.",
+  "ja": "ドメインコントローラーにRDP接続し、ADSI編集を開きます。"
+ },
+ "dnsdhcp.guide2_li2": {
+  "en": "Connect → Default Naming Context → System → MicrosoftDNS → find the PTR record and delete it.",
+  "ja": "接続 → 既定の名前付けコンテキスト → System → MicrosoftDNS → PTRレコードを見つけて削除します。"
+ },
+ "dnsdhcp.guide2_li3": {
+  "en": "Restart the DNS service on every domain controller — the PTR record is then gone for good.",
+  "ja": "すべてのドメインコントローラーでDNSサービスを再起動します — PTRレコードは完全に消えます。"
+ },
+ "dnsdhcp.guide_banner_body": {
+  "en": "This edits the directory directly — there is no undo without that backup/snapshot.",
+  "ja": "これはディレクトリを直接編集します — そのバックアップ/スナップショットがなければ元に戻せません。"
+ },
+ "dnsdhcp.guide_banner_strong": {
+  "en": "TAKE A BACKUP OF ALL DOMAIN CONTROLLERS FIRST — a snapshot where your platform has one (a VMware snapshot, a Proxmox snapshot, or a full backup on a physical server). ",
+  "ja": "まずすべてのドメインコントローラーのバックアップを取ってください — プラットフォームにスナップショットがある場合はそれも（VMwareスナップショット、Proxmoxスナップショット、または物理サーバーのフルバックアップ）。"
+ },
+ "dnsdhcp.guide_close": {
+  "en": "This step is information only on purpose: the web cleaner never runs a re-import or an ADSI-Edit delete for you.",
+  "ja": "このステップは意図的に情報のみです: Webクリーナーが再インポートやADSI編集による削除を代行することは決してありません。"
+ },
+ "dnsdhcp.guide_h1": {
+  "en": "DHCP scope re-import (when PXE stops working for reserved machines)",
+  "ja": "DHCPスコープの再インポート（予約済みマシンでPXEが動かなくなった場合）"
+ },
+ "dnsdhcp.guide_h2": {
+  "en": "DNS PTR repair (a PTR record that will not delete)",
+  "ja": "DNS PTRの修復（削除できないPTRレコード）"
+ },
+ "dnsdhcp.guide_li1": {
+  "en": "Make sure the scope is no longer replicated and is removed from the other DHCP server before proceeding.",
+  "ja": "続行する前に、スコープがもうレプリケートされておらず、他のDHCPサーバーから削除されていることを確認してください。"
+ },
+ "dnsdhcp.guide_li2a": {
+  "en": "Export the scope: ",
+  "ja": "スコープをエクスポート: "
+ },
+ "dnsdhcp.guide_li3": {
+  "en": "Delete the scope from the DHCP server.",
+  "ja": "DHCPサーバーからスコープを削除します。"
+ },
+ "dnsdhcp.guide_li4a": {
+  "en": "Import it back: ",
+  "ja": "インポートし直します: "
+ },
+ "dnsdhcp.guide_li4b": {
+  "en": " (from the exported file).",
+  "ja": "（エクスポートしたファイルから）。"
+ },
+ "dnsdhcp.guide_p1": {
+  "en": "Only use this if you believe there are database errors — for example the DHCP logs show “Packet dropped because of Client ID hash mismatch or standby server” for a machine that does have a reservation.",
+  "ja": "データベースエラーがあると思われる場合にのみ使用してください — 例えば、予約があるマシンについてDHCPログに「Packet dropped because of Client ID hash mismatch or standby server」と表示される場合です。"
+ },
+ "dnsdhcp.hist_after": {
+  "en": " → after ",
+  "ja": " → 変更後 "
+ },
+ "dnsdhcp.hist_h": {
+  "en": "Run history",
+  "ja": "実行履歴"
+ },
+ "dnsdhcp.hist_none": {
+  "en": "No runs yet.",
+  "ja": "まだ実行がありません。"
+ },
+ "dnsdhcp.hist_note": {
+  "en": "Every step run is logged here (newest first, last 50 kept) and in the server log. Findings are capped at 1000 per run; the total is always shown.",
+  "ja": "すべてのステップ実行はここ（新しい順、最新50件を保持）とサーバーログに記録されます。検出結果は1回の実行あたり1000件が上限で、合計は常に表示されます。"
+ },
+ "dnsdhcp.hist_showing": {
+  "en": " (showing {count})",
+  "ja": "（{count} 件を表示）"
+ },
+ "dnsdhcp.hist_snapshot": {
+  "en": "Snapshot {at} — DNS {a} A / {ptr} PTR, DHCP {res} reservations / {leases} leases. Backups: before ",
+  "ja": "スナップショット {at} — DNS A {a} 件 / PTR {ptr} 件、DHCP 予約 {res} 件 / リース {leases} 件。バックアップ: 変更前 "
+ },
+ "dnsdhcp.hist_stopped": {
+  "en": "stopped at item {n}",
+  "ja": "{n} 件目で停止"
+ },
+ "dnsdhcp.home_disabled_ad": {
+  "en": "Disabled in Active Directory settings (/admin/ad) — turn on “Enable DNS/DHCP Cleaner” there.",
+  "ja": "Active Directory設定（/admin/ad）で無効です — そこで「DNS/DHCPクリーナーを有効化」をオンにしてください。"
+ },
+ "dnsdhcp.home_disabled_master": {
+  "en": "Disabled — turn on “Active Directory / DNS tools” in Manage (Site settings) first.",
+  "ja": "無効です — まず管理（サイト設定）で「Active Directory / DNSツール」をオンにしてください。"
+ },
+ "dnsdhcp.home_disabled_own": {
+  "en": "Disabled in its own settings — turn on “Enable cleaner” in the Settings section of the cleaner page.",
+  "ja": "独自の設定で無効です — クリーナーページの設定セクションで「クリーナーを有効化」をオンにしてください。"
+ },
+ "dnsdhcp.home_intro": {
+  "en": " — the 11-step DNS/DHCP cleanup (steps 1, 2 and 4–10 read-only; step 3 is the only writer, dry-run + confirm first). Active site: ",
+  "ja": " — 11ステップのDNS/DHCPクリーンアップ（ステップ1、2、4〜10は読み取り専用。ステップ3だけが書き込みを行い、ドライラン＋確認が先です）。アクティブなサイト: "
+ },
+ "dnsdhcp.home_last_run": {
+  "en": "Last run: step {step} — {name} ({status}).",
+  "ja": "前回の実行: ステップ {step} — {name}（{status}）。"
+ },
+ "dnsdhcp.home_no_runs": {
+  "en": "No runs yet — fetch the baseline, then run a step.",
+  "ja": "まだ実行がありません — ベースラインを取得してからステップを実行してください。"
+ },
+ "dnsdhcp.home_open": {
+  "en": "Open the cleaner →",
+  "ja": "クリーナーを開く →"
+ },
+ "dnsdhcp.idle": {
+  "en": "idle",
+  "ja": "待機中"
+ },
+ "dnsdhcp.intro_1": {
+  "en": "The web version of the PowerShell cleanup script: the 11 steps, in order, each with its own Run button and results rendered in place. ",
+  "ja": "PowerShellクリーンアップスクリプトのWeb版です: 11ステップを順番に、それぞれ独自の実行ボタンとその場で表示される結果とともに。"
+ },
+ "dnsdhcp.intro_2": {
+  "en": "Work top to bottom: fill in ",
+  "ja": "上から順に作業してください: "
+ },
+ "dnsdhcp.intro_3": {
+  "en": " (the required fields, marked ",
+  "ja": "（必須フィールド、"
+ },
+ "dnsdhcp.intro_4": {
+  "en": "), fetch the baseline data, ",
+  "ja": "とマークされています）を入力し、ベースラインデータを取得すると、"
+ },
+ "dnsdhcp.intro_5": {
+  "en": "and the steps unlock as their prerequisites are met — a disabled Run button always says why. ",
+  "ja": "前提条件が満たされるにつれてステップが解放されます — 無効な実行ボタンには常に理由が表示されます。"
+ },
+ "dnsdhcp.intro_6": {
+  "en": "Data is fetched live from the DC/DHCP server over WinRM (PowerShell → JSON) and compared in Rust — a failed fetch aborts the step, it never runs on partial data. ",
+  "ja": "データはWinRM経由でDC/DHCPサーバーからライブ取得され（PowerShell → JSON）、Rustで比較されます — 取得に失敗するとステップは中止され、部分的なデータでは決して実行されません。"
+ },
+ "dnsdhcp.intro_7": {
+  "en": "See ",
+  "ja": "AD側の有効化スイッチについては"
+ },
+ "dnsdhcp.intro_8": {
+  "en": " for the AD-side enable switch.",
+  "ja": "をご覧ください。"
+ },
+ "dnsdhcp.intro_ad_link": {
+  "en": "Active Directory settings",
+  "ja": "Active Directory設定"
+ },
+ "dnsdhcp.intro_step0": {
+  "en": "Step 0 — Connect",
+  "ja": "ステップ0 — 接続"
+ },
+ "dnsdhcp.job_batch_done": {
+  "en": "ping batch {batch} of {batches} done · {done}/{total} records",
+  "ja": "pingバッチ {batch} / {batches} 完了 · {done}/{total} 件のレコード"
+ },
+ "dnsdhcp.job_ping_ctx": {
+  "en": "step 1 ping batch {batch} of {batches} ({ips} IPs)",
+  "ja": "ステップ1 pingバッチ {batch} / {batches}（IP {ips} 件）"
+ },
+ "dnsdhcp.job_progress": {
+  "en": "{ctx} · {done}/{total} records",
+  "ja": "{ctx} · {done}/{total} 件のレコード"
+ },
+ "dnsdhcp.job_resumed": {
+  "en": "resumed: {done}/{total} records already checked · pinging the remaining {remaining} IPs",
+  "ja": "再開: {done}/{total} 件のレコードはチェック済み · 残り {remaining} 件のIPをping中"
+ },
+ "dnsdhcp.job_scan_ctx": {
+  "en": "step 2 scan {chunk}",
+  "ja": "ステップ2 スキャン {chunk}"
+ },
+ "dnsdhcp.job_too_long": {
+  "en": "{ctx} was not sent: its command line would be too long ({len} characters, limit {limit}) — this is a bug, please report it with the step and the record count.",
+  "ja": "{ctx} は送信されませんでした: コマンドラインが長すぎます（{len} 文字、上限 {limit}） — これはバグです。ステップとレコード数を添えて報告してください。"
+ },
+ "dnsdhcp.label_dns_a": {
+  "en": "DNS A records",
+  "ja": "DNS Aレコード"
+ },
+ "dnsdhcp.label_dns_a_one": {
+  "en": "DNS A record",
+  "ja": "DNS Aレコード"
+ },
+ "dnsdhcp.label_leases": {
+  "en": "DHCP leases",
+  "ja": "DHCPリース"
+ },
+ "dnsdhcp.label_leases_one": {
+  "en": "DHCP lease",
+  "ja": "DHCPリース"
+ },
+ "dnsdhcp.label_ptr": {
+  "en": "PTR records",
+  "ja": "PTRレコード"
+ },
+ "dnsdhcp.label_ptr_one": {
+  "en": "PTR record",
+  "ja": "PTRレコード"
+ },
+ "dnsdhcp.label_res": {
+  "en": "DHCP reservations",
+  "ja": "DHCP予約"
+ },
+ "dnsdhcp.label_res_one": {
+  "en": "DHCP reservation",
+  "ja": "DHCP予約"
+ },
+ "dnsdhcp.leases_count": {
+  "en": "{count} leases",
+  "ja": "リース {count} 件"
+ },
+ "dnsdhcp.leases_count_detail": {
+  "en": "{count} leases ({breakdown})",
+  "ja": "リース {count} 件（{breakdown}）"
+ },
+ "dnsdhcp.loading_connect": {
+  "en": "Loading connection settings…",
+  "ja": "接続設定を読み込み中…"
+ },
+ "dnsdhcp.loading_settings": {
+  "en": "Loading settings…",
+  "ja": "設定を読み込み中…"
+ },
+ "dnsdhcp.nav_connect": {
+  "en": "Step 0 · Connect",
+  "ja": "ステップ0 · 接続"
+ },
+ "dnsdhcp.nav_fetch": {
+  "en": "Fetch data",
+  "ja": "データ取得"
+ },
+ "dnsdhcp.nav_history": {
+  "en": "Run history",
+  "ja": "実行履歴"
+ },
+ "dnsdhcp.nav_phase1": {
+  "en": "Phase 1 · Excel backup",
+  "ja": "フェーズ1 · Excelバックアップ"
+ },
+ "dnsdhcp.nav_phase2": {
+  "en": "Phase 2 · Recommendations",
+  "ja": "フェーズ2 · 推奨事項"
+ },
+ "dnsdhcp.nav_settings": {
+  "en": "Settings",
+  "ja": "設定"
+ },
+ "dnsdhcp.nav_steps": {
+  "en": "Steps",
+  "ja": "ステップ"
+ },
+ "dnsdhcp.no": {
+  "en": "no",
+  "ja": "いいえ"
+ },
+ "dnsdhcp.no_detail": {
+  "en": "no detail returned",
+  "ja": "詳細が返されませんでした"
+ },
+ "dnsdhcp.no_hostname": {
+  "en": "(no hostname)",
+  "ja": "（ホスト名なし）"
+ },
+ "dnsdhcp.no_mac": {
+  "en": "(no MAC)",
+  "ja": "（MACなし）"
+ },
+ "dnsdhcp.no_mac_name_first": {
+  "en": "(no MAC — name it first)",
+  "ja": "（MACなし — 先に名前を付けてください）"
+ },
+ "dnsdhcp.no_scope": {
+  "en": "(no scope)",
+  "ja": "（スコープなし）"
+ },
+ "dnsdhcp.no_scope_configured": {
+  "en": "(no scope configured — set the scope first)",
+  "ja": "（スコープ未設定 — 先にスコープを設定してください）"
+ },
+ "dnsdhcp.none": {
+  "en": "none",
+  "ja": "なし"
+ },
+ "dnsdhcp.none_reported": {
+  "en": "(none reported)",
+  "ja": "（報告なし）"
+ },
+ "dnsdhcp.not_fetched": {
+  "en": "Not fetched yet — needs the required fields above.",
+  "ja": "未取得です — 上の必須フィールドが必要です。"
+ },
+ "dnsdhcp.on_this_page": {
+  "en": "On this page",
+  "ja": "このページ内"
+ },
+ "dnsdhcp.on_this_page_colon": {
+  "en": "On this page:",
+  "ja": "このページ内:"
+ },
+ "dnsdhcp.phase1_btn": {
+  "en": "Phase 1: Before starting — Download Excel backup (.xlsx)",
+  "ja": "フェーズ1: 開始前 — Excelバックアップをダウンロード (.xlsx)"
+ },
+ "dnsdhcp.phase2_btn": {
+  "en": "Phase 2: After running — Download DNS/DHCP Recommendations (.xlsx)",
+  "ja": "フェーズ2: 実行後 — DNS/DHCP推奨事項をダウンロード (.xlsx)"
+ },
+ "dnsdhcp.ping_failed": {
+  "en": "ping fetch failed: {error}",
+  "ja": "ping取得に失敗しました: {error}"
+ },
+ "dnsdhcp.ping_failed_ctx": {
+  "en": "ping fetch failed ({ctx}): {error}",
+  "ja": "ping取得に失敗しました（{ctx}）: {error}"
+ },
+ "dnsdhcp.ping_failed_exit": {
+  "en": "ping fetch failed (exit {rc}): {stderr}",
+  "ja": "ping取得に失敗しました（終了コード {rc}）: {stderr}"
+ },
+ "dnsdhcp.ping_failed_exit_ctx": {
+  "en": "ping fetch failed (exit {rc}) ({ctx}): {stderr}",
+  "ja": "ping取得に失敗しました（終了コード {rc}）（{ctx}）: {stderr}"
+ },
+ "dnsdhcp.ping_not_json": {
+  "en": "ping fetch failed: answer was not JSON ({error})",
+  "ja": "ping取得に失敗しました: 応答がJSONではありませんでした（{error}）"
+ },
+ "dnsdhcp.ping_not_ok": {
+  "en": "ping fetch failed: the server did not answer ok",
+  "ja": "ping取得に失敗しました: サーバーがokと応答しませんでした"
+ },
+ "dnsdhcp.ping_partial": {
+  "en": "Step 1 ping stopped at {ctx} — {checked} of {total} records were already checked and their results are saved (partial run {run_id}). Re-run step 1 to ping only the remaining {remaining} IPs; nothing already checked will be pinged again. If the server was restarted since, the saved results are gone and the re-run checks everything from scratch.",
+  "ja": "ステップ1のpingは {ctx} で停止しました — {total} 件中 {checked} 件はすでにチェック済みで、結果は保存されています（部分実行 {run_id}）。ステップ1を再実行すると残りの {remaining} 件のIPだけをpingします。すでにチェックしたものは再pingしません。サーバーが再起動されていた場合、保存された結果は失われ、再実行では最初からすべてをチェックします。"
+ },
+ "dnsdhcp.prereq_dhcp": {
+  "en": "fetched DHCP",
+  "ja": "取得済みDHCP"
+ },
+ "dnsdhcp.prereq_dns": {
+  "en": "fetched DNS",
+  "ja": "取得済みDNS"
+ },
+ "dnsdhcp.prereq_reason": {
+  "en": "This step needs {missing} first — fill in Step 0 (Connect), then Fetch DNS / Fetch DHCP below.",
+  "ja": "このステップにはまず{missing}が必要です — ステップ0（接続）を入力し、下のDNS取得 / DHCP取得を行ってください。"
+ },
+ "dnsdhcp.prereq_subnet": {
+  "en": "a subnet to ping",
+  "ja": "ping対象のサブネット"
+ },
+ "dnsdhcp.ptr_records": {
+  "en": "{count} PTR records",
+  "ja": "PTRレコード {count} 件"
+ },
+ "dnsdhcp.ptr_records_detail": {
+  "en": "{count} PTR records ({breakdown})",
+  "ja": "PTRレコード {count} 件（{breakdown}）"
+ },
+ "dnsdhcp.readonly_badge": {
+  "en": "read-only",
+  "ja": "読み取り専用"
+ },
+ "dnsdhcp.ready": {
+  "en": "Ready ✓",
+  "ja": "準備完了 ✓"
+ },
+ "dnsdhcp.ready_step11": {
+  "en": "No prerequisites — read the guide below, there is nothing to run.",
+  "ja": "前提条件はありません — 下のガイドをお読みください。実行するものはありません。"
+ },
+ "dnsdhcp.ready_step3": {
+  "en": "Ready ✓ — dry-run first; nothing is created until you review the plan and confirm (type the scope + backup checkbox).",
+  "ja": "準備完了 ✓ — まずドライラン。計画を確認して確定する（スコープ入力＋バックアップのチェック）まで何も作成されません。"
+ },
+ "dnsdhcp.record_n": {
+  "en": "record {n}",
+  "ja": "{n}"
+ },
+ "dnsdhcp.record_n_ip": {
+  "en": "record {n} (IP {ip})",
+  "ja": "{n}（IP {ip}）"
+ },
+ "dnsdhcp.rect_1": {
+  "en": "DNS A record",
+  "ja": "DNS Aレコード"
+ },
+ "dnsdhcp.rect_2": {
+  "en": "Live device (no DNS record)",
+  "ja": "稼働中のデバイス（DNSレコードなし）"
+ },
+ "dnsdhcp.rect_3": {
+  "en": "DHCP reservation (to create)",
+  "ja": "DHCP予約（作成予定）"
+ },
+ "dnsdhcp.rect_4": {
+  "en": "DHCP reservation",
+  "ja": "DHCP予約"
+ },
+ "dnsdhcp.rect_5": {
+  "en": "DHCP lease",
+  "ja": "DHCPリース"
+ },
+ "dnsdhcp.rect_8": {
+  "en": "DNS PTR record",
+  "ja": "DNS PTRレコード"
+ },
+ "dnsdhcp.rect_9": {
+  "en": "DNS A + PTR records",
+  "ja": "DNS A + PTRレコード"
+ },
+ "dnsdhcp.rect_default": {
+  "en": "Record",
+  "ja": "レコード"
+ },
+ "dnsdhcp.required_mark": {
+  "en": "* required",
+  "ja": "* 必須"
+ },
+ "dnsdhcp.res_count": {
+  "en": "{count} reservations",
+  "ja": "予約 {count} 件"
+ },
+ "dnsdhcp.res_count_detail": {
+  "en": "{count} reservations ({breakdown})",
+  "ja": "予約 {count} 件（{breakdown}）"
+ },
+ "dnsdhcp.result_created": {
+  "en": "created",
+  "ja": "作成済み"
+ },
+ "dnsdhcp.result_failed": {
+  "en": "failed: {detail}",
+  "ja": "失敗: {detail}"
+ },
+ "dnsdhcp.review_mark_label": {
+  "en": "DNS/DHCP Cleaner review mark",
+  "ja": "DNS/DHCPクリーナーの確認マーク"
+ },
+ "dnsdhcp.run_all_note": {
+  "en": "Runs steps 1, 2, 4–10 in order. Step 3 never runs as part of a batch.",
+  "ja": "ステップ1、2、4〜10を順番に実行します。ステップ3がバッチの一部として実行されることは決してありません。"
+ },
+ "dnsdhcp.run_all_ready": {
+  "en": "Ready ✓ — runs steps 1, 2, 4–10 in order.",
+  "ja": "準備完了 ✓ — ステップ1、2、4〜10を順番に実行します。"
+ },
+ "dnsdhcp.run_step_n": {
+  "en": "Run step {n}",
+  "ja": "ステップ{n}を実行"
+ },
+ "dnsdhcp.runname_0": {
+  "en": "Run all (read-only steps)",
+  "ja": "すべて実行（読み取り専用ステップ）"
+ },
+ "dnsdhcp.runname_1": {
+  "en": "Ping every DNS A record",
+  "ja": "すべてのDNS Aレコードにping"
+ },
+ "dnsdhcp.runname_10": {
+  "en": "List PTR records with no associated A record",
+  "ja": "関連するAレコードのないPTRレコードを一覧表示"
+ },
+ "dnsdhcp.runname_11": {
+  "en": "Repair information",
+  "ja": "修復情報"
+ },
+ "dnsdhcp.runname_2": {
+  "en": "Scan the site network",
+  "ja": "サイトネットワークをスキャン"
+ },
+ "dnsdhcp.runname_3": {
+  "en": "Create stub DHCP reservations",
+  "ja": "スタブDHCP予約を作成"
+ },
+ "dnsdhcp.runname_4": {
+  "en": "List stale DHCP reservations",
+  "ja": "古いDHCP予約を一覧表示"
+ },
+ "dnsdhcp.runname_5": {
+  "en": "List active DHCP leases with no reservation",
+  "ja": "予約のないアクティブなDHCPリースを一覧表示"
+ },
+ "dnsdhcp.runname_6": {
+  "en": "List inactive DHCP reservations",
+  "ja": "非アクティブなDHCP予約を一覧表示"
+ },
+ "dnsdhcp.runname_7": {
+  "en": "List duplicate forward A records",
+  "ja": "重複する前方Aレコードを一覧表示"
+ },
+ "dnsdhcp.runname_8": {
+  "en": "List duplicate PTR records",
+  "ja": "重複するPTRレコードを一覧表示"
+ },
+ "dnsdhcp.runname_9": {
+  "en": "Check every A record's PTR record(s)",
+  "ja": "すべてのAレコードのPTRレコードを確認"
+ },
+ "dnsdhcp.runname_unknown": {
+  "en": "Unknown step",
+  "ja": "不明なステップ"
+ },
+ "dnsdhcp.save_first_badge": {
+  "en": "★ Save this first",
+  "ja": "★ まずこれを保存"
+ },
+ "dnsdhcp.scan_failed": {
+  "en": "scan fetch failed: {error}",
+  "ja": "スキャン取得に失敗しました: {error}"
+ },
+ "dnsdhcp.scan_failed_ctx": {
+  "en": "scan fetch failed ({ctx}): {error} — the other /24 chunks already scanned are kept in the job; re-run step 2 to scan the remaining chunks.",
+  "ja": "スキャン取得に失敗しました（{ctx}）: {error} — すでにスキャンした他の/24チャンクはジョブに保持されています。ステップ2を再実行して残りのチャンクをスキャンしてください。"
+ },
+ "dnsdhcp.scan_failed_exit": {
+  "en": "scan fetch failed (exit {rc}): {stderr}",
+  "ja": "スキャン取得に失敗しました（終了コード {rc}）: {stderr}"
+ },
+ "dnsdhcp.scan_failed_exit_ctx": {
+  "en": "scan fetch failed (exit {rc}) ({ctx}): {stderr}",
+  "ja": "スキャン取得に失敗しました（終了コード {rc}）（{ctx}）: {stderr}"
+ },
+ "dnsdhcp.scan_not_json": {
+  "en": "scan fetch failed: answer was not JSON ({error})",
+  "ja": "スキャン取得に失敗しました: 応答がJSONではありませんでした（{error}）"
+ },
+ "dnsdhcp.scan_not_ok": {
+  "en": "scan fetch failed: the server did not answer ok",
+  "ja": "スキャン取得に失敗しました: サーバーがokと応答しませんでした"
+ },
+ "dnsdhcp.scope_from_lease": {
+  "en": "(scope from the lease — check the DHCP GUI)",
+  "ja": "（リースのスコープ — DHCP GUIで確認してください）"
+ },
+ "dnsdhcp.settings_h": {
+  "en": "Settings",
+  "ja": "設定"
+ },
+ "dnsdhcp.settings_label": {
+  "en": "DNS/DHCP Cleaner settings",
+  "ja": "DNS/DHCPクリーナー設定"
+ },
+ "dnsdhcp.settings_p1": {
+  "en": "All configuration lives in data/admindash4.json (the ",
+  "ja": "すべての設定は data/admindash4.json（"
+ },
+ "dnsdhcp.settings_p2": {
+  "en": " section) and saves through the normal store + history/backup path. ",
+  "ja": "セクション）にあり、通常のストア＋履歴/バックアップ経路で保存されます。"
+ },
+ "dnsdhcp.settings_p3": {
+  "en": "Credentials are stored in plain text — homelab rule, the same as the AD service account. Do not expose the data directory. ",
+  "ja": "資格情報は平文で保存されます — ホームラボルールで、ADサービスアカウントと同じです。データディレクトリを公開しないでください。"
+ },
+ "dnsdhcp.settings_p4": {
+  "en": "Every value below ships as a PLACEHOLDER (example.local, dc01.example.local, dhcp01.example.local, 10.0.0.0/16) — replace them with your real servers before running a step against real AD.",
+  "ja": "下のすべての値はプレースホルダー（example.local、dc01.example.local、dhcp01.example.local、10.0.0.0/16）として出荷されます — 実際のADに対してステップを実行する前に、実際のサーバーに置き換えてください。"
+ },
+ "dnsdhcp.sheet_dns_a": {
+  "en": "DNS A records",
+  "ja": "DNS Aレコード"
+ },
+ "dnsdhcp.sheet_leases": {
+  "en": "DHCP leases",
+  "ja": "DHCPリース"
+ },
+ "dnsdhcp.sheet_ptr": {
+  "en": "DNS PTR records",
+  "ja": "DNS PTRレコード"
+ },
+ "dnsdhcp.sheet_res": {
+  "en": "DHCP reservations",
+  "ja": "DHCP予約"
+ },
+ "dnsdhcp.sheet_step_1": {
+  "en": "Step 1 dead hosts",
+  "ja": "ステップ1 応答なしホスト"
+ },
+ "dnsdhcp.sheet_step_10": {
+  "en": "Step 10 orphan PTR records",
+  "ja": "ステップ10 孤立PTRレコード"
+ },
+ "dnsdhcp.sheet_step_2": {
+  "en": "Step 2 live no DNS",
+  "ja": "ステップ2 DNSなし稼働中"
+ },
+ "dnsdhcp.sheet_step_3": {
+  "en": "Step 3 stub reservations",
+  "ja": "ステップ3 スタブ予約"
+ },
+ "dnsdhcp.sheet_step_4": {
+  "en": "Step 4 stale reservations",
+  "ja": "ステップ4 古い予約"
+ },
+ "dnsdhcp.sheet_step_5": {
+  "en": "Step 5 leases no reservation",
+  "ja": "ステップ5 予約なしリース"
+ },
+ "dnsdhcp.sheet_step_6": {
+  "en": "Step 6 inactive reservations",
+  "ja": "ステップ6 非アクティブな予約"
+ },
+ "dnsdhcp.sheet_step_7": {
+  "en": "Step 7 duplicate A records",
+  "ja": "ステップ7 重複Aレコード"
+ },
+ "dnsdhcp.sheet_step_8": {
+  "en": "Step 8 duplicate PTR records",
+  "ja": "ステップ8 重複PTRレコード"
+ },
+ "dnsdhcp.sheet_step_9": {
+  "en": "Step 9 A-PTR mismatches",
+  "ja": "ステップ9 A-PTR不一致"
+ },
+ "dnsdhcp.sheet_step_default": {
+  "en": "Step ?",
+  "ja": "ステップ ?"
+ },
+ "dnsdhcp.sheet_summary": {
+  "en": "Summary",
+  "ja": "概要"
+ },
+ "dnsdhcp.step10_desc": {
+  "en": "PTR records whose IP has no A record at all.",
+  "ja": "IPにAレコードがまったくないPTRレコードです。"
+ },
+ "dnsdhcp.step10_title": {
+  "en": "List PTR records with no associated A record",
+  "ja": "関連するAレコードのないPTRレコードを一覧表示"
+ },
+ "dnsdhcp.step11_desc": {
+  "en": "Information only: DHCP scope re-import and DNS ADSI-Edit PTR repair notes, including the snapshot warning. Never a button.",
+  "ja": "情報のみ: DHCPスコープの再インポートとDNS ADSI編集によるPTR修復の注意点（スナップショットの警告を含む）。ボタンにはなりません。"
+ },
+ "dnsdhcp.step11_title": {
+  "en": "Repair information (DHCP re-import / DNS ADSI-Edit)",
+  "ja": "修復情報（DHCP再インポート / DNS ADSI編集）"
+ },
+ "dnsdhcp.step1_desc": {
+  "en": "ICMP ping of every DNS A record, with an RDP-port (3389) fallback for hosts that do not answer ICMP. Lists the dead ones for manual checking.",
+  "ja": "すべてのDNS AレコードへのICMP ping。ICMPに応答しないホストにはRDPポート（3389）へのフォールバックを行います。応答しないものを手動確認用に一覧表示します。"
+ },
+ "dnsdhcp.step1_title": {
+  "en": "Ping every DNS A record",
+  "ja": "すべてのDNS Aレコードにping"
+ },
+ "dnsdhcp.step2_desc": {
+  "en": "Native ping sweep of the site network from the DC via WinRM PowerShell — no AngryIP, no choco install. Runs as a background job, chunked one WinRM call per /24, with progress, elapsed time and cancel.",
+  "ja": "WinRM PowerShell経由でDCからサイトネットワークをネイティブにpingスイープします — AngryIPやchocoのインストールは不要です。バックグラウンドジョブとして実行され、/24ごとに1回のWinRM呼び出しに分割され、進捗・経過時間・キャンセルに対応します。"
+ },
+ "dnsdhcp.step2_title": {
+  "en": "Scan the site network for live devices with no DNS entry",
+  "ja": "DNSエントリのない稼働中デバイスを求めてサイトネットワークをスキャン"
+ },
+ "dnsdhcp.step3_desc": {
+  "en": "THE ONLY MUTATING STEP. Dry-run first (shows exactly what would be created), then a confirmation modal (type the scope + confirm you have a backup/snapshot), then one-by-one creation + one failover replication at the end. Never runs as part of a batch.",
+  "ja": "唯一の変更ステップです。まずドライラン（作成される内容を正確に表示）、次に確認モーダル（スコープの入力＋バックアップ/スナップショットの確認）、その後1件ずつ作成し、最後にフェイルオーバーレプリケーションを1回行います。バッチの一部としては決して実行されません。"
+ },
+ "dnsdhcp.step3_title": {
+  "en": "Create stub DHCP reservations for DNS entries that have none",
+  "ja": "予約のないDNSエントリにスタブDHCP予約を作成"
+ },
+ "dnsdhcp.step4_desc": {
+  "en": "Reservations in DHCP that are no longer in DNS.",
+  "ja": "DHCPにあってDNSにもう存在しない予約です。"
+ },
+ "dnsdhcp.step4_title": {
+  "en": "List stale DHCP reservations",
+  "ja": "古いDHCP予約を一覧表示"
+ },
+ "dnsdhcp.step5_desc": {
+  "en": "Active leases whose IP has no reservation — actually checked (the PowerShell listed every active lease without checking).",
+  "ja": "IPに予約のないアクティブなリースです — 実際にチェックします（PowerShell版はチェックせずにすべてのアクティブなリースを一覧表示していました）。"
+ },
+ "dnsdhcp.step5_title": {
+  "en": "List active DHCP leases with no reservation",
+  "ja": "予約のないアクティブなDHCPリースを一覧表示"
+ },
+ "dnsdhcp.step6_desc": {
+  "en": "Lease state InactiveReservation. Ignore if the machine has a static IP.",
+  "ja": "リース状態がInactiveReservationのものです。マシンが静的IPの場合は無視してください。"
+ },
+ "dnsdhcp.step6_title": {
+  "en": "List inactive DHCP reservations",
+  "ja": "非アクティブなDHCP予約を一覧表示"
+ },
+ "dnsdhcp.step7_desc": {
+  "en": "Two or more hostnames sharing one IP, per forward zone.",
+  "ja": "前方ゾーンごとに、1つのIPを共有する2つ以上のホスト名です。"
+ },
+ "dnsdhcp.step7_title": {
+  "en": "List duplicate forward A records",
+  "ja": "重複する前方Aレコードを一覧表示"
+ },
+ "dnsdhcp.step8_desc": {
+  "en": "Two or more PTR targets for one IP, per reverse zone.",
+  "ja": "逆引きゾーンごとに、1つのIPに対する2つ以上のPTRターゲットです。"
+ },
+ "dnsdhcp.step8_title": {
+  "en": "List duplicate PTR records",
+  "ja": "重複するPTRレコードを一覧表示"
+ },
+ "dnsdhcp.step9_desc": {
+  "en": "For every A record: no PTR, more than one PTR, or a PTR hostname that mismatches — including a SINGLE wrong PTR, which the PowerShell never reported.",
+  "ja": "すべてのAレコードについて、PTRなし、PTRが複数、またはPTRホスト名の不一致を確認します — PowerShell版が報告しなかった単一の誤ったPTRも含みます。"
+ },
+ "dnsdhcp.step9_title": {
+  "en": "Check every A record's PTR record(s)",
+  "ja": "すべてのAレコードのPTRレコードを確認"
+ },
+ "dnsdhcp.steps_h": {
+  "en": "Steps — what each one does, and whether it writes",
+  "ja": "ステップ — 各ステップの動作と書き込みの有無"
+ },
+ "dnsdhcp.steps_p1": {
+  "en": "Steps 1, 2 and 4–10 only read. ",
+  "ja": "ステップ1、2、4〜10は読み取りのみです。"
+ },
+ "dnsdhcp.steps_p2": {
+  "en": "Step 3 is the only step that writes anything, and only after a dry-run you review, a typed-scope confirmation, and a backup checkbox. ",
+  "ja": "ステップ3だけが書き込みを行い、それも確認済みのドライラン、スコープ入力による確認、バックアップのチェックボックスの後でのみ行います。"
+ },
+ "dnsdhcp.steps_p3": {
+  "en": "Step 11 is information only — read the guide, there is nothing to run. ",
+  "ja": "ステップ11は情報のみです — ガイドをお読みください。実行するものはありません。"
+ },
+ "dnsdhcp.steps_p4": {
+  "en": "Each step below shows what it needs (fetched DNS, fetched DHCP, a subnet to ping) and stays disabled, with the reason, until that is done.",
+  "ja": "下の各ステップには必要なもの（取得済みDNS、取得済みDHCP、ping対象のサブネット）が表示され、それが済むまで理由とともに無効のままになります。"
+ },
+ "dnsdhcp.sugg_cur_1": {
+  "en": "A record {hostname} → {ip} (zone {zone})",
+  "ja": "Aレコード {hostname} → {ip}（ゾーン {zone}）"
+ },
+ "dnsdhcp.sugg_cur_10": {
+  "en": "PTR {hostname} ({ip})",
+  "ja": "PTR {hostname}（{ip}）"
+ },
+ "dnsdhcp.sugg_cur_2": {
+  "en": "Live device at {ip} — no DNS record exists",
+  "ja": "{ip} に稼働中のデバイス — DNSレコードは存在しません"
+ },
+ "dnsdhcp.sugg_cur_3": {
+  "en": "No DHCP reservation exists for {ip}",
+  "ja": "{ip} のDHCP予約は存在しません"
+ },
+ "dnsdhcp.sugg_cur_4": {
+  "en": "Reservation {hostname} → {ip}, MAC {mac}, scope {scope}",
+  "ja": "予約 {hostname} → {ip}、MAC {mac}、スコープ {scope}"
+ },
+ "dnsdhcp.sugg_cur_5": {
+  "en": "Lease {hostname} → {ip}, MAC {mac}",
+  "ja": "リース {hostname} → {ip}、MAC {mac}"
+ },
+ "dnsdhcp.sugg_cur_6": {
+  "en": "Reservation {hostname} → {ip}, MAC {mac}",
+  "ja": "予約 {hostname} → {ip}、MAC {mac}"
+ },
+ "dnsdhcp.sugg_cur_7": {
+  "en": "A records for {ip}: {hostname}",
+  "ja": "{ip} のAレコード: {hostname}"
+ },
+ "dnsdhcp.sugg_cur_8": {
+  "en": "PTR records for {ip}: {hostname}",
+  "ja": "{ip} のPTRレコード: {hostname}"
+ },
+ "dnsdhcp.sugg_cur_9_fallback": {
+  "en": "A record {hostname} → {ip}",
+  "ja": "Aレコード {hostname} → {ip}"
+ },
+ "dnsdhcp.sugg_cur_9_multi": {
+  "en": "PTR records for {ip}: {targets}",
+  "ja": "{ip} のPTRレコード: {targets}"
+ },
+ "dnsdhcp.sugg_cur_9_none": {
+  "en": "A record {hostname} → {ip} — no PTR record exists",
+  "ja": "Aレコード {hostname} → {ip} — PTRレコードは存在しません"
+ },
+ "dnsdhcp.sugg_cur_9_wrong": {
+  "en": "PTR for {ip} points at {target} (wrong — should be {hostname})",
+  "ja": "{ip} のPTRは {target} を指しています（誤り — 正しくは {hostname}）"
+ },
+ "dnsdhcp.sugg_cur_default": {
+  "en": "{hostname} ({ip})",
+  "ja": "{hostname}（{ip}）"
+ },
+ "dnsdhcp.sugg_fix_1": {
+  "en": "Delete the A record {hostname} → {ip} (zone {zone})",
+  "ja": "Aレコード {hostname} → {ip}（ゾーン {zone}）を削除してください"
+ },
+ "dnsdhcp.sugg_fix_10": {
+  "en": "Delete the PTR record {hostname} ({ip})",
+  "ja": "PTRレコード {hostname}（{ip}）を削除してください"
+ },
+ "dnsdhcp.sugg_fix_2": {
+  "en": "Create a DNS A record for {ip} — use the hostname from the device (no DNS name is known yet)",
+  "ja": "{ip} のDNS Aレコードを作成してください — デバイスのホスト名を使用してください（DNS名はまだ不明です）"
+ },
+ "dnsdhcp.sugg_fix_3": {
+  "en": "Create DHCP reservation: {hostname} → {ip}, MAC {mac}, scope {scope}",
+  "ja": "DHCP予約を作成: {hostname} → {ip}、MAC {mac}、スコープ {scope}"
+ },
+ "dnsdhcp.sugg_fix_4": {
+  "en": "Delete the DHCP reservation for {ip} ({hostname} → {ip}, MAC {mac})",
+  "ja": "{ip} のDHCP予約（{hostname} → {ip}、MAC {mac}）を削除してください"
+ },
+ "dnsdhcp.sugg_fix_5": {
+  "en": "Create DHCP reservation: {hostname} → {ip}, MAC {mac}, scope {scope}",
+  "ja": "DHCP予約を作成: {hostname} → {ip}、MAC {mac}、スコープ {scope}"
+ },
+ "dnsdhcp.sugg_fix_6": {
+  "en": "Delete the reservation {hostname} → {ip} if the machine is gone; leave it if the machine has a static IP",
+  "ja": "マシンがもう存在しない場合は予約 {hostname} → {ip} を削除してください。静的IPのマシンであれば残してください"
+ },
+ "dnsdhcp.sugg_fix_7": {
+  "en": "Delete the extra A record(s) for {ip} — keep one hostname, delete the rest: {hostname}",
+  "ja": "{ip} の余分なAレコードを削除してください — ホスト名を1つ残し、残りを削除: {hostname}"
+ },
+ "dnsdhcp.sugg_fix_8": {
+  "en": "Delete the extra PTR record(s) for {ip} — keep one target, delete the rest: {hostname}",
+  "ja": "{ip} の余分なPTRレコードを削除してください — 対象を1つ残し、残りを削除: {hostname}"
+ },
+ "dnsdhcp.sugg_fix_9_create": {
+  "en": "Create PTR record: {ip} → {hostname}",
+  "ja": "PTRレコードを作成: {ip} → {hostname}"
+ },
+ "dnsdhcp.sugg_fix_9_fix": {
+  "en": "Fix the PTR record for {ip} so it points at {hostname}",
+  "ja": "{ip} のPTRレコードを {hostname} を指すよう修正してください"
+ },
+ "dnsdhcp.sugg_fix_9_keep": {
+  "en": "Keep the PTR record for {ip} that points at {hostname}; delete the rest",
+  "ja": "{ip} の {hostname} を指すPTRレコードを残し、残りを削除してください"
+ },
+ "dnsdhcp.sugg_fix_default": {
+  "en": "Review manually: {hostname} ({ip})",
+  "ja": "手動で確認してください: {hostname}（{ip}）"
+ },
+ "dnsdhcp.sugg_no_scope": {
+  "en": "no scope configured",
+  "ja": "スコープ未設定"
+ },
+ "dnsdhcp.sugg_scope": {
+  "en": "scope {scope}",
+  "ja": "スコープ {scope}"
+ },
+ "dnsdhcp.sugg_status": {
+  "en": "Disabled until at least one step has run — run a step (or Run all) first.",
+  "ja": "少なくとも1つのステップが実行されるまで無効です — 先にステップ（またはすべて実行）を実行してください。"
+ },
+ "dnsdhcp.sum_a_zone": {
+  "en": "A records — {zone}",
+  "ja": "Aレコード — {zone}"
+ },
+ "dnsdhcp.sum_app_version": {
+  "en": "App version",
+  "ja": "アプリバージョン"
+ },
+ "dnsdhcp.sum_dhcp_fetched": {
+  "en": "DHCP fetched at",
+  "ja": "DHCP取得日時"
+ },
+ "dnsdhcp.sum_dhcp_server": {
+  "en": "DHCP server",
+  "ja": "DHCPサーバー"
+ },
+ "dnsdhcp.sum_dns_a_total": {
+  "en": "DNS A records (total)",
+  "ja": "DNS Aレコード（合計）"
+ },
+ "dnsdhcp.sum_dns_fetched": {
+  "en": "DNS fetched at",
+  "ja": "DNS取得日時"
+ },
+ "dnsdhcp.sum_dns_server": {
+  "en": "DNS server",
+  "ja": "DNSサーバー"
+ },
+ "dnsdhcp.sum_fwd_zones": {
+  "en": "Forward zones found",
+  "ja": "見つかった前方ゾーン"
+ },
+ "dnsdhcp.sum_leases_scope": {
+  "en": "Leases — scope {scope}",
+  "ja": "リース — スコープ {scope}"
+ },
+ "dnsdhcp.sum_leases_total": {
+  "en": "DHCP leases (total)",
+  "ja": "DHCPリース（合計）"
+ },
+ "dnsdhcp.sum_missing_zones": {
+  "en": "Configured zones not found",
+  "ja": "見つからなかった設定済みゾーン"
+ },
+ "dnsdhcp.sum_ptr_total": {
+  "en": "PTR records (total)",
+  "ja": "PTRレコード（合計）"
+ },
+ "dnsdhcp.sum_ptr_zone": {
+  "en": "PTR records — {zone}",
+  "ja": "PTRレコード — {zone}"
+ },
+ "dnsdhcp.sum_res_scope": {
+  "en": "Reservations — scope {scope}",
+  "ja": "予約 — スコープ {scope}"
+ },
+ "dnsdhcp.sum_res_total": {
+  "en": "DHCP reservations (total)",
+  "ja": "DHCP予約（合計）"
+ },
+ "dnsdhcp.sum_rev_zones": {
+  "en": "Reverse zones found",
+  "ja": "見つかった逆引きゾーン"
+ },
+ "dnsdhcp.sum_schema_version": {
+  "en": "Schema version",
+  "ja": "スキーマバージョン"
+ },
+ "dnsdhcp.sum_site": {
+  "en": "Site",
+  "ja": "サイト"
+ },
+ "dnsdhcp.title": {
+  "en": "DNS/DHCP Cleaner",
+  "ja": "DNS/DHCPクリーナー"
+ },
+ "dnsdhcp.unknown_scope": {
+  "en": "(unknown scope)",
+  "ja": "（不明なスコープ）"
+ },
+ "dnsdhcp.unknown_zone": {
+  "en": "(unknown zone)",
+  "ja": "（不明なゾーン）"
+ },
+ "dnsdhcp.yes": {
+  "en": "yes",
+  "ja": "はい"
+ },
+ "dnsdhcp.zones_found": {
+  "en": "fetched the {count} zone{plural} that do exist: {zones}",
+  "ja": "存在する {count} 件のゾーン{plural}を取得しました: {zones}"
+ },
+ "dnsdhcp.zones_missing": {
+  "en": "configured zone{plural} {missing} {verb} not found on the server — {found}",
+  "ja": "設定されたゾーン{plural} {missing} がサーバーに見つかりませんでした — {found}"
+ },
+ "dnsdhcp.zones_none_found": {
+  "en": "no forward zones were found on the server",
+  "ja": "サーバーに前方ゾーンが見つかりませんでした"
+ },
+ "kanban.add_card": {
+  "en": " Add card",
+  "ja": " カードを追加"
+ },
+ "kanban.add_card_to": {
+  "en": "Add a card to “{title}”",
+  "ja": "「{title}」にカードを追加する"
+ },
+ "kanban.add_column": {
+  "en": " Add column",
+  "ja": " 列を追加"
+ },
+ "kanban.assignee": {
+  "en": "Assignee",
+  "ja": "担当者"
+ },
+ "kanban.assignee_placeholder": {
+  "en": "username (optional)",
+  "ja": "ユーザー名（任意）"
+ },
+ "kanban.attachments": {
+  "en": "Attachments",
+  "ja": "添付ファイル"
+ },
+ "kanban.attachments_hint": {
+  "en": "Images and documents, up to 50 MB each. Files are uploaded when you save the card.",
+  "ja": "画像とドキュメント、各最大50 MB。ファイルはカードの保存時にアップロードされます。"
+ },
+ "kanban.board_not_found": {
+  "en": "board not found",
+  "ja": "ボードが見つかりません"
+ },
+ "kanban.boards_label": {
+  "en": "Kanban boards",
+  "ja": "Kanbanボード"
+ },
+ "kanban.cancel": {
+  "en": "Cancel",
+  "ja": "キャンセル"
+ },
+ "kanban.card_not_found": {
+  "en": "card not found",
+  "ja": "カードが見つかりません"
+ },
+ "kanban.clone": {
+  "en": " Clone",
+  "ja": " 複製"
+ },
+ "kanban.clone_board": {
+  "en": " Clone board",
+  "ja": " ボードを複製"
+ },
+ "kanban.clone_board_title": {
+  "en": "Clone this board (columns and cards)",
+  "ja": "このボードを複製する（列とカード）"
+ },
+ "kanban.clone_card_title": {
+  "en": "Clone this card (clones the saved card; unsaved edits in this form are not included)",
+  "ja": "このカードを複製する（保存済みのカードが複製されます。このフォームの未保存の編集は含まれません）"
+ },
+ "kanban.clone_column": {
+  "en": " Clone column",
+  "ja": " 列を複製"
+ },
+ "kanban.clone_column_title": {
+  "en": "Clone this column (name + color only — its cards are not cloned)",
+  "ja": "この列を複製する（名前と色のみ — カードは複製されません）"
+ },
+ "kanban.color_blue": {
+  "en": "Blue",
+  "ja": "青"
+ },
+ "kanban.color_green": {
+  "en": "Green",
+  "ja": "緑"
+ },
+ "kanban.color_label": {
+  "en": "Color",
+  "ja": "色"
+ },
+ "kanban.color_none": {
+  "en": "None",
+  "ja": "なし"
+ },
+ "kanban.color_orange": {
+  "en": "Orange",
+  "ja": "オレンジ"
+ },
+ "kanban.color_pink": {
+  "en": "Pink",
+  "ja": "ピンク"
+ },
+ "kanban.color_purple": {
+  "en": "Purple",
+  "ja": "紫"
+ },
+ "kanban.color_red": {
+  "en": "Red",
+  "ja": "赤"
+ },
+ "kanban.color_yellow": {
+  "en": "Yellow",
+  "ja": "黄"
+ },
+ "kanban.column_not_found": {
+  "en": "column not found",
+  "ja": "列が見つかりません"
+ },
+ "kanban.contents": {
+  "en": "Contents",
+  "ja": "内容"
+ },
+ "kanban.custom_color": {
+  "en": "Custom",
+  "ja": "カスタム"
+ },
+ "kanban.delete": {
+  "en": " Delete",
+  "ja": " 削除"
+ },
+ "kanban.delete_board": {
+  "en": " Delete board",
+  "ja": " ボードを削除"
+ },
+ "kanban.delete_board_msg": {
+  "en": "Delete the “{title}” board and all its columns and cards?",
+  "ja": "「{title}」ボードとそのすべての列とカードを削除しますか？"
+ },
+ "kanban.delete_board_q": {
+  "en": "Delete board?",
+  "ja": "ボードを削除しますか？"
+ },
+ "kanban.delete_board_title": {
+  "en": "Delete this board",
+  "ja": "このボードを削除する"
+ },
+ "kanban.delete_card": {
+  "en": "Delete this card",
+  "ja": "このカードを削除する"
+ },
+ "kanban.delete_card_msg": {
+  "en": "Delete “{title}”?",
+  "ja": "「{title}」を削除しますか？"
+ },
+ "kanban.delete_card_q": {
+  "en": "Delete card?",
+  "ja": "カードを削除しますか？"
+ },
+ "kanban.delete_column": {
+  "en": "Delete this column",
+  "ja": "この列を削除する"
+ },
+ "kanban.delete_column_msg": {
+  "en": "Delete the “{title}” column and all its cards?",
+  "ja": "「{title}」列とそのすべてのカードを削除しますか？"
+ },
+ "kanban.delete_column_q": {
+  "en": "Delete column?",
+  "ja": "列を削除しますか？"
+ },
+ "kanban.download_file": {
+  "en": "Download {name}",
+  "ja": "{name} をダウンロード"
+ },
+ "kanban.drag_card": {
+  "en": "Drag to move this card",
+  "ja": "ドラッグしてこのカードを移動する"
+ },
+ "kanban.drag_column": {
+  "en": "Drag to move this column",
+  "ja": "ドラッグしてこの列を移動する"
+ },
+ "kanban.due": {
+  "en": "Due {date}",
+  "ja": "期限 {date}"
+ },
+ "kanban.due_date": {
+  "en": "Due date",
+  "ja": "期限"
+ },
+ "kanban.due_date_title": {
+  "en": "Due date",
+  "ja": "期限"
+ },
+ "kanban.edit_card": {
+  "en": "Edit card",
+  "ja": "カードを編集"
+ },
+ "kanban.edit_column": {
+  "en": "Edit column",
+  "ja": "列を編集"
+ },
+ "kanban.edit_column_title": {
+  "en": "Edit the “{title}” column — rename, color, clone",
+  "ja": "「{title}」列を編集 — 名前変更、色、複製"
+ },
+ "kanban.err_bad_attachment": {
+  "en": "Bad attachment data — please re-add the file.",
+  "ja": "添付ファイルのデータが不正です — ファイルを追加し直してください。"
+ },
+ "kanban.err_bad_color": {
+  "en": "That color is not a valid #rrggbb color — pick one from the palette or the color picker.",
+  "ja": "その色は有効な #rrggbb 形式の色ではありません — パレットまたはカラーピッカーから選んでください。"
+ },
+ "kanban.err_board_duplicate": {
+  "en": "A board called “{title}” already exists — pick a different name.",
+  "ja": "「{title}」というボードはすでにあります。別の名前にしてください。"
+ },
+ "kanban.err_board_title": {
+  "en": "The board needs a title.",
+  "ja": "ボードにはタイトルが必要です。"
+ },
+ "kanban.err_card_title": {
+  "en": "The card needs a title.",
+  "ja": "カードにはタイトルが必要です。"
+ },
+ "kanban.err_column_duplicate": {
+  "en": "A column called “{title}” already exists on this board — pick a different name.",
+  "ja": "「{title}」というカラムはこのボードにすでにあります。別の名前にしてください。"
+ },
+ "kanban.err_column_title": {
+  "en": "The column needs a title.",
+  "ja": "列にはタイトルが必要です。"
+ },
+ "kanban.err_no_columns": {
+  "en": "There are no columns yet — add one first.",
+  "ja": "まだ列がありません — 先に列を追加してください。"
+ },
+ "kanban.err_off": {
+  "en": "Kanban is off — turn on at least one visibility box on Manage (/admin/tree), in the Pages & sections section.",
+  "ja": "Kanban はオフになっています — Manage (/admin/tree) の Pages & sections セクションで表示チェックボックスを少なくとも1つオンにしてください。"
+ },
+ "kanban.err_too_many_attachments": {
+  "en": "Too many attachments (max 20 per card).",
+  "ja": "添付ファイルが多すぎます（カードあたり最大20個）。"
+ },
+ "kanban.err_unavailable": {
+  "en": "Kanban is not available to you right now — its visibility settings do not include this login state. An admin can change them on Manage (/admin/tree), in the Pages & sections section.",
+  "ja": "現在、Kanban は利用できません — 表示設定にこのログイン状態が含まれていません。管理者は Manage (/admin/tree) の Pages & sections セクションで変更できます。"
+ },
+ "kanban.field_title": {
+  "en": "Title",
+  "ja": "タイトル"
+ },
+ "kanban.home": {
+  "en": "← Home",
+  "ja": "← ホーム"
+ },
+ "kanban.intro_1": {
+  "en": "A shared board, like the message board: with Kanban read/write access you can add, edit, move and delete cards ",
+  "ja": "掲示板のような共有ボードです。Kanban の読み書き権限があれば、カードの追加、編集、移動、削除と "
+ },
+ "kanban.intro_2": {
+  "en": "and add or delete columns. Drag a card from anywhere on the card, drag a column by its ",
+  "ja": "列の追加・削除ができます。カードはカード上のどこからでもドラッグでき、列はその "
+ },
+ "kanban.intro_3": {
+  "en": "header, and click a card to edit it.",
+  "ja": "ヘッダーをドラッグして移動します。カードをクリックすると編集できます。"
+ },
+ "kanban.intro_anon": {
+  "en": "You are viewing the public board — log in to add, move or edit cards.",
+  "ja": "公開ボードを表示しています — カードの追加、移動、編集にはログインしてください。"
+ },
+ "kanban.last_changed": {
+  "en": "Last changed: ",
+  "ja": "最終変更: "
+ },
+ "kanban.loading_editor": {
+  "en": "Loading editor…",
+  "ja": "エディターを読み込み中…"
+ },
+ "kanban.new_board": {
+  "en": " New board",
+  "ja": " 新規ボード"
+ },
+ "kanban.new_board_placeholder": {
+  "en": "New board…",
+  "ja": "新しいボード…"
+ },
+ "kanban.new_board_title": {
+  "en": "New board title",
+  "ja": "新しいボードのタイトル"
+ },
+ "kanban.new_card": {
+  "en": "New card",
+  "ja": "新規カード"
+ },
+ "kanban.new_column_placeholder": {
+  "en": "New column…",
+  "ja": "新しい列…"
+ },
+ "kanban.new_column_title": {
+  "en": "New column title",
+  "ja": "新しい列のタイトル"
+ },
+ "kanban.no_boards": {
+  "en": "No boards yet",
+  "ja": "まだボードがありません"
+ },
+ "kanban.no_boards_anon": {
+  "en": "There are no kanban boards yet. Log in to create the first one.",
+  "ja": "まだKanbanボードがありません。ログインして最初のボードを作成してください。"
+ },
+ "kanban.no_boards_login": {
+  "en": "Create your first board with the “New board” form above — it starts with a “To do” column, ready for cards.",
+  "ja": "上の「新規ボード」フォームで最初のボードを作成してください — 「To do」列から始まり、カードを追加できます。"
+ },
+ "kanban.no_cards": {
+  "en": "No cards yet — drop one here.",
+  "ja": "まだカードがありません — ここにドロップしてください。"
+ },
+ "kanban.pick_color": {
+  "en": "Pick any color",
+  "ja": "任意の色を選ぶ"
+ },
+ "kanban.remove_attachment": {
+  "en": "Remove this attachment",
+  "ja": "この添付ファイルを削除する"
+ },
+ "kanban.rename": {
+  "en": " Rename",
+  "ja": " 名前を変更"
+ },
+ "kanban.rename_board": {
+  "en": "Rename board",
+  "ja": "ボードの名前を変更"
+ },
+ "kanban.rename_board_title": {
+  "en": "Rename this board",
+  "ja": "このボードの名前を変更する"
+ },
+ "kanban.save": {
+  "en": "Save",
+  "ja": "保存"
+ },
+ "kanban.tags_label": {
+  "en": "Tags (comma-separated)",
+  "ja": "タグ（カンマ区切り）"
+ },
+ "kanban.title": {
+  "en": "Kanban",
+  "ja": "Kanban"
+ },
+ "links.edit": {
+  "en": "Edit {title}",
+  "ja": "{title} を編集"
+ },
+ "links.edit_in_place": {
+  "en": "Edit “{title}” in place",
+  "ja": "「{title}」をその場で編集"
+ },
+ "links.hidden_from_visitors": {
+  "en": "hidden from visitors",
+  "ja": "訪問者には非表示"
+ },
+ "links.manage_site": {
+  "en": " Manage {site}",
+  "ja": " {site} を管理"
+ },
+ "links.open_js_item": {
+  "en": "Open JavaScript item: {title}",
+  "ja": "JavaScriptアイテムを開く: {title}"
+ },
+ "links.open_widget": {
+  "en": "Open widget: {title}",
+  "ja": "ウィジェットを開く: {title}"
+ },
+ "links.other_links": {
+  "en": "Other links",
+  "ja": "その他のリンク"
+ },
+ "links.secret_hidden": {
+  "en": "Secret hidden",
+  "ja": "シークレットは非表示です"
+ },
+ "links.title": {
+  "en": "Links",
+  "ja": "リンク"
+ },
+ "remoteshell.add_group": {
+  "en": "＋ Add group",
+  "ja": "＋ グループを追加"
+ },
+ "remoteshell.add_host": {
+  "en": "＋ Add host",
+  "ja": "＋ ホストを追加"
+ },
+ "remoteshell.all": {
+  "en": "All",
+  "ja": "すべて"
+ },
+ "remoteshell.cancel_edit": {
+  "en": "Cancel edit",
+  "ja": "編集をキャンセル"
+ },
+ "remoteshell.close": {
+  "en": "Close",
+  "ja": "閉じる"
+ },
+ "remoteshell.command": {
+  "en": "Command",
+  "ja": "コマンド"
+ },
+ "remoteshell.command_placeholder": {
+  "en": "Command to run",
+  "ja": "実行するコマンド"
+ },
+ "remoteshell.command_script": {
+  "en": "Command / script",
+  "ja": "コマンド / スクリプト"
+ },
+ "remoteshell.command_suffix": {
+  "en": " · command",
+  "ja": " · コマンド"
+ },
+ "remoteshell.commands_aria": {
+  "en": "Previously saved commands and scripts",
+  "ja": "保存済みコマンドとスクリプト"
+ },
+ "remoteshell.commands_scripts": {
+  "en": "Previously saved commands and scripts",
+  "ja": "保存済みコマンドとスクリプト"
+ },
+ "remoteshell.commands_scripts_hint": {
+  "en": " — click to open, or just start typing below",
+  "ja": " — クリックで開くか、下でそのまま入力を始めてください"
+ },
+ "remoteshell.cmd_filter_placeholder": {
+  "en": "Filter saved commands…",
+  "ja": "保存済みコマンドを絞り込む…"
+ },
+ "remoteshell.cmd_filter_aria": {
+  "en": "Filter previously saved commands and scripts",
+  "ja": "保存済みコマンドとスクリプトを絞り込む"
+ },
+ "remoteshell.cmd_filter_nomatch": {
+  "en": "No saved commands match the current filters.",
+  "ja": "現在のフィルターに一致する保存済みコマンドはありません。"
+ },
+ "remoteshell.clone": {
+  "en": "Clone",
+  "ja": "複製"
+ },
+ "remoteshell.reorder_grip_title": {
+  "en": "Drag to re-order",
+  "ja": "ドラッグして並べ替え"
+ },
+ "remoteshell.target_prefix": {
+  "en": "Target: ",
+  "ja": "ターゲット: "
+ },
+ "remoteshell.cmd_target_label": {
+  "en": "Typed target host (optional)",
+  "ja": "入力したターゲットホスト（任意）"
+ },
+ "remoteshell.err_order_stale": {
+  "en": "The saved-command list changed since this page loaded — reload and drag again.",
+  "ja": "このページを開いてから保存済みコマンドのリストが変わりました。再読み込みしてドラッグし直してください。"
+ },
+ "remoteshell.commands_order_label": {
+  "en": "Saved command order",
+  "ja": "保存済みコマンドの順序"
+ },
+ "remoteshell.connection_mode": {
+  "en": "Connection mode",
+  "ja": "接続モード"
+ },
+ "remoteshell.delete": {
+  "en": "Delete",
+  "ja": "削除"
+ },
+ "remoteshell.discard_steps_msg": {
+  "en": "Are you sure you want to discard what you typed here? Your command or script will be lost.",
+  "ja": "ここに入力した内容を破棄してもよろしいですか？コマンドまたはスクリプトが失われます。"
+ },
+ "remoteshell.discard_steps_title": {
+  "en": "Leave without saving?",
+  "ja": "保存せずに移動しますか？"
+ },
+ "remoteshell.edit": {
+  "en": "Edit",
+  "ja": "編集"
+ },
+ "remoteshell.err_command_required": {
+  "en": "command (or script) is required.",
+  "ja": "コマンド（またはスクリプト）が必要です。"
+ },
+ "remoteshell.err_disabled": {
+  "en": "RemoteShell is disabled.",
+  "ja": "RemoteShell は無効になっています。"
+ },
+ "remoteshell.err_group_no_commands": {
+  "en": "group '{name}' has no commands.",
+  "ja": "グループ「{name}」にはコマンドがありません。"
+ },
+ "remoteshell.err_group_no_existing_hosts": {
+  "en": "host group '{name}' has no hosts that still exist.",
+  "ja": "ホストグループ「{name}」には現存するホストがありません。"
+ },
+ "remoteshell.err_group_no_hosts": {
+  "en": "host group '{name}' has no hosts.",
+  "ja": "ホストグループ「{name}」にはホストがありません。"
+ },
+ "remoteshell.err_group_required": {
+  "en": "group is required.",
+  "ja": "グループが必要です。"
+ },
+ "remoteshell.err_host_in_group": {
+  "en": "host is still in a host group — remove it from the group first",
+  "ja": "このホストはまだホストグループに含まれています — 先にグループから外してください"
+ },
+ "remoteshell.err_host_is_target": {
+  "en": "host is still the target of a saved command — retarget or delete that command first",
+  "ja": "このホストはまだ保存済みコマンドの対象です — 先にそのコマンドの対象を変更するか削除してください"
+ },
+ "remoteshell.err_label_command_required": {
+  "en": "label and command are both required.",
+  "ja": "ラベルとコマンドの両方が必要です。"
+ },
+ "remoteshell.err_label_duplicate": {
+  "en": "A saved command called “{label}” already exists — pick a different name.",
+  "ja": "「{label}」という保存済みコマンドはすでにあります。別の名前にしてください。"
+ },
+ "remoteshell.err_name_hostname_required": {
+  "en": "name and hostname are both required.",
+  "ja": "名前とホスト名の両方が必要です。"
+ },
+ "remoteshell.err_name_required": {
+  "en": "name is required.",
+  "ja": "名前が必要です。"
+ },
+ "remoteshell.err_no_command_id": {
+  "en": "no saved command with id '{id}'",
+  "ja": "ID「{id}」の保存済みコマンドはありません"
+ },
+ "remoteshell.err_no_group_id": {
+  "en": "no host group with id '{id}'",
+  "ja": "ID「{id}」のホストグループはありません"
+ },
+ "remoteshell.err_no_group_named": {
+  "en": "no RemoteShell group named '{name}'",
+  "ja": "「{name}」という名前の RemoteShell グループはありません"
+ },
+ "remoteshell.err_no_host_id": {
+  "en": "no saved host with id '{id}'",
+  "ja": "ID「{id}」の保存済みホストはありません"
+ },
+ "remoteshell.err_target_command_required": {
+  "en": "target and command are both required.",
+  "ja": "対象とコマンドの両方が必要です。"
+ },
+ "remoteshell.err_target_script_required": {
+  "en": "target and script are both required.",
+  "ja": "対象とスクリプトの両方が必要です。"
+ },
+ "remoteshell.err_timeout": {
+  "en": "command took longer than {seconds} seconds (TIMEOUT_SEC) and was killed",
+  "ja": "コマンドが {seconds} 秒を超えたため終了しました(TIMEOUT_SEC)"
+ },
+ "remoteshell.err_timeout_range": {
+  "en": "Timeout must be a whole number of seconds between {min} and {max}.",
+  "ja": "タイムアウトは {min} から {max} までの整数秒で指定してください。"
+ },
+ "remoteshell.err_timeout_ssh": {
+  "en": "SSH command took longer than {seconds} seconds (TIMEOUT_SEC) and was killed",
+  "ja": "SSH コマンドが {seconds} 秒を超えたため終了しました(TIMEOUT_SEC)"
+ },
+ "remoteshell.err_timeout_winrm": {
+  "en": "WinRM command took longer than {seconds} seconds and was killed",
+  "ja": "WinRM コマンドが {seconds} 秒を超えたため終了しました"
+ },
+ "remoteshell.err_unknown_method": {
+  "en": "unknown method '{method}' — use bash, ssh-key, ssh-password or powershell-winrm",
+  "ja": "不明な方式「{method}」です — bash、ssh-key、ssh-password、powershell-winrm のいずれかを使ってください"
+ },
+ "remoteshell.err_username_required": {
+  "en": "username is required for {method}.",
+  "ja": "{method} にはユーザー名が必要です。"
+ },
+ "remoteshell.filter_aria": {
+  "en": "Filter saved items by hashtag",
+  "ja": "ハッシュタグで保存済みアイテムを絞り込む"
+ },
+ "remoteshell.filter_commands_aria": {
+  "en": "Filter commands by hashtag",
+  "ja": "ハッシュタグでコマンドを絞り込む"
+ },
+ "remoteshell.filter_hosts_aria": {
+  "en": "Filter hosts by hashtag",
+  "ja": "ハッシュタグでホストを絞り込む"
+ },
+ "remoteshell.filter_placeholder": {
+  "en": "Filter by #tag…",
+  "ja": "#タグで絞り込む…"
+ },
+ "remoteshell.group_option": {
+  "en": "{name} ({count} hosts)",
+  "ja": "{name}（{count} 台のホスト）"
+ },
+ "remoteshell.group_prefix": {
+  "en": "Group: ",
+  "ja": "グループ: "
+ },
+ "remoteshell.groups_hint": {
+  "en": "A run on a group runs the same command on every host in it, with one output section per host.",
+  "ja": "グループで実行すると、その中の全ホストで同じコマンドが実行され、ホストごとに出力セクションが表示されます。"
+ },
+ "remoteshell.host": {
+  "en": "Host",
+  "ja": "ホスト"
+ },
+ "remoteshell.host_group": {
+  "en": "Host group",
+  "ja": "ホストグループ"
+ },
+ "remoteshell.host_groups": {
+  "en": "Host groups",
+  "ja": "ホストグループ"
+ },
+ "remoteshell.host_picker_aria": {
+  "en": "Host or host group to run on",
+  "ja": "実行先のホストまたはホストグループ"
+ },
+ "remoteshell.host_prefix": {
+  "en": "Host: ",
+  "ja": "ホスト: "
+ },
+ "remoteshell.hostname": {
+  "en": "Hostname",
+  "ja": "ホスト名"
+ },
+ "remoteshell.hosts": {
+  "en": "Hosts",
+  "ja": "ホスト"
+ },
+ "remoteshell.hosts_aria": {
+  "en": "Hosts",
+  "ja": "ホスト"
+ },
+ "remoteshell.hosts_count": {
+  "en": "({count} hosts)",
+  "ja": "（{count} 台のホスト）"
+ },
+ "remoteshell.hosts_hint": {
+  "en": "A saved host keeps only name, hostname, method, username and #tags. The password is typed per run (or a key is used) — it is never stored.",
+  "ja": "保存済みホストが保持するのは名前、ホスト名、方式、ユーザー名、#タグのみです。パスワードは実行ごとに入力します（または鍵を使います）— 保存されることはありません。"
+ },
+ "remoteshell.hosts_in_group": {
+  "en": "Hosts in this group",
+  "ja": "このグループのホスト"
+ },
+ "remoteshell.intro_bash_1": {
+  "en": "bash runs on THIS container only — a remote target needs ssh-key, ",
+  "ja": "bash はこのコンテナ上でのみ実行されます — リモート対象には ssh-key、"
+ },
+ "remoteshell.intro_bash_2": {
+  "en": "ssh-password or powershell-winrm. Passwords are sent per request and never stored.",
+  "ja": "ssh-password、または powershell-winrm が必要です。パスワードはリクエストごとに送信され、保存されることはありません。"
+ },
+ "remoteshell.intro_history": {
+  "en": "and kept in the job history (last {max}). ",
+  "ja": "打ち切られ、ジョブ履歴に保持されます（直近 {max} 件）。 "
+ },
+ "remoteshell.intro_run": {
+  "en": "3. Run",
+  "ja": "3. 実行"
+ },
+ "remoteshell.intro_run_text": {
+  "en": " — and read the output per host. Every run is capped at {seconds} seconds ",
+  "ja": " — ホストごとの出力を確認します。すべての実行は最大 {seconds} 秒で "
+ },
+ "remoteshell.intro_steps": {
+  "en": "Three steps: ",
+  "ja": "3つのステップ: "
+ },
+ "remoteshell.intro_what": {
+  "en": "2. What",
+  "ja": "2. 何を"
+ },
+ "remoteshell.intro_what_text": {
+  "en": " — pick a saved command or type one; ",
+  "ja": " — 保存済みコマンドを選ぶか、入力します。 "
+ },
+ "remoteshell.intro_where": {
+  "en": "1. Where",
+  "ja": "1. どこで"
+ },
+ "remoteshell.intro_where_text": {
+  "en": " — pick a saved host or host group, or type a one-off host; ",
+  "ja": " — 保存済みホストまたはホストグループを選ぶか、一回限りのホストを入力します。 "
+ },
+ "remoteshell.job_history": {
+  "en": "Job history",
+  "ja": "ジョブ履歴"
+ },
+ "remoteshell.job_history_hint": {
+  "en": " — recent runs, newest first (click to open)",
+  "ja": " — 最近の実行、新しい順（クリックで開く）"
+ },
+ "remoteshell.key_note": {
+  "en": "Key auth uses the server key (remoteshell.ssh_key_path, or data/ssh_keys/id_rsa) — no password needed.",
+  "ja": "鍵認証ではサーバーの鍵 (remoteshell.ssh_key_path、または data/ssh_keys/id_rsa) を使います — パスワードは不要です。"
+ },
+ "remoteshell.label": {
+  "en": "Label",
+  "ja": "ラベル"
+ },
+ "remoteshell.load": {
+  "en": "Load",
+  "ja": "読み込む"
+ },
+ "remoteshell.method": {
+  "en": "Method",
+  "ja": "方式"
+ },
+ "remoteshell.method_bash": {
+  "en": "bash (local only)",
+  "ja": "bash（ローカルのみ）"
+ },
+ "remoteshell.method_powershell": {
+  "en": "powershell / WinRM (5985)",
+  "ja": "powershell / WinRM (5985)"
+ },
+ "remoteshell.method_ssh_key": {
+  "en": "ssh — key",
+  "ja": "ssh — 鍵"
+ },
+ "remoteshell.method_ssh_password": {
+  "en": "ssh — password",
+  "ja": "ssh — パスワード"
+ },
+ "remoteshell.migration_hint_1": {
+  "en": "The old group buttons (",
+  "ja": "旧グループボタン（"
+ },
+ "remoteshell.migration_hint_2": {
+  "en": ") were migrated into this list on first load — one saved command per old button, tagged with its old group name. The old groups are still in the file for backwards compat.",
+  "ja": "）は初回読み込み時にこのリストへ移行されました — 旧ボタンごとに1つの保存済みコマンドとなり、旧グループ名がタグとして付いています。旧グループは後方互換のためファイルに残っています。"
+ },
+ "remoteshell.mode_hint_ssh": {
+  "en": "SSH · username/password",
+  "ja": "SSH · ユーザー名/パスワード"
+ },
+ "remoteshell.mode_powershell_title": {
+  "en": "PowerShell over WinRM (port 5985, NTLM)",
+  "ja": "WinRM経由のPowerShell（ポート5985、NTLM）"
+ },
+ "remoteshell.mode_ssh_title": {
+  "en": "SSH — username/password, or a key",
+  "ja": "SSH — ユーザー名/パスワード、または鍵"
+ },
+ "remoteshell.more_lines": {
+  "en": " (+{count} more lines)",
+  "ja": "（+{count} 行）"
+ },
+ "remoteshell.multi_line_script": {
+  "en": " Multi-line script",
+  "ja": " 複数行スクリプト"
+ },
+ "remoteshell.name": {
+  "en": "Name",
+  "ja": "名前"
+ },
+ "remoteshell.no_commands": {
+  "en": "No saved commands yet — run something, then press “Save this command / script”, or use “＋ Save command” above.",
+  "ja": "まだ保存済みコマンドがありません — 何かを実行してから「このコマンド / スクリプトを保存」を押すか、上の「＋ コマンドを保存」を使ってください。"
+ },
+ "remoteshell.no_fixed_group": {
+  "en": "— no fixed group —",
+  "ja": "— 固定グループなし —"
+ },
+ "remoteshell.no_fixed_host": {
+  "en": "— no fixed host —",
+  "ja": "— 固定ホストなし —"
+ },
+ "remoteshell.no_groups": {
+  "en": "No host groups yet — use “＋ Add group” above.",
+  "ja": "まだホストグループがありません — 上の「＋ グループを追加」を使ってください。"
+ },
+ "remoteshell.no_hosts": {
+  "en": "No saved hosts yet — use “＋ Add host” above.",
+  "ja": "まだ保存済みホストがありません — 上の「＋ ホストを追加」を使ってください。"
+ },
+ "remoteshell.no_runs": {
+  "en": "No runs yet.",
+  "ja": "まだ実行がありません。"
+ },
+ "remoteshell.one_off_hint": {
+  "en": "Not saved — just this once. Leave this empty when you picked a saved host or group above.",
+  "ja": "保存されません — 今回限りです。上の保存済みホストまたはグループを選んだ場合は空のままにしてください。"
+ },
+ "remoteshell.one_off_host": {
+  "en": "One-off host",
+  "ja": "一回限りのホスト"
+ },
+ "remoteshell.one_off_option": {
+  "en": "One-off host (type below — not saved, just this once)",
+  "ja": "一回限りのホスト（下に入力 — 保存されず、今回限り）"
+ },
+ "remoteshell.or_host_group": {
+  "en": "…or host group (optional)",
+  "ja": "…またはホストグループ（任意）"
+ },
+ "remoteshell.output": {
+  "en": "Output",
+  "ja": "出力"
+ },
+ "remoteshell.output_placeholder": {
+  "en": "Pick a host and a command — the output appears here.",
+  "ja": "ホストとコマンドを選んでください — 出力はここに表示されます。"
+ },
+ "remoteshell.password_label": {
+  "en": "Password — typed per run, never stored",
+  "ja": "パスワード — 実行ごとに入力、保存されません"
+ },
+ "remoteshell.password_next_run_placeholder": {
+  "en": "Only used for the next run — never saved",
+  "ja": "次の実行でのみ使用 — 保存されません"
+ },
+ "remoteshell.password_optional_label": {
+  "en": "Password (optional — NEVER stored)",
+  "ja": "パスワード（任意 — 保存されません）"
+ },
+ "remoteshell.password_placeholder": {
+  "en": "Password (ssh-password / WinRM only)",
+  "ja": "パスワード (ssh-password / WinRM のみ)"
+ },
+ "remoteshell.pick_saved_command": {
+  "en": "— Pick a saved command, or type a fresh one —",
+  "ja": "— 保存済みコマンドを選ぶか、新しく入力してください —"
+ },
+ "remoteshell.run": {
+  "en": "▶ Run",
+  "ja": "▶ 実行"
+ },
+ "remoteshell.run_as_script": {
+  "en": " Run as a script (multi-line, one session)",
+  "ja": " スクリプトとして実行（複数行、1セッション）"
+ },
+ "remoteshell.run_command_aria": {
+  "en": "Run a command",
+  "ja": "コマンドを実行"
+ },
+ "remoteshell.run_on_host": {
+  "en": "Run on host (optional)",
+  "ja": "実行先ホスト（任意）"
+ },
+ "remoteshell.run_shortcut_hint": {
+  "en": "Tip: Ctrl+Enter (Cmd+Enter on a Mac) in the command or script box runs too — it asks the same confirm first.",
+  "ja": "ヒント: コマンドまたはスクリプトのボックスで Ctrl+Enter（Mac では Cmd+Enter）を押しても実行できます — 先に同じ確認が表示されます。"
+ },
+ "remoteshell.save_command": {
+  "en": "Save command",
+  "ja": "コマンドを保存"
+ },
+ "remoteshell.save_command_btn": {
+  "en": "＋ Save command",
+  "ja": "＋ コマンドを保存"
+ },
+ "remoteshell.save_group": {
+  "en": "Save group",
+  "ja": "グループを保存"
+ },
+ "remoteshell.save_host": {
+  "en": "Save host",
+  "ja": "ホストを保存"
+ },
+ "remoteshell.save_host_first": {
+  "en": "Save a host first.",
+  "ja": "先にホストを保存してください。"
+ },
+ "remoteshell.save_needs_command": {
+  "en": "Type a command or script first, then save it.",
+  "ja": "コマンドまたはスクリプトを入力してから保存してください。"
+ },
+ "remoteshell.save_output": {
+  "en": "💾 Save this command / script",
+  "ja": "💾 このコマンド / スクリプトを保存"
+ },
+ "remoteshell.save_output_hint": {
+  "en": "Save stores the last run's command (or script) in the Saved commands list, so you can load it again later.",
+  "ja": "保存すると最後の実行のコマンド（またはスクリプト）が保存済みコマンド一覧に保存され、後で再び読み込めます。"
+ },
+ "remoteshell.saved_command": {
+  "en": "Saved command",
+  "ja": "保存済みコマンド"
+ },
+ "remoteshell.saved_host_or_group": {
+  "en": "Saved host or host group",
+  "ja": "保存済みホストまたはホストグループ"
+ },
+ "remoteshell.saved_hosts": {
+  "en": "Saved hosts",
+  "ja": "保存済みホスト"
+ },
+ "remoteshell.saved_hosts_hint": {
+  "en": " — hosts & host groups (click to open)",
+  "ja": " — ホストとホストグループ（クリックで開く）"
+ },
+ "remoteshell.script": {
+  "en": "Script",
+  "ja": "スクリプト"
+ },
+ "remoteshell.script_placeholder": {
+  "en": "Multi-line script…",
+  "ja": "複数行のスクリプト…"
+ },
+ "remoteshell.script_suffix": {
+  "en": " · script",
+  "ja": " · スクリプト"
+ },
+ "remoteshell.step1_aria": {
+  "en": "Step 1: Where",
+  "ja": "ステップ1: どこで"
+ },
+ "remoteshell.step1_heading": {
+  "en": "1. Where — pick a host",
+  "ja": "1. どこで — ホストを選ぶ"
+ },
+ "remoteshell.step1_hint_1": {
+  "en": "Pick a saved host or a host group — the run repeats on every host in a group. ",
+  "ja": "保存済みホストまたはホストグループを選んでください — グループでは全ホストで実行が繰り返されます。 "
+ },
+ "remoteshell.step1_hint_2": {
+  "en": "Or type a one-off host below: it is not saved, just this once. ",
+  "ja": "または下に一回限りのホストを入力してください。保存されず、今回限りです。 "
+ },
+ "remoteshell.step1_hint_3": {
+  "en": "The example hosts (linux-svr01, linux-svr02, windows-svr01, windows-svr02) are placeholders — ",
+  "ja": "サンプルホスト (linux-svr01、linux-svr02、windows-svr01、windows-svr02) はプレースホルダーです — "
+ },
+ "remoteshell.step1_hint_4": {
+  "en": "edit the hostname to point at your own server, they will not resolve as-is.",
+  "ja": "ホスト名をご自分のサーバーに向けて編集してください。そのままでは名前解決できません。"
+ },
+ "remoteshell.step2_aria": {
+  "en": "Step 2: What",
+  "ja": "ステップ2: 何を"
+ },
+ "remoteshell.step2_heading": {
+  "en": "2. What — pick a command or script",
+  "ja": "2. 何を — コマンドまたはスクリプトを選ぶ"
+ },
+ "remoteshell.step3_aria": {
+  "en": "Step 3: Run",
+  "ja": "ステップ3: 実行"
+ },
+ "remoteshell.step3_heading": {
+  "en": "3. Run — and see the output per host",
+  "ja": "3. 実行 — ホストごとの出力を確認"
+ },
+ "remoteshell.tags_label": {
+  "en": "#tags (space or comma separated)",
+  "ja": "#タグ（スペースまたはカンマ区切り）"
+ },
+ "remoteshell.timeout_hint": {
+  "en": "How long a command may run before it is killed. Applies to every run on this page (single commands, scripts, host groups).",
+  "ja": "コマンドが強制終了されるまでの実行時間です。このページのすべての実行（単一コマンド、スクリプト、ホストグループ）に適用されます。"
+ },
+ "remoteshell.timeout_label": {
+  "en": "Timeout (seconds)",
+  "ja": "タイムアウト（秒）"
+ },
+ "remoteshell.timeout_save": {
+  "en": "Save timeout",
+  "ja": "タイムアウトを保存"
+ },
+ "remoteshell.timeout_undo_label": {
+  "en": "RemoteShell run timeout",
+  "ja": "RemoteShell 実行タイムアウト"
+ },
+ "remoteshell.title": {
+  "en": "RemoteShell",
+  "ja": "RemoteShell"
+ },
+ "remoteshell.username": {
+  "en": "Username",
+  "ja": "ユーザー名"
+ },
+ "remoteshell.username_placeholder": {
+  "en": "Username (ssh / powershell)",
+  "ja": "ユーザー名 (ssh / powershell)"
+ },
+ "widgets.add_command": {
+  "en": "＋ Add command",
+  "ja": "＋ コマンドを追加"
+ },
+ "widgets.anonymous": {
+  "en": "Anonymous",
+  "ja": "匿名"
+ },
+ "widgets.button_label": {
+  "en": "Button label",
+  "ja": "ボタンラベル"
+ },
+ "widgets.by_owner": {
+  "en": " · by {owner}",
+  "ja": " · 作成者 {owner}"
+ },
+ "widgets.cancel": {
+  "en": "Cancel",
+  "ja": "キャンセル"
+ },
+ "widgets.clear": {
+  "en": "Clear",
+  "ja": "クリア"
+ },
+ "widgets.clone_title": {
+  "en": "Clone this widget",
+  "ja": "このウィジェットを複製する"
+ },
+ "widgets.command_buttons": {
+  "en": "Command buttons",
+  "ja": "コマンドボタン"
+ },
+ "widgets.command_buttons_hint": {
+  "en": "Optional — one button per command in the widgets list. Each runs its JavaScript against this widget's HTML and CSS, in the workbench modal.",
+  "ja": "任意 — ウィジェット一覧にコマンドごとに1つのボタンが表示されます。各ボタンはワークベンチモーダル内で、このウィジェットのHTMLとCSSに対してJavaScriptを実行します。"
+ },
+ "widgets.command_many": {
+  "en": "{count} commands",
+  "ja": "{count} 個のコマンド"
+ },
+ "widgets.command_one": {
+  "en": "{count} command",
+  "ja": "{count} 個のコマンド"
+ },
+ "widgets.console": {
+  "en": "Console",
+  "ja": "コンソール"
+ },
+ "widgets.console_empty": {
+  "en": "Console output will appear here",
+  "ja": "コンソール出力はここに表示されます"
+ },
+ "widgets.console_empty_anon": {
+  "en": " — use the widget.",
+  "ja": " — ウィジェットを使ってください。"
+ },
+ "widgets.console_empty_login": {
+  "en": " — press Render, then use the widget.",
+  "ja": " — 「描画」を押してからウィジェットを使ってください。"
+ },
+ "widgets.console_hint": {
+  "en": " — console.log / warn / error from the widget",
+  "ja": " — ウィジェットからの console.log / warn / error"
+ },
+ "widgets.disable": {
+  "en": " Disable",
+  "ja": " 無効化"
+ },
+ "widgets.disable_title": {
+  "en": "Disable this widget for visitors",
+  "ja": "訪問者に対してこのウィジェットを無効にする"
+ },
+ "widgets.disabled": {
+  "en": "Disabled",
+  "ja": "無効"
+ },
+ "widgets.drag_reorder": {
+  "en": "Drag to re-order",
+  "ja": "ドラッグして並べ替える"
+ },
+ "widgets.enable": {
+  "en": " Enable",
+  "ja": " 有効化"
+ },
+ "widgets.enable_title": {
+  "en": "Enable this widget for visitors",
+  "ja": "訪問者に対してこのウィジェットを有効にする"
+ },
+ "widgets.err_history_save": {
+  "en": "could not save widget history",
+  "ja": "ウィジェット履歴を保存できませんでした"
+ },
+ "widgets.err_not_allowed_delete": {
+  "en": "You are not allowed to delete this widget.",
+  "ja": "このウィジェットを削除する権限がありません。"
+ },
+ "widgets.err_not_allowed_edit": {
+  "en": "You are not allowed to edit this widget.",
+  "ja": "このウィジェットを編集する権限がありません。"
+ },
+ "widgets.err_not_js_item": {
+  "en": "That nav item is not a JavaScript item.",
+  "ja": "そのナビアイテムはJavaScriptアイテムではありません。"
+ },
+ "widgets.err_title_duplicate": {
+  "en": "A widget called “{title}” already exists — pick a different title.",
+  "ja": "「{title}」というウィジェットはすでにあります。別のタイトルにしてください。"
+ },
+ "widgets.err_title_required": {
+  "en": "Title is required.",
+  "ja": "タイトルは必須です。"
+ },
+ "widgets.field_javascript": {
+  "en": "JavaScript (runs sandboxed; /api/widget/time and /api/widget/echo are available)",
+  "ja": "JavaScript（サンドボックス内で実行されます。/api/widget/time と /api/widget/echo が利用できます）"
+ },
+ "widgets.field_title": {
+  "en": "Title",
+  "ja": "タイトル"
+ },
+ "widgets.height": {
+  "en": "Height (px)",
+  "ja": "高さ (px)"
+ },
+ "widgets.history_event": {
+  "en": "Event / output",
+  "ja": "イベント / 出力"
+ },
+ "widgets.history_main_widget": {
+  "en": "Main widget",
+  "ja": "メインウィジェット"
+ },
+ "widgets.history_none": {
+  "en": "No widget launches or console output have been recorded yet.",
+  "ja": "ウィジェットの起動やコンソール出力はまだ記録されていません。"
+ },
+ "widgets.history_note": {
+  "en": "History is capped at 500 events and lives in data/admindash4.json, so it is included in every system backup automatically.",
+  "ja": "履歴は最大500件で、data/admindash4.json に保存されるため、すべてのシステムバックアップに自動的に含まれます。"
+ },
+ "widgets.history_opened": {
+  "en": "Opened widget workbench",
+  "ja": "ウィジェットワークベンチを開きました"
+ },
+ "widgets.history_recent": {
+  "en": "Recent widget activity (last 100 events)",
+  "ja": "最近のウィジェットアクティビティ（直近100件）"
+ },
+ "widgets.history_time": {
+  "en": "Time (UTC)",
+  "ja": "時刻 (UTC)"
+ },
+ "widgets.history_user": {
+  "en": "User",
+  "ja": "ユーザー"
+ },
+ "widgets.history_widget": {
+  "en": "Widget / button",
+  "ja": "ウィジェット / ボタン"
+ },
+ "widgets.login_only_label": {
+  "en": " Only show when logged in (hidden from visitors — list, navigation and search)",
+  "ja": " ログイン中のみ表示する（訪問者には非表示 — 一覧、ナビゲーション、検索）"
+ },
+ "widgets.login_only_title": {
+  "en": "This widget only shows when logged in",
+  "ja": "このウィジェットはログイン中のみ表示されます"
+ },
+ "widgets.nav_item_not_found": {
+  "en": "nav item not found",
+  "ja": "ナビアイテムが見つかりません"
+ },
+ "widgets.navjs_warning": {
+  "en": "⚠️ This JavaScript item runs UNSANDBOXED in this modal — its code can fetch, post and touch this page. Only run code you trust.",
+  "ja": "⚠️ このJavaScriptアイテムはこのモーダル内でサンドボックスなしで実行されます — そのコードは取得、投稿、このページへのアクセスが可能です。信頼できるコードのみを実行してください。"
+ },
+ "widgets.new_from_template": {
+  "en": "＋ New widget from template",
+  "ja": "＋ テンプレートから新規ウィジェット"
+ },
+ "widgets.new_from_template_short": {
+  "en": "＋ From template",
+  "ja": "＋ テンプレートから"
+ },
+ "widgets.new_widget": {
+  "en": "＋ New widget",
+  "ja": "＋ 新規ウィジェット"
+ },
+ "widgets.new_short": {
+  "en": "＋ New",
+  "ja": "＋ 新規"
+ },
+ "widgets.none_yet": {
+  "en": "No widgets yet.",
+  "ja": "まだウィジェットがありません。"
+ },
+ "widgets.not_found": {
+  "en": "widget not found",
+  "ja": "ウィジェットが見つかりません"
+ },
+ "widgets.open_in_workbench": {
+  "en": "Open “{title}” in the workbench",
+  "ja": "「{title}」をワークベンチで開く"
+ },
+ "widgets.open_launcher": {
+  "en": " Open Widget Launcher",
+  "ja": " ウィジェットランチャーを開く"
+ },
+ "widgets.pin": {
+  "en": "📌 Pin",
+  "ja": "📌 ピン留め"
+ },
+ "widgets.pin_title": {
+  "en": "Pin this widget to the top",
+  "ja": "このウィジェットを一番上にピン留めする"
+ },
+ "widgets.pinned": {
+  "en": "📌 Pinned",
+  "ja": "📌 ピン留め中"
+ },
+ "widgets.pinned_title": {
+  "en": "Pinned to the top",
+  "ja": "一番上にピン留め中"
+ },
+ "widgets.preview": {
+  "en": "Preview",
+  "ja": "プレビュー"
+ },
+ "widgets.preview_hint": {
+  "en": " — the widget, running in a sandboxed frame",
+  "ja": " — サンドボックスフレーム内で実行中のウィジェット"
+ },
+ "widgets.protect_title": {
+  "en": "Protect this widget (only admins can then edit/delete it)",
+  "ja": "このウィジェットを保護する（管理者のみ編集・削除可能になります）"
+ },
+ "widgets.protected_title": {
+  "en": "Protected — only admins can edit or delete this widget",
+  "ja": "保護中 — このウィジェットを編集・削除できるのは管理者のみです"
+ },
+ "widgets.readonly_suffix": {
+  "en": " (read-only)",
+  "ja": " (読み取り専用)"
+ },
+ "widgets.remove_command_title": {
+  "en": "Remove this command",
+  "ja": "このコマンドを削除する"
+ },
+ "widgets.render_button": {
+  "en": "Render view in sandbox iframe…",
+  "ja": "サンドボックスiframeに表示を描画…"
+ },
+ "widgets.render_title": {
+  "en": "Render the current HTML, CSS and JavaScript in the sandbox iframe",
+  "ja": "現在のHTML、CSS、JavaScriptをサンドボックスiframeに描画する"
+ },
+ "widgets.run_command": {
+  "en": "Run “{label}” — {title}",
+  "ja": "「{label}」を実行 — {title}"
+ },
+ "widgets.run_n": {
+  "en": "Run {n}",
+  "ja": "実行 {n}"
+ },
+ "widgets.save": {
+  "en": "Save widget",
+  "ja": "ウィジェットを保存"
+ },
+ "widgets.save_title": {
+  "en": "Save this widget (title, HTML, CSS, JavaScript, height)",
+  "ja": "このウィジェットを保存する（タイトル、HTML、CSS、JavaScript、高さ）"
+ },
+ "widgets.template_title": {
+  "en": "Start a new widget from the “{title}” example",
+  "ja": "「{title}」の例から新しいウィジェットを作成する"
+ },
+ "widgets.title": {
+  "en": "Widgets",
+  "ja": "ウィジェット"
+ },
+ "widgets.unpin_title": {
+  "en": "Unpin this widget",
+  "ja": "このウィジェットのピンを外す"
+ },
+ "widgets.unprotect_title": {
+  "en": "Unprotect this widget",
+  "ja": "このウィジェットの保護を解除する"
+ },
+ "widgets.workbench_close_hint": {
+  "en": "Closing with unsaved edits asks first, like every other dialog.",
+  "ja": "未保存の編集がある状態で閉じると、他のダイアログと同様に先に確認します。"
+ },
+ "widgets.workbench_edit_hint": {
+  "en": "Edit the code, press Render to preview it, Save to keep it. ",
+  "ja": "コードを編集し、「描画」を押してプレビューし、「保存」で保持します。 "
+ },
+ "widgets.workbench_readonly_anon": {
+  "en": "You are viewing it read-only — log in as its owner or an admin to edit, save, and run it.",
+  "ja": "読み取り専用で表示しています — 編集、保存、実行するには、所有者または管理者としてログインしてください。"
+ },
+ "widgets.workbench_readonly_login": {
+  "en": "You are viewing it read-only — log in as its owner or an admin to edit and save.",
+  "ja": "読み取り専用で表示しています — 編集して保存するには、所有者または管理者としてログインしてください。"
+ },
+ "widgets.workbench_sandboxed": {
+  "en": "Runs sandboxed — its JavaScript cannot touch this page, your cookies or your storage. ",
+  "ja": "サンドボックス内で実行されます — そのJavaScriptがこのページ、Cookie、ストレージに触れることはありません。 "
+ },
+ "_gaps": [
+  {
+   "file": "backend/src/apps/widgets/mod.rs",
+   "string": "'Clone widget?' / 'Clone this widget? A copy will be added to the list.' / 'Delete widget?' / 'Delete this widget?' / 'The confirm dialog is not available yet — please try again in a moment.' / 'this widget'",
+   "why": "JS strings inside inline hx-on--confirm attributes rendered from Rust — same treatment as inline <script> blocks: left English."
+  },
+  {
+   "file": "backend/src/apps/widgets/mod.rs",
+   "string": "placeholder \"Run 1\" and \"console.log('hello')\"",
+   "why": "Example/code-snippet placeholder values, mirroring the 'Run N' fallback and literal JS code — not UI prose."
+  },
+  {
+   "file": "backend/src/apps/widgets/mod.rs",
+   "string": "CONSOLE_SHIM srcdoc JS strings",
+   "why": "Inline <script> content rendered from Rust — left English per instructions."
+  },
+  {
+   "file": "backend/src/apps/board/mod.rs",
+   "string": "\" (copy)\" suffix in unique_copy_title",
+   "why": "Becomes part of the stored post title (user data); tests assert e.g. \"Pinned Secret (copy)\"."
+  },
+  {
+   "file": "backend/src/apps/copypasta/mod.rs",
+   "string": "\" (copy)\" suffix in unique_copy_title",
+   "why": "Becomes part of the stored item title (user data); tests assert e.g. \"Secret Note (copy)\"."
+  },
+  {
+   "file": "backend/src/apps/board/mod.rs",
+   "string": "Excel image alt text \"{img_path} (post: {title})\"",
+   "why": "Built from stored file path + post title (data), not a fixed UI string."
+  },
+  {
+   "file": "backend/src/apps/kanban/mod.rs",
+   "string": "starter column title \"To do\" in create_board",
+   "why": "Stored board data created with the board, not UI chrome."
+  },
+  {
+   "file": "backend/src/apps/kanban/mod.rs",
+   "string": "tags placeholder \"e.g. servers, urgent\"",
+   "why": "Example values placeholder, like hostname examples — left English."
+  },
+  {
+   "file": "backend/src/apps/kanban/mod.rs",
+   "string": "AttachmentKind::label() \"image\"/\"file\"",
+   "why": "Defined in backend/src/model.rs, outside the apps area; renders in the kanban card form."
+  },
+  {
+   "file": "backend/src/apps/buttonboard/mod.rs",
+   "string": "Inline <script> block strings: \"No items in this folder.\", \"Secret\", \"Has a secret — log in to see it\", \" items\", \"New until \", \"Edit\", \"Drag to re-order\", \"Items\" fallback, \"Could not change autosort.\", \"Rename failed — one word per tag.\", \"Remove the tag #… from every item in both trees?\", \"Delete failed.\", \"Tag removed\", \"Autosort\", \"Tag\", \"Could not add that tag — one word per tag.\", \"Move item?\", \"Are you sure you want to move …?\", \"Moved\", \"Undo the DRAG operation?\", \"Could not move that item (it may be too deeply nested for that folder).\"",
+   "why": "Strings inside the inline <script> block rendered from Rust — left English per instructions."
+  },
+  {
+   "file": "backend/src/apps/remoteshell/mod.rs",
+   "string": "BASH_REMOTE_MSG const",
+   "why": "Run-output error text; a test asserts against the const itself."
+  },
+  {
+   "file": "backend/src/apps/remoteshell/mod.rs",
+   "string": "Execution/run-output errors: \"SSH task failed: {e}\", \"SSH command took longer than … and was killed\", \"WinRM command took longer than …\", \"SSH handshake with {} failed: {e}\", \"could not start command: {e}\", etc.",
+   "why": "Command/terminal output text, not UI chrome — left English per instructions."
+  },
+  {
+   "file": "backend/src/apps/remoteshell/mod.rs",
+   "string": "Placeholder examples: \"Target host (e.g. linux-svr01, or localhost for bash)\", \"e.g. my-server\", \"linux-svr01 or 192.168.1.10\", \"operator\", \"e.g. All Linux boxes\", \"e.g. Check disk space\", \"hostname; df -h\", \"#nas #linux\", \"#prod\", \"#daily #disk\"",
+   "why": "Hostname/command/tag examples — left English per instructions."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/pure.rs",
+   "string": "Finding detail strings (e.g. \"A record {want} ({ip}) has no PTR record\", \"…has a single PTR pointing at {} — wrong host\", \"DHCP reservation {} ({}) has no DNS A record\")",
+   "why": "Matched programmatically by suggestion logic (suggestion_action_kind / suggested_action / suggestion_current_value split on \"no PTR\", \"pointing at \", \"single PTR\"); also stored in run records as data."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/mod.rs",
+   "string": "Step-1 finding detail \"DNS A record {} ({}) did not answer ICMP or RDP 3389\" (findings_for_checked)",
+   "why": "Finding detail stored in run records; kept English uniformly with the other finding details, some of which are parsed programmatically (see pure.rs gap)."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/pure.rs",
+   "string": "Stub descriptions \"DHCP Stub with original mac addr from DHCP lease.\" / \"DHCP Stub with random mac addr for a static dns entry.\"",
+   "why": "Written into real DHCP reservations on the server — data, not UI text."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/pure.rs",
+   "string": "\"unnamed-{ip}\" hostname fallback and \"(no hostname)\" fallbacks at finding-build sites",
+   "why": "Become stored finding hostname data."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/mod.rs",
+   "string": "STEP_DEFS const (step titles/descriptions)",
+   "why": "A cargo test pins STEP_DEFS[2].1 verbatim; the const stays English and the page translates at render time via step_def_name()/step_def_desc() keyed by step number."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/mod.rs",
+   "string": "Snapshot dhcp_export / dns_export description strings (\"Get-DhcpServerv4Scope + … (JSON via WinRM)\")",
+   "why": "Stored technical descriptions of the PowerShell exports (command names), kept as data."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/mod.rs",
+   "string": "Job/run status values (\"running\"/\"done\"/\"failed\"/\"cancelled\"/\"partial\"/\"dry-run\"/\"stopped\") and the \"[step {}] \" finding prefix",
+   "why": "Programmatic status codes compared in code; the prefix is a mechanical format wrapper around finding details."
+  },
+  {
+   "file": "backend/src/apps/dnsdhcp/mod.rs",
+   "string": "Fake WinRM fixture strings (\"Fake WinRM (test-only executor): …\", \"WinRM command took longer than 25 seconds and was killed\" in the fake executor)",
+   "why": "Test-only executor output, not UI text."
+  }
+ ],
+ "widgets.hide_js_preview_label": {
+  "en": " Hide the JavaScript preview on the widgets list (the widget still runs; only the preview line is hidden)",
+  "ja": " ウィジェット一覧でJavaScriptプレビューを隠す（ウィジェットはそのまま実行され、プレビュー行だけが隠れます）"
+ },
+ "buttonboard.home_no_board": {
+  "en": "No board to show here — this site's default board is hidden from the ButtonBoard or needs a login. Every board is still on the Button Board page.",
+  "ja": "ここに表示できるボードがありません — このサイトの既定ボードはButtonBoardから隠れているか、ログインが必要です。すべてのボードはButton Boardページで引き続き表示されます。"
+ }
+}

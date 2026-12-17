@@ -1,3 +1,5 @@
+
+
 //! The HTML shell: <head>, the navigation + top bar, and the dialogs.
 //!
 //! First-paint budget: the core CSS and the search JS are INLINED into the HTML so the
@@ -164,6 +166,13 @@ pub struct Shell<'a> {
     pub search_index: Option<String>,
     /// true: panels.css loads without blocking first paint (home page).
     pub async_css: bool,
+    /// v0.0.53 (item 5): the /open/{id} frame view — a focused
+    /// full-height page: the body carries `frame-page` (the
+    /// main column is pinned to the viewport height, the page
+    /// itself never scrolls) and the site footer is omitted,
+    /// so the framed site gets every pixel below the subnav.
+    /// Every other page passes false.
+    pub frame_page: bool,
 }
 
 /// An icon from the vendored Lucide sprite (`frontend/static/icons.svg`,
@@ -181,27 +190,28 @@ pub fn icon(name: &str) -> Markup {
 
 /// Display label for a theme name (the picker shows "Dark", not "dark").
 /// Shared with admin.rs (the Manage theme picker reuses it).
-pub(crate) fn theme_label(t: &str) -> &'static str {
-    match t {
-        "dark" => "Dark",
-        "light" => "Light",
-        "ocean" => "Ocean",
-        "forest" => "Forest",
-        "sunset" => "Sunset",
-        "lavender" => "Lavender",
-        "solar" => "Solar",
-        "mono" => "Mono",
-        "glass-dark" => "Glass Dark",
-        "glass-light" => "Glass Light",
-        _ => "Dark",
-    }
+pub(crate) fn theme_label(t: &str) -> String {
+    let key = match t {
+        "dark" => "chrome.theme.dark",
+        "light" => "chrome.theme.light",
+        "ocean" => "chrome.theme.ocean",
+        "forest" => "chrome.theme.forest",
+        "sunset" => "chrome.theme.sunset",
+        "lavender" => "chrome.theme.lavender",
+        "solar" => "chrome.theme.solar",
+        "mono" => "chrome.theme.mono",
+        "glass-dark" => "chrome.theme.glass_dark",
+        "glass-light" => "chrome.theme.glass_light",
+        _ => "chrome.theme.dark",
+    };
+    crate::i18n::t(key)
 }
 
 /// The node's own icon (v3.1 §6), if it has one: a Lucide name rendered
 /// from the sprite. Only plain icon names are accepted (lowercase
 /// letters, digits, dashes) — the name comes from the tree editor, and
 /// it is interpolated into an href, so anything else renders nothing.
-fn valid_icon_name(name: &str) -> bool {
+pub(crate) fn valid_icon_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
@@ -212,7 +222,7 @@ fn valid_icon_name(name: &str) -> bool {
 /// under `/uploads/` (the only place uploads.rs ever writes): no
 /// `..`, no absolute/external URL, no query — so a hand-edited
 /// tree section cannot turn the sidebar into an arbitrary `<img>`.
-fn valid_custom_icon(url: &str) -> bool {
+pub(crate) fn valid_custom_icon(url: &str) -> bool {
     if !url.starts_with("/uploads/")
         || url.contains("..")
         || url.contains(['?', '#', ' ', '"', '\''])
@@ -292,6 +302,43 @@ fn node_icon(n: &Node) -> Markup {
     icon_or_custom(n.icon.as_deref(), n.custom_icon.as_deref())
 }
 
+/// v0.0.52 (item 6): the subtle "opens embedded" cue on an
+/// iframe-mode node's row — a small monitor glyph after the
+/// label, muted, with the meaning in its tooltip. Rendered
+/// by every node surface (navbar rows, My Bookmarks rows,
+/// ButtonBoard tiles, Links cards) so the cue reads the
+/// same everywhere; empty markup for ordinary nodes.
+pub fn iframe_badge(n: &Node) -> Markup {
+    if !n.is_iframe() {
+        return html! {};
+    }
+    html! {
+        span.iframe-badge title=(crate::i18n::t("chrome.opens_embedded")) aria-label=(crate::i18n::t("chrome.opens_embedded")) { (icon("monitor")) }
+    }
+}
+
+/// v0.0.52 (item 1): the ONE visibility sentence every app
+/// page shows its editors below the page heading — accurate
+/// to BOTH logged-out slots of the 2×2 grid (homepage AND
+/// navbar). The old per-app sentences mentioned only the
+/// navbar, which the 2×2 grid (v0.0.45) made wrong. The
+/// show/hide convention is unchanged: fully public (both
+/// visitor slots on) → no notice at all; any visitor slot
+/// off → the sentence that matches the state. Callers gate
+/// on `v.can_edit()` (visitors never see the notice) and
+/// place it below the page's h1 — the RemoteShell spot.
+pub fn vis_banner(vis: &crate::model::AppVisibility, name: &str) -> Markup {
+    let key = match (vis.homepage_anon, vis.navbar_anon) {
+        (true, true) => return html! {},
+        (true, false) => "chrome.vis_banner_home_only",
+        (false, true) => "chrome.vis_banner_navbar_only",
+        (false, false) => "chrome.vis_banner_hidden",
+    };
+    html! {
+        div.banner { (crate::i18n::tf(key, &[("name", name)])) }
+    }
+}
+
 /// The icon picker (v3.4 §1, shared since v3.9 §3): a searchable,
 /// grouped grid of the 177 Lucide icons in the sprite
 /// (frontend/src/icons.ts), rendered by app.ts `initIconPicker`
@@ -302,10 +349,48 @@ fn node_icon(n: &Node) -> Markup {
 /// can never fight on save; rendering prefers the custom icon.
 /// The grid is JS-rendered, so if app.ts is missing the form still
 /// saves whatever icon was already set.
-pub fn icon_picker(icon: Option<&str>, custom_icon: Option<&str>) -> Markup {
+/// The picker with the kind-linked default stamp.
+/// v0.0.49 (item 7): EVERY editor instance is kind-linked now —
+/// create AND edit forms, at every entry point (the
+/// `kind_linked` parameter is kept for call-site compatibility
+/// but the stamp is always emitted). app.ts `initIconPicker`
+/// keeps the icon default following the Type select — Folder →
+/// the folder icon, anything else → no icon — on EVERY Type
+/// switch in the open modal, until the user picks an icon
+/// manually in this modal session.
+///
+/// MANUAL-PICK SIGNAL (v0.0.49, item 7): the picker also
+/// renders a hidden `icon_manual` field, "0" at render time.
+/// app.ts flips it to "1" the moment the user deliberately
+/// picks an icon, uploads a custom image, or clears a custom
+/// image in this modal session; the automatic type→picker
+/// sync never flips it. The shared node-save paths
+/// (admin.rs `NodeForm`, bookmarks.rs `MyNodeForm`) read it
+/// to tell an untouched picker (server applies the kind
+/// default — see `Node::apply_kind_icon_invariant`) from a
+/// manual pick (the submitted icon wins). A save with NO
+/// `icon_manual` field at all (a hand-posted form) is treated
+/// as manual: the submitted icon is respected, never defaulted.
+pub fn icon_picker_kind(icon: Option<&str>, custom_icon: Option<&str>, kind_linked: bool) -> Markup {
+    icon_picker_inner(icon, custom_icon, kind_linked, true)
+}
+
+/// v0.0.71 (item 2): the TREE icon picker — the same grid,
+/// without "Upload your own". A tree's icon is a Lucide name
+/// only (`TreeEntry::icon` has no custom-image field), so the
+/// upload row could only ever be silently ignored on save
+/// (the new-tree modal shipped it that way). The hidden
+/// `custom_icon` field stays, empty, because app.ts
+/// `initIconPicker` binds to it.
+pub fn icon_picker_tree(icon: Option<&str>) -> Markup {
+    icon_picker_inner(icon, None, false, false)
+}
+
+fn icon_picker_inner(icon: Option<&str>, custom_icon: Option<&str>, kind_linked: bool, upload: bool) -> Markup {
+    let _ = kind_linked; // v0.0.49: every instance is kind-linked (see above).
     html! {
-        div.icon-picker {
-            label { "Icon (optional)"
+        div.icon-picker data-kind-icon-default="1" {
+            label { (crate::i18n::t("chrome.icon.label"))
                 span.icon-picker-preview id="icon-preview" {
                     @if let Some(u) = custom_icon {
                         img class="nav-icon-img" src=(u) alt="" {}
@@ -313,25 +398,28 @@ pub fn icon_picker(icon: Option<&str>, custom_icon: Option<&str>) -> Markup {
                         svg class="ic" aria-hidden="true" { (PreEscaped(format!("<use href=\"/static/icons.svg#{name}\"/>"))) }
                     }
                     span id="icon-selected-name" {
-                        @if custom_icon.is_some() { "Custom image" }
+                        @if custom_icon.is_some() { (crate::i18n::t("chrome.icon.custom_image")) }
                         @else if let Some(name) = icon { (name) }
-                        @else { "None" }
+                        @else { (crate::i18n::t("chrome.icon.none")) }
                     }
                 }
             }
             input type="hidden" name="icon" id="icon-field" value=(icon.unwrap_or(""));
             input type="hidden" name="custom_icon" id="custom-icon-field" value=(custom_icon.unwrap_or(""));
-            label { "Search icons"
-                input id="icon-search" type="search" placeholder="Filter icons… e.g. server" autocomplete="off";
+            input type="hidden" name="icon_manual" id="icon-manual-field" value="0";
+            label { (crate::i18n::t("chrome.icon.search_label"))
+                input id="icon-search" type="search" placeholder=(crate::i18n::t("chrome.icon.search_placeholder")) autocomplete="off";
             }
-            div.icon-picker-grid id="icon-grid" role="listbox" aria-label="Icon library" {
-                button.icon-picker-item type="button" data-icon="" aria-label="No icon" title="None — no icon" { "None" }
+            div.icon-picker-grid id="icon-grid" role="listbox" aria-label=(crate::i18n::t("chrome.icon.library_aria")) {
+                button.icon-picker-item type="button" data-icon="" aria-label=(crate::i18n::t("chrome.icon.no_icon_aria")) title=(crate::i18n::t("chrome.icon.none_title")) { (crate::i18n::t("chrome.icon.none")) }
             }
-            p.muted id="icon-upload-status" {}
-            label { "Upload your own icon (PNG or ICO; JPG, GIF and WEBP also work)"
-                input id="icon-upload" type="file" accept=".png,.ico,.jpg,.jpeg,.gif,.webp";
+            @if upload {
+                p.muted id="icon-upload-status" {}
+                label { (crate::i18n::t("chrome.icon.upload_label"))
+                    input id="icon-upload" type="file" accept=".png,.ico,.jpg,.jpeg,.gif,.webp";
+                }
+                p.muted { (crate::i18n::t("chrome.icon.help")) button.btn type="button" id="icon-clear-custom" { (crate::i18n::t("chrome.icon.remove_custom")) } }
             }
-            p.muted { "Transparent PNGs look best — the image is shown at 16×16 in the sidebar. A white-background JPG will show its white box; that is expected, not a bug. Icons must be images of 2 MB or less (SVG is refused: it can contain scripts). " button.btn type="button" id="icon-clear-custom" { "Remove custom image" } }
         }
     }
 }
@@ -363,10 +451,68 @@ fn node_icon_or(n: &Node, fallback: &str) -> Markup {
 /// toggle is needed to see the pencils any more).
 fn pencil(id: &str, title: &str, tree_q: &str) -> Markup {
     html! {
-        button.nav-edit type="button" title=(format!("Edit “{title}” in place"))
-            aria-label=(format!("Edit {title}"))
+        button.nav-edit type="button" title=(crate::i18n::tf("chrome.edit_in_place", &[("title", title)]))
+            aria-label=(crate::i18n::tf("chrome.edit_aria", &[("title", title)]))
             hx-get=(format!("/admin/nodes/{id}/edit{tree_q}")) hx-target="#modal-body" { (icon("pencil")) }
     }
+}
+
+/// v0.0.37: the "+" shown next to the pencil on a navbar tree row
+/// (and on the tree root headers). It opens the SAME node form as
+/// Manage's "Add" buttons (`GET /admin/nodes/new`) in create mode,
+/// with the placement prefilled — see admin.rs `new_form` for the
+/// placement rules (folder -> inside it; link -> sibling directly
+/// after it; root header -> top level). Rendered only for editors
+/// (exactly the pencil's gating: `v.can_edit()` at the call sites).
+/// There is deliberately NO trash icon anywhere in the navbar:
+/// deletion lives inside the pencil modal's Delete button.
+fn plus_new(parent: Option<&str>, after: Option<&str>, tree_q: &str, context: &str) -> Markup {
+    let mut params: Vec<String> = vec![];
+    if let Some(par) = parent {
+        params.push(format!("parent={par}"));
+    }
+    if let Some(a) = after {
+        params.push(format!("after={a}"));
+    }
+    if let Some(tree) = tree_q.strip_prefix("?tree=") {
+        params.push(format!("tree={tree}"));
+    }
+    let sep = if params.is_empty() { "" } else { "?" };
+    let url = format!("/admin/nodes/new{}{}", sep, params.join("&"));
+    html! {
+        button.nav-add type="button" title=(crate::i18n::tf("chrome.add_item", &[("context", context)]))
+            aria-label=(crate::i18n::tf("chrome.add_item", &[("context", context)]))
+            hx-get=(url) hx-target="#modal-body" { (icon("plus")) }
+    }
+}
+
+/// v0.0.41: the clone button shown next to the pencil/plus on
+/// EVERY navbar tree row (Figa asked for row clone back). It uses
+/// the shared clone/delete mechanism (app.ts's delegated
+/// `[data-action='clone-item']` handler) to POST to the node
+/// clone endpoint — NOT the hx-get name modal the tree HEADERS
+/// use; the Undo toast comes from the response headers, and the
+/// new row is revealed via the `X-EU-Node-Id` header. Rendered
+/// only for editors (exactly the pencil's gating: `v.can_edit()`
+/// at the call site).
+/// v0.0.42: no longer instant — app.ts asks EUConfirm first
+/// ("Clone 'X'?", naming the whole subtree for a folder), per
+/// Figa's rule that navbar clones always confirm.
+fn clone_new(id: &str, title: &str, tree_q: &str) -> Markup {
+    html! {
+        button.nav-clone type="button" title=(crate::i18n::tf("chrome.clone_title", &[("title", title)]))
+            aria-label=(crate::i18n::tf("chrome.clone_aria", &[("title", title)]))
+            data-action="clone-item" data-url=(format!("/admin/nodes/{id}/clone{tree_q}")) data-method="post" { (icon("copy")) }
+    }
+}
+
+/// The tree key the navbar drag code (app.ts) sends back to
+/// `POST /admin/nodes/{id}/drag?tree=…`: "" is Bookmarks,
+/// "?tree=admin" the Administrative tree, "?tree=clone:<id>" a
+/// cloned tree. My Bookmarks rows are NOT tree nodes and never
+/// carry this (their drags, where offered, stay per-user).
+fn nav_tree_key(tree_q: &str) -> &'static str {
+    if tree_q == "?tree=admin" { "admin" } else { "bookmarks" }
 }
 
 /// One node of a bookmark tree (Bookmarks or Administrative),
@@ -396,9 +542,26 @@ fn menu_item(
     widgets_vis: crate::model::AppVisibility,
     tree_q: &str,
     hidden_widgets: &std::collections::HashSet<String>,
+    parent_id: Option<&str>,
+    // v0.0.67 (item 3): autosort effective for this tree —
+    // stamped on the row so app.ts does not arm a drag that
+    // would write a manual order from a sorted display.
+    autosort: bool,
+    // v0.0.54 (item 2): which nav this row is rendered for — the
+    // sidebar (false) or a top-navbar dropdown (true). The two navs
+    // are separate markup (the topnav rides in a <template> in left
+    // mode), so a parent row can carry its actions in the flyout
+    // in the sidebar while the topnav keeps its in-row overlay
+    // cluster, untouched.
+    in_topnav: bool,
 ) -> Markup {
     let has_sub = !n.children.is_empty();
     let can_edit = v.can_edit();
+    // v0.0.37 "+": a folder (children or no URL) adds INSIDE
+    // itself; a link adds as its sibling, directly after it.
+    // Hoisted out of the cluster span: the flyout action row
+    // (v0.0.54, below) reuses the same decision.
+    let is_folder = n.url.is_none() && n.widget_id.is_none() && n.kind == crate::model::NodeKind::Link;
     // Widget-launching items (v3.2 §3, v0.0.5): shown only when the
     // Widgets app is nav-visible to THIS viewer — anonymous visitors
     // get its `navbar_anon` flag, logged-in users its
@@ -423,16 +586,49 @@ fn menu_item(
     }
     html! {
         @if n.kind == NodeKind::Divider {
-            li.sep role="separator" {}
+            // v0.0.71 (item 4): a divider is a real ROW now, not
+            // a bare <li class="sep"> line. It carries the same
+            // data-id / data-nav-tree / data-node-parent stamps
+            // as a URL/folder row, so the existing machinery
+            // just works on it: the hover cluster (pencil / +
+            // / clone — Lock: "when i hover over them they need
+            // a pencil icon so you can edit them and switch
+            // them back to URLs or whatever or delete them"),
+            // drag-to-reorder (autosort off, like every row),
+            // and drop-before/after targets. The line itself
+            // is two .sep-line spans around an optional label
+            // (model::divider_label — placeholder titles render
+            // as a plain line). Anonymous viewers get the same
+            // line with no actions and no tab stop.
+            li.tree-node.sep-node data-id=(n.id) data-autosort=[autosort.then_some("1")]
+                data-nav-tree=(if tree_q.starts_with("?tree=clone:") { tree_q.trim_start_matches("?tree=clone:") } else { nav_tree_key(tree_q) })
+                data-node-title=(n.title) data-node-parent=(parent_id.unwrap_or("")) {
+                div.tree-row.sep-row tabindex=[can_edit.then_some("0")] aria-label=(n.title) {
+                    span.sep-line aria-hidden="true" {}
+                    @if let Some(label) = crate::model::divider_label(&n.title) {
+                        span.sep-label { (label) }
+                        span.sep-line aria-hidden="true" {}
+                    }
+                    @if can_edit {
+                        span.sidenav-actions {
+                            (pencil(&n.id, &n.title, tree_q))
+                            (plus_new(parent_id, Some(&n.id), tree_q, &crate::i18n::tf("chrome.add_after", &[("title", &n.title)])))
+                            (clone_new(&n.id, &n.title, tree_q))
+                        }
+                    }
+                }
+            }
         } @else {
-            li.tree-node.has-sub[has_sub] data-id=(n.id) {
+            li.tree-node.has-sub[has_sub] data-id=(n.id) data-autosort=[autosort.then_some("1")]
+                data-nav-tree=(if tree_q.starts_with("?tree=clone:") { tree_q.trim_start_matches("?tree=clone:") } else { nav_tree_key(tree_q) })
+                data-node-title=(n.title) data-node-parent=(parent_id.unwrap_or("")) {
                 div.tree-row {
                     @if n.kind == NodeKind::Js {
                         // navitemjs: the node's own HTML/CSS/JS, opened in
                         // its own (unsandboxed) modal. `data-navjs-id` is
                         // what app.ts listens for.
                         button.menu-btn.widget-btn type="button" data-navjs-id=(n.id)
-                            title=(format!("Open JavaScript item: {}", n.title)) {
+                            title=(crate::i18n::tf("chrome.open_js_item", &[("title", &n.title)])) {
                             (node_icon_or(n, "zap")) span.tree-label { (n.title) }
                         }
                     } @else if let Some(wid) = &n.widget_id {
@@ -440,12 +636,23 @@ fn menu_item(
                         // (sandboxed iframe in #widget-modal) instead of
                         // navigating. `data-widget-id` is what app.ts listens for.
                         button.menu-btn.widget-btn.nav-hidden[widget_hidden] type="button" data-widget-id=(wid)
-                            title=(if widget_hidden { format!("Open widget: {} — Hidden from visitors", n.title) } else { format!("Open widget: {}", n.title) }) {
+                            title=(if widget_hidden { crate::i18n::tf("chrome.open_widget_hidden", &[("title", &n.title)]) } else { crate::i18n::tf("chrome.open_widget", &[("title", &n.title)]) }) {
                             (node_icon_or(n, "zap")) span.tree-label { (n.title) }
                         }
-                    } @else if let Some(u) = n.href() {
-                        a href=(u) target=[n.new_window.then_some("_blank")] rel=[n.new_window.then_some("noopener")] title=(n.title) {
-                            (node_icon(n)) span.tree-label { (n.title) }
+                    } @else if let Some(u) = n.nav_href() {
+                        // v0.0.52 (item 6): an iframe-mode node
+                        // navigates SAME-tab to its /open/{id}
+                        // frame view (nav_href resolves it; the
+                        // stored URL never rides the href), so
+                        // no target/rel; ordinary nodes keep
+                        // their new_window behaviour. A
+                        // middle-click still opens a new tab —
+                        // the frame view in that tab.
+                        @let framed = n.is_iframe();
+                        a href=(u) target=[(!framed && n.new_window).then_some("_blank")] rel=[(!framed && n.new_window).then_some("noopener")] title=(n.title)
+                            data-nonstandard-url=[n.nonstandard_url()]
+                            data-nonstandard-comments=[n.nonstandard_url().and_then(|_| (!n.comments.is_empty()).then_some(n.comments.as_str()))] {
+                            (node_icon(n)) span.tree-label { (n.title) } (iframe_badge(n))
                         }
                     } @else {
                         button.menu-btn type="button" title=(n.title) { (node_icon(n)) span.tree-label { (n.title) } }
@@ -455,18 +662,69 @@ fn menu_item(
                     // (link, folder, widget, navitemjs) whose flag
                     // is live. `is_new_active` is the expiry check,
                     // so an expired flag never renders here.
-                    @if n.is_new_active() { span.new-badge title=(n.new_until_label().map(|u| format!("New until {u}")).unwrap_or_default()) { "new" } }
-                    @if can_edit { (pencil(&n.id, &n.title, tree_q)) }
+                    @if n.is_new_active() { span.new-badge title=(n.new_until_label().map(|u| crate::i18n::tf("chrome.new_until", &[("date", &u)])).unwrap_or_default()) { (crate::i18n::t("chrome.new_badge")) } }
+                    // v0.0.52 (item 3): the row's hover actions
+                    // ride in one `.sidenav-actions` cluster.
+                    // LEFT mode: app.ts portals the cluster to
+                    // <body> after a short hover delay and shows
+                    // it as a vertical stack at the row's right
+                    // edge (the topnav strip's mechanism, a
+                    // different placement). TOP mode: the span
+                    // is display:contents and the flyout overlay
+                    // rules style the buttons exactly as before.
+                    // v0.0.54 (item 2): a LEFT-nav parent row
+                    // (has_sub) has NO cluster any more — its
+                    // actions live in its flyout's action row
+                    // (below), so hovering it opens ONE popup
+                    // instead of two (cluster + flyout). Leaf
+                    // rows keep the cluster: there is no second
+                    // popup there to merge. Top-nav rows keep
+                    // the cluster in every case (the overlay
+                    // rules above are that mode's mechanism).
+                    @if can_edit && (in_topnav || !has_sub) {
+                        span.sidenav-actions {
+                            (pencil(&n.id, &n.title, tree_q))
+                            @if is_folder {
+                                (plus_new(Some(&n.id), None, tree_q, &crate::i18n::tf("chrome.add_inside", &[("title", &n.title)])))
+                            } @else {
+                                (plus_new(parent_id, Some(&n.id), tree_q, &crate::i18n::tf("chrome.add_after", &[("title", &n.title)])))
+                            }
+                            (clone_new(&n.id, &n.title, tree_q))
+                        }
+                    }
                     @if has_sub {
                         button.tree-toggle type="button" aria-expanded="false"
-                            aria-label=(format!("Open submenu: {}", n.title)) title=(format!("Open submenu: {}", n.title)) {
+                            aria-label=(crate::i18n::tf("chrome.open_submenu", &[("title", &n.title)])) title=(crate::i18n::tf("chrome.open_submenu", &[("title", &n.title)])) {
                             (icon("chevron-right"))
                         }
                     }
                 }
                 @if has_sub {
-                    div.tree-flyout hidden role="menu" aria-label=(format!("{} submenu", n.title)) {
-                        ul.tree-flyout-list { @for c in &n.children { (menu_item(c, v, widgets_vis, tree_q, hidden_widgets)) } }
+                    div.tree-flyout hidden role="menu" aria-label=(crate::i18n::tf("chrome.submenu_aria", &[("title", &n.title)])) {
+                        // v0.0.54 (item 2): the parent's actions
+                        // ride at the TOP of its own flyout — Edit
+                        // (pencil), Add inside/after (plus), Clone
+                        // — the same buttons, from the same helpers
+                        // with the same arguments, that the row
+                        // cluster used to carry — then a separator
+                        // (the action row's bottom border), then
+                        // the child rows. Left nav only: top-nav
+                        // rows keep their in-row overlay cluster
+                        // and render no action row. Nested parents
+                        // recurse the same way, so each level's
+                        // flyout carries its own action row.
+                        @if !in_topnav && can_edit {
+                            div.tree-flyout-actions {
+                                (pencil(&n.id, &n.title, tree_q))
+                                @if is_folder {
+                                    (plus_new(Some(&n.id), None, tree_q, &crate::i18n::tf("chrome.add_inside", &[("title", &n.title)])))
+                                } @else {
+                                    (plus_new(parent_id, Some(&n.id), tree_q, &crate::i18n::tf("chrome.add_after", &[("title", &n.title)])))
+                                }
+                                (clone_new(&n.id, &n.title, tree_q))
+                            }
+                        }
+                        ul.tree-flyout-list { @for c in &n.children { (menu_item(c, v, widgets_vis, tree_q, hidden_widgets, Some(&n.id), autosort, in_topnav)) } }
                     }
                 }
             }
@@ -495,24 +753,24 @@ fn user_chip(u: &crate::auth::User, v: &Viewer) -> Markup {
         details.user-menu {
             summary.user-chip title=(format!("{} ({})", u.name, u.role.label())) {
                 span.avatar style=(format!("background: hsl({hue} 55% 42%)")) aria-hidden="true" { (first) }
-                span.who { (u.name) @if v.domain { " (Windows)" } }
+                span.who { (u.name) @if v.domain { (crate::i18n::t("chrome.windows_suffix")) } }
                 (icon("chevron-down"))
             }
             div.user-menu-body {
                 // v0.0.16: an ✕ like every dialog's, top right —
                 // closes the account panel (it is a <details>, not
                 // a <dialog>, so it gets its own data-action).
-                button.modal-x type="button" data-action="close-user-menu" aria-label="Close account menu" { "✕" }
-                p { "Logged in as " strong { (u.name) } " (" (u.role.label()) ")." }
+                button.modal-x type="button" data-action="close-user-menu" aria-label=(crate::i18n::t("chrome.close_account_menu")) { "✕" }
+                p { (crate::i18n::t("chrome.logged_in_prefix")) strong { (u.name) } (crate::i18n::tf("chrome.logged_in_suffix", &[("role", u.role.label())])) }
                 @if v.domain {
-                    p.muted { "Windows auto-login (domain user)." }
+                    p.muted { (crate::i18n::t("chrome.windows_auto_login_note")) }
                 }
                 @if !v.sso {
                     form method="post" action="/logout" {
-                        button.btn.small type="submit" { (icon("log-out")) " Log out" }
+                        button.btn.small type="submit" { (icon("log-out")) (crate::i18n::t("chrome.log_out_spaced")) }
                     }
                 } @else {
-                    p.muted { "SSO logins are ended by logging out of Windows / closing the browser." }
+                    p.muted { (crate::i18n::t("chrome.sso_logout_note")) }
                 }
             }
         }
@@ -547,18 +805,18 @@ pub fn shortcuts_table(shortcuts: &[crate::model::Shortcut]) -> Markup {
                     // shows BOTH keys for that row (`\ / ¥`), so a JP user
                     // whose keyboard prints ¥ on the backslash key can
                     // find it. Display only; the registry JSON is untouched.
-                    td { code { (s.key) } @if s.key == "\\" { " / " code { "¥" } } @if !s.enabled { " (disabled)" } }
+                    td { code { (s.key) } @if s.key == "\\" { " / " code { "¥" } } @if !s.enabled { (crate::i18n::t("chrome.shortcut.disabled_suffix")) } }
                     td { (s.label) }
                 }
             }
-            tr { td { code { "Esc" } } td { "Close dialog / close the search results (the text stays — clearing is the ✕ button's job)" } }
-            tr { td { code { "n" } } td { "New post on the Message Board (opens the composer and focuses the Author field)" } }
-            tr { td { code { "Ctrl+Enter" } } td { "Save the post from inside the composer — Author, Title or the message field" } }
-            tr { td { code { "Alt+T" } } td { "Enter the editor toolbar (its buttons are not in the Tab order — Tab goes Author → Title → message → Save); ←/→ move between the toolbar buttons" } }
-            tr { td { code { "↑ / ↓" } " + " code { "Enter" } } td { "Move in search results / open result" } }
-            tr { td { code { "drag title" } } td { "Drag any modal by its title; double-click the title to maximize; resize from the bottom-right corner; click the backdrop to close (if you have typed anything, it asks first so nothing is lost); Esc closes the topmost modal" } }
+            tr { td { code { "Esc" } } td { (crate::i18n::t("chrome.shortcut.esc")) } }
+            tr { td { code { "n" } } td { (crate::i18n::t("chrome.shortcut.new_post")) } }
+            tr { td { code { "Ctrl+Enter" } } td { (crate::i18n::t("chrome.shortcut.ctrl_enter")) } }
+            tr { td { code { "Alt+T" } } td { (crate::i18n::t("chrome.shortcut.alt_t")) } }
+            tr { td { code { "↑ / ↓" } " + " code { "Enter" } } td { (crate::i18n::t("chrome.shortcut.arrows")) } }
+            tr { td { code { "drag title" } } td { (crate::i18n::t("chrome.shortcut.drag")) } }
         }
-        p.muted { "Shortcuts never fire while you are typing in a field, while a dialog is open (except Esc / \\ — or ¥ on a Japanese Mac keyboard — to close it), or while the editor is focused. Typing any other key no longer hijacks the search box — that was the bug that swallowed \\ before." }
+        p.muted { (crate::i18n::t("chrome.shortcut.note")) }
     }
 }
 
@@ -587,9 +845,35 @@ fn tree_pencil(v: &Viewer, reg_id: &str, name: &str) -> Markup {
         return html! {};
     }
     html! {
-        button.nav-edit.tree-name-edit type="button" title=(format!("Rename the “{name}” tree"))
-            aria-label=(format!("Rename the {name} tree"))
-            hx-get=(format!("/admin/trees/{reg_id}/rename")) hx-target="#modal-body" { (icon("pencil")) }
+        // v0.0.38: ?from=nav — a rename submitted from here
+        // returns to THIS page (admin.rs `back_to`), so the nav
+        // re-renders with the new name instead of detouring to
+        // Manage. For a cloned tree the same modal also carries
+        // the tree's Delete button.
+        button.nav-edit.tree-name-edit type="button" title=(crate::i18n::tf("chrome.rename_tree_title", &[("name", name)]))
+            aria-label=(crate::i18n::tf("chrome.rename_tree_aria", &[("name", name)]))
+            hx-get=(format!("/admin/trees/{reg_id}/rename?from=nav")) hx-target="#modal-body" { (icon("pencil")) }
+    }
+}
+
+/// v0.0.38 — the CLONE button on a tree header (Figa's ask,
+/// mirroring Manage's tree clone): an admin-only `.nav-clone`
+/// button next to the rename pencil that opens the clone modal
+/// (`GET /admin/trees/{id}/clone?from=nav` — a name field, then
+/// a deep copy with fresh ids; admin.rs does the work and the
+/// POST returns here). This is deliberately a THIRD hover icon
+/// on tree HEADERS only; row-level hover stays pencil + plus.
+/// app.ts treats `.nav-clone` exactly like `.nav-edit` (click
+/// guard + flyout exclusion), so it never toggles the section
+/// or pins the flyout it sits on.
+fn tree_clone_button(v: &Viewer, reg_id: &str, name: &str) -> Markup {
+    if !v.is_admin() {
+        return html! {};
+    }
+    html! {
+        button.nav-clone.tree-name-clone type="button" title=(crate::i18n::tf("chrome.clone_tree_title", &[("name", name)]))
+            aria-label=(crate::i18n::tf("chrome.clone_tree_aria", &[("name", name)]))
+            hx-get=(format!("/admin/trees/{reg_id}/clone?from=nav")) hx-target="#modal-body" { (icon("copy")) }
     }
 }
 
@@ -600,21 +884,26 @@ fn topnav_dropdown(
     class: &str,
     panel: Markup,
     pencil: Markup,
+    // v0.0.42: the registry tree id when this dropdown is a site
+    // tree section — app.ts's section drag uses data-nav-section to
+    // find its drag units (My Bookmarks passes None: per-user
+    // lists are not registry trees and never reorder).
+    nav_tree: Option<&str>,
 ) -> Markup {
     html! {
-        div class=(format!("tree-node topnav-root has-sub {class}")) {
+        div class=(format!("tree-node topnav-root has-sub {class}")) data-nav-section=[nav_tree] data-tree-flash=[nav_tree] {
             div.tree-row {
                 button.menu-btn.topnav-trigger type="button" aria-haspopup="true"
-                    title=(format!("Open the {label} menu")) {
+                    title=(crate::i18n::tf("chrome.open_menu_title", &[("label", label)])) {
                     (icon(icon_name)) span.tree-label { (trigger) }
                 }
                 (pencil)
                 button.tree-toggle type="button" aria-expanded="false"
-                    aria-label=(format!("Open the {label} menu")) title=(format!("Open the {label} menu")) {
+                    aria-label=(crate::i18n::tf("chrome.open_menu_title", &[("label", label)])) title=(crate::i18n::tf("chrome.open_menu_title", &[("label", label)])) {
                     (icon("chevron-down"))
                 }
             }
-            div.tree-flyout hidden role="menu" aria-label=(format!("{label} menu")) {
+            div.tree-flyout hidden role="menu" aria-label=(crate::i18n::tf("chrome.menu_aria", &[("label", label)])) {
                 (panel)
             }
         }
@@ -650,10 +939,10 @@ fn topnav_dropdown(
 /// app.ts binds the behaviour and writes localStorage / POST /prefs/theme.
 pub fn nav_theme_control() -> Markup {
     html! {
-        details.nav-theme title="Theme — click for list, scroll wheel to cycle" {
+        details.nav-theme title=(crate::i18n::t("chrome.theme_title")) {
             summary {
                 (icon("paintbrush"))
-                span.nav-theme-label { "Theme" }
+                span.nav-theme-label { (crate::i18n::t("chrome.theme")) }
             }
             div.nav-theme-menu role="menu" {
                 // v0.0.24: no "System" entry — it just duplicates
@@ -668,12 +957,39 @@ pub fn nav_theme_control() -> Markup {
     }
 }
 
+/// v0.0.71 (item 1): the search results filter row's DEFAULT
+/// selection, as the filter key search.ts uses (the index
+/// entry's `tr` mark: Bookmarks entries carry none, so their
+/// key is "bookmarks"; Administrative is "a"; a clone is
+/// "clone:<id>"; a My Bookmarks list is "my:<id>" and can
+/// never be the default). DEFAULT_SITE_BOARD naming an
+/// existing tree defaults the filter to THAT tree — Lock:
+/// "defaults to the DEFAULTBOARD env variable or tree".
+/// Unset/empty/unmatched defaults to "all": search has
+/// followed the whole navbar since v0.0.39, and silently
+/// hiding Tree1/Tree2 results on a copy with no env var
+/// would read as broken search. (The home-page ButtonBoard
+/// keeps its v0.0.70 Bookmarks-only rule — that is a board
+/// choice, not a search choice.) If the named tree has no
+/// entries in THIS viewer's index (logged-in-only tree,
+/// anonymous viewer), search.ts falls back to ALL — the
+/// filter can never widen what the viewer may find.
+pub fn search_default_tree_key(st: &AppState) -> String {
+    match st.default_site_board().matched {
+        Some((id, _)) if id == crate::model::TREE_BOOKMARKS_ID => "bookmarks".to_string(),
+        Some((id, _)) if id == crate::model::TREE_ADMIN_ID => "a".to_string(),
+        Some((id, _)) => format!("clone:{id}"),
+        None => "all".to_string(),
+    }
+}
+
 pub fn search_wrap(
     site: &crate::model::SiteConfig,
     in_topbar: bool,
     scope: crate::model::SearchScope,
     can_edit: bool,
     logged_in: bool,
+    default_tree: &str,
 ) -> Markup {
     let scope_class = match scope {
         crate::model::SearchScope::Administrative => " search-scope-admin",
@@ -683,11 +999,11 @@ pub fn search_wrap(
     html! {
         @if in_topbar {
             div #search-wrap class=(format!("in-topbar{scope_class}")) {
-                (search_wrap_inner(site, in_topbar, scope, can_edit, logged_in))
+                (search_wrap_inner(site, in_topbar, scope, can_edit, logged_in, default_tree))
             }
         } @else {
             div #search-wrap class=(scope_class.trim()) {
-                (search_wrap_inner(site, in_topbar, scope, can_edit, logged_in))
+                (search_wrap_inner(site, in_topbar, scope, can_edit, logged_in, default_tree))
             }
         }
     }
@@ -699,6 +1015,7 @@ fn search_wrap_inner(
     scope: crate::model::SearchScope,
     can_edit: bool,
     logged_in: bool,
+    default_tree: &str,
 ) -> Markup {
     html! {
         // autocomplete="off" on BOTH the form and the input (v3.6):
@@ -730,49 +1047,65 @@ fn search_wrap_inner(
             // `autofocus`.)
             @if in_topbar {
                 input #q type="search" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"
-                    placeholder=(site.search_placeholder) aria-label="Search" data-history-limit=(site.search_history_limit)
+                    placeholder=(site.search_placeholder) aria-label=(crate::i18n::t("chrome.search_aria")) data-history-limit=(site.search_history_limit)
                     data-search-label=(if site.search_match_label { "1" } else { "0" })
                     data-search-url=(if site.search_match_url { "1" } else { "0" })
                     data-search-tags=(if site.search_match_tags { "1" } else { "0" })
                     data-search-scope=(scope.as_str())
+                    data-search-default-tree=(default_tree)
                     data-can-edit=(if can_edit { "1" } else { "0" });
             } @else {
                 input #q type="search" autofocus autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"
-                    placeholder=(site.search_placeholder) aria-label="Search" data-history-limit=(site.search_history_limit)
+                    placeholder=(site.search_placeholder) aria-label=(crate::i18n::t("chrome.search_aria")) data-history-limit=(site.search_history_limit)
                     data-search-label=(if site.search_match_label { "1" } else { "0" })
                     data-search-url=(if site.search_match_url { "1" } else { "0" })
                     data-search-tags=(if site.search_match_tags { "1" } else { "0" })
                     data-search-scope=(scope.as_str())
+                    data-search-default-tree=(default_tree)
                     data-can-edit=(if can_edit { "1" } else { "0" });
             }
         }
-        // v0.0.20: logged-in users get a compact scope toggle
-        // (Bookmarks / Administrative / Both). Visitors keep the
-        // static label when the site scope is not Bookmarks-only.
+        // v0.0.20: logged-in users get a compact scope toggle.
+        // v0.0.39: search FOLLOWS THE NAVBAR by default (the
+        // toggle only NARROWS what a signed-in user sees — it can
+        // never widen it, and visitors never see it at all), and
+        // the options are named for what the user sees, not for
+        // the old settings' "BookmarksOnly" wording.
         @if logged_in && site.search_scope_toggle {
             details.search-scope-toggle {
-                summary.search-scope-label title="Which list(s) search looks in — click to change" {
+                summary.search-scope-label title=(crate::i18n::t("chrome.scope_toggle_title")) {
                     (icon("filter"))
                     span.search-scope-text { (match scope {
-                        crate::model::SearchScope::Bookmarks => "Bookmarks",
-                        crate::model::SearchScope::Administrative => "Admin",
-                        crate::model::SearchScope::Both => "Both",
+                        crate::model::SearchScope::Bookmarks => crate::i18n::t("chrome.scope.public"),
+                        crate::model::SearchScope::Administrative => crate::i18n::t("chrome.scope.admin"),
+                        crate::model::SearchScope::Both => crate::i18n::t("chrome.scope.everything"),
                     }) }
                 }
                 div.search-scope-menu role="menu" {
                     button type="button" role="menuitem" class="search-scope-option" data-scope="bookmarks"
                         aria-current=[if scope == crate::model::SearchScope::Bookmarks { Some("true") } else { None }]
-                        { "Bookmarks only" }
+                        { (crate::i18n::t("chrome.scope.public_only")) }
                     button type="button" role="menuitem" class="search-scope-option" data-scope="administrative"
                         aria-current=[if scope == crate::model::SearchScope::Administrative { Some("true") } else { None }]
-                        { "Administrative only" }
+                        { (crate::i18n::t("chrome.scope.admin_only")) }
                     button type="button" role="menuitem" class="search-scope-option" data-scope="both"
                         aria-current=[if scope == crate::model::SearchScope::Both { Some("true") } else { None }]
-                        { "Both lists" }
+                        { (crate::i18n::t("chrome.scope.everything_navbar")) }
                 }
             }
-        } @else if scope != crate::model::SearchScope::Bookmarks {
-            span.search-scope-label { (icon("shield")) " Searching: " (scope.label()) }
+        } @else if site.show_search_scope_label {
+            // v0.0.40: the "Searching: …" label is OPT-IN now
+            // (Manage → Site settings, default OFF) and renders
+            // UNDER the box (see the .search-scope-label-row
+            // rules in app.css) — never beside it. Shown for both
+            // login states: visitors get the public-scope wording
+            // ("the public trees"), logged-in users the full one.
+            // The row wrapper is what takes the full flex row in
+            // hero mode / the absolute slot in the top bar, so
+            // the pill itself keeps its compact shape.
+            div.search-scope-label-row {
+                span.search-scope-label { (icon("shield")) (crate::i18n::t("chrome.searching_prefix")) (scope.label()) }
+            }
         }
         ul #results role="listbox" hidden {}
     }
@@ -827,6 +1160,7 @@ fn app_icon(id: &str) -> &'static str {
         "links" => "link",
         "buttonboard" => "layout-grid",
         "dns-dhcp-cleaner" => "network",
+        "sync" => "refresh-cw",
         _ => "layout-dashboard",
     }
 }
@@ -852,6 +1186,52 @@ fn nav_active(current: &str, route: &str) -> bool {
 /// route rule in model.rs). One helper serves BOTH navigations
 /// (topnav + sidebar) so the two can never disagree about which
 /// apps exist.
+/// v0.0.67 (item 1) — where "home" points for THIS request.
+/// Normally "/". On a short hostname (cp / remoteshell, see
+/// Viewer::short_host) a relative "/" is nginx-redirected
+/// straight back to that app, so home must leave the short
+/// host: the effective main hostname (AD4_MAIN_HOST env if
+/// set, else Manage > Site settings > Main hostname — the env
+/// value is per-deployment and superficial, v0.0.77: it never
+/// enters the dataset or sync) as an absolute URL
+/// when one is set, else /buttonboard — the board page, which
+/// proxies fine on every hostname — so the link always reaches
+/// somewhere real even before a main hostname is configured.
+/// In dev.sh (localhost) and on the main hostname itself this
+/// is plain "/", exactly as before.
+pub(crate) fn home_href(st: &AppState, v: &Viewer) -> String {
+    if !v.short_host {
+        return "/".to_string();
+    }
+    let configured = st
+        .cfg
+        .main_host
+        .clone()
+        .unwrap_or_else(|| st.site.get().canonical_host.clone());
+    crate::model::canonical_home_url(&configured)
+        .unwrap_or_else(|| "/buttonboard".to_string())
+}
+
+/// v0.0.78 (item 3): the site title as DISPLAYED on this
+/// copy. When AD4_MAIN_HOST is set (and is a valid main
+/// hostname — the same gate the home link uses), the navbar
+/// brand, the page <title> and the footers show the env
+/// value, so a synced copy visibly wears its own name
+/// (Lock set AD4_MAIN_HOST on sync copy #2 and expected the
+/// visible Site title to change). Superficial and
+/// per-deployment, exactly like the home link: the dataset
+/// `site.site_title` is untouched, never synced, and Manage
+/// (heading + Site title field) keeps showing the synced
+/// value — that is where the truth is edited. An invalid
+/// AD4_MAIN_HOST changes nothing here either; Manage and
+/// the boot log already warn about it.
+pub(crate) fn display_site_title(st: &AppState, site: &crate::model::SiteConfig) -> String {
+    match &st.cfg.main_host {
+        Some(host) if crate::model::canonical_home_url(host).is_some() => host.clone(),
+        _ => site.site_title.clone(),
+    }
+}
+
 fn nav_apps(st: &AppState, v: &Viewer) -> Vec<crate::model::AppEntry> {
     let mut apps = st.data.get().apps.clone();
     apps.sort_by_key(|a| a.order);
@@ -872,22 +1252,91 @@ fn nav_apps(st: &AppState, v: &Viewer) -> Vec<crate::model::AppEntry> {
     // flag is off (admin.rs, update_apps preserves the stored row
     // meanwhile), so a checked box can never again look ignored.
     apps.into_iter()
-        .filter(|a| a.visibility.navbar_visible(logged_in))
+        // GRAYING / PRESENCE (v0.0.45, graying rule updated
+        // v0.0.49): whether a given audience SEES the row still
+        // follows their own navbar slot (unchanged). But an
+        // ADMIN additionally sees a row whose four boxes are
+        // ALL off — rendered GRAYED by `app_grayed` below — so
+        // a fully hidden app can be found in the nav and
+        // switched back on from its eye modal instead of only
+        // from Manage. (v0.0.49 changed only WHICH rows render
+        // grayed — see `AppVisibility::grayed` — not which rows
+        // an admin can see.)
+        .filter(|a| {
+            a.visibility.navbar_visible(logged_in)
+                || (v.is_admin() && a.visibility.is_off())
+        })
         .filter(|a| a.id != "dns-dhcp-cleaner" || st.ad_tools_enabled())
+        // v0.0.68 (item 3): Sync follows the Cleaner exactly —
+        // while its master switch (Enable Sync) is off, the
+        // entry does not appear in the navbar at all, for
+        // anyone, whatever the four visibility boxes say.
+        // (v0.0.67 showed it greyed to admins; Lock reported
+        // that as wrong: with sync off and all boxes off it
+        // still appeared, unlike the Cleaner.) With sync ON,
+        // the boxes decide as for every other app, including
+        // the admin greyed all-off row. /sync itself stays
+        // admin-only regardless, and the page is still
+        // reachable by URL / from Manage while off — that is
+        // where the new toggle checkbox lives (sync.rs).
+        .filter(|a| a.id != "sync" || st.sync.config().enabled)
         .collect()
 }
 
-/// Whether an app link is hidden from anonymous visitors (editors
-/// only, v0.0.8 §3): the app is nav-visible to logged-in users but
-/// NOT to anonymous visitors (`navbar_anon` off), so a visitor
-/// never sees the link while an editor does — the tell is the
-/// muted `.nav-hidden` treatment on the link itself (grey text +
-/// dimmed icon, "Hidden from visitors" in the title), NOT a badge:
-/// a badge costs navbar width. An all-off app shows no link at
-/// all, muted or not (see `nav_apps`).
-fn app_hidden_from_visitors(st: &AppState, v: &Viewer, id: &str) -> bool {
+/// Whether an app's nav row renders GRAYED for this viewer.
+/// v0.0.49 (Figa's rule change, superseding v0.0.45's all-four-
+/// off rule): grayed exactly when BOTH logged-out boxes are
+/// unchecked — the ONE shared helper is
+/// `AppVisibility::grayed` (`!homepage_anon && !navbar_anon`);
+/// the logged-in boxes no longer affect graying, so an app
+/// shown only to logged-in users IS grayed and an app with
+/// either logged-out box on is NOT. Graying itself is still
+/// admin-only (other viewers simply see the rows their own
+/// navbar slot shows them, in normal color). The tell stays
+/// the muted `.nav-hidden` treatment on the link itself (grey
+/// text + dimmed icon, "Hidden from visitors" in the title),
+/// NOT a badge: a badge costs navbar width.
+fn app_grayed(st: &AppState, v: &Viewer, id: &str) -> bool {
     let vis = crate::model::AppEntry::visibility(id, &st.data.get().apps);
-    v.can_edit() && !vis.navbar_anon && vis.navbar_logged_in
+    // v0.0.68 (item 3): Sync no longer greys for being off —
+    // while Enable Sync is off it is absent from the nav
+    // entirely (nav_apps filter above, the Cleaner model).
+    // With sync on it greys by the same logged-out-boxes rule
+    // as every other app. Non-admins never see the greyed
+    // form; their row follows the navbar boxes alone.
+    let _ = id;
+    v.is_admin() && vis.grayed()
+}
+
+/// v0.0.44: the visibility (eye) hover button on a webapp's nav
+/// row — one extra hover icon for admins (the same gate Manage's
+/// Pages & sections writes use: `require_admin` there, and the
+/// row's drag handle `data-nav-app` is admin-only too). It opens
+/// the SAME three-checkbox visibility form Manage edits
+/// (`GET /admin/apps/{id}/visibility-form` into #modal-body;
+/// admin.rs `app_visibility_form`), so the navbar and Manage can
+/// never disagree about what the checkboxes mean. Rendered inside
+/// a `.app-item` wrapper around the app link (both navs); CSS
+/// reveals it as a zero-layout-space overlay on hover/focus
+/// (app.css `.nav-vis`), so it costs no bar/sidebar width.
+fn vis_eye(v: &Viewer, a: &crate::model::AppEntry) -> Markup {
+    if !v.is_admin() {
+        return html! {};
+    }
+    // v0.0.49: the eye's displayed state follows the SAME
+    // graying helper as the row (`AppVisibility::grayed`): the
+    // eye is OPEN while either logged-out box is on and CROSSED
+    // when both logged-out boxes are off — the state the row's
+    // graying shows. (v0.0.45 used any-box-on here; the
+    // logged-in boxes no longer affect the displayed state.)
+    let grayed = a.visibility.grayed();
+    html! {
+        button.nav-vis type="button" title=(crate::i18n::tf("chrome.visibility_title", &[("name", &a.name)]))
+            aria-label=(crate::i18n::tf("chrome.visibility_aria", &[("name", &a.name)]))
+            hx-get=(format!("/admin/apps/{}/visibility-form", a.id)) hx-target="#modal-body" {
+            (icon(if grayed { "eye-off" } else { "eye" }))
+        }
+    }
 }
 
 fn topnav(st: &AppState, v: &Viewer, current: &str) -> Markup {
@@ -902,56 +1351,92 @@ fn topnav(st: &AppState, v: &Viewer, current: &str) -> Markup {
     // clones logged-in only, like the Administrative tree).
     let mut registry = tree.trees.clone();
     crate::model::ensure_tree_registry(&mut registry);
-    let bookmarks_name =
-        crate::model::registry_tree_name(&registry, crate::model::TREE_BOOKMARKS_ID);
-    let admin_name =
-        crate::model::registry_tree_name(&registry, crate::model::TREE_ADMIN_ID);
-    let clones: Vec<crate::model::TreeEntry> = registry
-        .iter()
-        .filter(|e| !e.builtin)
-        .filter(|e| !e.admin_only || v.logged_in())
-        .cloned()
-        .collect();
     // v0.0.5: widget-launching nav items follow the Widgets app's
     // nav visibility for this viewer (see menu_item).
     let widgets_vis = crate::model::AppEntry::visibility("widgets", &st.data.get().apps);
-    html! {
-        nav.topnav aria-label="Dashboard navigation" {
-            // v0.0.14 — the two tree lists. SHORT LABELS (v0.0.4
-            // §2 pattern): the Bookmarks trigger shows the registry
-            // name (this list was "System" / "System Bookmarks"
-            // before v0.0.14); the second argument is the full name
-            // the tooltip / aria-label use. The pencil next to the
-            // trigger renames the tree (admin-only, §11).
-            (topnav_dropdown(&bookmarks_name, &bookmarks_name, "bookmark", "", html! {
+    let hidden_ids = crate::apps::widgets::hidden_ids(st, v);
+    // v0.0.42: the tree dropdowns render in REGISTRY ORDER —
+    // one walk of the repaired registry, one dropdown per entry
+    // (the Administrative entry and admin-only clones are skipped
+    // for anonymous viewers, exactly as before). Before this the
+    // built-ins always came first in a fixed order and clones
+    // trailed, so a navbar tree drag had nothing truthful to
+    // write; the registry Vec's order is now THE nav order in
+    // both navs, and POST /admin/trees/reorder rewrites it.
+    let mut sections: Vec<Markup> = Vec::new();
+    for e in &registry {
+        let is_bookmarks = e.id == crate::model::TREE_BOOKMARKS_ID;
+        let is_admin_tree = e.id == crate::model::TREE_ADMIN_ID;
+        if is_admin_tree && !v.logged_in() {
+            continue;
+        }
+        if !e.builtin && e.admin_only && !v.logged_in() {
+            continue;
+        }
+        // v0.0.63 (item 2): the tree's "show in navbar"
+        // switch — off means no dropdown here and no sidebar
+        // section below (Manage > Trees still edits it).
+        if !e.show_in_navbar {
+            continue;
+        }
+        // v0.0.56 (item 2/5): the tree's own picked icon (see
+        // the sidebar section above for the fallback).
+        let icon_name = e.icon_name();
+        let (class, suffix, mut nodes): (&str, String, Vec<crate::model::Node>) =
+            if is_bookmarks {
+                ("", String::new(), tree.nodes.clone())
+            } else if is_admin_tree {
+                (
+                    "admin-tree",
+                    "?tree=admin".to_string(),
+                    st.admin_tree.get().nodes.clone(),
+                )
+            } else {
+                ("", format!("?tree=clone:{}", e.id), e.nodes.clone())
+            };
+        // v0.0.67 (item 3): navbar autosort — display sort on
+        // the clone when the navbar master AND this tree's own
+        // switch are on; stored order untouched.
+        let autosort = st.site.get().autosort_navbar && e.autosort;
+        if autosort {
+            crate::model::autosort_nodes(&mut nodes);
+        }
+        let name = e.name.clone();
+        let id = e.id.clone();
+        sections.push(topnav_dropdown(
+            &name,
+            &name,
+            icon_name,
+            class,
+            html! {
                 ul.tree-flyout-list {
-                    @for n in tree.nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, "", &crate::apps::widgets::hidden_ids(st, v))) }
+                    @for n in nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, &suffix, &hidden_ids, None, autosort, true)) }
                 }
-            }, tree_pencil(v, crate::model::TREE_BOOKMARKS_ID, &bookmarks_name)))
-            @if v.logged_in() {
-                // v0.0.14: the Administrative tree (the old
-                // ButtonBoard data) — logged-in only, red-tinted
-                // (.admin-tree in app.css), shield icon. Unlike the
-                // per-user bookmarks section below it carries no
-                // singleton id, so it renders in both navs like
-                // the Bookmarks tree does.
-                (topnav_dropdown(&admin_name, &admin_name, "shield", "admin-tree", html! {
-                    ul.tree-flyout-list {
-                        @for n in st.admin_tree.get().nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, "?tree=admin", &crate::apps::widgets::hidden_ids(st, v))) }
-                    }
-                }, tree_pencil(v, crate::model::TREE_ADMIN_ID, &admin_name)))
-            }
-            @for e in &clones {
-                // v0.0.27 §11: a cloned tree is another dropdown,
-                // with the same rows, pencils (its own ?tree=) and
-                // rename pencil as the built-ins.
-                (topnav_dropdown(&e.name, &e.name, "bookmark", "", html! {
-                    ul.tree-flyout-list {
-                        @for n in e.nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, &format!("?tree=clone:{}", e.id), &crate::apps::widgets::hidden_ids(st, v))) }
-                    }
-                }, tree_pencil(v, &e.id, &e.name)))
-            }
-            @if v.logged_in() && nav_top {
+            },
+            // v0.0.44: the trigger's action buttons ride in a
+            // `.topnav-actions` strip. app.ts portals the strip to
+            // <body> and hangs it BELOW the hovered/focused trigger
+            // (the flyout pattern), so at rest a trigger is exactly
+            // icon + label + chevron — no reserved blank slots in
+            // ANY fit stage (the v0.0.43 fit-icons in-flow fallback
+            // is gone). See app.css `.topnav-actions` and app.ts
+            // initTopnavActions.
+            html! { span.topnav-actions { (tree_pencil(v, &id, &name)) (tree_clone_button(v, &id, &name)) @if v.can_edit() { (plus_new(None, None, &suffix, &crate::i18n::tf("chrome.add_top_level", &[("name", &name)]))) } } },
+            Some(&id),
+        ));
+    }
+    html! {
+        nav.topnav aria-label=(crate::i18n::t("chrome.nav_aria")) {
+            // v0.0.14 — the tree lists. SHORT LABELS (v0.0.4 §2
+            // pattern): each trigger shows the registry name; the
+            // second argument is the full name the tooltip /
+            // aria-label use. The pencil next to the trigger
+            // renames the tree (admin-only, §11). v0.0.42: the
+            // dropdowns come from the registry-order walk above.
+            @for s in &sections { (s) }
+            // v0.0.63 (item 2): My Bookmarks shows in the
+            // navbar only when its switch is on (default off).
+            @if v.logged_in() && nav_top && crate::bookmarks::default_list_show(&st.bookmarks.get(), v.name().unwrap_or("")).0 {
                 // v0.0.3 §3 — the `nav_top` guard is load-bearing:
                 // bookmarks.rs renders ONE id="user-bookmarks"
                 // section, and its pin/edit/delete buttons target
@@ -977,18 +1462,30 @@ fn topnav(st: &AppState, v: &Viewer, current: &str) -> Markup {
                 // sidebar section (its own header + `.user-bookmark`
                 // flex rows), whose rows never matched the tree
                 // rows' height or padding.
-                (topnav_dropdown("Mine", "My Bookmarks", "bookmark", "", html! {
+                (topnav_dropdown(&crate::i18n::t("chrome.my_bookmarks_short"), &crate::i18n::t("chrome.my_bookmarks"), "bookmark", "", html! {
                     div.my-bookmarks-head {
-                        span.my-bookmarks-title { "My Bookmarks" }
-                        button.btn.small type="button" hx-get="/bookmarks/new" hx-target="#modal-body"
-                            title="Add a bookmark (plain URL link)" { (icon("plus")) " Add" }
+                        // v0.0.38: current list name + rename/clone
+                        // header buttons, like the sidebar's.
+                        span.my-bookmarks-title { (crate::bookmarks::default_list_name(&st.bookmarks.get(), v.name().unwrap_or(""))) }
+                        // v0.0.39: no separate Add button here —
+                        // list_header_buttons carries the + now.
+                        (crate::bookmarks::list_header_buttons("", &crate::bookmarks::default_list_name(&st.bookmarks.get(), v.name().unwrap_or(""))))
                     }
                     (crate::bookmarks::sidebar_section(st, v))
-                }, html! {}))
+                    (crate::bookmarks::extra_lists_panel(st, v))
+                }, html! {}, None))
             }
-            nav.topnav-apps aria-label="Applications" {
+            // v0.0.48 (item 5): a subtle separator between the
+            // bookmark trees (My Bookmarks is the last of them)
+            // and the webapps — the top-mode twin of the sidebar's
+            // hr.side-sep (same faint var(--border) rule, minimal
+            // space; app.css .topnav-sep). Rendered ALWAYS, like
+            // the sidebar's, so the trees/apps boundary reads the
+            // same logged in or out.
+            span.topnav-sep aria-hidden="true" {}
+            nav.topnav-apps aria-label=(crate::i18n::t("chrome.apps_aria")) {
                 @for a in &apps {
-                    @let hidden = app_hidden_from_visitors(st, v, &a.id);
+                    @let hidden = app_grayed(st, v, &a.id);
                     // v0.0.4 §3 — ICON NAV: every app link is icon +
                     // label (the label in a span so CSS can hide it
                     // below ~1100px, leaving the icon + the title
@@ -1002,11 +1499,33 @@ fn topnav(st: &AppState, v: &Viewer, current: &str) -> Markup {
                     // /login match nothing.
                     // v0.0.8 §3 — hidden from visitors: the link
                     // itself renders muted (`.nav-hidden`), no badge.
-                    a.topnav-app.nav-hidden[hidden].active[nav_active(current, app_route(a))] href=(app_route(a)) title=(if hidden { format!("{} — Hidden from visitors", a.name) } else { a.name.clone() })
-                        aria-current=[nav_active(current, app_route(a)).then_some("page")] {
-                        (icon(app_icon(&a.id))) span.topnav-app-label { (a.name) }
+                    // v0.0.44: the link rides in a `.app-item`
+                    // wrapper so the visibility eye (vis_eye) can
+                    // overlay the row's right edge without taking
+                    // layout space in the bar.
+                    // v0.0.46 (item 8): in TOP mode the eye no
+                    // longer overlays the link — Figa found it
+                    // covering the app item so the app could not be
+                    // clicked. The eye now rides in a
+                    // `.topnav-actions` strip inside the app item,
+                    // exactly like a tree trigger's actions: app.ts
+                    // portals it BELOW the item on hover/focus and
+                    // the item itself stays fully clickable. The
+                    // SIDEBAR copy (below) keeps its right-edge
+                    // overlay — there it never blocked the link.
+                    span.app-item {
+                        a.topnav-app.nav-hidden[hidden].active[nav_active(current, app_route(a))] data-nav-app=[v.is_admin().then_some(a.id.as_str())] href=(app_route(a)) title=(if hidden { crate::i18n::tf("chrome.hidden_everywhere", &[("name", &a.name)]) } else { a.name.clone() })
+                            aria-current=[nav_active(current, app_route(a)).then_some("page")] {
+                            (icon(app_icon(&a.id))) span.topnav-app-label { (a.name) }
+                        }
+                        @if v.is_admin() { span.topnav-actions { (vis_eye(v, a)) } }
                     }
                 }
+                // v0.0.67 (item 2): Sync is a registry row now
+                // (order 8, after Links — item 6), rendered by
+                // the loop above with its eye; its visibility
+                // boxes default all-off, so an admin sees it
+                // greyed until navbar_logged_in is ticked.
             }
         }
     }
@@ -1031,14 +1550,36 @@ fn topnav(st: &AppState, v: &Viewer, current: &str) -> Markup {
 /// `user_chip`).
 fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &str) -> Markup {
     let site = st.site.get();
+    // v0.0.78 (item 3): AD4_MAIN_HOST wears the brand title.
+    let display_title = display_site_title(st, &site);
     html! {
         header.topbar {
             // v0.0.6 §8 — the brand IS the ButtonBoard link (home),
             // so it is the active link on "/" (`.active` = soft
             // tint, NO underline since v0.0.8 §1, app.css) with
             // aria-current="page".
-            a.brand.active[nav_active(current, "/")] href="/" title=(format!("{} — home", site.site_title))
-                aria-current=[nav_active(current, "/").then_some("page")] { img.brand-icon src=(site.favicon_url.as_str()) alt="" aria-hidden="true" width="20" height="20"; span { (site.site_title) } }
+            a.brand.active[nav_active(current, "/")] href=(home_href(st, v)) title=(crate::i18n::tf("chrome.brand_home", &[("title", &display_title)]))
+                aria-current=[nav_active(current, "/").then_some("page")] { img.brand-icon src=(site.favicon_url.as_str()) alt="" aria-hidden="true" width="20" height="20"; span { (display_title.as_str()) } }
+            // v0.0.45 (item 6): the per-browser Button Board quick
+            // toggle as a normal labelled topbar button (the same
+            // control the left navbar carries icon-and-label in its
+            // Toggle row — one data-action, one behaviour in
+            // app.ts; flips localStorage only, never Manage).
+            // v0.0.46 (item 10): moved HERE, immediately before the
+            // mode switch — it used to sit in the right-hand cluster
+            // beside the search box, where Figa found it annoying.
+            // v0.0.46 (item 1): its icon is "layout-template" — the
+            // v0.0.45 "layout-grid" read as a twin of the mode
+            // switch's "layout-dashboard" at bar size; the template
+            // glyph (a panel of blocks) is distinct and still says
+            // "board". The Button Board NAV ENTRY keeps layout-grid
+            // (app_icon) — only this toggle changed.
+            button.btn.small.bb-local-toggle type="button" data-action="toggle-bb-local"
+                data-bb-manage-default=(if crate::model::AppEntry::visibility("buttonboard", &st.data.get().apps).homepage_visible(v.logged_in()) { "1" } else { "0" })
+                aria-pressed=(crate::model::AppEntry::visibility("buttonboard", &st.data.get().apps).homepage_visible(v.logged_in()).to_string())
+                title=(crate::i18n::t("chrome.bb_toggle_aria")) {
+                (icon("layout-template")) span.bb-toggle-label { (crate::i18n::t("buttonboard.title")) }
+            }
             // v0.0.4 §4: the navigation-mode toggle — visible in
             // BOTH modes, BEFORE login too (it is a plain button, no
             // viewer check). In top mode it lives here; in left mode
@@ -1050,8 +1591,8 @@ fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &
             // "layout-dashboard", an existing sprite name
             // (frontend/static/icons.svg).
             button.icon-btn #nav-toggle type="button"
-                title=(if nav_top { "Switch to left sidebar" } else { "Switch to top bar" })
-                aria-label=(if nav_top { "Switch to left sidebar" } else { "Switch to top bar" }) {
+                title=(if nav_top { crate::i18n::t("chrome.switch_left") } else { crate::i18n::t("chrome.switch_top") })
+                aria-label=(if nav_top { crate::i18n::t("chrome.switch_left") } else { crate::i18n::t("chrome.switch_top") }) {
                 (icon("layout-dashboard"))
             }
             // v0.0.3 §4: the narrow-width Menu button.
@@ -1060,7 +1601,7 @@ fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &
             // opens nav.topnav as a dropdown panel
             // under the bar (body.topnav-menu-open).
             button.icon-btn.topnav-menu-btn #topnav-menu-btn type="button"
-                aria-expanded="false" aria-label="Open navigation menu" title="Open navigation menu" {
+                aria-expanded="false" aria-label=(crate::i18n::t("chrome.open_nav_menu")) title=(crate::i18n::t("chrome.open_nav_menu")) {
                 (icon("menu"))
             }
             (topnav(st, v, current))
@@ -1107,10 +1648,10 @@ fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &
             div.topbar-search-slot.search-expandable.search-expanded[has_search] #topbar-search-slot {
                 @if has_search {
                     button.icon-btn #search-expand-btn type="button"
-                        aria-label="Search" title="Search (/)" {
+                        aria-label=(crate::i18n::t("chrome.search_aria")) title=(crate::i18n::t("chrome.search_title")) {
                         (icon("search"))
                     }
-                    (search_wrap(&site, true, site.search_scope(v.logged_in()), v.can_edit(), v.logged_in()))
+                    (search_wrap(&site, true, crate::pages::display_search_scope(v.logged_in()), v.can_edit(), v.logged_in(), &search_default_tree_key(st)))
                 }
             }
             // v0.0.3 §9: the Active Directory button
@@ -1135,6 +1676,11 @@ fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &
             // `?` navigates to help (app.ts). The page
             // title is gone too: every app page has
             // its own <h1> in <main>.
+            // v0.0.46 (item 10): the per-browser Button Board quick
+            // toggle MOVED OUT of this right-hand cluster — Figa
+            // found it annoying next to the search box. It now sits
+            // immediately BEFORE the #nav-toggle mode switch, up by
+            // the brand (see above). Its behaviour is unchanged.
             // v0.0.20: compact theme control on the navbar (localStorage
             // via app.ts). Hover + mousewheel cycles themes; click opens
             // the full list. Same control is also in the left sidebar.
@@ -1145,7 +1691,7 @@ fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &
                 // `.active` treatment as the app links.
                 a.btn.small.active[nav_active(current, "/admin/tree")] href="/admin/tree"
                     aria-current=[nav_active(current, "/admin/tree").then_some("page")]
-                    title="Open the Manage page (/admin/tree)" aria-label="Open the Manage page" { "Manage" }
+                    title=(crate::i18n::t("chrome.manage_title")) aria-label=(crate::i18n::t("chrome.manage_aria")) { (crate::i18n::t("chrome.manage")) }
             }
             @if let Some(u) = &v.user {
                 (user_chip(u, v))
@@ -1153,7 +1699,7 @@ fn topbar(st: &AppState, v: &Viewer, nav_top: bool, has_search: bool, current: &
                 // Plain link to /login as the no-JS fallback;
                 // app.ts intercepts the click and opens the
                 // login modal instead. `\` does the same.
-                a.btn.small href="/login" data-action="open-login" title="Log in to admindash4" { "Login" }
+                a.btn.small href="/login" data-action="open-login" title=(crate::i18n::t("chrome.login_title")) { (crate::i18n::t("chrome.login")) }
             }
         }
     }
@@ -1182,6 +1728,16 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
     // it is read (here, the head script below, and app.ts).
     // v0.0.15: per-login-state position (SiteConfig::navbar_top).
     let nav_top = site.navbar_top(v.logged_in());
+    // v0.0.45 (item 6): the Manage-default for the per-browser
+    // Button Board toggle — whether THIS viewer's homepage slot
+    // shows the section. Stamped on both toggle buttons
+    // (data-bb-manage-default + the initial aria-pressed);
+    // app.ts then applies the browser-local override
+    // (localStorage ad4_bb_local) on top. The Manage setting
+    // itself is never read or written by the toggle.
+    let bb_manage_default =
+        crate::model::AppEntry::visibility("buttonboard", &st.data.get().apps)
+            .homepage_visible(v.logged_in());
     let nav_class = if nav_top { "nav-top" } else { "nav-left" };
     // v0.0.7 §2 — HOME SEARCH OPEN BY DEFAULT: on the home page in
     // top mode the search pill is served OPEN (the slot carries
@@ -1197,6 +1753,14 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
     } else {
         nav_class
     };
+    // v0.0.53 (item 5): the frame view's focused layout keys
+    // off this body class (full-height main column, no page
+    // scroll); the footer below is omitted for it too.
+    let body_class = if opts.frame_page {
+        format!("{body_class} frame-page")
+    } else {
+        body_class.to_string()
+    };
     let default_theme = if THEMES.contains(&site.default_theme.as_str()) {
         site.default_theme.as_str()
     } else {
@@ -1209,25 +1773,137 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
     // sidebar below reads names and clones from one place.
     let mut registry = tree.trees.clone();
     crate::model::ensure_tree_registry(&mut registry);
-    let bookmarks_name =
-        crate::model::registry_tree_name(&registry, crate::model::TREE_BOOKMARKS_ID);
-    let admin_name =
-        crate::model::registry_tree_name(&registry, crate::model::TREE_ADMIN_ID);
-    let sidebar_clones: Vec<crate::model::TreeEntry> = registry
-        .iter()
-        .filter(|e| !e.builtin)
-        .filter(|e| !e.admin_only || v.logged_in())
-        .cloned()
-        .collect();
+    // v0.0.42: the sidebar tree sections are built ONCE here, in
+    // REGISTRY ORDER (the same walk topnav() does) — the registry
+    // Vec's order is the nav order, and POST /admin/trees/reorder
+    // rewrites it. Before this the sidebar hardcoded Bookmarks,
+    // then Administrative, then the clones. Each section carries
+    // data-nav-section (its registry id) for app.ts's section drag;
+    // My Bookmarks below is NOT a registry tree and keeps its
+    // fixed place after the site trees (per-user lists have no
+    // shared order to write).
+    let hidden_ids_side = crate::apps::widgets::hidden_ids(st, v);
+    // v0.0.69 (item 2), exclusive since v0.0.70: this
+    // deployment's DEFAULT_SITE_BOARD tree (if any) is the
+    // ONLY tree that starts open in the left navbar below —
+    // every other site tree and My Bookmarks start closed.
+    // Resolved once per page from the live registry;
+    // unset/unmatched = no tree is marked and the sidebar
+    // keeps the Manage per-tree defaults exactly as before.
+    // Exclusivity applies only when the named tree is
+    // actually rendered for THIS viewer: if it is hidden
+    // from the navbar (Show in navbar unticked) or
+    // logged-in-only and the viewer is anonymous,
+    // visibility/access still win (v0.0.69's rule, which
+    // Lock approved) and the navbar falls back to the
+    // Manage defaults instead of closing everything around
+    // a tree this viewer cannot see. Manage warns about
+    // the hidden case.
+    let default_site_board = st.default_site_board();
+    let dsb_nav_exclusive = default_site_board.matched.as_ref().is_some_and(|(id, _)| {
+        registry.iter().any(|e| {
+            &e.id == id
+                && e.show_in_navbar
+                && (e.id != crate::model::TREE_ADMIN_ID || v.logged_in())
+                && (e.builtin || !e.admin_only || v.logged_in())
+        })
+    });
+    let mut side_sections: Vec<Markup> = Vec::new();
+    for e in &registry {
+        let is_bookmarks = e.id == crate::model::TREE_BOOKMARKS_ID;
+        let is_admin_tree = e.id == crate::model::TREE_ADMIN_ID;
+        if is_admin_tree && !v.logged_in() {
+            continue;
+        }
+        if !e.builtin && e.admin_only && !v.logged_in() {
+            continue;
+        }
+        // v0.0.63 (item 2): "show in navbar" off — no sidebar
+        // section (the topnav twin above skips it too).
+        if !e.show_in_navbar {
+            continue;
+        }
+        // v0.0.56 (item 2/5): the tree's own picked icon
+        // (TreeEntry::icon_name falls back to the old hardcoded
+        // bookmark/shield mapping for entries that predate it).
+        let icon_name = e.icon_name();
+        let (suffix, mut nodes): (String, Vec<crate::model::Node>) =
+            if is_bookmarks {
+                (String::new(), tree.nodes.clone())
+            } else if is_admin_tree {
+                ("?tree=admin".to_string(), st.admin_tree.get().nodes.clone())
+            } else {
+                (format!("?tree=clone:{}", e.id), e.nodes.clone())
+            };
+        // v0.0.67 (item 3): navbar autosort, sidebar twin of
+        // the topnav sort above — same master, same per-tree
+        // switch, same display-only rule.
+        let autosort = st.site.get().autosort_navbar && e.autosort;
+        if autosort {
+            crate::model::autosort_nodes(&mut nodes);
+        }
+        let name = e.name.clone();
+        let id = e.id.clone();
+        // v0.0.69 (item 2), exclusive since v0.0.70: when
+        // the env-chosen default tree is rendered for this
+        // viewer it is the ONLY section that starts open;
+        // otherwise each tree keeps its Manage
+        // expand_by_default. The visibility skips above
+        // still win — a hidden tree never reaches here. The
+        // data marker lets app.ts apply the exclusive start
+        // state once in a browser whose stored sidebar state
+        // predates it, then leave the user's own toggles
+        // alone (initSidebarMemory).
+        let is_default_site_board = default_site_board.is(&e.id);
+        let starts_open = if dsb_nav_exclusive {
+            is_default_site_board
+        } else {
+            e.expand_by_default || is_default_site_board
+        };
+        side_sections.push(html! {
+            // v0.0.55 (item 5): a tree starts open in the left
+            // navbar when its `expand_by_default` setting says
+            // so — Bookmarks true, Administrative and clones
+            // false by default (the v0.0.34 / v0.0.39 behaviour
+            // is the seeded default, not a hardcoded special
+            // case any more). v0.0.70: `starts_open` above is
+            // that setting, unless DEFAULT_SITE_BOARD names a
+            // rendered tree — then only that tree starts open.
+            // The sidebar memory in app.ts still honours the
+            // user's own toggles after first paint. Top-nav
+            // mode never renders these details.
+            details.side-bookmarks.admin-tree[is_admin_tree] data-tree-id=(id) data-nav-section=(id) data-tree-flash=(id) data-default-site-board=[is_default_site_board.then_some("1")] open[starts_open] {
+                summary.side-bookmarks-head {
+                    (icon(icon_name)) span.side-label { (name) }
+                    // v0.0.52 (item 3): head actions ride the
+                    // same hover cluster as the rows.
+                    @if v.can_edit() {
+                        span.sidenav-actions {
+                            (tree_pencil(v, &id, &name)) (tree_clone_button(v, &id, &name))
+                            (plus_new(None, None, &suffix, &crate::i18n::tf("chrome.add_top_level", &[("name", &name)])))
+                        }
+                    }
+                    span.tree-toggle aria-hidden="true" { (icon("chevron-down")) }
+                }
+                ul.side-bookmarks-list {
+                    @for n in nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, &suffix, &hidden_ids_side, None, autosort, false)) }
+                }
+            }
+        });
+    }
+    // v0.0.78 (item 3): the displayed title (AD4_MAIN_HOST
+    // when set) for the page <title>, sidebar brand and
+    // footers below; Manage keeps the synced value.
+    let display_title = display_site_title(st, &site);
     let title = if opts.title.is_empty() {
-        site.site_title.clone()
+        display_title.clone()
     } else {
-        format!("{} · {}", opts.title, site.site_title)
+        format!("{} · {}", opts.title, display_title)
     };
 
     html! {
         (DOCTYPE)
-        html lang="en" data-theme=[theme_now] data-allow-saved-theme=(site.allow_saved_theme) data-default-theme=(default_theme) data-flyout-close-delay=(site.flyout_close_delay_ms) {
+        html lang=(crate::i18n::lang().code()) data-sync=[(st.sync.enabled() && v.logged_in()).then_some("1")] data-theme=[theme_now] data-allow-saved-theme=(site.allow_saved_theme) data-default-theme=(default_theme) data-flyout-close-delay=(site.flyout_close_delay_ms) data-can-edit=(v.can_edit()) {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
@@ -1312,7 +1988,7 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                     // `nav.topnav`, so the sidebar list and the
                     // topnav dropdown share the rule). The top-mode
                     // dropdown in topnav() is unchanged.
-                    aside.sidebar #sidebar aria-label="Dashboard navigation" {
+                    aside.sidebar #sidebar aria-label=(crate::i18n::t("chrome.nav_aria")) {
                         div.side-head {
                             // Brand row: home link FIRST (icon +
                             // site title), the collapse chevron at
@@ -1331,18 +2007,63 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             // v0.0.6 §8 — the sidebar brand is the
                             // home link too, active on "/" like the
                             // top-bar brand.
-                            a.brand.side-home.active[nav_active(opts.current, "/")] href="/" title=(format!("{} — home", site.site_title))
+                            a.brand.side-home.active[nav_active(opts.current, "/")] href=(home_href(st, v)) title=(crate::i18n::tf("chrome.brand_home", &[("title", &display_title)]))
                                 aria-current=[nav_active(opts.current, "/").then_some("page")] {
-                                img.brand-icon src=(site.favicon_url.as_str()) alt="" aria-hidden="true" width="20" height="20"; span.side-label { (site.site_title) }
+                                img.brand-icon src=(site.favicon_url.as_str()) alt="" aria-hidden="true" width="20" height="20"; span.side-label { (display_title.as_str()) }
                             }
                             @if !nav_top {
                                 button.icon-btn.side-toggle #nav-toggle type="button"
-                                    title="Switch to top bar" aria-label="Switch to top bar" {
-                                    (icon("layout-dashboard")) span.side-label { "Toggle navbar" }
+                                    title=(crate::i18n::t("chrome.switch_top")) aria-label=(crate::i18n::t("chrome.switch_top")) {
+                                    (icon("layout-dashboard")) span.side-label { (crate::i18n::t("chrome.toggle_navbar")) }
+                                }
+                                // v0.0.42: Open all / Close all for
+                                // the top-level tree sections.
+                                // v0.0.43: it now shares the nav
+                                // toggle's row, to its LEFT (app.css
+                                // flex order in .side-head), and
+                                // degrades to icon-only when the
+                                // sidebar is too narrow for both
+                                // labels (a container query on
+                                // .side-head hides the label). The
+                                // icon is state-aware: app.ts
+                                // toggles .all-open on the button
+                                // and app.css rotates the chevrons
+                                // down (open all) / up (close all).
+                                // app.ts (#nav-expand-all) flips
+                                // every tree <details> together and
+                                // keeps the label state-aware. Only
+                                // rendered in left mode (like the
+                                // toggle above); app.css hides it
+                                // in the collapsed rail.
+                                button.icon-btn.side-expand-all #nav-expand-all type="button"
+                                    title=(crate::i18n::t("chrome.expand_all_title")) aria-label=(crate::i18n::t("chrome.open_all_aria")) {
+                                    (icon("chevrons-right")) span.side-label { (crate::i18n::t("chrome.open_all")) }
+                                }
+                                // v0.0.45 (item 6): the per-browser
+                                // Button Board quick toggle, BETWEEN
+                                // Open all and Toggle navbar (app.css
+                                // flex order 4; the toggle is 5). It
+                                // flips localStorage ad4_bb_local
+                                // only — never the Manage settings —
+                                // and shows/hides the homepage Button
+                                // Board section for THIS browser.
+                                // Same icon-only degradation as Open
+                                // all under the .side-head container
+                                // query. app.ts owns the behaviour
+                                // (data-action="toggle-bb-local").
+                                button.icon-btn.side-bb-toggle type="button" data-action="toggle-bb-local"
+                                    data-bb-manage-default=(if bb_manage_default { "1" } else { "0" })
+                                    aria-pressed=(bb_manage_default.to_string())
+                                    title=(crate::i18n::t("chrome.bb_toggle_aria")) aria-label=(crate::i18n::t("chrome.bb_toggle_aria")) {
+                                    // v0.0.46 (item 1): layout-template,
+                                    // matching the topbar toggle (was
+                                    // layout-grid — a twin of the mode
+                                    // switch's layout-dashboard).
+                                    (icon("layout-template")) span.side-label { (crate::i18n::t("buttonboard.title")) }
                                 }
                             }
                             button.icon-btn.side-collapse type="button" data-action="toggle-sidebar-collapse"
-                                aria-label="Collapse sidebar" title="Collapse sidebar (icon-only)" {
+                                aria-label=(crate::i18n::t("chrome.collapse_sidebar")) title=(crate::i18n::t("chrome.collapse_sidebar_title")) {
                                 (icon("chevron-down"))
                             }
                         }
@@ -1379,53 +2100,8 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             // their renameable label — the label
                             // stays only as a fallback for trees
                             // stored before this existed.
-                            details.side-bookmarks data-tree-id=(crate::model::TREE_BOOKMARKS_ID) open {
-                                summary.side-bookmarks-head {
-                                    (icon("bookmark")) span.side-label { (bookmarks_name) }
-                                    (tree_pencil(v, crate::model::TREE_BOOKMARKS_ID, &bookmarks_name))
-                                    span.tree-toggle aria-hidden="true" { (icon("chevron-down")) }
-                                }
-                                ul.side-bookmarks-list {
-                                    @for n in tree.nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, "", &crate::apps::widgets::hidden_ids(st, v))) }
-                                }
-                            }
-                            // v0.0.14: the Administrative tree —
-                            // same expanded-list treatment, logged
-                            // in only, red-tinted header + rows
-                            // (.admin-tree in app.css).
-                            // v0.0.34 — the Administrative tree starts
-                            // CLOSED (no `open`): admins open it by
-                            // choice; app.ts remembers that choice.
-                            @if v.logged_in() {
-                                details.side-bookmarks.admin-tree data-tree-id=(crate::model::TREE_ADMIN_ID) {
-                                    summary.side-bookmarks-head {
-                                        (icon("shield")) span.side-label { (admin_name) }
-                                        (tree_pencil(v, crate::model::TREE_ADMIN_ID, &admin_name))
-                                        span.tree-toggle aria-hidden="true" { (icon("chevron-down")) }
-                                    }
-                                    ul.side-bookmarks-list {
-                                        @for n in st.admin_tree.get().nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, "?tree=admin", &crate::apps::widgets::hidden_ids(st, v))) }
-                                    }
-                                }
-                            }
-                            // v0.0.27 §11: cloned trees — one
-                            // expanded-list section each, same rows
-                            // and rename pencil as the built-ins
-                            // (public clones for everyone, admin-only
-                            // clones logged-in only).
-                            @for e in &sidebar_clones {
-                                details.side-bookmarks data-tree-id=(e.id) open {
-                                    summary.side-bookmarks-head {
-                                        (icon("bookmark")) span.side-label { (e.name) }
-                                        (tree_pencil(v, &e.id, &e.name))
-                                        span.tree-toggle aria-hidden="true" { (icon("chevron-down")) }
-                                    }
-                                    ul.side-bookmarks-list {
-                                        @for n in e.nodes.iter().filter(|n| n.in_navbar) { (menu_item(n, v, widgets_vis, &format!("?tree=clone:{}", e.id), &crate::apps::widgets::hidden_ids(st, v))) }
-                                    }
-                                }
-                            }
-                            // v0.0.3 §9: the Active Directory link is
+                            @for s in &side_sections { (s) }
+                                                        // v0.0.3 §9: the Active Directory link is
                             // GONE from the sidebar (and from the top
                             // bar) — AD stays as configuration in
                             // Manage only (/admin/ad, linked from the
@@ -1438,7 +2114,10 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             // the topnav dropdown above): the section
                             // carries id="user-bookmarks" and must
                             // exist exactly once in the document.
-                            @if v.logged_in() && !nav_top {
+                            // v0.0.63 (item 2): My Bookmarks
+                            // (default + cloned lists) shows
+                            // only when its navbar switch is on.
+                            @if v.logged_in() && !nav_top && crate::bookmarks::default_list_show(&st.bookmarks.get(), v.name().unwrap_or("")).0 {
                                 // v0.0.18 — My Bookmarks starts
                                 // collapsed by default (no `open`
                                 // attribute), so the admin's personal
@@ -1446,6 +2125,12 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                                 // login. Same id guard as before:
                                 // rendered only when the server
                                 // rendered LEFT mode.
+                                // v0.0.55 (item 5): the default is
+                                // the list's own `expand_by_default`
+                                // setting (false unless the admin
+                                // ticked it in Manage > Trees) —
+                                // read from the current user's
+                                // default list, not hardcoded.
                                 // v0.0.27 §12: the ＋ Add button is
                                 // its OWN row between the summary
                                 // and the list — a button inside a
@@ -1456,18 +2141,42 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                                 // Administrative (bookmarks.rs), so
                                 // the rows line up exactly and the
                                 // Add row never disturbs them.
-                                details.side-bookmarks data-tree-id="my-bookmarks" {
+                                // v0.0.70: under an exclusive
+                                // DEFAULT_SITE_BOARD, My Bookmarks
+                                // also starts closed (only the
+                                // named tree starts open) — its
+                                // own expand setting applies again
+                                // when no site board is in force.
+                                details.side-bookmarks data-tree-id="my-bookmarks" open[(!dsb_nav_exclusive && crate::bookmarks::default_list_expand(&st.bookmarks.get(), v.name().unwrap_or("")))] {
                                     summary.side-bookmarks-head {
-                                        (icon("bookmark")) span.side-label { "My Bookmarks" }
+                                        // v0.0.38: the header shows the
+                                        // list's current name (renamable)
+                                        // and carries its rename pencil +
+                                        // clone button, like the trees.
+                                        (icon("bookmark")) span.side-label { (crate::bookmarks::default_list_name(&st.bookmarks.get(), v.name().unwrap_or(""))) }
+                                        (crate::bookmarks::list_header_buttons("", &crate::bookmarks::default_list_name(&st.bookmarks.get(), v.name().unwrap_or(""))))
                                         span.tree-toggle aria-hidden="true" { (icon("chevron-down")) }
                                     }
-                                    div.my-bookmarks-add {
-                                        button.btn.small type="button" hx-get="/bookmarks/new" hx-target="#modal-body"
-                                            title="Add a bookmark (plain URL link)" { (icon("plus")) " Add" }
-                                    }
+                                    // v0.0.39: the old separate
+                                    // "＋ Add" row is gone — the
+                                    // header's + button (in
+                                    // list_header_buttons, like the
+                                    // site trees' headers) does the
+                                    // job, so there is exactly one
+                                    // add control per list.
                                     (crate::bookmarks::sidebar_section(st, v))
                                 }
+                                // v0.0.38: the user's cloned bookmark
+                                // lists, one section each.
+                                (crate::bookmarks::extra_lists_sidebar(st, v))
                             }
+                            // v0.0.42: a subtle separator between
+                            // the bookmark sections (My Bookmarks
+                            // is the last of them) and the webapps
+                            // below — a faint border-colour rule,
+                            // minimal vertical space, hidden in
+                            // the collapsed rail (app.css).
+                            hr.side-sep aria-hidden="true";
                             // v0.0.4 §1/§3 — every nav-visible app in
                             // registry order, icon + label (the
                             // old sidebar only had the Kanban link).
@@ -1475,17 +2184,39 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             // (see nav_apps); the title tooltip names
                             // the app, which is what the collapsed
                             // icon rail shows on hover.
-                            nav.side-apps aria-label="Applications" {
+                            nav.side-apps aria-label=(crate::i18n::t("chrome.apps_aria")) {
                                 @for a in &nav_apps(st, v) {
-                                    @let hidden = app_hidden_from_visitors(st, v, &a.id);
+                                    @let hidden = app_grayed(st, v, &a.id);
                                     // v0.0.6 §8 — same active rule as
                                     // the top-bar app links (accent
                                     // left bar in the sidebar, app.css).
                                     // v0.0.8 §3 — hidden from visitors:
                                     // muted link (`.nav-hidden`), no badge.
-                                    a.side-link.nav-hidden[hidden].active[nav_active(opts.current, app_route(a))] href=(app_route(a)) title=(if hidden { format!("{} — Hidden from visitors", a.name) } else { a.name.clone() })
-                                        aria-current=[nav_active(opts.current, app_route(a)).then_some("page")] {
-                                        (icon(app_icon(&a.id))) span.side-label { (a.name) }
+                                    // v0.0.44: `.app-item` wrapper +
+                                    // visibility eye, as in the topnav
+                                    // (see vis_eye).
+                                    span.app-item {
+                                        a.side-link.nav-hidden[hidden].active[nav_active(opts.current, app_route(a))] data-nav-app=[v.is_admin().then_some(a.id.as_str())] href=(app_route(a)) title=(if hidden { crate::i18n::tf("chrome.hidden_everywhere", &[("name", &a.name)]) } else { a.name.clone() })
+                                            aria-current=[nav_active(opts.current, app_route(a)).then_some("page")] {
+                                            (icon(app_icon(&a.id))) span.side-label { (a.name) }
+                                        }
+                                        // v0.0.54 (item 2): the eye is
+                                        // back INSIDE the row, as it
+                                        // was in v0.0.44 — rendered
+                                        // directly in .app-item, no
+                                        // .sidenav-actions wrapper.
+                                        // v0.0.52 rode it on the
+                                        // portaled cluster, which
+                                        // sits fixed at the sidebar's
+                                        // right edge — exactly where
+                                        // the scrollbar lives — and
+                                        // never scrolls with its row.
+                                        // In-row it scrolls WITH the
+                                        // row and sits left of the
+                                        // scrollbar gutter (app.css
+                                        // .nav-vis). Top mode keeps
+                                        // its below-item strip.
+                                        @if v.is_admin() { (vis_eye(v, a)) }
                                     }
                                 }
                                 // v0.0.6 §8 — the sidebar had NO
@@ -1494,10 +2225,13 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                                 // highlight on /admin/* pages. Editors
                                 // get one here, same .side-link shape,
                                 // same active rule (every /admin/*).
+                                // v0.0.67 (items 2+6): Sync renders in
+                                // the registry loop above (after
+                                // Links); Manage follows it here.
                                 @if v.can_edit() {
-                                    a.side-link.active[nav_active(opts.current, "/admin/tree")] href="/admin/tree" title="Manage"
+                                    a.side-link.active[nav_active(opts.current, "/admin/tree")] href="/admin/tree" title=(crate::i18n::t("chrome.manage"))
                                         aria-current=[nav_active(opts.current, "/admin/tree").then_some("page")] {
-                                        (icon("settings")) span.side-label { "Manage" }
+                                        (icon("settings")) span.side-label { (crate::i18n::t("chrome.manage")) }
                                     }
                                 }
                             }
@@ -1532,7 +2266,7 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             @if let Some(u) = &v.user {
                                 (user_chip(u, v))
                             } @else {
-                                a.btn.small href="/login" data-action="open-login" title="Log in to admindash4" { (icon("log-in")) span.side-label { "Login" } }
+                                a.btn.small href="/login" data-action="open-login" title=(crate::i18n::t("chrome.login_title")) { (icon("log-in")) span.side-label { (crate::i18n::t("chrome.login")) } }
                             }
                         }
                         // 48px footer block, pinned with margin-top: auto
@@ -1544,11 +2278,11 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                         div.side-foot {
                             span { "v" (env!("EU_VERSION")) }
                             (nav_theme_control())
-                            span { "© " (site.site_title) }
+                            span { "© " (display_title.as_str()) }
                         }
                         // Drag the right edge to resize the left navbar.
                         div.sidebar-resizer role="separator" aria-orientation="vertical"
-                            aria-label="Resize sidebar" title="Drag to resize sidebar" {}
+                            aria-label=(crate::i18n::t("chrome.resize_sidebar")) title=(crate::i18n::t("chrome.resize_sidebar_title")) {}
                     }
                     div.shell-main {
                         // v0.0.4 §1 — FULL LEFT-NAV MOVE: in TOP mode
@@ -1568,8 +2302,14 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                             }
                         }
                         (body)
-                        footer.site-footer {
-                            "© " (site.site_title) " · v" (env!("EU_VERSION")) " · built " (env!("EU_BUILD_DATE")) " · " (env!("EU_GIT_REV"))
+                        // v0.0.53 (item 5): no footer in the
+                        // focused frame view — Back returns to
+                        // the app, and the framed site gets the
+                        // footer's pixels too.
+                        @if !opts.frame_page {
+                            footer.site-footer {
+                                "© " (display_title.as_str()) " · v" (env!("EU_VERSION")) (crate::i18n::t("chrome.built")) (env!("EU_BUILD_DATE")) " · " (env!("EU_GIT_REV"))
+                            }
                         }
                     }
                 }
@@ -1584,44 +2324,42 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                 // app.ts → modal manager): a red ✕ in the top right, a
                 // draggable / double-click-to-maximize title, and native
                 // bottom-right resizing (CSS `resize: both`).
+                // v0.0.64 (item 2): the dialog ships EMPTY — no form,
+                // and in particular no password field. Firefox warns
+                // "Password fields present on an insecure (http://)
+                // page" on every page that merely CONTAINS a password
+                // input, so rendering this hidden dialog on every
+                // page made the console warn on every load. app.ts
+                // fetches the form from GET /login/fragment when the
+                // modal is actually opened and removes it again on
+                // close, so ordinary page loads have no password
+                // field at all. (While the modal is open on http,
+                // Firefox still warns — only HTTPS removes that, and
+                // the homelab deliberately stays http for now. The
+                // /login page is unchanged: it is a login form, so
+                // it warns, as it should.) No-JS users never see
+                // this dialog: the Login link goes to /login.
                 dialog id="login-modal" {
-                    button.modal-x type="button" data-action="close-dialog" aria-label="Close login dialog" { "✕" }
-                    form.stack method="post" action="/login" {
-                        h2.modal-title { "Log in" }
-                        input type="hidden" name="next" value="/";
-                        label { "Username" input name="username" autocomplete="username" required; }
-                        label { "Password" input type="password" name="password" autocomplete="current-password" required; }
-                        // Hint above the footer (v3.9 §2): the footer is
-                        // a full-bleed sticky bar, so nothing may come
-                        // after it in the form — it would scroll under
-                        // the footer and be unreadable.
-                        p.muted { "Press \\ again or Esc to close. Windows users listed in data/admindash4.json (domain_users) are logged in automatically via the proxy — see the login page." }
-                        div.actions {
-                            span.actions-left {}
-                            span.actions-right {
-                                button.btn.primary type="submit" { "Log in" }
-                                button.btn type="button" data-action="close-login" { "Cancel" }
-                            }
-                        }
-                    }
+                    button.modal-x type="button" data-action="close-dialog" aria-label=(crate::i18n::t("chrome.close_login")) { "✕" }
+                    div id="login-modal-body" {}
                 }
                 // ---- widget modal (navbar widget items) ------------------
                 dialog id="widget-modal" {
-                    button.modal-x type="button" data-action="close-dialog" aria-label="Close widget" { "✕" }
+                    button.modal-x type="button" data-action="close-dialog" aria-label=(crate::i18n::t("chrome.close_widget")) { "✕" }
                     div id="widget-modal-body" {}
-                    div.actions { span.actions-right { button.btn type="button" data-action="close-widget" { "Close" } } }
+                    div.actions { span.actions-right { button.btn type="button" data-action="close-widget" { (crate::i18n::t("chrome.close")) } } }
                 }
                 // ---- navitemjs modal (unsandboxed JS item) --------------
                 dialog id="navjs-modal" {
-                    button.modal-x type="button" data-action="close-dialog" aria-label="Close JavaScript item" { "✕" }
+                    button.modal-x type="button" data-action="close-dialog" aria-label=(crate::i18n::t("chrome.close_js_item")) { "✕" }
                     div id="navjs-modal-body" {}
-                    div.actions { span.actions-right { button.btn type="button" data-action="close-navjs" { "Close" } } }
+                    div.actions { span.actions-right { button.btn type="button" data-action="close-navjs" { (crate::i18n::t("chrome.close")) } } }
                 }
                 // The admin tree editor's modal (also the target of the ✎ pencils).
                 // Its title lives inside the loaded form (an <h2> in
                 // #modal-body); app.ts tags it .modal-title on load.
                 dialog id="modal" {
-                    button.modal-x type="button" data-action="close-dialog" aria-label="Close editor" { "✕" }
+                    button.modal-x type="button" data-action="close-dialog" aria-label=(crate::i18n::t("chrome.close_editor")) { "✕" }
                     div id="modal-body" {}
                 }
                 // ---- confirm modal (v3.1 §4/§8e) --------------------------
@@ -1635,14 +2373,63 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                 // are plain buttons (no form): app.ts owns the
                 // promise, so no submit can ever fire here.
                 dialog id="confirm-modal" {
-                    button.modal-x type="button" data-action="close-dialog" aria-label="Close confirm dialog" { "✕" }
-                    h2.modal-title id="confirm-title" { "Confirm" }
+                    button.modal-x type="button" data-action="close-dialog" aria-label=(crate::i18n::t("chrome.close_confirm")) { "✕" }
+                    h2.modal-title id="confirm-title" { (crate::i18n::t("chrome.confirm")) }
                     p id="confirm-message" {}
                     div.actions {
                         span.actions-left {}
                         span.actions-right {
-                            button.btn.danger type="button" id="confirm-ok" { "Confirm" }
-                            button.btn type="button" id="confirm-cancel" { "Cancel" }
+                            button.btn.danger type="button" id="confirm-ok" { (crate::i18n::t("chrome.confirm")) }
+                            button.btn type="button" id="confirm-cancel" { (crate::i18n::t("chrome.cancel")) }
+                        }
+                    }
+                }
+                // ---- visitor help (v0.0.45, item 5) ------------------
+                // ONLY for logged-out visitors and ONLY on the
+                // homepage: a small round floating "?" button
+                // (bottom-right — the toast stack lives top-right
+                // and the version footer bottom-left in the
+                // sidebar, so this corner is clear; see app.css
+                // .help-fab) opening a
+                // modal that explains the dashboard for people
+                // WITHOUT an account, with the usage video below.
+                // Logged-in users never see either element.
+                @if !v.logged_in() && opts.current == "/" {
+                    // v0.0.49 (item 4): hover SIMPLIFIED — all conic /
+                    // halo / mask / spin / glow machinery removed
+                    // (v0.0.46 @property, v0.0.47 ::before disc,
+                    // v0.0.48 .help-fab-halo child all painted the
+                    // face unevenly in Figa's real browser). The
+                    // button is now just "?" with a plain solid
+                    // accent hover in app.css. No halo element.
+                    // v0.0.47 (item 3): NO native `title` — its
+                    // tooltip fires at the browser's own ~1 s and
+                    // would double up with the custom one. The
+                    // label rides in data-tip instead: app.css
+                    // shows it via ::after only after a continuous
+                    // 3 s hover (see .help-fab::after there).
+                    button.help-fab type="button" data-action="open-help" aria-label=(crate::i18n::t("help.button_aria")) data-tip=(crate::i18n::t("help.button_aria")) { "?" }
+                    dialog id="help-modal" {
+                        button.modal-x type="button" data-action="close-dialog" aria-label=(crate::i18n::t("chrome.close")) { "✕" }
+                        // v0.0.46 (item 6): the h1 carries
+                        // .modal-title so the SHARED modal drag
+                        // machinery (app.ts's delegated pointerdown
+                        // on .modal-title) picks this dialog up like
+                        // every other modal — it was the one title
+                        // in the app without the class, so the help
+                        // modal alone could not be dragged.
+                        // Resizing was already wired through
+                        // openDialog → makeModalResizable.
+                        h1.modal-title { (crate::i18n::t("help.title")) }
+                        h2 { (crate::i18n::t("help.subtitle")) }
+                        p { (crate::i18n::t("help.body")) }
+                        h3 { (crate::i18n::t("help.video_heading")) }
+                        video.help-video controls preload="none" src="/usage-video.mp4" {}
+                        div.actions {
+                            span.actions-left {}
+                            span.actions-right {
+                                button.btn type="button" data-action="close-dialog" { (crate::i18n::t("chrome.close")) }
+                            }
                         }
                     }
                 }
@@ -1656,10 +2443,19 @@ pub fn shell(st: &AppState, v: &Viewer, opts: Shell, body: Markup) -> Markup {
                         @for w in &widgets.widgets { option value=(w.id) { (w.title) } }
                     }
                 }
+                // v0.0.51 (item 5): app.ts raiseToasts() moves
+                // this container inside the topmost open modal
+                // dialog while one is open, so an undo toast
+                // raised from inside a modal (the Tag Editor)
+                // stays clickable above the dialog backdrop.
                 div id="toasts" aria-live="polite" {}
             }
         }
     }
 }
+
+
+
+
 
 

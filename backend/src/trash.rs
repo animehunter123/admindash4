@@ -1,3 +1,5 @@
+
+
 //! v0.0.30 §undo-delete — the ONE server-side trash behind every
 //! Undo button in the app.
 //!
@@ -5,7 +7,10 @@
 //! undoable from the page where it happened, via an Undo button.
 //! Every delete handler stashes the deleted item — the WHOLE item,
 //! serialised as JSON, with its original id and its original
-//! position — in `data/trash.json` BEFORE it removes it, and hands
+//! position — in the `trash` section of `data/admindash4.json`
+//! (v0.0.42: the last separate JSON store, `data/trash.json`,
+//! was folded into the single file; store.rs imports a legacy
+//! file's entries at open) BEFORE it removes it, and hands
 //! the browser a one-time capability token for that entry. The
 //! browser shows an Undo toast for 20 seconds; clicking Undo posts
 //! the token to `POST /api/undo/{token}`, and the trash puts the
@@ -60,13 +65,23 @@
 //!   * ButtonBoard tag RENAME — not a delete (nothing is lost).
 //!   * DNS/DHCP cleaner runs, widget history — there is no delete
 //!     endpoint for them at all, so there is nothing to undo.
+//!   * The CopyPasta clean-expired sweep — automatic housekeeping,
+//!     not a user edit; the history snapshot still records it.
+//!   * The DNS/DHCP cleaner's step-3 execute — it writes to the
+//!     SYSTEM (Pi-hole / dnsmasq), outside this file; it takes
+//!     pre/post system snapshots instead.
+//!   * Per-user preferences (panel order, kanban board view,
+//!     personal theme) — per-user UI state written on the cheap
+//!     path; no history entry, nothing shared to protect.
+//!   * Backup delete when the trash MOVE itself fails (e.g. a
+//!     cross-device rename) — falls back to a plain delete so a
+//!     backup stays deletable; the normal path always has Undo.
 //!   * Deleting a kanban card's ATTACHMENT file from disk by hand,
 //!     or any file deleted outside the app — the trash only knows
 //!     what the app's own delete handlers stashed.
 
 use anyhow::{Result, bail};
 use axum::{Json, extract::{Path, State}, http::{HeaderMap, header}};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path as FsPath, PathBuf};
@@ -92,43 +107,18 @@ const MAX_ENTRIES: usize = 50;
 pub const UNDO_TOKEN_HEADER: &str = "x-ad4-undo-token";
 pub const UNDO_LABEL_HEADER: &str = "x-ad4-undo-label";
 
-const TRASH_FILE: &str = "trash.json";
+/// v0.0.42: the entry/file shapes moved to model.rs (the single
+/// home of data shapes) because the entries themselves now live
+/// in `admindash4.json`'s `trash` section — see the v25 -> v26
+/// schema step. Re-exported so existing `crate::trash::TrashEntry`
+/// paths keep working.
+pub use crate::model::{TrashEntry, TrashFile};
 
-/// One stashed delete. `payload` is the deleted item itself (or a
-/// list of them, for delete-all), serialised whole; `context` is
-/// the small placement note the restore needs — the original index
-/// and, where one exists, the parent/column/tree it lived in.
-/// `files` names stashed file bytes (see the module docs).
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TrashEntry {
-    pub token: String,
-    pub kind: String,
-    pub label: String,
-    pub payload: Value,
-    #[serde(default)]
-    pub context: Value,
-    pub created_unix: u64,
-    #[serde(default)]
-    pub files: Vec<TrashFile>,
-}
-
-/// One stashed file: `name` is the file's name inside the trash
-/// dir for this token, `stored` is the path (relative to
-/// `data/trash/`) the bytes live at until the restore copies them
-/// back. For a CopyPasta file item the name is
-/// `<item-id>-<filename>`; for a board upload it is the upload's
-/// basename.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TrashFile {
-    pub name: String,
-    pub stored: String,
-}
-
-#[derive(Default, Serialize, Deserialize)]
-struct TrashDoc {
-    #[serde(default)]
-    entries: Vec<TrashEntry>,
-}
+/// The retired standalone trash file's shape (`data/trash.json`,
+/// pre-v0.0.42). Only the legacy import in store.rs still reads
+/// this shape — from `trash.json` or an even older
+/// `trashcan.json` — and it parses it as a bare `Value`, so the
+/// struct itself is gone; this note is the signpost.
 
 fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -138,30 +128,31 @@ fn now_iso() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-fn trash_path(data_dir: &FsPath) -> PathBuf {
-    data_dir.join(TRASH_FILE)
-}
-
 fn trash_dir(data_dir: &FsPath) -> PathBuf {
     data_dir.join("trash")
 }
 
-fn load(data_dir: &FsPath) -> Vec<TrashEntry> {
-    let Ok(text) = fs::read_to_string(trash_path(data_dir)) else {
-        return vec![];
-    };
-    serde_json::from_str::<TrashDoc>(&text).map(|d| d.entries).unwrap_or_default()
+/// v0.0.42: the entries live in the single data file now
+/// (`AdmindashData.trash`), read through the store like every
+/// other section. (Until this version they were a separate
+/// `data/trash.json` — the last JSON store outside
+/// admindash4.json; store.rs imports a legacy file's entries at
+/// open and after a backup restore.)
+fn load(st: &AppState) -> Vec<TrashEntry> {
+    st.data.get().trash.clone()
 }
 
-fn save(data_dir: &FsPath, entries: &[TrashEntry]) {
-    let doc = TrashDoc { entries: entries.to_vec() };
-    let Ok(text) = serde_json::to_string_pretty(&doc) else {
-        return;
-    };
-    let tmp = trash_path(data_dir).with_extension("json.tmp");
-    if fs::write(&tmp, format!("{text}\n")).is_ok() {
-        let _ = fs::rename(&tmp, trash_path(data_dir));
-    }
+/// v0.0.42: write the entries back through the store's CHEAP
+/// path — a stash/consume is bookkeeping for a mutation that is
+/// itself snapshotted + backed up by its own `update`, so the
+/// trash must never mint history snapshots or system backups of
+/// its own (the same reasoning as widget-history appends).
+fn save(st: &AppState, entries: &[TrashEntry]) {
+    let entries = entries.to_vec();
+    let _ = st.data.update_cheap(|data| {
+        data.trash = entries;
+        Ok(())
+    });
 }
 
 /// Drop expired entries (and their stashed files) and cap the
@@ -191,9 +182,9 @@ fn prune(data_dir: &FsPath, mut entries: Vec<TrashEntry>) -> Vec<TrashEntry> {
     entries
 }
 
-fn prune_and_save(data_dir: &FsPath) {
-    let entries = prune(data_dir, load(data_dir));
-    save(data_dir, &entries);
+fn prune_and_save(st: &AppState) {
+    let entries = prune(&st.cfg.data_dir, load(st));
+    save(st, &entries);
 }
 
 /// Stash a deleted item BEFORE the delete mutation runs, and get
@@ -211,7 +202,7 @@ pub fn stash(
 ) -> Result<String> {
     let data_dir = &st.cfg.data_dir;
     let token = uuid::Uuid::new_v4().as_simple().to_string();
-    let mut entries = prune(data_dir, load(data_dir));
+    let mut entries = prune(data_dir, load(st));
     entries.push(TrashEntry {
         token: token.clone(),
         kind: kind.to_string(),
@@ -221,7 +212,7 @@ pub fn stash(
         created_unix: now_unix(),
         files: vec![],
     });
-    save(data_dir, &entries);
+    save(st, &entries);
     Ok(token)
 }
 
@@ -239,11 +230,11 @@ pub fn stash_file(st: &AppState, token: &str, src: &FsPath) -> Result<()> {
     fs::create_dir_all(&dir)?;
     let dest = dir.join(&name);
     fs::copy(src, &dest)?;
-    let mut entries = load(data_dir);
+    let mut entries = load(st);
     if let Some(e) = entries.iter_mut().find(|e| e.token == token) {
         e.files.push(TrashFile { name, stored: format!("{token}/{}", dest.file_name().unwrap().to_string_lossy()) });
     }
-    save(data_dir, &entries);
+    save(st, &entries);
     Ok(())
 }
 
@@ -269,7 +260,7 @@ pub fn stash_backup(st: &AppState, name: &str) -> Result<String> {
     let token = stash(
         st,
         "backup",
-        &format!("Backup {name}"),
+        &crate::i18n::tf("trash.backup_label", &[("name", name)]),
         json!({ "name": name }),
         json!({}),
     )?;
@@ -286,6 +277,18 @@ pub fn undo_headers(token: &str, label: &str) -> HeaderMap {
     }
     if let Ok(v) = header::HeaderValue::from_str(&encode_label(label)) {
         h.insert(UNDO_LABEL_HEADER, v);
+    }
+    h
+}
+
+/// v0.0.38: `undo_headers` plus an `X-Ad4-Undo-Action` verb
+/// ("add" / "drag" / "clone") so the toast can word itself —
+/// and its confirm modal — for what the undo will reverse
+/// (an "add" undo removes the item; a delete undo restores it).
+pub fn undo_headers_with_action(token: &str, label: &str, action: &str) -> HeaderMap {
+    let mut h = undo_headers(token, label);
+    if let Ok(v) = header::HeaderValue::from_str(action) {
+        h.insert("X-Ad4-Undo-Action", v);
     }
     h
 }
@@ -307,6 +310,32 @@ pub fn encode_label(label: &str) -> String {
     out
 }
 
+/// v0.0.44: build a redirect URL carrying a user-facing ERROR
+/// message (`?error=<percent-encoded>`). A plain-form-post
+/// handler whose failure is a USER error (a duplicate tree name,
+/// a validation miss) redirects back to where the form was
+/// opened from with this, instead of returning the AppError —
+/// the browser would otherwise land on AppError's bare text
+/// body, an unstyled white page (Figa's duplicate-tree-rename
+/// report). app.ts `handleErrorRedirect` reads `?error=` on
+/// landing, toasts it, and strips the param — the `?denied=`
+/// pattern. The message rides percent-encoded (see
+/// `encode_label`); the browser decodes it with
+/// decodeURIComponent (via URLSearchParams).
+pub fn error_redirect(base: &str, message: &str) -> String {
+    let (path, frag) = match base.split_once('#') {
+        Some((p, f)) => (p, Some(f)),
+        None => (base, None),
+    };
+    let sep = if path.contains('?') { '&' } else { '?' };
+    let mut url = format!("{path}{sep}error={}", encode_label(message));
+    if let Some(f) = frag {
+        url.push('#');
+        url.push_str(f);
+    }
+    url
+}
+
 /// Build a redirect URL that carries the undo token AND the
 /// label: the query goes before any `#fragment`, and joins with
 /// `&` when the base already has a query. The browser's init reads
@@ -314,12 +343,36 @@ pub fn encode_label(label: &str) -> String {
 /// both. The label rides percent-encoded (see `encode_label`),
 /// for the same ASCII-header reason as the response header.
 pub fn undo_redirect(base: &str, token: &str, label: &str) -> String {
+    undo_redirect_with_action(base, token, label, "")
+}
+
+/// v0.0.40: append the nav-highlight target (`hl=section:<id>`)
+/// to a redirect URL built by the helpers above. app.ts reads it
+/// on landing (like the undo params), scrolls the navbar to that
+/// tree/list section and flashes its header, then strips it.
+/// The value is a data-tree-id (registry id, "my-bookmarks", or
+/// "my-list-<id>") — always header/URL-safe id characters.
+pub fn with_hl(url: &str, hl: &str) -> String {
+    match url.split_once('#') {
+        Some((base, frag)) => format!("{base}&hl={hl}#{frag}"),
+        None => format!("{url}&hl={hl}"),
+    }
+}
+
+/// v0.0.39: like `undo_redirect`, plus the action kind
+/// ("add" / "clone" / "rename" / "edit" / "drag") so the toast
+/// the browser shows on landing carries the right verb and
+/// confirm wording instead of the default "Deleted".
+pub fn undo_redirect_with_action(base: &str, token: &str, label: &str, action: &str) -> String {
     let (path, frag) = match base.split_once('#') {
         Some((p, f)) => (p, Some(f)),
         None => (base, None),
     };
     let sep = if path.contains('?') { "&" } else { "?" };
-    let url = format!("{path}{sep}undo={token}&undo_label={}", encode_label(label));
+    let mut url = format!("{path}{sep}undo={token}&undo_label={}", encode_label(label));
+    if !action.is_empty() {
+        url.push_str(&format!("&undo_action={action}"));
+    }
     match frag {
         Some(f) => format!("{url}#{f}"),
         None => url,
@@ -355,7 +408,7 @@ pub async fn undo(
     let label = restore(&st, &token).map_err(|e| {
         let msg = e.to_string();
         if msg.contains("expired") || msg.contains("unknown token") {
-            AppError::not_found("That undo has expired or was already used.")
+            AppError::not_found(crate::i18n::t("trash.undo_expired"))
         } else {
             AppError::bad(msg)
         }
@@ -367,17 +420,17 @@ pub async fn undo(
 /// "Restored ✓" toast.
 pub fn restore(st: &AppState, token: &str) -> Result<String> {
     let data_dir = &st.cfg.data_dir;
-    let mut entries = prune(data_dir, load(data_dir));
+    let mut entries = prune(data_dir, load(st));
     let Some(pos) = entries.iter().position(|e| e.token == token) else {
         bail!("unknown token");
     };
     let entry = entries.remove(pos);
     if now_unix().saturating_sub(entry.created_unix) > TRASH_TTL_SECS {
-        save(data_dir, &entries);
+        save(st, &entries);
         let _ = fs::remove_dir_all(trash_dir(data_dir).join(token));
         bail!("undo expired");
     }
-    save(data_dir, &entries);
+    save(st, &entries);
     match restore_entry(st, &entry) {
         Ok(()) => {
             let _ = fs::remove_dir_all(trash_dir(data_dir).join(token));
@@ -388,10 +441,10 @@ pub fn restore(st: &AppState, token: &str) -> Result<String> {
             // The restore failed (its home is gone, or the item is
             // already back): put the entry back so the toast's
             // retry — or a second Undo click — still has it.
-            let mut entries = load(data_dir);
+            let mut entries = load(st);
             if !entries.iter().any(|x| x.token == token) {
                 entries.push(entry);
-                save(data_dir, &entries);
+                save(st, &entries);
             }
             Err(e)
         }
@@ -423,15 +476,28 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
     use crate::model;
     match entry.kind.as_str() {
         "kanban-card" => {
+            // v0.0.37: cards live inside a board — the stash ctx
+            // carries board_id; a legacy stash without one is
+            // searched for across every board by column id.
             let card: model::KanbanCard = serde_json::from_value(entry.payload.clone())?;
             let col_id = ctx_str(entry, "column_id").unwrap_or("").to_string();
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
             let index = ctx_index(entry);
             st.kanban.update(|file| {
-                let Some(col) = file.columns.iter_mut().find(|c| c.id == col_id) else {
-                    anyhow::bail!("The column this card lived in is gone — restore the column first (Manage → History).");
+                file.normalise_boards();
+                let board = if board_id.is_empty() {
+                    file.boards.iter_mut().find(|b| b.columns.iter().any(|c| c.id == col_id))
+                } else {
+                    file.boards.iter_mut().find(|b| b.id == board_id)
+                };
+                let Some(board) = board else {
+                    anyhow::bail!(crate::i18n::t("trash.board_for_card_gone"));
+                };
+                let Some(col) = board.columns.iter_mut().find(|c| c.id == col_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.column_for_card_gone"));
                 };
                 if col.cards.iter().any(|c| c.id == card.id) {
-                    anyhow::bail!("That card is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.card_already_back"));
                 }
                 insert_at(&mut col.cards, index, card);
                 col.updated_at = now_iso();
@@ -439,22 +505,256 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             })?;
         }
         "kanban-column" => {
+            // v0.0.37: columns live inside a board (ctx board_id;
+            // legacy stashes land in the first board).
             let col: model::KanbanColumn = serde_json::from_value(entry.payload.clone())?;
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
             let index = ctx_index(entry);
             st.kanban.update(|file| {
-                if file.columns.iter().any(|c| c.id == col.id) {
-                    anyhow::bail!("That column is already back.");
+                file.normalise_boards();
+                let board = if board_id.is_empty() {
+                    file.boards.first_mut()
+                } else {
+                    file.boards.iter_mut().find(|b| b.id == board_id)
+                };
+                let Some(board) = board else {
+                    anyhow::bail!(crate::i18n::t("trash.board_for_column_gone"));
+                };
+                if board.columns.iter().any(|c| c.id == col.id) {
+                    anyhow::bail!(crate::i18n::t("trash.column_already_back"));
                 }
-                insert_at(&mut file.columns, index, col);
+                insert_at(&mut board.columns, index, col);
                 Ok(())
             })?;
+        }
+        "kanban-board" => {
+            // v0.0.37: undo of a board DELETE — put the whole
+            // board (columns + cards) back at its original slot.
+            let board: model::KanbanBoard = serde_json::from_value(entry.payload.clone())?;
+            let index = ctx_index(entry);
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                if file.boards.iter().any(|b| b.id == board.id) {
+                    anyhow::bail!(crate::i18n::t("trash.board_already_back"));
+                }
+                insert_at(&mut file.boards, index, board);
+                Ok(())
+            })?;
+        }
+        "kanban-board-new" => {
+            // v0.0.37: undo of a board CREATE / CLONE — the
+            // "restore" removes the board that was just made.
+            let board: model::KanbanBoard = serde_json::from_value(entry.payload.clone())?;
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                // v0.0.41: no "only board" guard anymore —
+                // deleting the last board is allowed (the
+                // kanban shows its empty state), so undoing
+                // the create/clone of the only board removes
+                // it and lands on that same empty state. The
+                // pre-v0.0.41 bail here ("That is the only
+                // board left") was the same last-board rule
+                // delete_board used to enforce.
+                let Some(i) = file.boards.iter().position(|b| b.id == board.id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_already_gone"));
+                };
+                file.boards.remove(i);
+                Ok(())
+            })?;
+        }
+        "kanban-card-new" => {
+            // v0.0.39: undo of a card CREATE — remove the card
+            // that was just added (ctx: board_id + column_id).
+            let card: model::KanbanCard = serde_json::from_value(entry.payload.clone())?;
+            let col_id = ctx_str(entry, "column_id").unwrap_or("").to_string();
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let board = file.boards.iter_mut().find(|b| b.id == board_id);
+                let Some(board) = board else {
+                    anyhow::bail!(crate::i18n::t("trash.board_gone_undo"));
+                };
+                let Some(col) = board.columns.iter_mut().find(|c| c.id == col_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.column_gone_undo"));
+                };
+                let Some(i) = col.cards.iter().position(|c| c.id == card.id) else {
+                    anyhow::bail!(crate::i18n::t("trash.card_already_gone"));
+                };
+                col.cards.remove(i);
+                col.updated_at = now_iso();
+                Ok(())
+            })?;
+        }
+        "kanban-column-new" => {
+            // v0.0.39: undo of a column CREATE — remove the
+            // column that was just added (ctx: board_id).
+            let col: model::KanbanColumn = serde_json::from_value(entry.payload.clone())?;
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let Some(board) = file.boards.iter_mut().find(|b| b.id == board_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_gone_undo"));
+                };
+                let Some(i) = board.columns.iter().position(|c| c.id == col.id) else {
+                    anyhow::bail!(crate::i18n::t("trash.column_already_gone"));
+                };
+                board.columns.remove(i);
+                Ok(())
+            })?;
+        }
+        "kanban-board-renamed" => {
+            // v0.0.39: undo of a board RENAME — the payload is
+            // {"id", "title"} with the PREVIOUS title.
+            let id = entry.payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let old_title = entry.payload.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let Some(b) = file.boards.iter_mut().find(|b| b.id == id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_gone_undo"));
+                };
+                b.title = old_title;
+                Ok(())
+            })?;
+        }
+        "kanban-card-edited" => {
+            // v0.0.40: undo of a card EDIT — the payload is the
+            // WHOLE previous card; put it back in place of the
+            // edited one, wherever the card sits now (it may have
+            // been dragged since — the edit undo restores the
+            // card's fields, not its position).
+            let prev: model::KanbanCard = serde_json::from_value(entry.payload.clone())?;
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let Some(board) = file.boards.iter_mut().find(|b| b.id == board_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_for_card_lives_gone"));
+                };
+                for col in board.columns.iter_mut() {
+                    if let Some(c) = col.cards.iter_mut().find(|c| c.id == prev.id) {
+                        let keep_id = c.id.clone();
+                        *c = prev.clone();
+                        c.id = keep_id;
+                        col.updated_at = now_iso();
+                        return Ok(());
+                    }
+                }
+                anyhow::bail!(crate::i18n::t("trash.card_gone_undo"));
+            })?;
+        }
+        "kanban-card-moved" => {
+            // v0.0.40: undo of a card MOVE (drag) — take the card
+            // from wherever it is in the board and put it back in
+            // its original column at its original index.
+            let card_id = entry.payload.get("card_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
+            let from_col = ctx_str(entry, "from_column_id").unwrap_or("").to_string();
+            let from_index = entry.context.get("from_index").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) as usize;
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let Some(board) = file.boards.iter_mut().find(|b| b.id == board_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_for_card_lives_gone"));
+                };
+                let mut taken = None;
+                for col in board.columns.iter_mut() {
+                    if let Some(i) = col.cards.iter().position(|c| c.id == card_id) {
+                        taken = Some(col.cards.remove(i));
+                        col.updated_at = now_iso();
+                        break;
+                    }
+                }
+                let Some(card) = taken else {
+                    anyhow::bail!(crate::i18n::t("trash.card_gone_undo"));
+                };
+                let Some(col) = board.columns.iter_mut().find(|c| c.id == from_col) else {
+                    anyhow::bail!(crate::i18n::t("trash.column_for_card_came_gone"));
+                };
+                insert_at(&mut col.cards, from_index, card);
+                col.updated_at = now_iso();
+                Ok(())
+            })?;
+        }
+        "kanban-column-edited" => {
+            // v0.0.40: undo of a column EDIT (rename / colour) —
+            // the payload is {"id", "title", "color"} with the
+            // PREVIOUS values.
+            let id = entry.payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let old_title = entry.payload.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let old_color = entry.payload.get("color").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let Some(board) = file.boards.iter_mut().find(|b| b.id == board_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_for_column_lives_gone"));
+                };
+                let Some(col) = board.columns.iter_mut().find(|c| c.id == id) else {
+                    anyhow::bail!(crate::i18n::t("trash.column_gone_undo"));
+                };
+                col.title = old_title;
+                col.color = old_color;
+                col.updated_at = now_iso();
+                Ok(())
+            })?;
+        }
+        "kanban-column-moved" => {
+            // v0.0.40: undo of a column MOVE (drag) — put the
+            // column back at its original index in the board.
+            let col_id = entry.payload.get("column_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let board_id = ctx_str(entry, "board_id").unwrap_or("").to_string();
+            let from_index = entry.context.get("from_index").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) as usize;
+            st.kanban.update(|file| {
+                file.normalise_boards();
+                let Some(board) = file.boards.iter_mut().find(|b| b.id == board_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.board_for_column_lives_gone"));
+                };
+                let Some(i) = board.columns.iter().position(|c| c.id == col_id) else {
+                    anyhow::bail!(crate::i18n::t("trash.column_gone_undo"));
+                };
+                let col = board.columns.remove(i);
+                insert_at(&mut board.columns, from_index, col);
+                Ok(())
+            })?;
+        }
+        "tree-node-added" => {
+            // v0.0.37: undo of a navbar "+" ADD — remove the node
+            // that was just created, from its tree.
+            let node: model::Node = serde_json::from_value(entry.payload.clone())?;
+            let tree = ctx_str(entry, "tree").unwrap_or("bookmarks").to_string();
+            crate::admin::update_nodes_pub(st, &tree, |nodes| {
+                model::remove(nodes, &node.id).map(|_| ()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.item_already_gone")))
+            })?;
+        }
+        "tree-node-moved" => {
+            // v0.0.37: undo of a navbar DRAG — move the node back
+            // to its original tree / parent / index.
+            let node_id = ctx_str(entry, "node_id").unwrap_or("").to_string();
+            let from_tree = ctx_str(entry, "from_tree").unwrap_or("bookmarks").to_string();
+            let to_tree = ctx_str(entry, "to_tree").unwrap_or("bookmarks").to_string();
+            let parent_id = ctx_str(entry, "parent_id").map(|s| s.to_string());
+            let index = ctx_index(entry);
+            if from_tree == to_tree {
+                crate::admin::update_nodes_pub(st, &from_tree, |nodes| {
+                    model::place(nodes, &node_id, parent_id.as_deref(), index)
+                })?;
+            } else {
+                let moved = {
+                    let mut taken = None;
+                    crate::admin::update_nodes_pub(st, &to_tree, |nodes| {
+                        taken = model::remove(nodes, &node_id);
+                        Ok(())
+                    })?;
+                    taken.ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.item_gone")))?
+                };
+                crate::admin::update_nodes_pub(st, &from_tree, |nodes| {
+                    model::insert_at(nodes, parent_id.as_deref(), index, moved)
+                })?;
+            }
         }
         "board-post" => {
             let post: model::Post = serde_json::from_value(entry.payload.clone())?;
             let index = ctx_index(entry);
             st.posts.update(|file| {
                 if file.posts.iter().any(|p| p.id == post.id) {
-                    anyhow::bail!("That post is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.post_already_back"));
                 }
                 insert_at(&mut file.posts, index, post);
                 Ok(())
@@ -465,12 +765,63 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
                 restore_file(st, f, &st.cfg.data_dir.join("uploads").join(&f.name));
             }
         }
+        "board-post-new" => {
+            // v0.0.39: undo of a post CREATE — remove the post
+            // that was just made.
+            let post: model::Post = serde_json::from_value(entry.payload.clone())?;
+            st.posts.update(|file| {
+                let Some(i) = file.posts.iter().position(|p| p.id == post.id) else {
+                    anyhow::bail!(crate::i18n::t("trash.post_already_gone"));
+                };
+                file.posts.remove(i);
+                Ok(())
+            })?;
+        }
+        "widget-new" => {
+            // v0.0.39: undo of a widget CREATE / CLONE — remove
+            // the widget that was just made.
+            let w: model::Widget = serde_json::from_value(entry.payload.clone())?;
+            st.widgets.update(|file| {
+                let Some(i) = file.widgets.iter().position(|x| x.id == w.id) else {
+                    anyhow::bail!(crate::i18n::t("trash.widget_already_gone"));
+                };
+                file.widgets.remove(i);
+                Ok(())
+            })?;
+        }
+        "copypasta-item-new" => {
+            // v0.0.39: undo of a CopyPasta CREATE — remove the
+            // item that was just made, and tell live pages.
+            // v0.0.40: a FILE item's bytes go too (uploads and
+            // duplicates stash through this kind as of this
+            // release) — the copy owns its file exclusively.
+            let it: model::CopyItem = serde_json::from_value(entry.payload.clone())?;
+            let (id, title) = (it.id.clone(), it.title.clone());
+            let file_path = if it.kind == model::CopyKind::File {
+                it.filename.as_ref().map(|name| {
+                    st.cfg.data_dir.join("copypasta").join("files").join(format!("{}-{}", it.id, name))
+                })
+            } else {
+                None
+            };
+            st.copypasta.update(|file| {
+                let Some(i) = file.items.iter().position(|x| x.id == it.id) else {
+                    anyhow::bail!(crate::i18n::t("trash.item_already_gone"));
+                };
+                file.items.remove(i);
+                Ok(())
+            })?;
+            if let Some(p) = file_path {
+                let _ = fs::remove_file(p);
+            }
+            st.copypasta_events.publish(crate::events::CopyPastaEvent::deleted(&id, &title, None));
+        }
         "widget" => {
             let w: model::Widget = serde_json::from_value(entry.payload.clone())?;
             let index = ctx_index(entry);
             st.widgets.update(|file| {
                 if file.widgets.iter().any(|x| x.id == w.id) {
-                    anyhow::bail!("That widget is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.widget_already_back"));
                 }
                 insert_at(&mut file.widgets, index, w);
                 Ok(())
@@ -489,7 +840,7 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let created_at = it.created_at.clone();
             st.copypasta.update(|file| {
                 if file.items.iter().any(|x| x.id == it.id) {
-                    anyhow::bail!("That item is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.item_already_back"));
                 }
                 insert_at(&mut file.items, index, it);
                 Ok(())
@@ -565,23 +916,164 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let index = ctx_index(entry);
             crate::admin::restore_tree_entry(st, index, tree_entry)?;
         }
+        "tree-node-edited" => {
+            // v0.0.39: undo of a node EDIT — the pre-edit node
+            // replaces the edited one in place.
+            let node: model::Node = serde_json::from_value(entry.payload.clone())?;
+            let tree = ctx_str(entry, "tree").unwrap_or("bookmarks").to_string();
+            crate::admin::replace_tree_node(st, &tree, node)?;
+        }
+        "tree-added" => {
+            // v0.0.39: undo of a tree CLONE — remove the clone's
+            // registry entry (its nodes live in the entry).
+            let tree_entry: model::TreeEntry = serde_json::from_value(entry.payload.clone())?;
+            crate::admin::remove_tree_entry_pub(st, &tree_entry.id)?;
+        }
+        "tree-renamed" => {
+            // v0.0.39: undo of a tree RENAME — the old name returns.
+            let id = entry
+                .payload
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let old_name = entry
+                .payload
+                .get("old_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            crate::admin::rename_tree_entry_pub(st, &id, &old_name)?;
+            // v0.0.67 (item 3): the rename modal also saves the
+            // tree's Autosort box — undo restores it too (absent
+            // in older stashes = leave it alone).
+            if let Some(b) = entry.payload.get("old_autosort").and_then(|v| v.as_bool()) {
+                let _ = st.data.update(|data| {
+                    crate::model::ensure_tree_registry(&mut data.tree.trees);
+                    if let Some(e) = data.tree.trees.iter_mut().find(|e| e.id == id) {
+                        e.autosort = b;
+                    }
+                    Ok(())
+                });
+            }
+            // v0.0.71 (item 2): the rename modal also saves the
+            // tree icon — undo restores it too. The key's
+            // PRESENCE is the signal (absent in older stashes =
+            // leave the icon alone); a null value means the
+            // tree had no stored icon (the fallback mapping).
+            if let Some(old_icon) = entry.payload.get("old_icon") {
+                let old_icon = old_icon.as_str().map(|s| s.to_string());
+                let _ = st.data.update(|data| {
+                    crate::model::ensure_tree_registry(&mut data.tree.trees);
+                    if let Some(e) = data.tree.trees.iter_mut().find(|e| e.id == id) {
+                        e.icon = old_icon.clone();
+                    }
+                    Ok(())
+                });
+            }
+        }
+        "my-node" => {
+            // v0.0.39: undo of a My Bookmarks node DELETE — the
+            // node goes back under its original parent, in its
+            // owner's list (bookmarks.rs does the work).
+            let node: model::Node = serde_json::from_value(entry.payload.clone())?;
+            let username = ctx_str(entry, "username").unwrap_or("").to_string();
+            let list = ctx_str(entry, "list").unwrap_or("default").to_string();
+            let parent = ctx_str(entry, "parent_id").map(|s| s.to_string());
+            let index = ctx_index(entry);
+            crate::bookmarks::restore_node(st, &username, &list, parent.as_deref(), index, node)?;
+        }
+        "my-node-added" => {
+            // v0.0.39: undo of a My Bookmarks ADD / CLONE — take
+            // the node out again.
+            let node: model::Node = serde_json::from_value(entry.payload.clone())?;
+            let username = ctx_str(entry, "username").unwrap_or("").to_string();
+            let list = ctx_str(entry, "list").unwrap_or("default").to_string();
+            crate::bookmarks::remove_node_by_id(st, &username, &list, &node.id)?;
+        }
+        "my-node-edited" => {
+            // v0.0.39: undo of a My Bookmarks EDIT / PIN — the
+            // pre-edit node replaces the edited one in place.
+            let node: model::Node = serde_json::from_value(entry.payload.clone())?;
+            let username = ctx_str(entry, "username").unwrap_or("").to_string();
+            let list = ctx_str(entry, "list").unwrap_or("default").to_string();
+            crate::bookmarks::replace_node(st, &username, &list, node)?;
+        }
+        "my-node-moved" => {
+            // v0.0.39: undo of a My Bookmarks DRAG — place the
+            // node back at its original parent + slot.
+            let node_id = entry
+                .payload
+                .get("node_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let username = ctx_str(entry, "username").unwrap_or("").to_string();
+            let list = ctx_str(entry, "list").unwrap_or("default").to_string();
+            let parent = ctx_str(entry, "parent_id").map(|s| s.to_string());
+            let index = ctx_index(entry);
+            crate::bookmarks::place_node(st, &username, &list, &node_id, parent.as_deref(), index)?;
+        }
+        "my-list" => {
+            // v0.0.39: undo of a My Bookmarks list DELETE — the
+            // whole list (entry + node tree) comes back.
+            let list: crate::bookmarks::UserBookmarkList =
+                serde_json::from_value(entry.payload.clone())?;
+            let index = ctx_index(entry);
+            crate::bookmarks::restore_list(st, list, index)?;
+        }
+        "my-list-added" => {
+            // v0.0.39: undo of a list CLONE — remove the clone.
+            let username = ctx_str(entry, "username").unwrap_or("").to_string();
+            let list_id = entry
+                .payload
+                .get("list_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            crate::bookmarks::remove_list_by_id(st, &username, &list_id)?;
+        }
+        "my-list-renamed" => {
+            // v0.0.39: undo of a list RENAME — the old name returns.
+            let username = ctx_str(entry, "username").unwrap_or("").to_string();
+            let list = ctx_str(entry, "list").unwrap_or("default").to_string();
+            let old_name = entry
+                .payload
+                .get("old_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            crate::bookmarks::rename_list_to(st, &username, &list, &old_name)?;
+        }
+        "bookmark-list" => {
+            // LEGACY (v0.0.38): a whole cloned My Bookmarks list
+            // stashed as {list, bookmarks:[flat records]}. The
+            // flat records become the list's root nodes.
+            let mut list: crate::bookmarks::UserBookmarkList =
+                serde_json::from_value(entry.payload["list"].clone())?;
+            let books: Vec<crate::bookmarks::UserBookmark> =
+                serde_json::from_value(entry.payload["bookmarks"].clone())?;
+            let index = ctx_index(entry);
+            if list.nodes.is_empty() {
+                list.nodes = books.iter().map(crate::bookmarks::node_from_bookmark).collect();
+            }
+            crate::bookmarks::restore_list(st, list, index)?;
+        }
         "bookmark" => {
+            // LEGACY (pre-v0.0.39): a flat bookmark record. It
+            // comes back as a root-level link node in its list.
             let b: crate::bookmarks::UserBookmark = serde_json::from_value(entry.payload.clone())?;
             let index = ctx_index(entry);
-            st.bookmarks.update(|file| {
-                if file.bookmarks.iter().any(|x| x.id == b.id) {
-                    anyhow::bail!("That bookmark is already back.");
-                }
-                insert_at(&mut file.bookmarks, index, b);
-                Ok(())
-            })?;
+            let list = if b.list_id.is_empty() { "default".to_string() } else { b.list_id.clone() };
+            let node = crate::bookmarks::node_from_bookmark(&b);
+            crate::bookmarks::restore_node(st, &b.username, &list, None, index, node)?;
         }
         "shortcut" => {
             let s: model::Shortcut = serde_json::from_value(entry.payload.clone())?;
             let index = ctx_index(entry);
             st.site.update(|site| {
                 if site.shortcuts.iter().any(|x| x.id == s.id) {
-                    anyhow::bail!("That shortcut is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.shortcut_already_back"));
                 }
                 insert_at(&mut site.shortcuts, index, s);
                 Ok(())
@@ -592,7 +1084,7 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let index = ctx_index(entry);
             st.remoteshell.update(|file| {
                 if file.hosts.iter().any(|x| x.id == h.id) {
-                    anyhow::bail!("That host is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.host_already_back"));
                 }
                 insert_at(&mut file.hosts, index, h);
                 Ok(())
@@ -610,7 +1102,7 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let gid = g.id.clone();
             st.remoteshell.update(|file| {
                 if file.host_groups.iter().any(|x| x.id == g.id) {
-                    anyhow::bail!("That host group is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.host_group_already_back"));
                 }
                 insert_at(&mut file.host_groups, index, g);
                 // Deleting the group cleared its commands' target
@@ -630,7 +1122,7 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let index = ctx_index(entry);
             st.remoteshell.update(|file| {
                 if file.saved_commands.iter().any(|x| x.id == c.id) {
-                    anyhow::bail!("That command is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.command_already_back"));
                 }
                 insert_at(&mut file.saved_commands, index, c);
                 Ok(())
@@ -641,7 +1133,7 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let index = ctx_index(entry);
             st.users.update(|file| {
                 if file.users.iter().any(|x| x.username == u.username) {
-                    anyhow::bail!("That user is already back.");
+                    anyhow::bail!(crate::i18n::t("trash.user_already_back"));
                 }
                 insert_at(&mut file.users, index, u);
                 Ok(())
@@ -653,10 +1145,10 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
             let src = trash_dir(&st.cfg.data_dir).join("backups").join(&name);
             let dest = st.cfg.data_dir.join("backups").join(&name);
             if dest.exists() {
-                anyhow::bail!("A backup with that name already exists.");
+                anyhow::bail!(crate::i18n::t("trash.backup_name_exists"));
             }
             if !src.exists() {
-                anyhow::bail!("The trashed backup is gone.");
+                anyhow::bail!(crate::i18n::t("trash.trashed_backup_gone"));
             }
             fs::rename(&src, &dest)?;
         }
@@ -679,6 +1171,405 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
                 .unwrap_or_default();
             crate::apps::buttonboard::restore_tag(st, &tag, &nodes)?;
         }
+        // v0.0.51 (item 5): scoped tag rename/delete undos.
+        "tag-renamed" => {
+            crate::apps::buttonboard::restore_tag_rename(st, &entry.payload)?;
+        }
+        "tag-deleted" => {
+            crate::apps::buttonboard::restore_tag_delete(st, &entry.payload)?;
+        }
+        // ------------------------------------------------------
+        // v0.0.40: the round-2 completeness kinds. One generic
+        // shape per family: "…-edited" carries the WHOLE previous
+        // record (restore = put it back by id), "…-new" carries
+        // the created record (restore = remove it), "…-order"
+        // carries the previous id order of a list.
+        // ------------------------------------------------------
+        "board-post-edited" => {
+            let prev: model::Post = serde_json::from_value(entry.payload.clone())?;
+            st.posts.update(|file| {
+                let p = file.posts.iter_mut().find(|p| p.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.post_gone")))?;
+                *p = prev;
+                Ok(())
+            })?;
+        }
+        "board-posts-order" => {
+            let ids: Vec<String> = entry.payload.get("ids").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+            st.posts.update(|file| {
+                let mut ordered: Vec<model::Post> = Vec::with_capacity(file.posts.len());
+                for id in &ids {
+                    if let Some(i) = file.posts.iter().position(|p| &p.id == id) {
+                        ordered.push(file.posts.remove(i));
+                    }
+                }
+                ordered.append(&mut file.posts);
+                file.posts = ordered;
+                Ok(())
+            })?;
+        }
+        "widget-edited" => {
+            let prev: model::Widget = serde_json::from_value(entry.payload.clone())?;
+            st.widgets.update(|file| {
+                let w = file.widgets.iter_mut().find(|x| x.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.widget_gone")))?;
+                *w = prev;
+                Ok(())
+            })?;
+        }
+        "widgets-order" => {
+            let ids: Vec<String> = entry.payload.get("ids").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+            st.widgets.update(|file| {
+                let mut ordered: Vec<model::Widget> = Vec::with_capacity(file.widgets.len());
+                for id in &ids {
+                    if let Some(i) = file.widgets.iter().position(|x| &x.id == id) {
+                        ordered.push(file.widgets.remove(i));
+                    }
+                }
+                ordered.append(&mut file.widgets);
+                file.widgets = ordered;
+                Ok(())
+            })?;
+        }
+        "copypasta-item-edited" => {
+            let prev: model::CopyItem = serde_json::from_value(entry.payload.clone())?;
+            st.copypasta.update(|file| {
+                let it = file.items.iter_mut().find(|x| x.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.item_gone")))?;
+                *it = prev;
+                Ok(())
+            })?;
+        }
+        "remoteshell-new" => {
+            let section = ctx_str(entry, "section").unwrap_or("").to_string();
+            let id = ctx_str(entry, "id").unwrap_or("").to_string();
+            st.remoteshell.update(|file| {
+                let removed = match section.as_str() {
+                    "hosts" => file.hosts.iter().position(|x| x.id == id).map(|i| { file.hosts.remove(i); }).is_some(),
+                    "host_groups" => file.host_groups.iter().position(|x| x.id == id).map(|i| { file.host_groups.remove(i); }).is_some(),
+                    "commands" => file.saved_commands.iter().position(|x| x.id == id).map(|i| { file.saved_commands.remove(i); }).is_some(),
+                    _ => false,
+                };
+                if removed { Ok(()) } else { anyhow::bail!(crate::i18n::t("trash.item_already_gone")) }
+            })?;
+        }
+        "remoteshell-settings" => {
+            // v0.0.47: undoing a RemoteShell settings save — the
+            // payload is the previous scalar value (today only
+            // the run timeout rides this kind; ctx names it).
+            let field = ctx_str(entry, "field").unwrap_or("").to_string();
+            st.remoteshell.update(|file| {
+                match field.as_str() {
+                    "timeout_sec" => {
+                        file.timeout_sec = entry.payload.as_u64().ok_or_else(|| anyhow::anyhow!("bad timeout payload"))?;
+                    }
+                    _ => anyhow::bail!("unknown remoteshell settings field"),
+                }
+                Ok(())
+            })?;
+        }
+        "remoteshell-edited" => {
+            let section = ctx_str(entry, "section").unwrap_or("").to_string();
+            st.remoteshell.update(|file| {
+                match section.as_str() {
+                    "hosts" => {
+                        let prev: model::RemoteHost = serde_json::from_value(entry.payload.clone())?;
+                        let x = file.hosts.iter_mut().find(|x| x.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.host_gone")))?;
+                        *x = prev;
+                    }
+                    "host_groups" => {
+                        let prev: model::RemoteHostGroup = serde_json::from_value(entry.payload.clone())?;
+                        let x = file.host_groups.iter_mut().find(|x| x.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.group_gone")))?;
+                        *x = prev;
+                    }
+                    "commands" => {
+                        let prev: model::SavedCommand = serde_json::from_value(entry.payload.clone())?;
+                        let x = file.saved_commands.iter_mut().find(|x| x.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.command_gone")))?;
+                        *x = prev;
+                    }
+                    _ => anyhow::bail!("unknown remoteshell section"),
+                }
+                Ok(())
+            })?;
+        }
+        // v0.0.50 (item 1): undo a saved-command drag-reorder —
+        // the payload is the previous id order; re-sort the
+        // current list by it (commands added since keep their
+        // relative order at the end), the board-posts-order
+        // shape.
+        "remoteshell-commands-order" => {
+            let ids: Vec<String> = entry.payload.get("ids").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+            st.remoteshell.update(|file| {
+                let mut ordered: Vec<model::SavedCommand> = Vec::with_capacity(file.saved_commands.len());
+                for id in &ids {
+                    if let Some(i) = file.saved_commands.iter().position(|c| &c.id == id) {
+                        ordered.push(file.saved_commands.remove(i));
+                    }
+                }
+                ordered.append(&mut file.saved_commands);
+                file.saved_commands = ordered;
+                Ok(())
+            })?;
+        }
+        "user-new" => {
+            let username = entry.payload.get("username").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            st.users.update(|file| {
+                let Some(i) = file.users.iter().position(|x| x.username == username) else {
+                    anyhow::bail!(crate::i18n::t("trash.user_already_gone"));
+                };
+                file.users.remove(i);
+                Ok(())
+            })?;
+        }
+        "user-edited" => {
+            // The edit may have RENAMED the account: ctx carries
+            // the post-edit username to find the record by; the
+            // payload (the previous record) replaces it whole,
+            // restoring the old name/password/role.
+            let prev: crate::auth::UserRec = serde_json::from_value(entry.payload.clone())?;
+            let current = ctx_str(entry, "new_username").map(|s| s.to_string()).unwrap_or_else(|| prev.username.clone());
+            st.users.update(|file| {
+                let u = file.users.iter_mut().find(|x| x.username == current).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.user_gone")))?;
+                *u = prev;
+                Ok(())
+            })?;
+        }
+        "shortcut-new" => {
+            let id = entry.payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            st.site.update(|site| {
+                let Some(i) = site.shortcuts.iter().position(|x| x.id == id) else {
+                    anyhow::bail!(crate::i18n::t("trash.shortcut_already_gone"));
+                };
+                site.shortcuts.remove(i);
+                Ok(())
+            })?;
+        }
+        "shortcut-edited" => {
+            let prev: model::Shortcut = serde_json::from_value(entry.payload.clone())?;
+            st.site.update(|site| {
+                let s = site.shortcuts.iter_mut().find(|x| x.id == prev.id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("trash.shortcut_gone")))?;
+                *s = prev;
+                Ok(())
+            })?;
+        }
+        "site-config" => {
+            // Undo of a Manage site-settings save (also the theme
+            // default + ButtonBoard autosort, which live in the
+            // same record): put the whole previous config back.
+            // The site save ALSO writes the AD master switch (it
+            // lives in the form), so that payload shape is
+            // {"site": …, "ad": …} and both sections restore;
+            // the plain shape is just the SiteConfig.
+            if let Some(site_v) = entry.payload.get("site").cloned() {
+                let prev: model::SiteConfig = serde_json::from_value(site_v)?;
+                st.site.update(|site| {
+                    *site = prev;
+                    Ok(())
+                })?;
+                if let Some(ad_v) = entry.payload.get("ad").cloned() {
+                    let prev_ad: crate::ad::AdFile = serde_json::from_value(ad_v)?;
+                    st.ad.update(|ad| {
+                        *ad = prev_ad;
+                        Ok(())
+                    })?;
+                }
+            } else {
+                let prev: model::SiteConfig = serde_json::from_value(entry.payload.clone())?;
+                st.site.update(|site| {
+                    *site = prev;
+                    Ok(())
+                })?;
+            }
+        }
+        // v0.0.73: undo a role-ACL matrix save — the previous
+        // `access` section returns whole.
+        "access-config" => {
+            let prev: crate::model::AccessFile =
+                serde_json::from_value(entry.payload.clone())?;
+            st.access.update(|access| {
+                *access = prev;
+                Ok(())
+            })?;
+        }
+        // v0.0.73: undo a tree import-over — the replaced tree
+        // contents (and name/icon) return.
+        "tree-imported-over" => {
+            let tree_id = entry
+                .payload
+                .get("tree_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let name = entry
+                .payload
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let icon = entry
+                .payload
+                .get("icon")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let nodes: Vec<model::Node> = serde_json::from_value(
+                entry.payload.get("nodes").cloned().unwrap_or(serde_json::json!([])),
+            )?;
+            crate::admin::restore_imported_over(st, &tree_id, nodes, &name, icon)?;
+        }
+        "apps-config" => {
+            let prev: Vec<model::AppEntry> = serde_json::from_value(entry.payload.clone())?;
+            st.data.update(|data| {
+                data.apps = prev;
+                Ok(())
+            })?;
+        }
+        // v0.0.42: undo a navbar tree-section reorder. The payload
+        // is the previous ORDER (registry ids only), not the whole
+        // registry: re-sorting the CURRENT registry by that order
+        // restores the arrangement without resurrecting trees
+        // deleted since, and trees created since keep their
+        // relative places at the end.
+        // v0.0.63 (item 2): undo a Manage > Trees switches
+        // save (expanded-by-default + show-in-navbar +
+        // show-in-buttonboard). The payload is the previous
+        // switches per tree id plus the My Bookmarks triple;
+        // ctx names the owner whose My switches restore.
+        // This kind was stashed since v0.0.55 but had NO
+        // handler — Undo on that save always answered
+        // "unknown trash kind". Old payloads (expand only,
+        // no ctx) restore what they carry and skip the rest.
+        "trees-expand-defaults" => {
+            let trees: Vec<Value> = entry
+                .payload
+                .get("trees")
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default();
+            st.data.update(|data| {
+                crate::model::ensure_tree_registry(&mut data.tree.trees);
+                for t in &trees {
+                    let Some(id) = t.get("id").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+                    let Some(e) = data.tree.trees.iter_mut().find(|e| e.id == id) else {
+                        continue;
+                    };
+                    if let Some(b) = t.get("expand_by_default").and_then(|v| v.as_bool()) {
+                        e.expand_by_default = b;
+                    }
+                    if let Some(b) = t.get("show_in_navbar").and_then(|v| v.as_bool()) {
+                        e.show_in_navbar = b;
+                    }
+                    if let Some(b) = t.get("show_in_buttonboard").and_then(|v| v.as_bool()) {
+                        e.show_in_buttonboard = b;
+                    }
+                    if let Some(b) = t.get("autosort").and_then(|v| v.as_bool()) {
+                        e.autosort = b;
+                    }
+                }
+                Ok(())
+            })?;
+            if let Some(user) = ctx_str(entry, "username").map(|s| s.to_string()) {
+                let expand = entry.payload.get("my_bookmarks").and_then(|v| v.as_bool());
+                let nav = entry.payload.get("my_show_in_navbar").and_then(|v| v.as_bool());
+                let bb = entry
+                    .payload
+                    .get("my_show_in_buttonboard")
+                    .and_then(|v| v.as_bool());
+                let _ = st.bookmarks.update(|file| {
+                    if let Some(b) = expand {
+                        crate::bookmarks::set_default_list_expand(file, &user, b);
+                    }
+                    if let (Some(n), Some(b)) = (nav, bb) {
+                        crate::bookmarks::set_default_list_show(file, &user, n, b);
+                    }
+                    if let Some(b) = entry.payload.get("my_autosort").and_then(|v| v.as_bool()) {
+                        crate::bookmarks::set_default_list_autosort(file, &user, b);
+                    }
+                    Ok(())
+                });
+            }
+        }
+        "trees-order" => {
+            let ids: Vec<String> = serde_json::from_value(
+                entry.payload.get("ids").cloned().unwrap_or(Value::Null),
+            )?;
+            st.data.update(|data| {
+                data.tree.trees.sort_by_key(|t| {
+                    ids.iter().position(|id| id == &t.id).unwrap_or(usize::MAX)
+                });
+                Ok(())
+            })?;
+        }
+        "ad-config" => {
+            let prev: crate::ad::AdFile = serde_json::from_value(entry.payload.clone())?;
+            st.ad.update(|ad| {
+                *ad = prev;
+                Ok(())
+            })?;
+        }
+        "dnsdhcp-config" => {
+            let prev: model::DnsDhcpFile = serde_json::from_value(entry.payload.clone())?;
+            st.dnsdhcp.update(|data| {
+                *data = prev;
+                Ok(())
+            })?;
+        }
+        "buttonboard-tag-added" => {
+            // The site tag list is the dataset's top-level `tags`
+            // (not a SiteConfig field) — remove the added spelling.
+            let tag = entry.payload.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            st.data.update(|data| {
+                data.tags.retain(|t| t != &tag);
+                Ok(())
+            })?;
+        }
+        "tree-node-to-my" => {
+            // Undo of a Move-modal move INTO My Bookmarks: drop
+            // the per-user copy and put the site node back at its
+            // original parent/index.
+            let node: model::Node = serde_json::from_value(entry.payload.clone())?;
+            let tree = ctx_str(entry, "tree").unwrap_or("bookmarks").to_string();
+            let parent_id = ctx_str(entry, "parent_id").map(|s| s.to_string());
+            let index = ctx_index(entry);
+            let user = ctx_str(entry, "my_user").unwrap_or("").to_string();
+            let list = ctx_str(entry, "my_list").unwrap_or("default").to_string();
+            let my_id = ctx_str(entry, "my_node_id").unwrap_or("").to_string();
+            if !user.is_empty() && !my_id.is_empty() {
+                let _ = crate::bookmarks::remove_node_by_id(st, &user, &list, &my_id);
+            }
+            crate::admin::update_nodes_pub(st, &tree, |nodes| {
+                model::insert_at(nodes, parent_id.as_deref(), index, node)
+            })?;
+        }
+        "cleanup-nodes" => {
+            // Undo of the duplicate-cleaner's delete-all: every
+            // stashed node goes back under its original parent at
+            // its original index (entries were stashed in
+            // document order; insert in ascending index order per
+            // parent so the slots line up).
+            let tree = ctx_str(entry, "tree").unwrap_or("bookmarks").to_string();
+            let mut entries: Vec<serde_json::Value> = entry.payload.get("entries").and_then(|v| v.as_array().cloned()).unwrap_or_default();
+            entries.sort_by_key(|e| e.get("index").and_then(|v| v.as_u64()).unwrap_or(0));
+            for e in entries {
+                let Some(node) = e.get("node").cloned() else { continue };
+                let node: model::Node = serde_json::from_value(node)?;
+                let parent_id = e.get("parent_id").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let index = e.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                crate::admin::update_nodes_pub(st, &tree, |nodes| {
+                    model::insert_at(nodes, parent_id.as_deref(), index, node)
+                })?;
+            }
+        }
+        "cleanup-my-nodes" => {
+            let user = ctx_str(entry, "my_user").unwrap_or("").to_string();
+            let mut entries: Vec<serde_json::Value> = entry.payload.get("entries").and_then(|v| v.as_array().cloned()).unwrap_or_default();
+            entries.sort_by_key(|e| e.get("index").and_then(|v| v.as_u64()).unwrap_or(0));
+            for e in entries {
+                let Some(node) = e.get("node").cloned() else { continue };
+                let node: model::Node = serde_json::from_value(node)?;
+                let list = e.get("list").and_then(|v| v.as_str()).unwrap_or("default").to_string();
+                let parent_id = e.get("parent_id").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let index = e.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                crate::bookmarks::restore_node(st, &user, &list, parent_id.as_deref(), index, node)?;
+            }
+        }
         other => anyhow::bail!("unknown trash kind {other}"),
     }
     Ok(())
@@ -689,7 +1580,7 @@ fn restore_entry(st: &AppState, entry: &TrashEntry) -> Result<()> {
 /// path, so a missing call here loses nothing).
 #[allow(dead_code)]
 pub fn prune_now(st: &AppState) {
-    prune_and_save(&st.cfg.data_dir);
+    prune_and_save(st);
 }
 
 #[cfg(test)]
@@ -721,6 +1612,8 @@ mod tests {
             version: "test".into(),
             cleaner_fake_winrm: false,
             log_level: "test".into(),
+            main_host: None,
+            default_site_board: None,
         };
         let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
         (st, dir)
@@ -746,7 +1639,11 @@ mod tests {
         // Seed one column + one fully-loaded card through the store.
         st.kanban
             .update(|file| {
-                file.columns.push(crate::model::KanbanColumn {
+                // v0.0.37: columns live inside boards[0] now —
+                // the test seeds its column there (same intent:
+                // one extra column + one fully-loaded card).
+                file.normalise_boards();
+                file.boards[0].columns.push(crate::model::KanbanColumn {
                     id: "col1".into(),
                     title: "Todo".into(),
                     cards: vec![crate::model::KanbanCard {
@@ -798,8 +1695,9 @@ mod tests {
         let col0 = st
             .kanban
             .get()
-            .columns
-            .iter()
+            .effective_boards()
+            .into_iter()
+            .flat_map(|b| b.columns)
             .find(|c| c.id == "col1")
             .expect("seeded column still there")
             .clone();
@@ -814,9 +1712,10 @@ mod tests {
         let res = crate::router(st.clone()).oneshot(undo_req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK, "undo succeeds");
         let kanban = st.kanban.get();
-        let back = &kanban
-            .columns
+        let boards = kanban.effective_boards();
+        let back = &boards
             .iter()
+            .flat_map(|b| &b.columns)
             .find(|c| c.id == "col1")
             .expect("seeded column still there")
             .cards;
@@ -843,7 +1742,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// The same round trip for a board post (admin-only delete):
+    /// The same round trip for a board post delete:
     /// the token header is present, the undo restores the post with
     /// pin + protection + tags intact, and an unknown token 404s.
     #[tokio::test]
@@ -861,6 +1760,10 @@ mod tests {
                     tags: vec!["#example".into()],
                     created: "2026-11-30T00:00:00Z".into(),
                     updated_at: "2026-11-30T00:00:00Z".into(),
+                    is_new: false,
+                    new_set_at: String::new(),
+                    new_duration_hours: 0,
+                    expanded: false,
                 });
                 Ok(())
             })
@@ -938,3 +1841,7 @@ mod tests {
         );
     }
 }
+
+
+
+

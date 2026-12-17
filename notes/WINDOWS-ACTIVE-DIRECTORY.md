@@ -1,146 +1,201 @@
-# Windows domain auto-login (SSO) — admindash4 v0.0.30
 
-How a domain-joined Windows machine logs into admindash4
-without typing a password. This is **SSO via a trusted reverse
-proxy**, not a direct LDAP bind from the app: the proxy
-authenticates the user (Kerberos/NTLM) and passes the proven
-username to the app in an HTTP header. The app trusts that
-header completely — that is the whole design, and the whole risk.
+# Windows / Active Directory — SSO notes (v0.0.38)
 
-> Status: the code path exists and is carried over from
-> eudashboard2. It has **not** been tested against a real domain
-> controller in this round (no AD lab in the VM). Lock has an AD
-> service test account and a domain-joined Windows 10 box for
-> testing. If it fails, report exactly what `/auth/whoami`
-> returns and what the proxy sent.
+How admindash4 does Windows auto-login today, what it deliberately
+does **not** do, and the one extension pattern (a validating proxy
+with bearer tokens) that fits its model. This document reconstructs
+and keeps current the guide first written for v0.0.13; the code it
+describes is `backend/src/ad.rs`, `backend/src/auth.rs` and
+`backend/src/config.rs`.
 
-## How it works
+## 1. The honest scope: no LDAP, no domain join
 
-1. The browser asks the proxy for the dashboard. The proxy
-   (nginx or Apache) authenticates the Windows user and sets a
-   header with the username, e.g. `X-Remote-User: CORP\alice`.
-2. The app reads the header named by the environment variable
-   `TRUST_REMOTE_USER_HEADER` (`backend/src/config.rs`).
-   `clean_remote_user` in `backend/src/auth.rs` normalises the
-   value (`CORP\alice` → `alice`, case-insensitive match).
-3. The viewer is built from that username:
-   - if the name is in `REMOTE_ADMINS` (env, comma-separated,
-     lowercased), the role is **admin**;
-   - else if the name matches a row in `domain_users`
-     (`data/admindash4.json`, seed: `bob` / Bob), the role is the
-     domain default;
-   - else the role is `REMOTE_DEFAULT_ROLE` (env, default
-     `user`).
-   Roles are `user` < `editor` < `admin`.
-4. No password is checked for SSO users — the proxy already did
-   the authentication. Password login (`/login`) still works
-   alongside it for the local accounts (`admin`, `editor`, `sas`).
+admindash4 **does not speak LDAP** and does not join the domain.
+There is no LDAP crate in `backend/Cargo.toml` and no bind is
+attempted anywhere. The `/admin/ad` page stores the domain name and
+a service account for the proxy setup (and a possible future LDAP
+step — see FUTURE-IDEAS.md), and its **Test connection** button
+proves only reachability: a DNS lookup plus a TCP connect to ports
+389/636 using `std::net`, ~3 s timeout, in a blocking task. A green
+test means "the domain answers", never "these credentials bind".
 
-The AD settings page (`/admin/ad`, `GET` + `POST`, plus
-`POST /admin/ad/test` in `backend/src/ad.rs`) stores the
-domain/service-account details in the data file under the `ad`
-key (`domain`, `username`, `password`, `enabled` — all empty /
-`false` in the seed) and shows the exact proxy snippet to use,
-including the current `TRUST_REMOTE_USER_HEADER` value and a
-`curl -H "<header>: CORP\alice" http://<dashboard-host>/auth/whoami`
-test command.
+The AD/DNS master flag (`ad.ad_tools_enabled`, Manage → Site
+settings) gates both `/admin/ad` and the DNS/DHCP Cleaner; it
+defaults **off** (fail closed).
 
-## Proxy snippets
+## 2. Why no browser API gives you the Windows username
 
-nginx (the page in the app renders this with your header name):
+This is the question the whole design turns on, so it is stated
+plainly:
+
+- There is **no JavaScript API** — not in Edge, Chrome or Firefox —
+  that returns the signed-in Windows/domain username to a web page.
+  `navigator`, credentials APIs and WebAuthn do not expose it, by
+  design: the OS login identity is not web platform data.
+- The only browser mechanism that *proves* a Windows identity is
+  **Integrated Windows Authentication** — the Negotiate (SPNEGO /
+  Kerberos) or NTLM challenge/response a browser performs against a
+  server that asks for it. The proof happens in the HTTP
+  authentication handshake, between the browser and **the server in
+  front of the app** — the app itself only ever sees the *result*,
+  and only if that front server passes it along.
+- Therefore "detect the Windows user in the app" is impossible
+  without a component in front doing SPNEGO. admindash4's answer is
+  the trusted-header model below — the same conclusion the login
+  page states to an unconfigured user instead of pretending to
+  detect anything.
+
+## 3. The supported model: trusted header from a reverse proxy
+
+```text
+Browser ──SPNEGO/Kerberos──▶ reverse proxy ──X-Remote-User: CORP\alice──▶ admindash4
+        (Integrated Windows     (nginx / Apache,      (TRUST_REMOTE_USER_HEADER)
+         Auth, automatic)        joined / keytab)            │
+                                                             ▼
+                                          domain_users lookup → plain `user`
+```
+
+Configuration (`config.rs`, all from the environment):
+
+| Variable | Meaning |
+|---|---|
+| `TRUST_REMOTE_USER_HEADER` | Name of the header the proxy sets, e.g. `X-Remote-User`. Unset = SSO disabled. |
+| `REMOTE_ADMINS` | Comma-separated usernames → admin (fallback path only, §4). |
+| `REMOTE_DEFAULT_ROLE` | Role for unlisted names on the fallback path (default `user`). |
+
+The proxy side (from the `/admin/ad` page itself, which renders
+these recipes with your configured header name filled in):
 
 ```nginx
-proxy_set_header <TRUST_REMOTE_USER_HEADER> $remote_user;
+# nginx with SPNEGO (e.g. auth_gss) — after authentication succeeds:
+proxy_set_header X-Remote-User $remote_user;
+proxy_pass http://127.0.0.1:8080;
 ```
-
-Apache:
 
 ```apache
-RequestHeader set <TRUST_REMOTE_USER_HEADER> %{REMOTE_USER}s
+# Apache with mod_auth_kerb / mod_auth_gssapi:
+RequestHeader set X-Remote-User %{REMOTE_USER}s
 ```
 
-## The one rule
+Then tell the app: `TRUST_REMOTE_USER_HEADER=X-Remote-User`.
 
-**Do not expose the app directly to the network while
-`TRUST_REMOTE_USER_HEADER` is set.** Anyone who can reach the app
-can send the header themselves and become any user, including an
-admin. The dashboard must sit behind the authenticating proxy
-(and the proxy must strip the header from outside requests).
-This is stated on the `/admin/ad` page itself.
+### What the app does with the header (`auth.rs`, the `Viewer` extractor)
 
-## Test it (Lock's lab)
+On every request, if there is no session cookie and the trusted
+header is present:
 
-1. On the domain-joined Windows 10 box, log in as the AD test
-   account and open the dashboard through the proxy.
-2. Check `GET /auth/whoami` — it should show the domain username
-   and the expected role.
-3. Check Manage opens (admin) or is refused (non-admin) as the
-   role dictates.
-4. Log out / open an InPrivate window without SSO and check
-   password login still works (`sas` / `operator`).
-5. `POST /admin/ad/test` from Manage → AD should report the
-   connection result; a failure there is a config problem, not
-   an app crash — read the message it returns.
+1. The value is normalized by `clean_remote_user`:
+   `CORP\alice` and `alice@corp.local` both become `alice`.
+2. The name is looked up in the **`domain_users`** section of
+   `data/admindash4.json`:
+   - **Listed** → logged in with the stored canonical username, as
+     a plain **`user`** — theme and own prefs only, **never editor
+     or admin**, no matter what. `Viewer` records `sso`/`domain`
+     so the UI can explain the state.
+   - **Unlisted, and `domain_users` is non-empty** → nothing. No
+     login, no error page: the login page explains that the proxy
+     proved *someone* who is not on the list.
+   - **Unlisted, and `domain_users` is empty** → the fallback in §4.
+3. First sight of any user creates their server-side prefs record
+   (`prefs::ensure_prefs`), so theme/panel order are waiting for
+   them.
+4. **No session is created.** Identity is re-derived from the
+   header on every request; logout is the proxy's concern, not the
+   app's.
 
-## What is NOT here
+Verify your setup exactly the way the AD page suggests:
 
-- There is no LDAP lookup of group membership: admin-ness comes
-  from the `REMOTE_ADMINS` env list, not from AD groups.
-- `domain_users` is a display/allow list kept in the JSON file;
-  it is not synced from AD. Edit it in Manage → Users.
+```bash
+curl -H "X-Remote-User: CORP\alice" http://<dashboard-host>/auth/whoami
+```
 
-## DNS/DHCP Cleaner — enable/disable + WinRM execution (v0.0.30)
+`GET /auth/whoami` answers JSON: who you are, whether SSO is
+configured (`sso_configured`), and — when it isn't — the reason
+string *"Windows auto-login is not configured
+(TRUST_REMOTE_USER_HEADER is unset)"*.
 
-The cleaner (`/dns-dhcp-cleaner`, full guide in
-[DNS-DHCP-CLEANER.md](DNS-DHCP-CLEANER.md)) is gated four
-ways, in this order. **First, the master flag:** the
-**"Active Directory / DNS tools"** switch in Manage → Site
-settings (`ad.ad_tools_enabled` in `admindash4.json`, **off by
-default even for admins**). While it is off, `/admin/ad` and
-`/dns-dhcp-cleaner` are hidden entirely and a visit redirects
-home with a toast naming the master switch as the blocker. The
-switch cannot live on `/admin/ad` itself — that page is hidden
-while the flag is off. **Then** the apps row — which since
-v0.0.30 ships **all off** (homepage / navbar anon / navbar
-logged-in all false), so the cleaner is hidden until an admin
-checks at least one box; while the master flag is off the row's
-three checkboxes render disabled with a note pointing at the
-master switch, and saving the table never zeroes the stored
-row — **then** this page's **"Enable DNS/DHCP Cleaner"**
-checkbox (`AdFile::cleaner_enabled`, on by default so an
-upgrade never suddenly hides the page), **then** the cleaner's
-own "Enable cleaner" switch (its Settings section). The denial
-names whichever gate blocked. Turn the master flag off to
-disable both AD pages at once without touching the other
-switches. Upgrades set the master flag from the cleaner's
-previous state (schema step v17→v18: on only when both
-`cleaner_enabled` and the cleaner's own `enabled` were
-explicitly true).
+### The security rule, in bold
 
-Execution: the cleaner runs its PowerShell on the configured DC
-/ DHCP server through the existing RemoteShell WinRM path
-(`run_winrm` / `run_winrm_many` in
-`backend/src/apps/remoteshell/mod.rs` — HTTP 5985 + NTLM, 15 s
-per call; `winrm-rs = "1.4"` in `backend/Cargo.toml`), using the
-**AD service account stored on this page** when the box is
-checked (`creds.use_ad_service_account` in the cleaner
-config; since v0.0.35 it defaults to `false`, so the cleaner's
-own typed username/password is used unless the box is checked). Since v0.0.30 the **Test
-connection** button sends the credentials currently on the
-page — the draft form values, validated before the WinRM call
-— so a test works without saving first, and a missing field is
-named on the page ("Username is empty — enter it in Step 0 ·
-Connect"). The credential is stored in plain text in
-`data/admindash4.json` (homelab rule) and is never logged.
-Every WinRM call is logged at DEBUG (`[cleaner]` /
-`[remoteshell]` — target, command summary, never the
-password) when `RUST_LOG=debug` (the default in `dev.sh` and
-`docker-compose.yml` since v0.0.30; see
-[RUNBOOK.md](RUNBOOK.md) "Logging"). Before step 3 (the only
-writer) executes, the cleaner takes a real snapshot — a fresh
-DNS + DHCP export over WinRM plus a system backup of the whole
-dataset — and the browser downloads a backup before AND after
-the change. Test-only: `AD4_CLEANER_FAKE_WINRM=1` wires a fake
-WinRM executor with canned output so the page flow can be
-tested in headless Chromium with no Windows box — never on in
-production.
+**Only enable the trusted header when the app is reachable solely
+through that proxy.** The header is trusted blindly: anyone who can
+reach the app directly can send `X-Remote-User: <anyone>` and be
+that user (subject to the `domain_users` list). Bind the app to
+localhost / a private interface behind the proxy, and have the
+proxy **strip** the header on requests it did not authenticate.
+This warning is also printed on the `/admin/ad` page and in
+`docker-compose.yml`'s commented example — keep it that way.
+
+## 4. The fallback when `domain_users` is empty
+
+Older behavior, kept for small setups with no list to maintain:
+any proxy-proven name is accepted, with role `admin` when the
+(lowercased) name is in `REMOTE_ADMINS`, otherwise
+`REMOTE_DEFAULT_ROLE`. The moment `domain_users` has **any**
+entries, the list wins and the fallback stops applying — an
+unlisted name then gets nothing. Prefer the list: it is the only
+mode where an unknown domain user cannot wander in as a default
+user.
+
+## 5. The service account on `/admin/ad`
+
+`AdFile { domain, username, password, enabled, cleaner_enabled,
+ad_tools_enabled }` (in `ad.rs`). The username/password are stored
+**plain text** in `admindash4.json` (the project's homelab rule —
+the page says so next to the field), are never logged, and are used
+today as (a) the identity material the proxy setup documents, and
+(b) optionally, the DNS/DHCP Cleaner's WinRM credential when its
+"use AD service account" box is ticked (otherwise the cleaner has
+its own credential — see DNS-DHCP-CLEANER.md §6). Nothing in the
+request path performs network AD work: the header check is a header
+lookup, so SSO adds no per-request latency.
+
+## 6. Bearer tokens — via a validating proxy (not built in)
+
+There is **no bearer-token authentication in the app today** — no
+`Authorization` parsing exists in `auth.rs`, and API clients use a
+session cookie or come through the SSO proxy. If you need token
+access (scripts, monitoring, another service), the pattern that
+fits this architecture is:
+
+1. Put a **validating proxy** in front (the same reverse proxy as
+   §3, or a small dedicated one). It receives
+   `Authorization: Bearer <token>`, validates it against *its own*
+   token store / IdP, and rejects failures itself.
+2. On success it **drops the Authorization header** and sets the
+   trusted user header to the token's mapped username — from the
+   app's point of view this is indistinguishable from a Kerberos
+   login, and the `domain_users` list still decides who gets in
+   and caps them at plain `user`.
+3. Map machine tokens to a dedicated listed username (e.g.
+   `svc-monitor`) so the account panel and logs show the machine
+   identity, not a person's.
+
+Why this shape: the app keeps exactly one identity mechanism
+(session cookie, else trusted header), the token's lifetime /
+rotation / storage problems live in the proxy where they can be
+solved once, and a leaked app URL alone never becomes a token
+endpoint. Implementing bearer auth *inside* the app instead is a
+recorded future idea — see FUTURE-IDEAS.md — not a configuration
+option you can switch on today.
+
+## 7. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Everyone is anonymous despite the proxy | `TRUST_REMOTE_USER_HEADER` set? Proxy actually sending the header (strip rules can eat it)? Boot log prints `sso header: …`. |
+| One user not auto-logged-in | Exact name in `domain_users` after normalization (`CORP\alice` → `alice`)? List non-empty means unlisted = nothing. |
+| User is `user` but expected editor | By design: domain users are capped at `user`. Editors log in with a local account. |
+| whoami says SSO not configured | The env var is unset on the *running* process — restart after changing it; config is read at startup only. |
+| AD Test connection fails | It only tests DNS + TCP 389/636 reachability. Firewall/DC issue, not a credential verdict. |
+
+## Where to look in the code
+
+| Topic | File |
+|---|---|
+| AD page, AdFile, test connection, proxy recipes | `backend/src/ad.rs` |
+| Viewer derivation, `clean_remote_user`, fallback | `backend/src/auth.rs` |
+| Env vars | `backend/src/config.rs` (`trust_header`, `remote_admins`, `remote_default_role`) |
+| whoami JSON | `auth.rs` (`whoami`) |
+| Compose example (commented) | `docker-compose.yml` |
+
+

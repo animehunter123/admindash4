@@ -1,3 +1,5 @@
+
+
 // v0.0.16 — `\` after login must open the account menu of the
 // ACTIVE nav mode. The shell renders the user chip twice
 // (sidebar + top bar); the old code took the FIRST `.user-menu`
@@ -84,6 +86,10 @@ globalThis.document = {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     getAttribute() { return null; },
     setAttribute() {},
+    // v0.0.53 (item 2): the hover unit listens for mouseleave
+    // on <html> to close menus when the pointer leaves the
+    // window — the stub just needs the method to exist.
+    addEventListener() {},
   },
   head: { appendChild() {} },
   addEventListener(type, fn) { if (type === "keydown") keydownHandlers.push(fn); },
@@ -154,6 +160,10 @@ check("left mode: the sidebar Log out button is focused", sideMenu.logout.focuse
 
 console.log(failures === 0 ? "v016-usermenu: all passed" : `${failures} failure(s)`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

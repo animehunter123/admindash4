@@ -1,234 +1,257 @@
-# Developer Onboarding — Rust Newbie
 
-You are learning Rust. This guide explains the backend in plain terms.
-Read it in order; every section assumes only the one before it.
-The hands-on version of this guide is
-[exercises/README.md](exercises/README.md) (Track A: Rust →
-Axum → Maud/htmx). If a term here is new, do the matching exercise
-first — it is faster than re-reading this file.
+# Developer Onboarding — Rust Backend (for Rust newbies)
 
-## 0. What the backend is
+Welcome. admindash4's backend is one Rust binary built on
+**Axum + Tokio + Maud + serde_json**, with **no database** — all
+state is one JSON file. This guide takes you from "never touched
+this repo" to "can make and test a small backend change". It assumes
+you know basic Rust syntax (the Rust Book's early chapters); where
+the code uses something trickier, it says so.
 
-One Rust program (`backend/`, binary `admindash4`, edition 2024)
-built on three crates:
+## 1. Toolchain
 
-- **Axum** (0.8) — the web framework: routes, handlers, extractors.
-- **Maud** (0.27) — HTML templates written as Rust code (`html!`).
-- **Tokio** — async runtime (`async fn`, `await`).
+- Rust **1.85+**, edition **2024** (`backend/Cargo.toml`:
+  `rust-version = "1.85"`, `edition = "2024"`).
+- Node 20+ is also needed — the frontend must be built before the
+  server has anything to serve (see the TypeScript guide).
+- `./dev.sh` installs both for you when missing (dnf/apt/pacman for
+  Node, rustup for Cargo) and is the normal way to run everything.
+- Building RemoteShell's `ssh2` dependency needs a C compiler and
+  OpenSSL headers on the host (`libssl-dev` / `build-essential` on
+  Debian) — the vendored libssh2 C sources are compiled by `cc`.
 
-Plus **htmx** on the frontend: the browser asks the server for
-small HTML fragments instead of whole pages, and swaps them in.
-The frontend is TypeScript (see the TypeScript onboarding guide);
-the backend only returns HTML and JSON.
-
-Run it: `./dev.sh` → http://localhost:9999. Test it:
-`cargo test` in `backend/`. Build the frontend first if you
-changed it: `npm run build` in `frontend/`.
-
-## 1. A request's journey
-
-```
-browser → Axum router (main.rs) → handler (pages.rs / apps/* / admin.rs …)
-        → store (store.rs) reads data/admindash4.json
-        → Maud template builds HTML (layout.rs shell + page markup)
-        → HTML back to the browser
+```bash
+./dev.sh                 # → http://localhost:9999
+./dev.sh --clean         # full rebuild (slow; only when needed)
+cd backend && cargo test # the whole Rust test suite
 ```
 
-1. **Router** — `backend/src/main.rs`, `router()`. Every route
-   is one `.route(...)` line. Sub-routers live in their modules
-   (`apps/mod.rs`, `panels/mod.rs`, `bookmarks.rs`, `admin.rs`,
-   `uploads.rs`, `ad.rs`,
-   `prefs.rs`) and are merged in with `.merge(...)`.
-2. **Handler** — an `async fn` that takes extractors (things
-   Axum pulls out of the request: `State<AppState>` for shared
-   state, `Viewer` for who is logged in, `Path`/`Query`/`Form`
-   for inputs) and returns something Axum can turn into a
-   response (`Markup` for HTML, `Json` for JSON, `Redirect`).
-3. **Store** — `backend/src/store.rs`. The whole data file is
-   loaded into memory (`AppState`), handlers clone it, change
-   the clone, and write it back atomically (temp file + rename).
-   One `write_lock` mutex serialises all writes.
-4. **Template** — Maud. `layout::shell(...)` wraps page content
-   in the nav + theme + footer. Page functions return `Markup`.
+## 2. Project layout
 
-## 2. The files (backend/src/)
+```
+backend/
+  Cargo.toml          dependencies + the admindash4-migrate bin
+  build.rs            bakes EU_VERSION (from ../VERSION) into the binary
+  seed/admindash4.json  the seed copied to data/ on first run
+  seed/legacy/        old eudashboard2 per-file seeds (reference only)
+  src/
+    main.rs           AppState, the top-level Router, main(), logging
+    lib.rs            the library half (model etc.) used by the migrator bin
+    config.rs         Config::from_env — every env var, documented
+    model.rs          ALL data shapes (Node, Post, KanbanFile, …)
+    store.rs          the single-file JSON store + section views
+    schema.rs         schema migrations (raw-JSON steps)
+    auth.rs           users, roles, sessions, the Viewer extractor
+    layout.rs         the HTML shell (nav, sidebar) — Maud
+    pages.rs          home / board / widgets / links / help pages, search index
+    admin.rs          the Manage pages + tree editor (the biggest file)
+    bookmarks.rs      My Bookmarks
+    panels/mod.rs     home-page panel registry (re-exports apps)
+    apps/             one folder per webapp: board, buttonboard,
+                      copypasta, dnsdhcp, kanban, links,
+                      remoteshell, widgets — each with mod.rs
+                      (dnsdhcp also has pure.rs, see §7)
+    backup.rs trash.rs uploads.rs prefs.rs events.rs disk.rs
+    error.rs          AppError — the one error type handlers return
+    ad.rs             Active Directory settings page (/admin/ad)
+    bin/admindash4-migrate.rs  standalone schema migrator CLI
+  tests/migrator_compat.rs     integration test for the migrator
+```
 
-| File | Owns |
-| --- | --- |
-| `main.rs` | `router()`, server startup, `/healthz`, `/favicon.ico`, static + uploads mounts, logging init (`init_logging`, request-logging middleware) |
-| `model.rs` | The data shapes: `SiteConfig`, `SearchScope`, `Node` (tree node), `AppEntry`, tree operations (`locate`, …) |
-| `schema.rs` | Migrations: `AD4_STEPS`, 19 steps, current version **20** |
-| `store.rs` | Loading/saving `data/admindash4.json`, backups, history, the write lock, unknown-field preservation on write (`merge_preserving_unknowns`) |
-| `layout.rs` | The shell: `shell`, `topbar`, `topnav`, nav items, brand/favicon |
-| `pages.rs` | Home, help, `search_index`, `/api/search-index` (the shared page helpers `app_disabled` / `section_hidden` live here too) |
-| `apps/` | One folder per webapp: `board/`, `links/`, `widgets/`, `kanban/`, `copypasta/`, `remoteshell/`, `buttonboard/`, `dnsdhcp/` (each a `mod.rs`: page + API routes) |
-| `panels/` | Home-panel registry only (`REGISTRY`, `enabled`, `router()`); re-exports the panel apps from `apps/` |
-| `admin.rs` | Manage pages + all `/admin/*` POSTs (site, apps, users, shortcuts, backups, tree editor, favicon validation) |
-| `auth.rs` | Login, sessions (`eu_session` cookie), roles, SSO (`Viewer`) |
-| `config.rs` | Every env var, in one place (`Config::from_env`) — including `RUST_LOG` / `LOG_LEVEL` (default `debug`) |
-| `bookmarks.rs` | My Bookmarks: page + API routes (a core page, not an `apps/` webapp) |
-| `uploads.rs` | `POST /api/uploads` (50 MB max; favicon uploads capped at 2 MB) |
-| `events.rs` | CopyPasta live updates (SSE, `/api/copypasta/events`) |
-| `prefs.rs` | Per-user prefs (theme, board view) |
-| `ad.rs` | AD settings page (`/admin/ad`, `/admin/ad/test`) |
-| `trash.rs` | Undo: the server-side trash (`stash` → `restore`, `POST /api/undo/{token}`); `data/trash.json` holds short-lived entries (v0.0.30) |
-| `error.rs` | `AppError` — how handlers report failure |
+Rule of thumb: **data shapes in `model.rs`, persistence in
+`store.rs`, HTML shell in `layout.rs`, one folder per app in
+`apps/`, everything else is a cross-cutting module.**
 
-## 3. The data file
+## 3. The mental model: one file, section views
 
-`data/admindash4.json`, 16 top-level keys in the seed file
-(`widget_history`, `backup_meta` and `dns_dhcp` are added by
-migration steps, so a live file has 19), `schema_version: 19`
-after the first boot (the seed ships at v11). The keys:
-`ad`, `admin_bookmarks`, `admin_tree`, `apps`, `copypasta`,
-`domain_users`, `kanban`, `posts`, `remoteshell`,
-`schema_version`, `site`, `tags`, `tree`, `user_prefs`,
-`users`, `widgets`.
+`AppState` (in `main.rs`) is what every handler receives via
+`State(st)`. It holds one `Arc<JsonFileStore>` (the file
+`data/admindash4.json`) plus one `JsonStore<T>` **section view** per
+section of that file:
 
-The important shapes:
+```rust
+pub struct AppState {
+    pub cfg: Arc<Config>,
+    pub data: Arc<JsonFileStore>,
+    pub tree: Arc<JsonStore<TreeFile>>,
+    pub admin_tree: Arc<JsonStore<TreeFile>>,
+    pub posts: Arc<JsonStore<PostsFile>>,
+    pub kanban: Arc<JsonStore<KanbanFile>>,
+    // … users, prefs, widgets, copypasta, remoteshell, dnsdhcp, ad …
+    pub sessions: Arc<Sessions>,   // in-memory only — NOT in the file
+    pub assets: Arc<Assets>,
+}
+```
 
-- `site` — `SiteConfig`: title, `favicon_url` (default
-  `/static/icons/home.svg`), `search_placeholder` ("Search…"),
-  `navbar_position` (default `"left"`),
-  `navbar_position_user` (`""` = same as visitors),
-  `search_scope_anon` / `search_scope_user` (default
-  `"bookmarks"`), `search_scope_toggle` (default `false`),
-  `default_theme` (`"system"`), `shortcuts`, `panels`,
-  `autosort`.
-- `tree` / `admin_tree` — `{ "nodes": [...] }`; a node is a
-  link, a divider, or a `navitemjs` leaf, and may have
-  `children`.
-- `apps` — one row per app: `id`, `name`, `route`,
-  `visibility: { homepage, navbar_anon, navbar_logged_in }`,
-  `order`. 8 rows in the seed. Since v0.0.30 a new app ships
-  all-off — hidden until an admin checks a box.
-- `users` — `admin`/`admin` (admin), `editor`/`editor`
-  (editor), `sas`/`operator` (user). Demo credentials — change
-  them on a real install.
-- `kanban` — 3 columns, 4 cards. Since v0.0.30 a card has
-  `contents` (rich text, was `desc`) and `color` (`#rrggbb` or
-  `""`); a column has `color` too.
+So a handler reads and writes like this (this pattern is everywhere):
 
-Never change a key's shape without a migration step in
-`schema.rs` (one step per version bump, `vN→vN+1`). The
-migrator binary (`admindash4-migrate`) reuses the same steps,
-and since v0.0.30 unknown fields must survive a migration —
-a file with unknown keys round-trips intact (tested in
-`backend/tests/migrator_compat.rs`). The latest step is
-v20→v21 (v0.0.33): it rewrites a stored `site.favicon_url` of
-exactly `/static/icons/home.svg` (the old default) to
-`/static/favicon.ico` — and nothing else. It is the model of a
-narrow step: match the exact old value, leave every other
-value (including custom uploads) alone, and make it
-idempotent. The latest step is v21→v22 (v0.0.34): same model,
-rewriting exactly `/static/favicon.ico` (or empty) to
-`/static/favicon.png` — the tab icon moved to a new PNG URL
-so long-lived Brave profiles fetch a fresh icon. v0.0.35
-added no step: the cleaner AD-account default changed
-(`false` now), but that is a default for absent data, not a
-stored shape — the v16→v17 literal that inserts a fresh
-cleaner section was updated to match, and no migration
-was needed.
+```rust
+let posts = st.posts.get();                    // a Clone of the section
+st.posts.update(|p| { p.posts.push(new_post); Ok(()) })?;  // mutate + persist
+```
 
-## Logging (v0.0.30, quieter third-party crates v0.0.31)
+`update` clones the dataset, runs your closure under a write lock,
+writes the file atomically, and takes history + system-backup
+snapshots. Never write the JSON file from a handler yourself.
+The full storage story is in `notes/MEMORY.md`.
 
-The backend logs with `tracing` (`main.rs` `init_logging`).
-The level comes from `RUST_LOG` (alias `LOG_LEVEL`), default
-`debug` — set in `dev.sh`, `docker-compose.yml` and the
-`Dockerfile`. Log lines carry a component tag: `[boot]`,
-`[http]` (every request), `[migrate]`, `[store]`, `[backup]`,
-`[auth]`, `[cleaner]`, `[remoteshell]`. Rule: log targets,
-counts and outcomes — **never passwords, hashes, or tokens**.
-`[http]` logs the path only, never the query string. See
-[RUNBOOK.md](RUNBOOK.md) "Logging".
+To add a new section: add a field to `AdmindashData` in `store.rs`,
+a `JsonStore::section(...)` line in `AppState::open`, and (only if
+old files need shaping) a schema step.
 
-**A plain level is expanded, not used verbatim
-(`main.rs` `build_log_filter`, v0.0.31).** `RUST_LOG=debug`
-means "admindash4 at debug, the noisy third-party crates at
-WARN": `admindash4=debug,winrm_rs=warn,reqwest=warn,
-hyper=warn,hyper_util=warn,html5ever=warn`. Before this,
-`debug` turned on winrm-rs's own DEBUG logs — every SOAP
-request and connection-pool event, with full base64-encoded
-commands — and drowned the useful `[cleaner]` lines. A value
-that already contains per-target directives (`=`) is used
-exactly as given, so the escape hatch for SOAP-level detail
-is `RUST_LOG=admindash4=debug,winrm_rs=debug`. A plain level
-quieter than WARN caps the third-party crates at that level
-too — the filter never logs *more* than the level asked for.
+## 4. Handlers and routing
 
-## Undo (v0.0.30)
+Routes are registered in two places: the top-level `router()` in
+`main.rs` (core pages, auth, fallbacks) and each app's own
+`pub fn router() -> Router<AppState>`, merged in with `.merge(...)`.
 
-Deleting something does not destroy it immediately: the delete
-handler stashes the whole item in the server-side trash
-(`trash.rs`, `data/trash.json`, one-time token) **before**
-removing it, and the browser shows an Undo toast for 20 s
-(`POST /api/undo/{token}` restores it whole). If you add a
-delete path, follow the same 3-line pattern (capture whole
-item + index → `trash::stash(...)` → delete as before) and add
-a harness case to `frontend/tests/undo-sweep.test.mjs`.
+A typical handler — note the extractors in the signature:
 
-## 4. How a page is added
+```rust
+async fn create(
+    State(st): State<AppState>,
+    v: Viewer,                       // who is asking (auth.rs)
+    Form(f): Form<NodeForm>,         // URL-encoded form body
+) -> Result<Response, AppError> {
+    if !v.can_edit() { return Err(AppError::forbidden()); }  // gate first
+    // … mutate via st.<section>.update(…) …
+    Ok(Redirect::to("/admin/tree").into_response())
+}
+```
 
-See [WEBAPP-AS-A-PAGE.md](WEBAPP-AS-A-PAGE.md) — the short
-version: one route in `main.rs`, one page function returning
-`layout::shell(...)`, one row in the `apps` registry. Develop
-the page standalone first, bring it in when it works.
+Things new Rustaceans trip over here:
 
-### v0.0.36 — Axum `fallback`, and a gate that must not trust visibility alone
+- **`Viewer` is an extractor, not middleware.** `auth.rs` implements
+  `FromRequestParts` for it; it never rejects (anonymous is a valid
+  Viewer), so each handler gates explicitly:
+  `v.is_admin()`, `v.can_edit()`, `v.logged_in()`, etc.
+- **Form vs Json is a contract.** Handlers taking `Form<T>` require
+  `application/x-www-form-urlencoded`; posting JSON (or a `fetch`
+  with the wrong content type) to one fails with **415 Unsupported
+  Media Type**. The frontend bug class this caused is in RUNBOOK.md.
+  Handlers that want JSON take `Json<T>` — pick one per endpoint and
+  match the caller.
+- **`Result<_, AppError>` everywhere.** `error.rs` defines
+  `AppError` with constructors like `AppError::bad(...)`,
+  `AppError::forbidden()`; `?` plus `From` impls convert `anyhow`
+  and store errors into it.
+- **The fallback is last on purpose.** `Router::fallback` in
+  `main.rs` redirects unknown *page* URLs home (303) but keeps real
+  404s for `/api/*`, `/static/*`, `/uploads/*`.
 
-- **Unknown URLs: `Router::fallback`.** Axum matches routes in
-  registration order; `.fallback(handler)` registers the handler
-  that runs only when NO route matched the path at all — so it
-  goes last, after every real route. Our `unknown_route`
-  (`main.rs`) 303s page URLs to `/` and answers a real 404 for
-  `/api/*` (a `fetch` client needs a status, not an HTML page).
-  `/static/*` never reaches it: the nested ServeDir matches the
-  prefix first and answers its own 404. (`main.rs` tests +
-  `cleaner-login-redirect.test.mjs`, 23/23.)
-- **A page gate must not trust the visibility row for a
-  logged-in-only page.** The cleaner gate only asked
-  `reachable_for` — so an admin ticking Homepage for the cleaner
-  served the page, with its step-3 writer, to anonymous visitors.
-  v0.0.36 adds an explicit `!v.logged_in()` check in `page_gate`
-  (after the master check, before the visibility checks) that
-  keeps the `why` of the gate that would have fired. Lesson: a
-  visibility row is a *display* setting an admin can tick any
-  way they like; a security property ("logged in only") needs its
-  own check that no combination of ticks can defeat. The first
-  version dropped the `why` and Playwright caught it — 3
-  failures in `cleaner-gates.spec.ts` — which is why the `why`
-  is preserved.
-- **A default order is stored data, not code.** The Pages and
-  sections list order is `apps[].order` in the JSON. Making
-  ButtonBoard first by default meant changing the seed order,
-  the `default_apps()` fallback, and the migration steps that
-  re-add a missing row (order 0, so it sorts first without
-  touching any other row) — and deliberately NOT re-sorting a
-  live file, so existing installs keep their saved order.
-  (`pages-sections-order.test.mjs`, 8/8.)
+## 5. Maud — HTML in Rust
 
-## 5. How to change something safely
+Pages are not template files; they are Rust functions returning
+`maud::Markup`, built with the `html!` macro:
 
-1. Find the owner with the grep map in the top-level README.
-2. Read the handler + its tests before touching it.
-3. Change the smallest thing that teaches the most; run
-   `cargo test` (offline: `cargo test --offline`) after every
-   change.
-4. If the data shape changed, add a schema step + a test that
-   migrates an old file.
-5. Update the operator guide if a user-visible behaviour
-   changed; update MEMORY.md if a fact changed.
+```rust
+use maud::html;
+fn greeting(name: &str) -> Markup {
+    html! { p { "Hello, " (name) "!" } }   // (expr) inserts, escaped
+}
+```
 
-## 6. Common Rust ideas in this codebase (with exercises)
+- Plain string literals are text; `(expr)` splices a value in
+  **HTML-escaped**. `PreEscaped(...)` splices raw HTML — grep for it
+  before using it; it is the XSS door and is used sparingly
+  (e.g. the icon sprite `<use>` in `layout.rs::icon`).
+- Control flow is Rust: `@if`, `@for`, `@match` inside the macro.
+- Every full page goes through `layout::shell(st, &v, Shell{…}, body)`
+  — it adds the nav, sidebar, search box and script tags. Handlers
+  that return *fragments* for htmx swaps return bare `Markup`
+  without the shell (see panels).
+- User HTML (board posts, kanban card contents) is sanitized with
+  `ammonia` before rendering — never splice stored HTML raw.
 
-- **Ownership / borrowing** — handlers clone the data, mutate
-  the clone, write it back. (Exercises A02–A03.)
-- **`Result` / `Option`** — every fallible thing returns
-  `Result<…, AppError>`; missing things are `Option`. (A04.)
-- **Structs / enums / serde** — the JSON file is Rust structs
-  with `#[derive(Serialize, Deserialize)]`. (A05.)
-- **Axum extractors** — `State`, `Path`, `Query`, `Form`,
-  `Json`. (A09–A13.)
-- **Maud** — `html!`, conditionals, loops, escaping. (A17–A20.)
-- **htmx fragments** — a handler returns a fragment, the
-  browser swaps it in. (A21–A24.)
+## 6. Model, serde and schema — changing data safely
+
+`model.rs` types derive `Serialize`/`Deserialize` with
+`#[serde(default)]` on nearly every field. That is the first line of
+backwards compatibility: **a missing field loads as its default
+instead of failing**. Two more mechanisms exist — know which one
+your change needs:
+
+1. **Serde default / alias** — new optional field, or a renamed
+   field (e.g. kanban `contents` keeps `alias = "desc"`). No schema
+   step needed.
+2. **A schema step** — when stored *values* must be rewritten
+   (renaming a section key, restructuring kanban into multi-board).
+   Steps are raw-`serde_json::Value` functions in `schema.rs`,
+   appended to `AD4_STEPS`; the file's `schema_version` is
+   `1 + steps.len()`. Current chain: 22 steps, schema **v23** in the
+   code you are reading (v0.0.38 targets v24 — a new step appends,
+   never edits an old one). Steps must be **idempotent** and must
+   only rewrite exact known-old shapes, never "anything that looks
+   close". See MEMORY.md §3.
+
+```rust
+// schema.rs — the shape of a step (simplified)
+fn ad4_v22_to_v23(v: &mut Value) {
+    let Some(kb) = v.get_mut("kanban").and_then(Value::as_object_mut)
+        else { return };            // no section → nothing to do
+    // … wrap kb["columns"] into kb["boards"][0] …
+}
+pub const AD4_STEPS: &[Step] = &[ad4_v1_to_v2, /* …, */ ad4_v22_to_v23];
+```
+
+The standalone migrator (`cargo run --bin admindash4-migrate`) runs
+the same steps over a file offline, and
+`backend/tests/migrator_compat.rs` proves old backups still migrate.
+
+## 7. A pattern to copy: pure logic in its own file
+
+`apps/dnsdhcp/pure.rs` holds all the DNS/DHCP comparison logic as
+deterministic functions with unit tests; `mod.rs` only fetches data
+(over WinRM) and calls them. When you add logic that *decides*
+something, try to shape it like this: pure function in, unit test
+next to it, handler stays thin. In-module tests live in
+`#[cfg(test)] mod tests` at the bottom of the file they test —
+`model.rs`'s tree-surgery tests and `schema.rs`'s per-step tests are
+good examples to imitate.
+
+## 8. Running and testing
+
+```bash
+./dev.sh                              # build frontend + run on :9999 (DEV=1)
+cd backend && cargo run --bin admindash4          # backend only
+cd backend && cargo run --bin admindash4 check    # validate the data file, print counts
+cd backend && cargo run --bin admindash4 healthcheck
+cd backend && cargo test                          # unit + integration tests
+cd backend && cargo test schema                   # just tests with "schema" in the name
+```
+
+- `DEV=1` makes the server re-read inlined CSS/JS per request and
+  disables asset caching — that's why dev.sh sets it.
+- Useful env vars (all in `config.rs`): `PORT` (default 8080,
+  dev.sh uses 9999), `DATA_DIR` (default `./data`), `STATIC_DIR`,
+  `BIND`, `RUST_LOG` (default `debug`; see RUNBOOK.md "Logging").
+- The boot log line is your friend: it prints bind, data dir,
+  static dir, schema version and log level. If the schema version
+  surprises you, you are running an old binary.
+
+## 9. Your first change (suggested)
+
+1. Add an optional field to a small struct in `model.rs` with
+   `#[serde(default)]`; load the seed in a unit test and assert the
+   default.
+2. Show it somewhere small with Maud.
+3. `cargo test`, then `./dev.sh` and look at it.
+4. Read the diff of a recent version's changelog
+   (`changelogs/CHANGELOG-v0.0.37.md`) to see how changes here are described.
+
+## Where to look in the code
+
+| Topic | File |
+|---|---|
+| Boot, AppState, top-level routes | `backend/src/main.rs` |
+| Every env var | `backend/src/config.rs` |
+| Data shapes | `backend/src/model.rs` |
+| Store semantics | `backend/src/store.rs` (+ `notes/MEMORY.md`) |
+| Migrations | `backend/src/schema.rs` |
+| Auth / Viewer / roles | `backend/src/auth.rs` |
+| Shell / nav HTML | `backend/src/layout.rs` |
+| Error type | `backend/src/error.rs` |
+| A small complete app | `backend/src/apps/links/mod.rs` |
+| Pure-logic + tests pattern | `backend/src/apps/dnsdhcp/pure.rs` |
+
+

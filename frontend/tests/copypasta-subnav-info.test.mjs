@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the CopyPasta status badges living in the
 // instructions section (v0.0.36 item 4).
 //
@@ -180,3 +182,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

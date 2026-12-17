@@ -1,0 +1,624 @@
+
+{
+ "_gaps": [],
+ "auth.continue_dashboard": {
+  "en": "Continue to the dashboard →",
+  "ja": "ダッシュボードへ進む →"
+ },
+ "auth.default_accounts": {
+  "en": "Default accounts live in data/admindash4.json (admin / admin, editor / editor, sas / operator).",
+  "ja": "デフォルトアカウントは data/admindash4.json にあります（admin / admin、editor / editor、sas / operator）。"
+ },
+ "auth.domain_note": {
+  "en": "You were recognized from your Windows login. You have normal user permissions — you can switch themes and set your own message-board and panel preferences. To edit links or widgets, log out and sign in with an editor or admin password account.",
+  "ja": "Windowsログインから認識されました。通常のユーザー権限があります。テーマの切り替えや、自分のメッセージボードとパネルの設定ができます。リンクやウィジェットを編集するには、ログアウトしてエディタまたは管理者のパスワードアカウントでサインインしてください。"
+ },
+ "auth.how_password": {
+  "en": "password login",
+  "ja": "パスワードログイン"
+ },
+ "auth.how_sso": {
+  "en": "single sign-on",
+  "ja": "シングルサインオン"
+ },
+ "auth.how_windows": {
+  "en": "Windows auto-login (domain user)",
+  "ja": "Windows自動ログイン（ドメインユーザー）"
+ },
+ "auth.invalid_credentials": {
+  "en": "Invalid username or password.",
+  "ja": "ユーザー名またはパスワードが正しくありません。"
+ },
+ "auth.log_in": {
+  "en": "Log in",
+  "ja": "ログイン"
+ },
+ "auth.log_out": {
+  "en": "Log out",
+  "ja": "ログアウト"
+ },
+ "auth.logged_in_heading": {
+  "en": "You are logged in",
+  "ja": "ログインしています"
+ },
+ "auth.logged_in_suffix": {
+  "en": " ({role}, {how}).",
+  "ja": "（{role}、{how}）です。"
+ },
+ "auth.login_title": {
+  "en": "Login",
+  "ja": "ログイン"
+ },
+ "auth.password": {
+  "en": "Password",
+  "ja": "パスワード"
+ },
+ "auth.sso_configured_note": {
+  "en": "Windows auto-login is configured on this server, but your browser did not prove a Windows identity on this connection (no trusted header arrived). That usually means you reached the app directly instead of through the reverse proxy, or the browser did not do Integrated Windows Auth. Add your Windows username to data/admindash4.json (domain_users) and come via the proxy.",
+  "ja": "このサーバーではWindows自動ログインが設定されていますが、この接続ではブラウザがWindowsの本人確認を証明できませんでした（信頼されたヘッダーが届きませんでした）。通常、リバースプロキシ経由ではなくアプリに直接アクセスしたか、ブラウザが統合Windows認証を行わなかったことが原因です。Windowsのユーザー名を data/admindash4.json（domain_users）に追加し、プロキシ経由でアクセスしてください。"
+ },
+ "auth.sso_not_configured_note": {
+  "en": "Windows auto-login is not configured on this server yet. To turn it on: put the proxy in front (TRUST_REMOTE_USER_HEADER) and list Windows usernames in data/admindash4.json (domain_users) — see README.md.",
+  "ja": "このサーバーではWindows自動ログインがまだ設定されていません。有効にするには、プロキシを前面に配置し（TRUST_REMOTE_USER_HEADER）、Windowsのユーザー名を data/admindash4.json（domain_users）に記載してください。詳細は README.md をご覧ください。"
+ },
+ "auth.unknown_theme": {
+  "en": "Unknown theme {theme}. Expected one of: {themes}, or \"system\".",
+  "ja": "不明なテーマ {theme} です。次のいずれかを指定してください: {themes}、または \"system\"。"
+ },
+ "auth.username": {
+  "en": "Username",
+  "ja": "ユーザー名"
+ },
+ "chrome.add_after": {
+  "en": "after “{title}”",
+  "ja": "「{title}」の後に"
+ },
+ "chrome.add_inside": {
+  "en": "inside “{title}”",
+  "ja": "「{title}」の中に"
+ },
+ "chrome.add_item": {
+  "en": "Add a new item {context}",
+  "ja": "{context}新しいアイテムを追加"
+ },
+ "chrome.add_top_level": {
+  "en": "at the top level of “{name}”",
+  "ja": "「{name}」の最上位に"
+ },
+ "chrome.apps_aria": {
+  "en": "Applications",
+  "ja": "アプリケーション"
+ },
+ "chrome.bb_toggle_aria": {
+  "en": "Button Board on the home page — this browser only",
+  "ja": "ホームページの Button Board — このブラウザのみ"
+ },
+ "chrome.brand_home": {
+  "en": "{title} — home",
+  "ja": "{title} — ホーム"
+ },
+ "chrome.built": {
+  "en": " · built ",
+  "ja": " · ビルド "
+ },
+ "chrome.cancel": {
+  "en": "Cancel",
+  "ja": "キャンセル"
+ },
+ "chrome.clone_aria": {
+  "en": "Clone {title}",
+  "ja": "{title}を複製"
+ },
+ "chrome.clone_title": {
+  "en": "Clone “{title}”",
+  "ja": "「{title}」を複製"
+ },
+ "chrome.clone_tree_aria": {
+  "en": "Clone the {name} tree",
+  "ja": "{name}ツリーを複製"
+ },
+ "chrome.clone_tree_title": {
+  "en": "Clone the “{name}” tree",
+  "ja": "「{name}」ツリーを複製"
+ },
+ "chrome.close": {
+  "en": "Close",
+  "ja": "閉じる"
+ },
+ "chrome.close_account_menu": {
+  "en": "Close account menu",
+  "ja": "アカウントメニューを閉じる"
+ },
+ "chrome.close_confirm": {
+  "en": "Close confirm dialog",
+  "ja": "確認ダイアログを閉じる"
+ },
+ "chrome.close_editor": {
+  "en": "Close editor",
+  "ja": "エディタを閉じる"
+ },
+ "chrome.close_js_item": {
+  "en": "Close JavaScript item",
+  "ja": "JavaScriptアイテムを閉じる"
+ },
+ "chrome.close_login": {
+  "en": "Close login dialog",
+  "ja": "ログインダイアログを閉じる"
+ },
+ "chrome.close_widget": {
+  "en": "Close widget",
+  "ja": "ウィジェットを閉じる"
+ },
+ "chrome.collapse_sidebar": {
+  "en": "Collapse sidebar",
+  "ja": "サイドバーを折りたたむ"
+ },
+ "chrome.collapse_sidebar_title": {
+  "en": "Collapse sidebar (icon-only)",
+  "ja": "サイドバーを折りたたむ（アイコンのみ）"
+ },
+ "chrome.confirm": {
+  "en": "Confirm",
+  "ja": "確認"
+ },
+ "chrome.edit_aria": {
+  "en": "Edit {title}",
+  "ja": "{title}を編集"
+ },
+ "chrome.edit_in_place": {
+  "en": "Edit “{title}” in place",
+  "ja": "「{title}」をその場で編集"
+ },
+ "chrome.expand_all_title": {
+  "en": "Open or close every tree in the sidebar",
+  "ja": "サイドバーのすべてのツリーを開閉"
+ },
+ "chrome.hidden_everywhere": {
+  "en": "{name} — Hidden from logged-out visitors",
+  "ja": "{name} — ログアウト中は非表示"
+ },
+ "chrome.icon.custom_image": {
+  "en": "Custom image",
+  "ja": "カスタム画像"
+ },
+ "chrome.icon.help": {
+  "en": "Transparent PNGs look best — the image is shown at 16×16 in the sidebar. A white-background JPG will show its white box; that is expected, not a bug. Icons must be images of 2 MB or less (SVG is refused: it can contain scripts). ",
+  "ja": "透明なPNGが最適です。画像はサイドバーに16×16で表示されます。白背景のJPGは白い枠がそのまま表示されますが、これは仕様であり不具合ではありません。アイコンは2 MB以下の画像でなければなりません（SVGはスクリプトを含む可能性があるため使用できません）。 "
+ },
+ "chrome.icon.label": {
+  "en": "Icon (optional)",
+  "ja": "アイコン（任意）"
+ },
+ "chrome.icon.library_aria": {
+  "en": "Icon library",
+  "ja": "アイコンライブラリ"
+ },
+ "chrome.icon.no_icon_aria": {
+  "en": "No icon",
+  "ja": "アイコンなし"
+ },
+ "chrome.icon.none": {
+  "en": "None",
+  "ja": "なし"
+ },
+ "chrome.icon.none_title": {
+  "en": "None — no icon",
+  "ja": "なし — アイコンなし"
+ },
+ "chrome.icon.remove_custom": {
+  "en": "Remove custom image",
+  "ja": "カスタム画像を削除"
+ },
+ "chrome.icon.search_label": {
+  "en": "Search icons",
+  "ja": "アイコンを検索"
+ },
+ "chrome.icon.search_placeholder": {
+  "en": "Filter icons… e.g. server",
+  "ja": "アイコンを絞り込み… 例: server"
+ },
+ "chrome.icon.upload_label": {
+  "en": "Upload your own icon (PNG or ICO; JPG, GIF and WEBP also work)",
+  "ja": "自分のアイコンをアップロード（PNGまたはICO。JPG、GIF、WEBPも可）"
+ },
+ "chrome.log_out_spaced": {
+  "en": " Log out",
+  "ja": " ログアウト"
+ },
+ "chrome.logged_in_prefix": {
+  "en": "Logged in as ",
+  "ja": "ログイン中: "
+ },
+ "chrome.logged_in_suffix": {
+  "en": " ({role}).",
+  "ja": "（{role}）です。"
+ },
+ "chrome.login": {
+  "en": "Login",
+  "ja": "ログイン"
+ },
+ "chrome.login_hint": {
+  "en": "Press \\ again or Esc to close. Windows users listed in data/admindash4.json (domain_users) are logged in automatically via the proxy — see the login page.",
+  "ja": "もう一度 \\ を押すか Esc を押すと閉じます。data/admindash4.json（domain_users）に記載されたWindowsユーザーは、プロキシ経由で自動的にログインします。詳細はログインページをご覧ください。"
+ },
+ "chrome.login_title": {
+  "en": "Log in to admindash4",
+  "ja": "admindash4にログイン"
+ },
+ "chrome.manage": {
+  "en": "Manage",
+  "ja": "管理"
+ },
+ "chrome.manage_aria": {
+  "en": "Open the Manage page",
+  "ja": "Manageページを開く"
+ },
+ "chrome.manage_title": {
+  "en": "Open the Manage page (/admin/tree)",
+  "ja": "Manageページを開く (/admin/tree)"
+ },
+ "chrome.menu_aria": {
+  "en": "{label} menu",
+  "ja": "{label}メニュー"
+ },
+ "chrome.my_bookmarks": {
+  "en": "My Bookmarks",
+  "ja": "マイブックマーク"
+ },
+ "chrome.my_bookmarks_short": {
+  "en": "Mine",
+  "ja": "マイ"
+ },
+ "chrome.nav_aria": {
+  "en": "Dashboard navigation",
+  "ja": "ダッシュボードナビゲーション"
+ },
+ "chrome.new_badge": {
+  "en": "new",
+  "ja": "新着"
+ },
+ "chrome.new_until": {
+  "en": "New until {date}",
+  "ja": "{date}まで新着"
+ },
+ "chrome.open_all": {
+  "en": "Open all",
+  "ja": "すべて開く"
+ },
+ "chrome.open_all_aria": {
+  "en": "Open all trees",
+  "ja": "すべてのツリーを開く"
+ },
+ "chrome.open_js_item": {
+  "en": "Open JavaScript item: {title}",
+  "ja": "JavaScriptアイテムを開く: {title}"
+ },
+ "chrome.open_menu_title": {
+  "en": "Open the {label} menu",
+  "ja": "「{label}」メニューを開く"
+ },
+ "chrome.open_nav_menu": {
+  "en": "Open navigation menu",
+  "ja": "ナビゲーションメニューを開く"
+ },
+ "chrome.open_submenu": {
+  "en": "Open submenu: {title}",
+  "ja": "サブメニューを開く: {title}"
+ },
+ "chrome.open_widget": {
+  "en": "Open widget: {title}",
+  "ja": "ウィジェットを開く: {title}"
+ },
+ "chrome.open_widget_hidden": {
+  "en": "Open widget: {title} — Hidden from visitors",
+  "ja": "ウィジェットを開く: {title} — 訪問者には非表示"
+ },
+ "chrome.rename_tree_aria": {
+  "en": "Rename the {name} tree",
+  "ja": "{name}ツリーの名前を変更"
+ },
+ "chrome.rename_tree_title": {
+  "en": "Rename the “{name}” tree",
+  "ja": "「{name}」ツリーの名前を変更"
+ },
+ "chrome.resize_sidebar": {
+  "en": "Resize sidebar",
+  "ja": "サイドバーの幅を変更"
+ },
+ "chrome.resize_sidebar_title": {
+  "en": "Drag to resize sidebar",
+  "ja": "ドラッグでサイドバーの幅を変更"
+ },
+ "chrome.scope.admin": {
+  "en": "Admin",
+  "ja": "管理者"
+ },
+ "chrome.scope.admin_only": {
+  "en": "Administrative trees only",
+  "ja": "管理者ツリーのみ"
+ },
+ "chrome.scope.everything": {
+  "en": "Everything",
+  "ja": "すべて"
+ },
+ "chrome.scope.everything_navbar": {
+  "en": "Everything in my navbar",
+  "ja": "ナビバーのすべて"
+ },
+ "chrome.scope.public": {
+  "en": "Public trees",
+  "ja": "公開ツリー"
+ },
+ "chrome.scope.public_only": {
+  "en": "Public trees only",
+  "ja": "公開ツリーのみ"
+ },
+ "chrome.scope_toggle_title": {
+  "en": "Which trees search looks in — click to narrow it",
+  "ja": "検索対象のツリー — クリックで絞り込み"
+ },
+ "chrome.search_aria": {
+  "en": "Search",
+  "ja": "検索"
+ },
+ "chrome.search_title": {
+  "en": "Search (/)",
+  "ja": "検索 (/)"
+ },
+ "chrome.searching_prefix": {
+  "en": " Searching: ",
+  "ja": " 検索中: "
+ },
+ "chrome.shortcut.alt_t": {
+  "en": "Enter the editor toolbar (its buttons are not in the Tab order — Tab goes Author → Title → message → Save); ←/→ move between the toolbar buttons",
+  "ja": "エディタのツールバーに入る（ボタンはTab順序に含まれません — Tabは Author → Title → メッセージ → Save の順です）。←/→でツールバーのボタンを移動します"
+ },
+ "chrome.shortcut.arrows": {
+  "en": "Move in search results / open result",
+  "ja": "検索結果を移動 / 結果を開く"
+ },
+ "chrome.shortcut.ctrl_enter": {
+  "en": "Save the post from inside the composer — Author, Title or the message field",
+  "ja": "投稿フォーム内から投稿を保存 — Author、Title、またはメッセージ欄"
+ },
+ "chrome.shortcut.disabled_suffix": {
+  "en": " (disabled)",
+  "ja": "（無効）"
+ },
+ "chrome.shortcut.drag": {
+  "en": "Drag any modal by its title; double-click the title to maximize; resize from the bottom-right corner; click the backdrop to close (if you have typed anything, it asks first so nothing is lost); Esc closes the topmost modal",
+  "ja": "モーダルはタイトルをドラッグして移動できます。タイトルをダブルクリックすると最大化し、右下の隅からサイズを変更できます。背景をクリックすると閉じます（入力内容がある場合は、失われないよう先に確認します）。Escは一番上のモーダルを閉じます"
+ },
+ "chrome.shortcut.esc": {
+  "en": "Close dialog / close the search results (the text stays — clearing is the ✕ button's job)",
+  "ja": "ダイアログを閉じる / 検索結果を閉じる（テキストは残ります。消去は✕ボタンの役割です）"
+ },
+ "chrome.shortcut.new_post": {
+  "en": "New post on the Message Board (opens the composer and focuses the Author field)",
+  "ja": "Message Boardに新規投稿（投稿フォームを開き、Author欄にフォーカスします）"
+ },
+ "chrome.shortcut.note": {
+  "en": "Shortcuts never fire while you are typing in a field, while a dialog is open (except Esc / \\ — or ¥ on a Japanese Mac keyboard — to close it), or while the editor is focused.",
+  "ja": "ショートカットは、欄に入力している間、ダイアログが開いている間（閉じるための Esc / \\ — 日本語Macキーボードでは ¥ — を除く）、またはエディタにフォーカスしている間は動作しません。"
+ },
+ "chrome.sso_logout_note": {
+  "en": "SSO logins are ended by logging out of Windows / closing the browser.",
+  "ja": "SSOログインは、Windowsからログアウトするかブラウザを閉じることで終了します。"
+ },
+ "chrome.submenu_aria": {
+  "en": "{title} submenu",
+  "ja": "{title}のサブメニュー"
+ },
+ "chrome.switch_left": {
+  "en": "Switch to left sidebar",
+  "ja": "左サイドバーに切り替え"
+ },
+ "chrome.switch_top": {
+  "en": "Switch to top bar",
+  "ja": "トップバーに切り替え"
+ },
+ "chrome.theme": {
+  "en": "Theme",
+  "ja": "テーマ"
+ },
+ "chrome.theme.dark": {
+  "en": "Dark",
+  "ja": "ダーク"
+ },
+ "chrome.theme.forest": {
+  "en": "Forest",
+  "ja": "フォレスト"
+ },
+ "chrome.theme.glass_dark": {
+  "en": "Glass Dark",
+  "ja": "グラスダーク"
+ },
+ "chrome.theme.glass_light": {
+  "en": "Glass Light",
+  "ja": "グラスライト"
+ },
+ "chrome.theme.lavender": {
+  "en": "Lavender",
+  "ja": "ラベンダー"
+ },
+ "chrome.theme.light": {
+  "en": "Light",
+  "ja": "ライト"
+ },
+ "chrome.theme.mono": {
+  "en": "Mono",
+  "ja": "モノ"
+ },
+ "chrome.theme.ocean": {
+  "en": "Ocean",
+  "ja": "オーシャン"
+ },
+ "chrome.theme.solar": {
+  "en": "Solar",
+  "ja": "ソーラー"
+ },
+ "chrome.theme.sunset": {
+  "en": "Sunset",
+  "ja": "サンセット"
+ },
+ "chrome.theme_title": {
+  "en": "Theme — click for list, scroll wheel to cycle",
+  "ja": "テーマ — クリックで一覧、スクロールホイールで切り替え"
+ },
+ "chrome.toggle_navbar": {
+  "en": "Toggle navbar",
+  "ja": "ナビバーを切り替え"
+ },
+ "chrome.visibility_aria": {
+  "en": "Change visibility of {name}",
+  "ja": "{name}の表示設定を変更"
+ },
+ "chrome.visibility_title": {
+  "en": "Visibility of “{name}” — homepage and navbar",
+  "ja": "「{name}」の表示設定 — ホームページとナビバー"
+ },
+ "chrome.windows_auto_login_note": {
+  "en": "Windows auto-login (domain user).",
+  "ja": "Windows自動ログイン（ドメインユーザー）です。"
+ },
+ "chrome.windows_suffix": {
+  "en": " (Windows)",
+  "ja": " (Windows)"
+ },
+ "help.body": {
+  "en": "You are browsing as a visitor. Use the bookmark trees in the navigation to explore the links the administrators have published, open the Button Board to see them as big buttons, and use the search box at the top of the home page to find any link by name, tag or keyword. Pages marked with a padlock, and anything under Administrative, need an account: choose Login and sign in to see more. Visitors cannot add, edit or move anything — if something looks wrong, please let us know!!!",
+  "ja": "訪問者として閲覧しています。ナビゲーションのブックマークツリーで管理者が公開したリンクを探したり、Button Board で大きなボタンとして見たり、ホームページ上部の検索ボックスで名前・タグ・キーワードからリンクを検索できます。鍵マークのページや Administrative の内容にはアカウントが必要です。「ログイン」からサインインしてください。訪問者は追加・編集・移動はできません。おかしな点があれば、ぜひお知らせください!!!"
+ },
+ "help.button_aria": {
+  "en": "Help for visitors",
+  "ja": "訪問者向けヘルプ"
+ },
+ "help.subtitle": {
+  "en": "What you can do without an account",
+  "ja": "アカウントなしでできること"
+ },
+ "help.title": {
+  "en": "Welcome to admindash4",
+  "ja": "admindash4 へようこそ"
+ },
+ "help.video_heading": {
+  "en": "Watch: using the dashboard",
+  "ja": "動画:ダッシュボードの使い方"
+ },
+ "home.back_home": {
+  "en": "← Home",
+  "ja": "← ホーム"
+ },
+ "home.board_page_title": {
+  "en": "Message Board",
+  "ja": "メッセージボード"
+ },
+ "home.help_copypasta_prefix": {
+  "en": "On CopyPasta, “?” opens CopyPasta help instead of this page — CopyPasta has its own keys (",
+  "ja": "CopyPastaでは、「？」はこのページではなくCopyPastaのヘルプを開きます。CopyPastaには独自のキーがあります（"
+ },
+ "home.help_copypasta_suffix": {
+  "en": " copies the selected item, and so on).",
+  "ja": " は選択したアイテムをコピーします、など）。"
+ },
+ "home.help_editors_note": {
+  "en": "Editors and admins: “?” jumps to the same table on the Manage page (/admin/tree#manage-help) instead.",
+  "ja": "エディタと管理者: 「？」を押すと、Manageページ（/admin/tree#manage-help）の同じ表に移動します。"
+ },
+ "home.help_intro_prefix": {
+  "en": "Every keyboard shortcut in admindash4. Press ",
+  "ja": "admindash4のすべてのキーボードショートカットです。"
+ },
+ "home.help_intro_suffix": {
+  "en": " anywhere to come back here.",
+  "ja": " を押すとここに戻ります。"
+ },
+ "home.help_title": {
+  "en": "Help",
+  "ja": "ヘルプ"
+ },
+ "home.keyboard_shortcuts": {
+  "en": "Keyboard shortcuts",
+  "ja": "キーボードショートカット"
+ },
+ "home.links_page_title": {
+  "en": "Links",
+  "ja": "リンク"
+ },
+ "home.panel.button_board": {
+  "en": "Button Board",
+  "ja": "Button Board"
+ },
+ "home.panel.dns_dhcp_cleaner": {
+  "en": "DNS/DHCP Cleaner",
+  "ja": "DNS/DHCP Cleaner"
+ },
+ "home.panel.links": {
+  "en": "Links",
+  "ja": "リンク"
+ },
+ "home.panel.message_board": {
+  "en": "Message board",
+  "ja": "メッセージボード"
+ },
+ "home.panel.widgets": {
+  "en": "Widgets",
+  "ja": "ウィジェット"
+ },
+ "home.tree_error": {
+  "en": "admindash4.json has an error on disk (showing the last good copy): ",
+  "ja": "admindash4.json にディスク上のエラーがあります（最後の正常なコピーを表示しています）: "
+ },
+ "home.unknown_panel": {
+  "en": "Unknown panel ",
+  "ja": "不明なパネル "
+ },
+ "home.widgets_page_title": {
+  "en": "Widgets",
+  "ja": "ウィジェット"
+ },
+ "chrome.vis_banner_home_only": {
+  "en": "{name} is shown on the homepage to visitors, but not in the navbar — only logged-in users see the navbar link. Change it from “Pages & sections” on /admin/tree.",
+  "ja": "{name}は現在、訪問者のホームページに表示されていますが、ナビバーには表示されていません — ナビバーのリンクが見えるのはログイン中のユーザーだけです。/admin/tree の「Pages & sections」から変更してください。"
+ },
+ "chrome.vis_banner_navbar_only": {
+  "en": "{name} is shown in the navbar to visitors, but not on the homepage. Change it from “Pages & sections” on /admin/tree.",
+  "ja": "{name}は現在、訪問者のナビバーに表示されていますが、ホームページには表示されていません。/admin/tree の「Pages & sections」から変更してください。"
+ },
+ "chrome.vis_banner_hidden": {
+  "en": "{name} is not shown to visitors — only logged-in users see it. Change it from “Pages & sections” on /admin/tree.",
+  "ja": "{name}は現在、訪問者に表示されていません — 見えるのはログイン中のユーザーだけです。/admin/tree の「Pages & sections」から変更してください。"
+ },
+ "chrome.opens_embedded": {
+  "en": "Opens inside admindash4 (embedded)",
+  "ja": "admindash4 の中で開きます（埋め込み）"
+ },
+ "chrome.frame_back": {
+  "en": "Back",
+  "ja": "戻る"
+ },
+ "chrome.frame_open_new_tab": {
+  "en": "Open in new tab",
+  "ja": "新しいタブで開く"
+ },
+ "chrome.frame_note": {
+  "en": "If this area stays blank, the site refuses to be shown inside another page — use “Open in new tab” above.",
+  "ja": "この領域が空白のままの場合は、そのサイトが他のページ内での表示を拒否しています — 上の「新しいタブで開く」を使ってください。"
+ },
+ "chrome.frame_not_found_title": {
+  "en": "Not found",
+  "ja": "見つかりません"
+ },
+ "chrome.frame_not_found_body": {
+  "en": "There is no embedded page at this address. The item may have been moved, deleted, or switched back to opening in a new tab.",
+  "ja": "このアドレスに埋め込みページはありません。項目が移動・削除されたか、新しいタブで開く設定に戻された可能性があります。"
+ },
+ "chrome.frame_iframe_title": {
+  "en": "{title} (embedded)",
+  "ja": "{title}（埋め込み）"
+ },
+ "chrome.login_hint_short": {
+  "en": "Press \\ again or Esc to close.",
+  "ja": "もう一度 \\ を押すか Esc を押すと閉じます。"
+ }
+}

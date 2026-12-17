@@ -1,3 +1,5 @@
+
+
 //! # Home page panels ("cards")
 //!
 //! A panel is an independent block of the home page. It renders INLINE
@@ -65,22 +67,23 @@ pub fn router() -> Router<AppState> {
 ///   2. the site config order (`data/admindash4.json -> apps`);
 ///   3. registry order for anything not mentioned anywhere.
 ///
-/// v0.0.5: a panel shows only when its app's `homepage` visibility
-/// flag is on — home is the SAME for logged-out and logged-in
-/// visitors (there is only one `<main>`), so there is no
-/// anon/logged-in split here. Turning a panel's homepage flag off
-/// hides it from home for everyone, including editors; the page
-/// itself stays reachable for a viewer while it is reachable for
-/// them (homepage on, or the nav flag for their login state — the
-/// route rule in model.rs). `apps` is the registry from the single
+/// v0.0.5: a panel shows only when its app's homepage visibility
+/// flag is on. v0.0.45: the homepage flag is per-audience
+/// (`homepage_anon` / `homepage_user`), so `logged_in` (the
+/// viewer's login state, passed by pages::home) picks the slot.
+/// Turning a panel's homepage flag off for an audience hides it
+/// from home for that audience; the page itself stays reachable
+/// for a viewer while it is reachable for them (their homepage
+/// slot on, or the nav flag for their login state — the route
+/// rule in model.rs). `apps` is the registry from the single
 /// JSON file (`st.data.get().apps` at the call site).
-pub fn enabled(apps: &[crate::model::AppEntry], site: &SiteConfig, user_order: &[String]) -> Vec<(&'static str, String)> {
+pub fn enabled(apps: &[crate::model::AppEntry], site: &SiteConfig, user_order: &[String], logged_in: bool) -> Vec<(&'static str, String)> {
     let mut out: Vec<(&'static str, String)> = vec![];
     let push = |id: &'static str, out: &mut Vec<(&'static str, String)>| {
         if out.iter().any(|(i, _)| *i == id) {
             return;
         }
-        if !crate::model::AppEntry::visibility(id, apps).homepage {
+        if !crate::model::AppEntry::visibility(id, apps).homepage_visible(logged_in) {
             return;
         }
         let def = match REGISTRY.iter().find(|d| d.id == id) {
@@ -92,7 +95,17 @@ pub fn enabled(apps: &[crate::model::AppEntry], site: &SiteConfig, user_order: &
             .iter()
             .find(|p| p.id == id)
             .and_then(|p| p.title.clone())
-            .unwrap_or_else(|| def.title.to_string());
+            .unwrap_or_else(|| match id {
+                // v0.0.44: the built-in fallback titles are UI
+                // text; a title stored in the site config is data
+                // and stays as written above.
+                "board" => crate::i18n::t("home.panel.message_board"),
+                "widgets" => crate::i18n::t("home.panel.widgets"),
+                "links" => crate::i18n::t("home.panel.links"),
+                "buttonboard" => crate::i18n::t("home.panel.button_board"),
+                "dns-dhcp-cleaner" => crate::i18n::t("home.panel.dns_dhcp_cleaner"),
+                _ => def.title.to_string(),
+            });
         out.push((def.id, title));
     };
     // 1. the user's own order (dragged on home)
@@ -122,6 +135,10 @@ pub fn enabled(apps: &[crate::model::AppEntry], site: &SiteConfig, user_order: &
     }
     out
 }
+
+
+
+
 
 
 

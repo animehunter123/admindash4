@@ -1,3 +1,5 @@
+
+
 //! Widgets: user supplied HTML + CSS + JS, rendered inside a sandboxed <iframe srcdoc>.
 //!
 //! This is the deliberately "unsafe" feature: widget authors can run any JavaScript, but it
@@ -179,7 +181,7 @@ fn can_manage(v: &Viewer, w: &Widget) -> bool {
     if w.protected {
         return v.is_admin();
     }
-    v.is_admin() || (v.can_edit() && v.name() == Some(w.owner.as_str()))
+    v.is_admin() || (v.can_write("widgets") && v.name() == Some(w.owner.as_str()))
 }
 
 /// Whether this viewer can see and launch a widget. Disabled widgets
@@ -279,17 +281,35 @@ pub fn widget_template(id: &str) -> Option<WidgetTemplate> {
 /// picker is a plain <details> — no JavaScript, no app.ts edit:
 /// each template is an hx-get for the pre-filled new form into
 /// #widget-form, exactly like "+New widget" itself.
+/// v0.0.54 (item 1): the labels are the SHORT keys ("+ New" /
+/// "+ From template") — the long "＋ New widget from template"
+/// label plus the filter box wrapped the header onto two rows
+/// at Lock's width. The picker <details> is inline-flex
+/// (panels.css) so it can never force a line of its own; its
+/// list drops as an absolute popover under the button.
 fn new_widget_buttons() -> Markup {
+    // v0.0.55 (item 1): the two buttons live in ONE nowrap
+    // group (panels.css .widget-new-group) so they can never
+    // split across lines. The v0.0.54 fix made the picker
+    // inline-flex but left the button and the picker as two
+    // separate flex children of the wrapping .actions span —
+    // when the filter + count + both buttons ran out of room,
+    // the picker wrapped to its own line on Lock's machine.
+    // The template button is .primary too, so both buttons
+    // share one style (photo 1 showed it as an outline
+    // button, unlike the blue "+ New").
     html! {
-        button.btn.primary.small hx-get="/panels/widgets/new" hx-target="#widget-form" { "＋ New widget" }
-        details.widget-template-picker {
-            summary.btn.small { "＋ New widget from template" }
-            div.stack.widget-template-list {
-                @for t in widget_templates() {
-                    button.btn.small type="button"
-                        hx-get=(format!("/panels/widgets/new?template={}", t.id))
-                        hx-target="#widget-form"
-                        title=(format!("Start a new widget from the “{}” example", t.title)) { (t.title) }
+        span.widget-new-group {
+            button.btn.primary.small hx-get="/panels/widgets/new" hx-target="#widget-form" { (crate::i18n::t("widgets.new_short")) }
+            details.widget-template-picker {
+                summary.btn.primary.small { (crate::i18n::t("widgets.new_from_template_short")) }
+                div.stack.widget-template-list {
+                    @for t in widget_templates() {
+                        button.btn.small type="button"
+                            hx-get=(format!("/panels/widgets/new?template={}", t.id))
+                            hx-target="#widget-form"
+                            title=(crate::i18n::tf("widgets.template_title", &[("title", &t.title)])) { (t.title) }
+                    }
                 }
             }
         }
@@ -314,7 +334,7 @@ fn list_markup(file: &WidgetsFile, v: &Viewer) -> Markup {
     let mut visible: Vec<&Widget> = file.widgets.iter().filter(|w| visible_to(w, v)).collect();
     visible.sort_by_key(|w| !w.pinned);
     html! {
-        @if visible.is_empty() { p.muted { "No widgets yet." } }
+        @if visible.is_empty() { p.muted { (crate::i18n::t("widgets.none_yet")) } }
         ul.widget-list {
             @for w in visible {
                 // v0.0.30 §protected-delete: data-protected="1" is
@@ -328,44 +348,56 @@ fn list_markup(file: &WidgetsFile, v: &Viewer) -> Markup {
                     // v0.0.24: managers only (a protected widget's
                     // grip answers to admins, via can_manage).
                     @if can_manage(v, w) {
-                        span.widget-drag title="Drag to re-order" { (crate::layout::icon("grip-vertical")) }
+                        span.widget-drag title=(crate::i18n::t("widgets.drag_reorder")) { (crate::layout::icon("grip-vertical")) }
                     }
                     div.widget-main {
-                        strong.widget-name { (w.title) }
+                        // v0.0.55 (item 3): the "new" badge sits
+                        // right after the title, inside the same
+                        // <strong> — the card's flex column already
+                        // has min-width: 0, so the badge wraps to
+                        // the next line instead of forcing the row
+                        // wider (see item 4). Same model as the
+                        // navbar (Node::is_new_active): shown only
+                        // while the stored timestamp + the chosen
+                        // duration have not run out.
+                        strong.widget-name { (w.title) @if w.is_new_active() { " " span.new-badge title=(w.new_until_label().map(|u| crate::i18n::tf("admin.new_until", &[("until", &u)])).unwrap_or_default()) { (crate::i18n::t("chrome.new_badge")) } } }
                         // One-line preview of the JavaScript that will
                         // run — the main script, or the first command's.
                         @let preview = if w.commands.is_empty() { w.js.clone() } else { w.commands[0].js.clone() };
                         @let first = preview.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
-                        @if !first.is_empty() {
+                        // v0.0.67 (item 5): hide_js_preview hides
+                        // ONLY this preview line; the widget runs
+                        // exactly as before.
+                        @if !first.is_empty() && !w.hide_js_preview {
                             code.widget-preview title=(first) {
                                 @if first.chars().count() > 80 { (first.chars().take(80).collect::<String>()) "…" } @else { (first) }
                             }
                         }
                         span.muted {
-                            @if w.commands.is_empty() { "JavaScript" } @else { (w.commands.len()) @if w.commands.len() == 1 { " command" } @else { " commands" } }
-                            " · by " (w.owner)
-                            @if w.pinned { " · " span title="Pinned to the top" { "📌 Pinned" } }
-                            @if w.protected && v.is_admin() { " · " span title="Protected — only admins can edit or delete this widget" { (icon("lock")) } }
-                            @if w.login_only { " · " span title="This widget only shows when logged in" { (icon("lock")) } }
-                            @if !w.enabled { " · " span.chip.off { "Disabled" } }
+                            @if w.commands.is_empty() { "JavaScript" } @else { @if w.commands.len() == 1 { (crate::i18n::tf("widgets.command_one", &[("count", &w.commands.len().to_string())])) } @else { (crate::i18n::tf("widgets.command_many", &[("count", &w.commands.len().to_string())])) } }
+                            (crate::i18n::tf("widgets.by_owner", &[("owner", &w.owner)]))
+                            @if w.pinned { " · " span title=(crate::i18n::t("widgets.pinned_title")) { (crate::i18n::t("widgets.pinned")) } }
+                            @if w.protected && v.is_admin() { " · " span title=(crate::i18n::t("widgets.protected_title")) { (icon("lock")) } }
+                            @if w.login_only { " · " span title=(crate::i18n::t("widgets.login_only_title")) { (icon("lock")) } }
+                            @if !w.enabled { " · " span.chip.off { (crate::i18n::t("widgets.disabled")) } }
                         }
                     }
                     span.actions {
                         @if v.is_admin() {
                             form.inline hx-post=(format!("/panels/widgets/{}/toggle", w.id)) hx-target="#widget-list" hx-swap="innerHTML" {
-                                button.btn.small type="submit" title=(if w.enabled { "Disable this widget for visitors" } else { "Enable this widget for visitors" }) {
-                                    @if w.enabled { {(icon("pause"))} " Disable" } @else { {(icon("play"))} " Enable" }
+                                button.btn.small type="submit" title=(if w.enabled { crate::i18n::t("widgets.disable_title") } else { crate::i18n::t("widgets.enable_title") }) {
+                                    @if w.enabled { {(icon("pause"))} (crate::i18n::t("widgets.disable")) } @else { {(icon("play"))} (crate::i18n::t("widgets.enable")) }
                                 }
                             }
                         }
                         @if w.commands.is_empty() {
                             button.btn.small.primary type="button" data-widget-launch=(w.id)
-                                title=(format!("Open “{}” in the workbench", w.title)) { {(icon("play"))} " Open Widget Launcher" }
+                                title=(crate::i18n::tf("widgets.open_in_workbench", &[("title", &w.title)])) { {(icon("play"))} (crate::i18n::t("widgets.open_launcher")) }
                         } @else {
                             @for (i, c) in w.commands.iter().enumerate() {
                                 button.btn.small.primary type="button" data-widget-launch=(w.id) data-widget-command=(i)
-                                    title=(format!("Run “{}” — {}", c.label, w.title)) {
-                                    @if c.label.trim().is_empty() { "Run " (i + 1) } @else { (c.label) }
+                                    title=(crate::i18n::tf("widgets.run_command", &[("label", &c.label), ("title", &w.title)])) {
+                                    @if c.label.trim().is_empty() { (crate::i18n::tf("widgets.run_n", &[("n", &(i + 1).to_string())])) } @else { (c.label) }
                                 }
                             }
                         }
@@ -373,8 +405,8 @@ fn list_markup(file: &WidgetsFile, v: &Viewer) -> Markup {
                             // v0.0.24: Pin to top (board parity).
                             form.inline hx-post=(format!("/panels/widgets/{}/pin", w.id)) hx-target="#widget-list" hx-swap="innerHTML" {
                                 button.btn.small type="submit" aria-pressed=(w.pinned)
-                                    title=(if w.pinned { "Unpin this widget" } else { "Pin this widget to the top" }) {
-                                    @if w.pinned { "📌 Pinned" } @else { "📌 Pin" }
+                                    title=(if w.pinned { crate::i18n::t("widgets.unpin_title") } else { crate::i18n::t("widgets.pin_title") }) {
+                                    @if w.pinned { (crate::i18n::t("widgets.pinned")) } @else { (crate::i18n::t("widgets.pin")) }
                                 }
                             }
                             button.btn.small type="button" hx-get=(format!("/panels/widgets/{}/edit", w.id)) hx-target="#widget-form" {(icon("pencil"))}
@@ -383,7 +415,7 @@ fn list_markup(file: &WidgetsFile, v: &Viewer) -> Markup {
                             // Delete button below uses.
                             button.btn.small type="button" hx-post=(format!("/panels/widgets/{}/clone", w.id))
                                 hx-on--confirm="event.preventDefault(); var c=window.EUConfirm; if(c){c('Clone widget?','Clone this widget? A copy will be added to the list.').then(function(ok){if(ok)event.detail.issueRequest();});}else{var t=document.createElement('div');t.className='toast';t.textContent='The confirm dialog is not available yet — please try again in a moment.';(document.getElementById('toasts')||document.body).appendChild(t);}"
-                                hx-target="#widget-list" hx-swap="innerHTML" title="Clone this widget" {(icon("copy"))}
+                                hx-target="#widget-list" hx-swap="innerHTML" title=(crate::i18n::t("widgets.clone_title")) {(icon("copy"))}
                             @if v.is_admin() {
                                 // v0.0.24: Protect (board parity) —
                                 // while protected, only admins can
@@ -391,7 +423,7 @@ fn list_markup(file: &WidgetsFile, v: &Viewer) -> Markup {
                                 // this widget.
                                 form.inline hx-post=(format!("/panels/widgets/{}/protect", w.id)) hx-target="#widget-list" hx-swap="innerHTML" {
                                     button.btn.small type="submit" aria-pressed=(w.protected)
-                                        title=(if w.protected { "Unprotect this widget" } else { "Protect this widget (only admins can then edit/delete it)" }) {
+                                        title=(if w.protected { crate::i18n::t("widgets.unprotect_title") } else { crate::i18n::t("widgets.protect_title") }) {
                                         @if w.protected { (icon("lock")) } @else { (icon("lock-open")) }
                                     }
                                 }
@@ -436,14 +468,38 @@ fn list_markup(file: &WidgetsFile, v: &Viewer) -> Markup {
 /// visible, and the section looked like it had disappeared. Now the
 /// Widgets app's `homepage` visibility flag hides/shows this panel
 /// (v0.0.5 — see panels::enabled), like board and links.
-pub fn render_panel(st: &AppState, v: &Viewer) -> Markup {
+pub fn render_panel(st: &AppState, v: &Viewer, banner: Markup, with_filter: bool) -> Markup {
     html! {
+        // v0.0.53 (item 1): the Widgets header follows the
+        // Message Board's shape — title left, controls in the
+        // top bar's actions span (the filter box + count, then
+        // the New-widget buttons), description (the banner)
+        // after. The filter used to be a JS-inserted row
+        // BELOW the head; it is server-rendered here now
+        // (app.ts only wires it), reusing the board's
+        // `.board-search` label pattern. `with_filter` is the
+        // /widgets page only — the home panel keeps its
+        // filter-free head, as before.
         div.panel-head {
-            h2 { "Widgets" }
-            @if v.can_edit() {
-                (new_widget_buttons())
+            h2 { (crate::i18n::t("widgets.title")) }
+            span.actions {
+                @if with_filter {
+                    label.board-search {
+                        (icon("search"))
+                        input type="search" id="ad4-widget-search" placeholder=(crate::i18n::t("ui.filter_widgets")) aria-label=(crate::i18n::t("ui.filter_widgets_label")) autocomplete="off";
+                    }
+                    span.muted.ad4-search-count id="ad4-widget-search-count" {}
+                }
+                @if v.can_write("widgets") {
+                    (new_widget_buttons())
+                }
             }
         }
+        // v0.0.52 (item 1): the editor visibility notice,
+        // directly under the heading (it used to sit above
+        // the whole panel on /widgets). Home passes empty
+        // markup — the notice belongs to the app page.
+        (banner)
         div id="widget-form" {}
         div id="widget-list" { (list_markup(&migrated_widgets(&st), &v)) }
     }
@@ -484,11 +540,11 @@ async fn launch(
         .widgets
         .iter()
         .find(|w| w.id == id)
-        .ok_or_else(|| AppError::not_found("widget not found"))?;
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("widgets.not_found")))?;
     // v0.0.16: a login-only widget does not exist for anonymous
     // visitors — 404, the same as a wrong id.
     if !visible_to(w, &v) {
-        return Err(AppError::not_found("widget not found"));
+        return Err(AppError::not_found(crate::i18n::t("widgets.not_found")));
     }
     // v0.0.13 §4b: the workbench is READ-ONLY for anyone who
     // cannot manage this widget — above all for logged-out
@@ -530,10 +586,10 @@ async fn launch(
         command: if cmd_idx.is_some() {
             active_label.clone()
         } else {
-            "Main widget".into()
+            crate::i18n::t("widgets.history_main_widget")
         },
         level: String::new(),
-        message: "Opened widget workbench".into(),
+        message: crate::i18n::t("widgets.history_opened"),
     };
     // v0.0.28: the CHEAP write path (store.rs `update_cheap`) —
     // a launch must not create a full-system backup folder.
@@ -548,14 +604,14 @@ async fn launch(
             data-commands=(commands_json) data-main-js=(w.js) {
             h2 { (w.title) @if cmd.is_some() { " — " (active_label) } }
             p.muted {
-                "Runs sandboxed — its JavaScript cannot touch this page, your cookies or your storage. "
+                (crate::i18n::t("widgets.workbench_sandboxed"))
                 @if editable {
-                    "Edit the code, press Render to preview it, Save to keep it. "
-                    "Closing with unsaved edits asks first, like every other dialog."
+                    (crate::i18n::t("widgets.workbench_edit_hint"))
+                    (crate::i18n::t("widgets.workbench_close_hint"))
                 } @else if v.logged_in() {
-                    "You are viewing it read-only — log in as its owner or an admin to edit and save."
+                    (crate::i18n::t("widgets.workbench_readonly_login"))
                 } @else {
-                    "You are viewing it read-only — log in as its owner or an admin to edit, save, and run it."
+                    (crate::i18n::t("widgets.workbench_readonly_anon"))
                 }
             }
             // v0.0.27 §15 — Preview + Console are FIRST, in both
@@ -573,26 +629,26 @@ async fn launch(
             // for a logged-out visitor, so its allowModals split
             // is untouched.
             div.widget-preview {
-                div.widget-preview-head { strong { "Preview" } span.muted { " — the widget, running in a sandboxed frame" } }
+                div.widget-preview-head { strong { (crate::i18n::t("widgets.preview")) } span.muted { (crate::i18n::t("widgets.preview_hint")) } }
                 iframe.widget-frame sandbox="allow-scripts allow-modals allow-forms allow-popups allow-downloads" loading="lazy"
                     srcdoc=(srcdoc(w, active_js)) style=(format!("height:{}px", height)) title=(w.title) {}
             }
             div.widget-console {
                 div.widget-console-head {
-                    strong { "Console" }
-                    span.muted { " — console.log / warn / error from the widget" }
-                    button.btn.small type="button" data-widget-clear-console { "Clear" }
+                    strong { (crate::i18n::t("widgets.console")) }
+                    span.muted { (crate::i18n::t("widgets.console_hint")) }
+                    button.btn.small type="button" data-widget-clear-console { (crate::i18n::t("widgets.clear")) }
                 }
-                pre.widget-console-log aria-live="polite" { "Console output will appear here" @if v.logged_in() { " — press Render, then use the widget." } @else { " — use the widget." } }
+                pre.widget-console-log aria-live="polite" { (crate::i18n::t("widgets.console_empty")) @if v.logged_in() { (crate::i18n::t("widgets.console_empty_login")) } @else { (crate::i18n::t("widgets.console_empty_anon")) } }
             }
             @if v.logged_in() {
                 div.workbench-toolbar {
-                    button.btn.primary type="button" data-widget-run title="Render the current HTML, CSS and JavaScript in the sandbox iframe" { {(icon("play"))} "Render view in sandbox iframe…" }
+                    button.btn.primary type="button" data-widget-run title=(crate::i18n::t("widgets.render_title")) { {(icon("play"))} (crate::i18n::t("widgets.render_button")) }
                     @if editable {
-                        button.btn type="button" data-widget-save title="Save this widget (title, HTML, CSS, JavaScript, height)" { "Save widget" }
+                        button.btn type="button" data-widget-save title=(crate::i18n::t("widgets.save_title")) { (crate::i18n::t("widgets.save")) }
                     }
-                    label.workbench-height { "Height (px)" input type="number" name="height" min="60" max="1200" value=(w.height) disabled[!editable]; }
-                    label.workbench-title { "Title" input name="title" required maxlength="200" value=(w.title) disabled[!editable]; }
+                    label.workbench-height { (crate::i18n::t("widgets.height")) input type="number" name="height" min="60" max="1200" value=(w.height) disabled[!editable]; }
+                    label.workbench-title { (crate::i18n::t("widgets.field_title")) input name="title" required maxlength="200" value=(w.title) disabled[!editable]; }
                 }
                 div.code-editors {
                     (code_editor("HTML", "html", &w.html, !editable))
@@ -631,9 +687,9 @@ async fn record_widget_history(
         .widgets
         .iter()
         .find(|w| w.id == id)
-        .ok_or_else(|| AppError::not_found("widget not found"))?;
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("widgets.not_found")))?;
     if !visible_to(w, &v) {
-        return Err(AppError::not_found("widget not found"));
+        return Err(AppError::not_found(crate::i18n::t("widgets.not_found")));
     }
     let level = match input.level.as_str() {
         "info" | "warn" | "error" => input.level.as_str(),
@@ -667,7 +723,7 @@ async fn record_widget_history(
         eprintln!("warning: widget console history write failed: {e:#}");
         AppError(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "could not save widget history".into(),
+            crate::i18n::t("widgets.err_history_save"),
         )
     })?;
     Ok(StatusCode::NO_CONTENT)
@@ -698,18 +754,18 @@ pub fn render_history_panel(st: &AppState, v: &Viewer) -> Markup {
         st.widget_history.get().iter().take(100).cloned().collect();
     html! {
         details.widget-history {
-            summary { "Recent widget activity (last 100 events)" }
+            summary { (crate::i18n::t("widgets.history_recent")) }
             @if entries.is_empty() {
-                p.muted { "No widget launches or console output have been recorded yet." }
+                p.muted { (crate::i18n::t("widgets.history_none")) }
             } @else {
                 div.table-wrap {
                     table.history {
-                        thead { tr { th { "Time (UTC)" } th { "User" } th { "Widget / button" } th { "Event / output" } } }
+                        thead { tr { th { (crate::i18n::t("widgets.history_time")) } th { (crate::i18n::t("widgets.history_user")) } th { (crate::i18n::t("widgets.history_widget")) } th { (crate::i18n::t("widgets.history_event")) } } }
                         tbody {
                             @for entry in entries {
                                 tr class=(if entry.event == "console" { format!("widget-log-{}", entry.level) } else { "widget-log-launch".into() }) {
                                     td { (entry.timestamp.replace('T', " ")) }
-                                    td { (entry.username.as_deref().unwrap_or("Anonymous")) }
+                                    td { (entry.username.clone().unwrap_or_else(|| crate::i18n::t("widgets.anonymous"))) }
                                     td { (entry.widget_title) " " code { (entry.widget_id) } @if !entry.command.is_empty() { p.muted { (entry.command) } } }
                                     td {
                                         @if entry.event == "launch" || entry.event == "run" { span.chip { (entry.event.to_uppercase()) } " " (entry.message) }
@@ -720,7 +776,7 @@ pub fn render_history_panel(st: &AppState, v: &Viewer) -> Markup {
                         }
                     }
                 }
-                p.muted { "History is capped at 500 events and lives in data/admindash4.json, so it is included in every system backup automatically." }
+                p.muted { (crate::i18n::t("widgets.history_note")) }
             }
         }
     }
@@ -739,7 +795,7 @@ pub fn render_history_panel(st: &AppState, v: &Viewer) -> Markup {
 fn code_editor(label: &str, lang: &str, code: &str, readonly: bool) -> Markup {
     html! {
         div.code-field {
-            label.code-label { (label) @if readonly { span.muted { " (read-only)" } } }
+            label.code-label { (label) @if readonly { span.muted { (crate::i18n::t("widgets.readonly_suffix")) } } }
             div.code-editor data-lang=(lang) {
                 pre.code-highlight aria-hidden="true" { code { (code) } }
                 textarea.code-input name=(lang) spellcheck="false" readonly[readonly] { (code) }
@@ -776,36 +832,62 @@ async fn navjs_launch(
 ) -> Result<Markup, AppError> {
     // v0.0.14: a navitemjs can live in either tree now — look in
     // the Bookmarks tree first, then the Administrative tree.
+    // v0.0.46 (item 3): CLONED trees too. A cloned tree's nodes
+    // live only in the registry entry's `nodes` (the two built-in
+    // trees are mirrored there with EMPTY node lists — their real
+    // nodes stay in st.tree / st.admin_tree), so this handler —
+    // the only one that resolved a node by id — never saw a clone's
+    // JS items and 404'd them ("Failed to load that JavaScript
+    // item."). The clone itself was never broken: the payload
+    // (js/html/css) rides inside the Node struct and the deep
+    // clone carries it; only this lookup was blind. Search every
+    // registry clone's nodes as the third source.
     let tree = st.tree.get();
     let admin_tree = st.admin_tree.get();
     let n = crate::model::find(&tree.nodes, &id)
         .or_else(|| crate::model::find(&admin_tree.nodes, &id))
-        .ok_or_else(|| AppError::not_found("nav item not found"))?;
+        .or_else(|| {
+            tree.trees
+                .iter()
+                .filter(|e| !e.builtin)
+                .find_map(|e| crate::model::find(&e.nodes, &id))
+        })
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("widgets.nav_item_not_found")))?;
     if n.kind != crate::model::NodeKind::Js {
-        return Err(AppError::bad("That nav item is not a JavaScript item."));
+        return Err(AppError::bad(crate::i18n::t("widgets.err_not_js_item")));
     }
     Ok(html! {
         h2.modal-title { (n.title) }
-        p.banner { "⚠️ This JavaScript item runs UNSANDBOXED in this modal — its code can fetch, post and touch this page. Only run code you trust." }
+        p.banner { (crate::i18n::t("widgets.navjs_warning")) }
         iframe loading="lazy" srcdoc=(navjs_srcdoc(n))
             style="height:420px" title=(n.title) {}
     })
 }
 
 async fn panel(State(st): State<AppState>, v: Viewer) -> Markup {
-    html! {
-        div.panel-head {
-            h2 { "Widgets" }
-            @if v.can_edit() {
-                (new_widget_buttons())
-            }
-        }
-        div id="widget-form" {}
-        div id="widget-list" { (list_markup(&migrated_widgets(&st), &v)) }
-    }
+    // v0.0.53 (item 1): one renderer — this fragment used to
+    // duplicate render_panel's markup (minus the banner).
+    // Its only consumer mines #widget-list out of it, so the
+    // filter-free head is fine and the two can never drift.
+    render_panel(&st, &v, html! {}, false)
 }
 
-fn form_markup(w: Option<&Widget>, prefill: Option<&Widget>) -> Markup {
+/// v0.0.56 (item 1) — the titles the live duplicate check
+/// compares against, as a JSON array for the form's
+/// `data-dup-titles` attribute. `exclude` is the widget being
+/// edited (its own title never counts against it).
+fn dup_titles_json(st: &AppState, exclude: Option<&str>) -> String {
+    let file = migrated_widgets(st);
+    let titles: Vec<&str> = file
+        .widgets
+        .iter()
+        .filter(|w| exclude.map(|x| w.id != x).unwrap_or(true))
+        .map(|w| w.title.as_str())
+        .collect();
+    serde_json::to_string(&titles).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn form_markup(w: Option<&Widget>, prefill: Option<&Widget>, new_expired: bool, dup_titles: &str) -> Markup {
     let action = match w {
         Some(w) => format!("/panels/widgets/{}", w.id),
         None => "/panels/widgets".to_string(),
@@ -822,10 +904,15 @@ fn form_markup(w: Option<&Widget>, prefill: Option<&Widget>) -> Markup {
             // lands here. This form is INLINE (not a dialog), so
             // openDialog's rule never ran for it — "+ New widget"
             // used to open with focus nowhere at all.
-            label { "Title" input name="title" required autofocus value=(g(|w| &w.title)); }
+            // v0.0.56 (item 1): the title is unique — the live
+            // check (app.ts `data-dup-titles`) flags a duplicate
+            // in red as you type, and `data-select-all` selects
+            // the whole value on focus, so a template name can be
+            // typed over in one keystroke.
+            label { (crate::i18n::t("widgets.field_title")) input name="title" required autofocus data-select-all data-dup-titles=(dup_titles) value=(g(|w| &w.title)); }
             label { "HTML" textarea name="html" rows="5" spellcheck="false" { (g(|w| &w.html)) } }
             label { "CSS" textarea name="css" rows="3" spellcheck="false" { (g(|w| &w.css)) } }
-            label { "JavaScript (runs sandboxed; /api/widget/time and /api/widget/echo are available)" textarea name="js" rows="6" spellcheck="false" { (g(|w| &w.js)) } }
+            label { (crate::i18n::t("widgets.field_javascript")) textarea name="js" rows="6" spellcheck="false" { (g(|w| &w.js)) } }
             // Commands (v3.11 §2): extra buttons in the widgets list,
             // each running its own JavaScript against this widget's
             // HTML/CSS. One row per command (label + script); "Add
@@ -834,30 +921,64 @@ fn form_markup(w: Option<&Widget>, prefill: Option<&Widget>) -> Markup {
             // A widget with no commands shows a single Launch button
             // that runs the JavaScript above.
             fieldset.widget-commands {
-                legend { "Command buttons" }
-                p.muted { "Optional — one button per command in the widgets list. Each runs its JavaScript against this widget's HTML and CSS, in the workbench modal." }
+                legend { (crate::i18n::t("widgets.command_buttons")) }
+                p.muted { (crate::i18n::t("widgets.command_buttons_hint")) }
                 div id="widget-command-rows" {
                     @if let Some(w) = w {
                         @for c in &w.commands { (command_row_markup(&c.label, &c.js)) }
                     }
                 }
-                button.btn.small type="button" hx-get="/panels/widgets/command-row" hx-target="#widget-command-rows" hx-swap="beforeend" { "＋ Add command" }
+                button.btn.small type="button" hx-get="/panels/widgets/command-row" hx-target="#widget-command-rows" hx-swap="beforeend" { (crate::i18n::t("widgets.add_command")) }
             }
-            label { "Height (px)" input type="number" name="height" min="60" max="1200" value=(w.map(|w| w.height).or_else(|| prefill.map(|w| w.height)).unwrap_or(180)); }
+            label { (crate::i18n::t("widgets.height")) input type="number" name="height" min="60" max="1200" value=(w.map(|w| w.height).or_else(|| prefill.map(|w| w.height)).unwrap_or(180)); }
             // v0.0.16: the login-only toggle. The hidden marker
             // lets update tell "the form was shown and the box
             // unticked" (apply false) from "the workbench saved,
             // no toggle in that form" (keep the stored value).
             label.check {
                 input type="checkbox" name="login_only" value="1" checked[w.map(|w| w.login_only).or_else(|| prefill.map(|w| w.login_only)).unwrap_or(false)];
-                " Only show when logged in (hidden from visitors — list, navigation and search)"
+                (crate::i18n::t("widgets.login_only_label"))
             }
             input type="hidden" name="login_only_present" value="1";
+            // v0.0.67 (item 5): hide the JavaScript preview line
+            // on the /widgets list. Ticked by default for a NEW
+            // widget (Lock: hidden by default for new cards);
+            // an existing widget shows its stored choice, so
+            // cards from before this version keep their preview
+            // until somebody ticks this. Same present-marker
+            // trick as login_only (workbench Save keeps it).
+            label.check {
+                input type="checkbox" name="hide_js_preview" value="1" checked[w.map(|w| w.hide_js_preview).unwrap_or(true)];
+                (crate::i18n::t("widgets.hide_js_preview_label"))
+            }
+            input type="hidden" name="hide_js_preview_present" value="1";
+            // v0.0.55 (item 3): "Mark as new!" — the navbar Node
+            // model's checkbox + duration select (admin.rs
+            // node_form), and the same hidden-marker trick as
+            // login_only above: the workbench Save posts the same
+            // fields WITHOUT this row, and must not silently
+            // clear the flag.
+            div.checks.new-flag {
+                label.inline { input type="checkbox" name="is_new" value="1" checked[w.map(|w| w.is_new_active()).unwrap_or(false)]; (crate::i18n::t("admin.mark_new_text")) }
+                label.inline { (crate::i18n::t("admin.for_text"))
+                    select name="new_duration_hours" {
+                        @for (hours, label) in crate::model::NEW_DURATIONS {
+                            option value=(hours) selected[w.map(|w| w.new_duration_valid()).unwrap_or(72) == hours] { (label) }
+                        }
+                    }
+                }
+                @if let Some(until) = w.and_then(|w| w.new_until_label()) {
+                    span.muted { (crate::i18n::tf("admin.new_until", &[("until", &until)])) }
+                } @else if new_expired {
+                    span.muted { (crate::i18n::t("admin.new_expired_note")) }
+                }
+            }
+            input type="hidden" name="is_new_present" value="1";
             div.actions {
                 span.actions-left {}
                 span.actions-right {
-                    button.btn.primary type="submit" { "Save widget" }
-                    button.btn type="button" data-action="close-widget-form" { "Cancel" }
+                    button.btn.primary type="submit" { (crate::i18n::t("widgets.save")) }
+                    button.btn type="button" data-action="close-widget-form" { (crate::i18n::t("widgets.cancel")) }
                 }
             }
         }
@@ -869,8 +990,8 @@ struct NewWidgetQuery {
     template: Option<String>,
 }
 
-async fn new_form(v: Viewer, Query(q): Query<NewWidgetQuery>) -> Result<Markup, AppError> {
-    if !v.can_edit() {
+async fn new_form(State(st): State<AppState>, v: Viewer, Query(q): Query<NewWidgetQuery>) -> Result<Markup, AppError> {
+    if !v.can_write("widgets") {
         return Err(AppError::forbidden());
     }
     // v0.0.30: ?template=<id> pre-fills the blank form from one
@@ -895,8 +1016,12 @@ async fn new_form(v: Viewer, Query(q): Query<NewWidgetQuery>) -> Result<Markup, 
             pinned: false,
             protected: false,
             tags: vec![],
+            is_new: false,
+            new_set_at: String::new(),
+            new_duration_hours: 0,
+            hide_js_preview: true,
         });
-    Ok(form_markup(None, prefill.as_ref()))
+    Ok(form_markup(None, prefill.as_ref(), false, &dup_titles_json(&st, None)))
 }
 
 async fn edit_form(
@@ -909,11 +1034,30 @@ async fn edit_form(
         .widgets
         .iter()
         .find(|w| w.id == id)
-        .ok_or_else(|| AppError::not_found("widget not found"))?;
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("widgets.not_found")))?;
     if !can_manage(&v, w) {
         return Err(AppError::forbidden());
     }
-    Ok(form_markup(Some(w), None))
+    // v0.0.55 (item 3): an expired "new" flag is cleared on
+    // load (the Node/board edit forms' rule): the checkbox
+    // comes back unticked, and the form still says the flag
+    // expired, via `was_expired`.
+    let was_expired = w.is_new && !w.is_new_active();
+    if was_expired {
+        let id = id.clone();
+        let _ = st.widgets.update(|file| {
+            if let Some(w) = file.widgets.iter_mut().find(|w| w.id == id) {
+                w.clear_expired_new();
+            }
+            Ok(())
+        });
+    }
+    let w = migrated_widgets(&st)
+        .widgets
+        .into_iter()
+        .find(|w| w.id == id)
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("widgets.not_found")))?;
+    Ok(form_markup(Some(&w), None, was_expired, &dup_titles_json(&st, Some(&id))))
 }
 
 /// The widget form, as plain data (no Deserialize). It is built by
@@ -942,6 +1086,15 @@ struct WidgetForm {
     /// that was submitted even HAD the toggle (see form_markup).
     login_only: bool,
     login_only_present: bool,
+    /// v0.0.55 (item 3): the "Mark as new!" checkbox, the
+    /// duration choice, and the same present-marker (the
+    /// workbench Save must not silently clear the flag).
+    is_new: bool,
+    is_new_present: bool,
+    new_duration_hours: Option<String>,
+    /// v0.0.67 (item 5): hide-JS-preview checkbox + marker.
+    hide_js_preview: bool,
+    hide_js_preview_present: bool,
 }
 
 fn parse_widget_form(pairs: &[(String, String)]) -> Result<WidgetForm, AppError> {
@@ -954,6 +1107,11 @@ fn parse_widget_form(pairs: &[(String, String)]) -> Result<WidgetForm, AppError>
     let mut scripts: Vec<String> = Vec::new();
     let mut login_only = false;
     let mut login_only_present = false;
+    let mut is_new = false;
+    let mut is_new_present = false;
+    let mut hide_js_preview = false;
+    let mut hide_js_preview_present = false;
+    let mut new_duration_hours: Option<String> = None;
     for (k, v) in pairs {
         match k.as_str() {
             "title" => title = Some(v.clone()),
@@ -965,13 +1123,18 @@ fn parse_widget_form(pairs: &[(String, String)]) -> Result<WidgetForm, AppError>
             "command_js" => scripts.push(v.clone()),
             "login_only" => login_only = v == "1" || v == "on" || v == "true",
             "login_only_present" => login_only_present = true,
+            "is_new" => is_new = v == "1" || v == "on" || v == "true",
+            "is_new_present" => is_new_present = true,
+            "hide_js_preview" => hide_js_preview = v == "1" || v == "on" || v == "true",
+            "hide_js_preview_present" => hide_js_preview_present = true,
+            "new_duration_hours" => new_duration_hours = Some(v.clone()),
             _ => {}
         }
     }
     let title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
-        .ok_or_else(|| AppError::bad("Title is required."))?;
+        .ok_or_else(|| AppError::bad(crate::i18n::t("widgets.err_title_required")))?;
     Ok(WidgetForm {
         title,
         html: if html.is_empty() { None } else { Some(html) },
@@ -982,6 +1145,11 @@ fn parse_widget_form(pairs: &[(String, String)]) -> Result<WidgetForm, AppError>
         command_js: scripts,
         login_only,
         login_only_present,
+        is_new,
+        is_new_present,
+        new_duration_hours,
+        hide_js_preview,
+        hide_js_preview_present,
     })
 }
 
@@ -1013,39 +1181,84 @@ async fn create(
     State(st): State<AppState>,
     v: Viewer,
     Form(pairs): Form<Vec<(String, String)>>,
-) -> Result<Markup, AppError> {
-    if !v.can_edit() {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
+    if !v.can_write("widgets") {
         return Err(AppError::forbidden());
     }
     // v3.12 §1: parse the pairs by hand (see parse_widget_form) —
     // Form<WidgetForm> cannot hold the repeated command fields.
     let f = parse_widget_form(&pairs)?;
     if f.title.trim().is_empty() {
-        return Err(AppError::bad("Title is required."));
+        return Err(AppError::bad(crate::i18n::t("widgets.err_title_required")));
+    }
+    // v0.0.56 (item 1): widget titles are unique — a second
+    // widget with the same title (trimmed, case-insensitive)
+    // cannot be created. The form's live check flags it while
+    // typing; this is the backstop, so a hand-rolled POST can
+    // never persist one either.
+    {
+        let existing: Vec<String> = st.widgets.get().widgets.iter().map(|w| w.title.clone()).collect();
+        if crate::model::dup_found(&existing, &f.title) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "widgets.err_title_duplicate",
+                &[("title", f.title.trim())],
+            )));
+        }
     }
     let owner = v.name().unwrap_or_default().to_string();
     // Compute the commands first: form_commands borrows `f`, and
     // the field moves below (unwrap_or_default) would end the borrow.
     let commands = form_commands(&f);
+    // v0.0.39: widget CREATE gets an undo ("widget-new" — undo
+    // removes the new widget).
+    let mut widget = Widget {
+        id: new_id(),
+        title: f.title.trim().to_string(),
+        html: f.html.unwrap_or_default(),
+        css: f.css.unwrap_or_default(),
+        js: f.js.unwrap_or_default(),
+        owner,
+        height: f.height.unwrap_or(180).clamp(60, 1200),
+        commands,
+        login_only: f.login_only,
+        enabled: true,
+        pinned: false,
+        protected: false,
+        tags: vec![],
+        is_new: false,
+        new_set_at: String::new(),
+        new_duration_hours: 0,
+        hide_js_preview: f.hide_js_preview,
+    };
+    // v0.0.55 (item 3): a new widget can be marked new at
+    // creation — the checkbox in the form, same rule as the
+    // Node form (tick = flag from now).
+    if f.is_new {
+        widget.set_new_flag(
+            f.new_duration_hours
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(72),
+        );
+    }
+    let wtitle = widget.title.clone();
+    let token = crate::trash::stash(
+        &st,
+        "widget-new",
+        &wtitle,
+        serde_json::to_value(&widget)?,
+        serde_json::json!({}),
+    )?;
     st.widgets.update(|file| {
-        file.widgets.push(Widget {
-            id: new_id(),
-            title: f.title.trim().to_string(),
-            html: f.html.unwrap_or_default(),
-            css: f.css.unwrap_or_default(),
-            js: f.js.unwrap_or_default(),
-            owner,
-            height: f.height.unwrap_or(180).clamp(60, 1200),
-            commands,
-            login_only: f.login_only,
-            enabled: true,
-            pinned: false,
-            protected: false,
-            tags: vec![],
-        });
+        file.widgets.push(widget);
         Ok(())
     })?;
-    Ok(done(&st, &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &wtitle, "add"),
+        done(&st, &v),
+    ))
 }
 
 async fn update(
@@ -1053,19 +1266,44 @@ async fn update(
     v: Viewer,
     Path(id): Path<String>,
     Form(pairs): Form<Vec<(String, String)>>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     // v3.12 §1: parse the pairs by hand (see parse_widget_form) —
     // Form<WidgetForm> cannot hold the repeated command fields.
     let f = parse_widget_form(&pairs)?;
     let commands = form_commands(&f);
+    // v0.0.56 (item 1): the same unique-title rule as create —
+    // this widget itself is filtered out first, so saving an
+    // unchanged title always passes.
+    {
+        let existing: Vec<String> = st
+            .widgets
+            .get()
+            .widgets
+            .iter()
+            .filter(|w| w.id != id)
+            .map(|w| w.title.clone())
+            .collect();
+        if crate::model::dup_found(&existing, &f.title) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "widgets.err_title_duplicate",
+                &[("title", f.title.trim())],
+            )));
+        }
+    }
+    // v0.0.40: widget EDIT gets an undo — stash the whole
+    // previous widget (kind "widget-edited"; the pin / protect /
+    // enable toggles below share it).
+    let prev = migrated_widgets(&st).widgets.iter().find(|w| w.id == id).cloned().ok_or_else(|| AppError::bad(crate::i18n::t("widgets.not_found")))?;
+    let prev_title = prev.title.clone();
+    let token = crate::trash::stash(&st, "widget-edited", &prev_title, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     st.widgets.update(|file| {
         let w = file
             .widgets
             .iter_mut()
             .find(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         if !can_manage(&v, w) {
-            anyhow::bail!("You are not allowed to edit this widget.");
+            anyhow::bail!(crate::i18n::t("widgets.err_not_allowed_edit"));
         }
         w.title = f.title.trim().to_string();
         w.html = f.html.unwrap_or_default();
@@ -1078,9 +1316,30 @@ async fn update(
         if f.login_only_present {
             w.login_only = f.login_only;
         }
+        // v0.0.67 (item 5): same present-marker rule.
+        if f.hide_js_preview_present {
+            w.hide_js_preview = f.hide_js_preview;
+        }
+        // v0.0.55 (item 3): the same present-marker rule for
+        // the "Mark as new!" flag (the workbench Save posts no
+        // flag fields and must not clear it); the shared
+        // `apply_new_flag_form` rule when the form HAS them.
+        if f.is_new_present {
+            let (is_new, new_set_at, new_duration_hours) =
+                crate::model::apply_new_flag_form(
+                    w.is_new,
+                    &w.new_set_at,
+                    w.new_duration_hours,
+                    f.is_new,
+                    f.new_duration_hours.as_deref().unwrap_or(""),
+                );
+            w.is_new = is_new;
+            w.new_set_at = new_set_at;
+            w.new_duration_hours = new_duration_hours;
+        }
         Ok(())
     })?;
-    Ok(done(&st, &v))
+    Ok((crate::trash::undo_headers_with_action(&token, &prev_title, "edit"), done(&st, &v)))
 }
 
 /// One command row in the widget form: a label input, a script
@@ -1092,9 +1351,9 @@ async fn update(
 fn command_row_markup(label: &str, js: &str) -> Markup {
     html! {
         div.command-row {
-            label { "Button label" input name="command_label" placeholder="Run 1" maxlength="60" value=(label); }
+            label { (crate::i18n::t("widgets.button_label")) input name="command_label" placeholder="Run 1" maxlength="60" value=(label); }
             label { "JavaScript" textarea name="command_js" rows="3" spellcheck="false" placeholder="console.log('hello')" { (js) } }
-            button.btn.small.danger type="button" data-remove-command-row title="Remove this command" { "✕" }
+            button.btn.small.danger type="button" data-remove-command-row title=(crate::i18n::t("widgets.remove_command_title")) { "✕" }
         }
     }
 }
@@ -1122,7 +1381,7 @@ async fn move_widget(
     v: Viewer,
     Path(id): Path<String>,
     Json(f): Json<WidgetMoveForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     // v0.0.24: moving is managing — owner/admin, and a protected
     // widget answers only to admins (can_manage).
     let file0 = migrated_widgets(&st);
@@ -1130,16 +1389,21 @@ async fn move_widget(
         .widgets
         .iter()
         .find(|w| w.id == id)
-        .ok_or_else(|| AppError::bad("widget not found"))?;
+        .ok_or_else(|| AppError::bad(crate::i18n::t("widgets.not_found")))?;
     if !can_manage(&v, w0) {
         return Err(AppError::forbidden());
     }
+    // v0.0.40: undoable — stash the previous id order
+    // ("widgets-order"), like the board's order stash.
+    let prev_ids: Vec<String> = file0.widgets.iter().map(|w| w.id.clone()).collect();
+    let label = w0.title.clone();
+    let token = crate::trash::stash(&st, "widgets-order", &label, serde_json::json!({ "ids": prev_ids }), serde_json::json!({}))?;
     st.widgets.update(|file| {
         let from = file
             .widgets
             .iter()
             .position(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         let w = file.widgets.remove(from);
         let at = match f.before.as_deref() {
             Some(b) if b != id => file
@@ -1152,7 +1416,10 @@ async fn move_widget(
         file.widgets.insert(at, w);
         Ok(())
     })?;
-    Ok(list_markup(&migrated_widgets(&st), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "drag"),
+        list_markup(&migrated_widgets(&st), &v),
+    ))
 }
 
 /// POST /panels/widgets/{id}/toggle — admin-only enable/disable switch.
@@ -1160,20 +1427,27 @@ async fn toggle_enabled(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     if !v.is_admin() {
         return Err(AppError::forbidden());
     }
+    // v0.0.40: undoable ("widget-edited" stash of the pre-toggle widget).
+    let prev = migrated_widgets(&st).widgets.iter().find(|w| w.id == id).cloned().ok_or_else(|| AppError::bad(crate::i18n::t("widgets.not_found")))?;
+    let label = prev.title.clone();
+    let token = crate::trash::stash(&st, "widget-edited", &label, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     st.widgets.update(|file| {
         let w = file
             .widgets
             .iter_mut()
             .find(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         w.enabled = !w.enabled;
         Ok(())
     })?;
-    Ok(list_markup(&migrated_widgets(&st), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "edit"),
+        list_markup(&migrated_widgets(&st), &v),
+    ))
 }
 
 /// v0.0.24: pin / unpin (board parity). Managers only — and a
@@ -1182,26 +1456,33 @@ async fn toggle_pin(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     let file0 = migrated_widgets(&st);
     let w0 = file0
         .widgets
         .iter()
         .find(|w| w.id == id)
-        .ok_or_else(|| AppError::bad("widget not found"))?;
+        .ok_or_else(|| AppError::bad(crate::i18n::t("widgets.not_found")))?;
     if !can_manage(&v, w0) {
         return Err(AppError::forbidden());
     }
+    // v0.0.40: undoable ("widget-edited" stash).
+    let prev = w0.clone();
+    let label = prev.title.clone();
+    let token = crate::trash::stash(&st, "widget-edited", &label, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     st.widgets.update(|file| {
         let w = file
             .widgets
             .iter_mut()
             .find(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         w.pinned = !w.pinned;
         Ok(())
     })?;
-    Ok(list_markup(&migrated_widgets(&st), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "edit"),
+        list_markup(&migrated_widgets(&st), &v),
+    ))
 }
 
 /// v0.0.24: protect / unprotect (board parity) — admin only,
@@ -1210,20 +1491,27 @@ async fn toggle_protect(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     if !v.is_admin() {
         return Err(AppError::forbidden());
     }
+    // v0.0.40: undoable ("widget-edited" stash).
+    let prev = migrated_widgets(&st).widgets.iter().find(|w| w.id == id).cloned().ok_or_else(|| AppError::bad(crate::i18n::t("widgets.not_found")))?;
+    let label = prev.title.clone();
+    let token = crate::trash::stash(&st, "widget-edited", &label, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     st.widgets.update(|file| {
         let w = file
             .widgets
             .iter_mut()
             .find(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         w.protected = !w.protected;
         Ok(())
     })?;
-    Ok(list_markup(&migrated_widgets(&st), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "edit"),
+        list_markup(&migrated_widgets(&st), &v),
+    ))
 }
 
 /// POST /panels/widgets/{id}/clone — duplicate a widget (with its
@@ -1233,37 +1521,65 @@ async fn clone_widget(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
-) -> Result<Markup, AppError> {
-    if !v.can_edit() {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
+    if !v.can_write("widgets") {
         return Err(AppError::forbidden());
     }
-    st.widgets.update(|file| {
-        let i = file
+    // v0.0.39: widget CLONE gets an undo too — build the copy
+    // first so it can be stashed before the insert.
+    let copy = {
+        let file = st.widgets.get();
+        let orig = file
             .widgets
             .iter()
-            .position(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
-        let mut copy = file.widgets[i].clone();
+            .find(|w| w.id == id)
+            .ok_or_else(|| AppError::not_found(crate::i18n::t("widgets.not_found")))?;
+        let mut copy = orig.clone();
         copy.id = new_id();
         copy.owner = v.name().unwrap_or_default().to_string();
         let base = copy.title.clone();
+        // v0.0.57 (item 1): the "(copy)" name must be unique under
+        // the SAME rule as everywhere else (trim +
+        // case-insensitive, model.rs `dup_norm`) — the old exact
+        // `==` let "Server time (copy)" collide with
+        // "server time (copy)".
+        let existing: Vec<String> = file.widgets.iter().map(|w| w.title.clone()).collect();
         let first = format!("{base} (copy)");
-        copy.title = if !file.widgets.iter().any(|w| w.title == first) {
+        copy.title = if !crate::model::dup_found(&existing, &first) {
             first
         } else {
             let mut n = 2;
             loop {
                 let cand = format!("{base} (copy {n})");
-                if !file.widgets.iter().any(|w| w.title == cand) {
+                if !crate::model::dup_found(&existing, &cand) {
                     break cand;
                 }
                 n += 1;
             }
         };
+        copy
+    };
+    let ctitle = copy.title.clone();
+    let token = crate::trash::stash(
+        &st,
+        "widget-new",
+        &ctitle,
+        serde_json::to_value(&copy)?,
+        serde_json::json!({}),
+    )?;
+    st.widgets.update(|file| {
+        let i = file
+            .widgets
+            .iter()
+            .position(|w| w.id == id)
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         file.widgets.insert(i + 1, copy);
         Ok(())
     })?;
-    Ok(list_markup(&migrated_widgets(&st), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &ctitle, "clone"),
+        list_markup(&migrated_widgets(&st), &v),
+    ))
 }
 
 async fn remove_widget(
@@ -1280,7 +1596,7 @@ async fn remove_widget(
     let (widget, index) = {
         let file = st.widgets.get();
         let Some(i) = file.widgets.iter().position(|w| w.id == id) else {
-            return Err(AppError::not_found("widget not found"));
+            return Err(AppError::not_found(crate::i18n::t("widgets.not_found")));
         };
         (file.widgets[i].clone(), i)
     };
@@ -1296,9 +1612,9 @@ async fn remove_widget(
             .widgets
             .iter()
             .position(|w| w.id == id)
-            .ok_or_else(|| anyhow::anyhow!("widget not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("widgets.not_found")))?;
         if !can_manage(&v, &file.widgets[i]) {
-            anyhow::bail!("You are not allowed to delete this widget.");
+            anyhow::bail!(crate::i18n::t("widgets.err_not_allowed_delete"));
         }
         file.widgets.remove(i);
         Ok(())
@@ -1429,6 +1745,10 @@ mod tests {
                 pinned: false,
                 protected: false,
                 tags: vec![],
+                is_new: false,
+                new_set_at: String::new(),
+                new_duration_hours: 0,
+                hide_js_preview: false,
             }],
         }
     }
@@ -1479,6 +1799,10 @@ mod tests {
                 pinned: false,
                 protected: false,
                 tags: vec![],
+                is_new: false,
+                new_set_at: String::new(),
+                new_duration_hours: 0,
+                hide_js_preview: false,
             }],
         };
         assert!(migrate_clock001(&mut f));
@@ -1529,16 +1853,21 @@ mod tests {
             user,
             theme: None,
             sso: false,
-            domain: false,
+            domain: false, short_host: false, group: None, access: Default::default(),
         };
         let admin = mk(Some(User {
             name: "admin".into(),
             role: Role::Admin,
         }));
-        let owner = mk(Some(User {
+        // v0.0.74: power is widgets read-only by default, so
+        // give this owner a matrix that grants power->Widgets
+        // (the can_manage logic under test is owner/protected,
+        // not the shipped defaults).
+        let mut owner = mk(Some(User {
             name: "admin".into(),
             role: Role::Editor,
         }));
+        owner.access.set(crate::model::Group::Power, "widgets", true);
         let mut f = alert_widget("");
         f.widgets[0].owner = "admin".to_string();
         assert!(
@@ -1605,6 +1934,8 @@ mod tests {
             version: "test".into(),
             cleaner_fake_winrm: false,
             log_level: "test".into(),
+            main_host: None,
+            default_site_board: None,
         };
         let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
         st.widgets
@@ -1626,6 +1957,10 @@ mod tests {
                     tags: vec!["example".to_string()],
                     pinned: true,
                     protected: true,
+                    is_new: false,
+                    new_set_at: String::new(),
+                    new_duration_hours: 0,
+                    hide_js_preview: false,
                 });
                 Ok(())
             })
@@ -1706,3 +2041,7 @@ mod tests {
         assert!(widget_template("nope").is_none(), "unknown template: no prefill");
     }
 }
+
+
+
+

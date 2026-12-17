@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.6 Manage search (frontend/src/pages/manage.ts).
 //
 // Run from the repo root (no build needed, it reads the source):
@@ -36,7 +38,20 @@ import { transformSync } from "esbuild";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(ROOT, "..", "src", "pages", "manage.ts"), "utf8");
-const CODE = transformSync(SRC, { loader: "ts" }).code;
+const CODE = transformSync(SRC.replace(/^import \{ t \} from "\.\.\/i18n";$/m, ""), { loader: "ts" }).code;
+// v0.0.44 harness repair: the source under test now resolves UI text
+// through the i18n catalog (import { t } from "…/i18n"). The vm
+// sandbox cannot run ES imports, so the import line is stripped
+// from the transformed code and the sandbox supplies t() backed by
+// the real catalog's English values (these harnesses run en pages),
+// with {name} interpolation — the same contract as src/i18n.ts.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let s = __catalog[key]?.en ?? key;
+  if (args) for (const [k, v] of Object.entries(args)) s = s.replaceAll(`{${k}}`, String(v));
+  return s;
+}
+
 
 // ---- minimal fake DOM ----------------------------------------------
 class ClassList {
@@ -260,6 +275,7 @@ const ctx = vm.createContext({
     forEach(cb) { for (const [k, v] of this.entriesList) cb(v, k); }
   },
   console,
+  t: __t,
 });
 vm.runInContext(CODE, ctx);
 
@@ -358,6 +374,10 @@ check("guard: Esc handler present", SRC.includes('"Escape"'));
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
+
+
+
+
 
 
 

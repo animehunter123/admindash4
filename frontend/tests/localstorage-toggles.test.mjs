@@ -1,3 +1,5 @@
+
+
 // localStorage persistence for every webapp-page toggle (v0.0.36
 // §9) — in real headless Chromium against a fresh seed:
 //   Board (anonymous): single-line OFF + per-page 50 + sort
@@ -243,3 +245,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

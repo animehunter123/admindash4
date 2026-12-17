@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.4 §1 flyout bug: the UNPINNED hover chain.
 //
 // Run from the repo root (no build needed, it reads the source):
@@ -77,12 +79,30 @@ const SRC = readFileSync(join(ROOT, "..", "src", "app.ts"), "utf8");
 
 // ---- extract the real flyout section from app.ts -----------------
 const START = SRC.indexOf("/** Where each open flyout belongs");
-const END = SRC.indexOf("// Hover to open (v3.7 §4)");
+// v0.0.53 (item 2): the hover section is the ONE HOVER
+// UNIT block now; the primitives this harness drives end
+// where it begins.
+const END = SRC.indexOf("// v0.0.53 (item 2) — ONE HOVER UNIT");
 if (START < 0 || END < 0 || END <= START) {
   console.log("FAIL  could not find the flyout section in app.ts — it moved; update this harness");
   process.exit(1);
 }
-const FLYOUT_SRC = transformSync(SRC.slice(START, END), { loader: "ts" }).code;
+// v0.0.44 harness repair: openFlyout/positionFlyout now consult
+// the topbar action strip's state (Fix 1) — stripHome / openStrip
+// / closeTopnavStrip are declared outside this harness's
+// extraction window. The fake DOM has no strip, so stub the state
+// as "no strip open" (closeTopnavStrip is then never called).
+// (Also: positionFlyout converts rect->style px through
+// UI_ZOOM/toLayoutPx — the fake geometry here is unzoomed, so
+// the factor is 1 and the conversion is the identity; the zoomed
+// behaviour is proven in real Chromium by v044-scale-browser.)
+// v0.0.53: positionFlyout also reserves the row's cluster
+// slot (clusterReserveFor) and closeAllFlyouts resets the
+// hover unit — both live outside the extraction window.
+// The fake DOM has no clusters, so the reserve is 0 (the
+// geometry asserted below: left = row.right + 8).
+const STRIP_STUBS = "let openStrip = null; const stripHome = new WeakMap(); function closeTopnavStrip() {} const UI_ZOOM = 1; function toLayoutPx(v) { return v; } function clusterReserveFor() { return 0; } function resetHoverUnit() {}\n";
+const FLYOUT_SRC = STRIP_STUBS + transformSync(SRC.slice(START, END), { loader: "ts" }).code;
 // The extracted span is TypeScript (HTMLElement annotations), so it
 // is transpiled with the project's own esbuild before evaluating —
 // the harness still runs the REAL functions, only without types.
@@ -419,6 +439,10 @@ for (const mode of ["top", "left"]) {
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+
+
+
+
 
 
 

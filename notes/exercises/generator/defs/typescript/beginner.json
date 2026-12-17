@@ -1,0 +1,1312 @@
+
+{
+  "track": "typescript/beginner",
+  "lang": "typescript",
+  "title": "TypeScript — Basic",
+  "blurb": "From-zero TypeScript for JavaScript developers: annotations, narrowing, DOM typing, classes, generics, and utility types, ending in small typed projects. Every exercise is hints-only, so the typing practice is genuinely yours.",
+  "exercises": [
+    {
+      "n": 1,
+      "slug": "hello-types",
+      "title": "Hello, Types",
+      "concept": "Annotating a variable with an explicit type using colon syntax.",
+      "task": "A welcome banner keeps accidentally getting assigned a number. Declare a string variable for the banner message, a number for the visitor count, and a boolean for whether the banner is visible, each with an explicit annotation.",
+      "starter": "// TODO: annotate all three variables\nlet bannerMessage = 'Welcome, traveller!';\nlet visitorCount = 42;\nlet bannerVisible = true;",
+      "hints": [
+        "Write the type after the variable name, separated by a colon.",
+        "The three primitive type names are all lowercase.",
+        "Try assigning a number to bannerMessage afterwards and read the compiler's complaint."
+      ]
+    },
+    {
+      "n": 2,
+      "slug": "let-typescript-guess",
+      "title": "Let TypeScript Guess",
+      "concept": "Type inference: TypeScript deduces a variable's type from its initial value.",
+      "task": "A snack machine infers everything from the first item loaded. Declare three variables with initial values but no annotations, then hover or use the compiler to confirm each inferred type, and add a comment naming each one.",
+      "starter": "// TODO: note the inferred type of each variable in a comment\nlet snack = 'crisps';\nlet price = 1.5;\nlet inStock = true;",
+      "hints": [
+        "Inference happens at declaration when you provide an initial value.",
+        "A variable with no initial value is a different, riskier story.",
+        "Deliberately assign a wrong-typed value on a new line to see inference defend itself."
+      ]
+    },
+    {
+      "n": 3,
+      "slug": "the-three-basics",
+      "title": "The Three Basics",
+      "concept": "The primitive types string, number, and boolean.",
+      "task": "Type a tiny pirate profile: a name, an age in years, and whether they own a parrot. Then write a one-line summary function is not needed yet — just declare the three values with correct annotations.",
+      "starter": "// TODO: declare a pirate profile\nlet pirateName: string;\nlet pirateAge: number;\nlet hasParrot: boolean;",
+      "hints": [
+        "Assign each variable a value that matches its annotation on the next line.",
+        "Numbers need no quotes; booleans are only true or false.",
+        "If the compiler stays silent, each assignment matched."
+      ]
+    },
+    {
+      "n": 4,
+      "slug": "no-more-any-thing",
+      "title": "No More any-thing Goes",
+      "concept": "Why the any type disables checking and why a specific type is safer.",
+      "task": "A mystery box was declared as any and now accepts a string, a number, and a sandwich. Replace any with a sensible specific type for a box that should only ever hold a string label, and fix the assignments that no longer belong.",
+      "starter": "let mysteryBox: any = 'fragile';\nmysteryBox = 99;\nmysteryBox = true;\n// TODO: give mysteryBox one honest type and tidy the assignments",
+      "hints": [
+        "any opts out of type checking entirely — that is the bug, not the feature.",
+        "Decide what the box is really for before choosing its type.",
+        "Only assignments matching the new type should survive."
+      ]
+    },
+    {
+      "n": 5,
+      "slug": "a-list-with-rules",
+      "title": "A List With Rules",
+      "concept": "Typing arrays with the element type followed by square brackets.",
+      "task": "A playlist accepts only song titles. Declare a string array of three titles and a number array of track lengths in seconds, then add one more correctly typed item to each using push.",
+      "starter": "// TODO: annotate both arrays\nlet titles = ['First Song', 'Second Song'];\nlet lengths = [210, 185];\n// TODO: push one more item onto each",
+      "hints": [
+        "A string array is written as the element type followed by [].",
+        "push must accept only the array's element type.",
+        "A mixed playlist needs a different tool — that comes later with unions."
+      ]
+    },
+    {
+      "n": 6,
+      "slug": "tuple-trouble-at-the-cafe",
+      "title": "Tuple Trouble at the Café",
+      "concept": "Tuples: fixed-length arrays where each position has its own type.",
+      "task": "A café order is always a table number followed by a drink name — never the reverse. Model one order as a tuple, declare it correctly, and read its two positions into clearly named variables.",
+      "starter": "// TODO: declare order as a tuple, not a plain array\nlet order = [7, 'flat white'];\nlet tableNumber = order[0];\nlet drink = order[1];",
+      "hints": [
+        "A tuple type lists each position's type inside square brackets.",
+        "Order matters in a tuple type just as much as in the value.",
+        "Compare the tuple type with a union array type — they allow different things."
+      ]
+    },
+    {
+      "n": 7,
+      "slug": "object-annotated",
+      "title": "Object, Annotated",
+      "concept": "Annotating an object literal inline with property types.",
+      "task": "A robot needs a spec sheet: a name, a battery level, and whether it can fly. Declare the robot object with an inline object type annotation covering all three properties.",
+      "starter": "// TODO: add an inline object type annotation\nlet robot = {\n  name: 'Bolt',\n  battery: 87,\n  canFly: false\n};",
+      "hints": [
+        "An inline object type lists each property name, a colon, and its type, separated by semicolons.",
+        "The annotation goes after the variable name, before the equals sign.",
+        "Every property present in the value must appear in the type."
+      ]
+    },
+    {
+      "n": 8,
+      "slug": "meet-interface",
+      "title": "Meet Interface",
+      "concept": "Declaring a reusable object shape with an interface.",
+      "task": "Two librarians share one job description. Write a Librarian interface with a name, years of service, and a favourite genre, then declare two different librarians using it.",
+      "starter": "// TODO: declare the Librarian interface\n// TODO: declare two librarians with it\nlet firstLibrarian;\nlet secondLibrarian;",
+      "hints": [
+        "An interface is declared once and used as a type name afterwards.",
+        "Interface property lines end with semicolons, not commas.",
+        "Both librarian objects must supply every property the interface lists."
+      ]
+    },
+    {
+      "n": 9,
+      "slug": "alias-acquired",
+      "title": "Alias Acquired",
+      "concept": "Creating a named type with a type alias.",
+      "task": "The guild office is tired of retyping the same shape. Create a type alias called GuildMember for an object with a name and a rank, then use it for a variable and for a function parameter type in a stub function.",
+      "starter": "// TODO: write the GuildMember type alias\n// TODO: use it below\nlet member;\nfunction describe(member) { return member; }",
+      "hints": [
+        "A type alias starts with the type keyword and an equals sign.",
+        "Aliases can name object shapes, unions, and more — not just objects.",
+        "Once declared, the alias name works anywhere a type can appear."
+      ]
+    },
+    {
+      "n": 10,
+      "slug": "maybe-its-there",
+      "title": "Maybe It's There",
+      "concept": "Optional properties marked with a question mark in a type.",
+      "task": "A hotel guest may or may not leave a nickname. Add an optional nickname property to a Guest interface, then create one guest with a nickname and one without — both should type-check.",
+      "starter": "interface Guest {\n  name: string;\n  room: number;\n  // TODO: add an optional nickname\n}\nlet guestA: Guest = { name: 'Ana', room: 12 }; let guestB: Guest = { name: 'Bo', room: 9 };",
+      "hints": [
+        "The question mark goes after the property name, before the colon.",
+        "Optional means the property may be absent — not that it may hold any type.",
+        "Reading an optional property gives a type that includes undefined."
+      ]
+    },
+    {
+      "n": 11,
+      "slug": "read-only-relics",
+      "title": "Read-Only Relics",
+      "concept": "The readonly modifier prevents reassignment of a property after creation.",
+      "task": "A museum relic's catalogue id must never change, though its display room can. Write a Relic interface with a readonly id and a mutable room, create a relic, move its room, and note what the compiler says if you touch the id.",
+      "starter": "interface Relic {\n  // TODO: make id readonly, leave room mutable\n  id: string;\n  room: number;\n}\nlet vase: Relic = { id: 'REL-001', room: 3 };",
+      "hints": [
+        "readonly goes before the property name in the interface.",
+        "readonly is a compile-time guard, not a runtime freeze.",
+        "Changing room should compile; changing id should not."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "union-station",
+      "title": "Union Station",
+      "concept": "Union types allow a value to be one of several types, separated by a pipe.",
+      "task": "A train ticket id is sometimes a number and sometimes a string code. Declare a ticket id variable with a union type, assign it each form in turn, and declare a second variable that accepts string or boolean for a platform sign.",
+      "starter": "// TODO: give ticketId a union type\nlet ticketId = 1042;\nticketId = 'EXP-1042';\n// TODO: declare a sign variable accepting string or boolean",
+      "hints": [
+        "Union members are separated by the pipe character.",
+        "A union is not any — only the listed types are allowed.",
+        "Assigning a third, unlisted type should produce an error."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "literally-that-value",
+      "title": "Literally That Value",
+      "concept": "Literal types restrict a variable to exact values.",
+      "task": "A dice roller for a board game only ever shows faces one to six, but start simpler: declare a variable whose type is the exact string literal 'north', then try the other compass points and watch which are allowed.",
+      "starter": "// TODO: annotate heading with a literal type\nlet heading = 'north';\nheading = 'north';\n// heading = 'south'; // should this be allowed?",
+      "hints": [
+        "A literal type is the value itself written in the type position.",
+        "A const declaration already infers a literal type for primitives.",
+        "Literal types become powerful inside unions — keep that in mind."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "narrow-escape-typeof",
+      "title": "Narrow Escape: typeof",
+      "concept": "Type narrowing with a typeof type guard inside a conditional.",
+      "task": "A post office receives either a string postcode or a numeric zone. Write a function that takes string | number, uses typeof to branch, and returns a formatted label appropriate to each case.",
+      "starter": "function labelParcel(code: string | number): string {\n  // TODO: branch with typeof and format each case\n  return '';\n}",
+      "hints": [
+        "Inside the typeof branch, TypeScript knows the narrower type.",
+        "typeof code === 'string' is the guard to reach for.",
+        "Each branch can safely use methods belonging only to that type."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "function-fully-typed",
+      "title": "Function, Fully Typed",
+      "concept": "Annotating function parameters and the return type.",
+      "task": "A baker's calculator multiplies a price by a quantity. Write a totalCost function with typed number parameters and a typed number return, then call it and store the result in a typed variable.",
+      "starter": "// TODO: add parameter and return types\nfunction totalCost(price, quantity) {\n  return price * quantity;\n}\nlet bill = totalCost(3, 4);",
+      "hints": [
+        "Parameter types go in the parentheses; the return type goes after them.",
+        "An unannotated parameter is an implicit any under strict settings.",
+        "The declared return type is checked against every return statement."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "optional-guest-parameter",
+      "title": "Optional Guest Parameter",
+      "concept": "Optional function parameters marked with a question mark.",
+      "task": "A greeter says hello to a name and, only if given one, adds a title like Dr. or Mx. Write the greet function with a required name and an optional title, handling both call shapes.",
+      "starter": "// TODO: make title optional and use it when present\nfunction greet(name: string, title: string): string {\n  return 'Hello, ' + name;\n}\ngreet('Sam');\ngreet('Sam', 'Dr.');",
+      "hints": [
+        "The question mark follows the parameter name, before the colon.",
+        "Optional parameters must come after required ones.",
+        "Inside the function, the optional parameter's type includes undefined."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "default-dessert",
+      "title": "Default Dessert",
+      "concept": "Default parameter values make a parameter optional and supply a fallback.",
+      "task": "An ice-cream stand serves vanilla unless told otherwise. Write a serve function with a flavour parameter defaulting to 'vanilla' and a scoops parameter defaulting to 1, returning a description string.",
+      "starter": "// TODO: add defaults to both parameters\nfunction serve(flavour: string, scoops: number): string {\n  return scoops + ' scoop(s) of ' + flavour;\n}\nserve();\nserve('mint', 2);",
+      "hints": [
+        "A default is written with an equals sign inside the parameter list.",
+        "A parameter with a default does not need a question mark.",
+        "Callers may omit defaulted parameters from the end backwards."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "returns-nothing-void",
+      "title": "Returns Nothing: void",
+      "concept": "The void return type for functions that perform an action but return no value.",
+      "task": "A lighthouse logger writes a message to the console and returns nothing on purpose. Annotate its return type as void, and confirm the compiler objects if you try to use its result as a value.",
+      "starter": "// TODO: annotate the return type\nfunction logSignal(message: string) {\n  console.log('[signal] ' + message);\n}\nlogSignal('fog approaching');",
+      "hints": [
+        "void goes in the same position as any other return type.",
+        "A void function may still use a bare return to exit early.",
+        "Assigning a void result to a variable is the mistake to test."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "never-say-never",
+      "title": "Never Say Never",
+      "concept": "The never type for functions that always throw or never finish.",
+      "task": "An alarm function exists only to throw an error with a message. Annotate its return type so callers understand it never returns normally, and call it inside a scenario guarded so your program survives the demo.",
+      "starter": "// TODO: annotate the return type\nfunction raiseAlarm(message: string) {\n  throw new Error(message);\n}",
+      "hints": [
+        "A function that always throws has no reachable end point.",
+        "never is assignable to everything, because it never actually produces a value.",
+        "Compare with void: void returns nothing, never returns at all."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "enum-emporium",
+      "title": "Enum Emporium",
+      "concept": "Numeric enums group related named constants.",
+      "task": "A vending machine has four shelf levels. Declare a Shelf enum with Top, Upper, Lower, and Bottom members, then write a function that accepts a Shelf and returns a label for it.",
+      "starter": "// TODO: declare the Shelf enum\n// TODO: write describeShelf accepting a Shelf\nlet chosen;",
+      "hints": [
+        "Enum members are accessed through the enum name with dot notation.",
+        "Numeric enums start at zero unless you set a starting value.",
+        "Using the enum type in a signature rejects plain numbers from outside — mostly."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "union-literals-fight-back",
+      "title": "Union Literals Fight Back",
+      "concept": "A union of string literals as a lightweight alternative to an enum.",
+      "task": "A traffic light needs only three states. Model its colour as a union of the string literals 'red', 'amber', and 'green', then write a function accepting that type — and compare in a comment when you would pick this over an enum.",
+      "starter": "// TODO: declare the Colour type as a union of literals\ntype Colour = string;\nfunction next(c: Colour): Colour { return c; }",
+      "hints": [
+        "Replace the broad string type with the three exact literals joined by pipes.",
+        "String literal unions give autocomplete and checking with no runtime object.",
+        "Enums create a real runtime value; literal unions are erased at compile time."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "extending-interfaces",
+      "title": "Extending Interfaces",
+      "concept": "An interface can extend another interface and inherit its properties.",
+      "task": "Every employee has a name and an id; a manager additionally has a team size. Write an Employee interface, extend it into a Manager interface, and create one of each.",
+      "starter": "interface Employee {\n  name: string;\n  id: number;\n}\n// TODO: declare Manager extending Employee with teamSize\nlet worker: Employee = { name: 'Jo', id: 1 };",
+      "hints": [
+        "The extends keyword follows the new interface's name.",
+        "The child interface inherits every parent property automatically.",
+        "A Manager value must satisfy both the inherited and the new properties."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "intersection-intersection",
+      "title": "Intersection Intersection",
+      "concept": "Intersection types combine several types into one with the ampersand operator.",
+      "task": "A festival wristband is both ticketed and identifiable. Combine a HasTicket type and a HasName type into a Wristband intersection type and create a value satisfying both halves.",
+      "starter": "type HasTicket = { ticketCode: string };\ntype HasName = { holder: string };\n// TODO: combine them into Wristband\nlet band;",
+      "hints": [
+        "The ampersand joins two types into one that requires both.",
+        "An intersection value must provide every property from every part.",
+        "Contrast with a union, which requires only one of its members."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "bookmark-shelf",
+      "title": "Bookmark Shelf",
+      "concept": "Typing an array of objects using an interface as the element type.",
+      "task": "A reading app stores bookmarks with a title, a URL, and a page number. Define a Bookmark interface and an array of three bookmarks, then write a function that returns just the titles.",
+      "starter": "// TODO: define the Bookmark interface\n// TODO: declare the shelf as an array of Bookmark\nlet shelf = [];\nfunction titles(): string[] { return []; }",
+      "hints": [
+        "An array of a named type is written as that name followed by [].",
+        "Every object in the array literal is checked against the interface.",
+        "The titles function maps objects to one property — its return type is a string array."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "dom-treasure-hunt",
+      "title": "DOM Treasure Hunt",
+      "concept": "querySelector with a generic type argument returns a specific element type or null.",
+      "task": "A page hides a status paragraph and a save button. Select each with querySelector using the correct generic element types, and guard both against null before touching them.",
+      "starter": "// TODO: select with typed querySelector calls\nconst statusEl = document.querySelector('#status');\nconst saveBtn = document.querySelector('#save');\n// TODO: null-guard both, then set textContent and disabled",
+      "hints": [
+        "The generic goes in angle brackets between querySelector and its parentheses.",
+        "Paragraphs and buttons have different built-in element interfaces.",
+        "The result is always possibly null — strict mode insists you check."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "cast-with-care",
+      "title": "Cast With Care",
+      "concept": "Type assertions with the as keyword tell the compiler a more specific type.",
+      "task": "A generic element lookup finds an input, but the compiler only sees a plain element. Use an assertion to treat it as an input element and read its value, adding a comment about when asserting is risky.",
+      "starter": "const el = document.getElementById('nickname');\n// TODO: assert el to the input element type and read its value\nlet nickname = '';",
+      "hints": [
+        "The as keyword follows the value you are asserting.",
+        "An assertion silences the compiler — it performs no runtime check.",
+        "Prefer a generic query or a guard when one exists; assert when you truly know better."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "click-typed",
+      "title": "Click, Typed",
+      "concept": "Typing event handler parameters with built-in event types such as MouseEvent.",
+      "task": "A big red button counts its own clicks. Write a click handler whose parameter is properly typed, attach it with addEventListener, and increment a counter inside it.",
+      "starter": "let clicks = 0;\n// TODO: type the event parameter\nfunction handleClick(event) {\n  clicks++;\n}\ndocument.querySelector('#big-red')?.addEventListener('click', handleClick);",
+      "hints": [
+        "DOM click handlers receive a MouseEvent in the browser.",
+        "Annotating the parameter lets the compiler check every property you read.",
+        "If you attach the handler inline, TypeScript often infers the event type for you."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "unknown-parcel",
+      "title": "Unknown Parcel",
+      "concept": "The unknown type accepts anything but forces a check before use.",
+      "task": "A parcel arrives labelled unknown — it could be anything a sender posted. Write a function accepting unknown that returns its length if it is a string, its value if it is a number, and a fallback message otherwise.",
+      "starter": "function inspectParcel(parcel: unknown): string {\n  // TODO: check the type before using the parcel\n  return 'unidentified parcel';\n}",
+      "hints": [
+        "Unlike any, unknown cannot be used until you narrow it.",
+        "typeof checks work on unknown exactly as they do on unions.",
+        "Each narrowed branch unlocks only that type's operations."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "json-but-safely",
+      "title": "JSON, But Safely",
+      "concept": "JSON.parse returns any, so assigning its result through unknown forces validation.",
+      "task": "A settings file arrives as a JSON string. Parse it into an unknown variable, check it is an object with a string theme property, and return the theme or a safe default.",
+      "starter": "const raw = '{\"theme\":\"dark\",\"fontSize\":14}';\n// TODO: parse into unknown and validate before trusting it\nfunction readTheme(json: string): string { return 'light'; }",
+      "hints": [
+        "Store the parse result as unknown rather than trusting it directly.",
+        "Check typeof the result and then check the property's own type.",
+        "Property access on an object still needs a guard for null."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "class-act",
+      "title": "Class Act",
+      "concept": "Declaring classes with typed fields and a typed constructor.",
+      "task": "A kettle class needs a capacity in litres and a current temperature. Declare the class with typed fields, a constructor that sets them, and a method returning a status string, then instantiate it.",
+      "starter": "class Kettle {\n  // TODO: declare typed fields and a constructor\n  status(): string { return ''; }\n}\nlet kettle = new Kettle();",
+      "hints": [
+        "Class fields are declared with their types before the constructor uses them.",
+        "Constructor parameters are annotated like any function parameters.",
+        "this refers to the instance when reading fields inside methods."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "private-diary-public-cover",
+      "title": "Private Diary, Public Cover",
+      "concept": "Access modifiers private and public control what code outside a class may touch.",
+      "task": "A diary has a public title but private entries. Write the Diary class so entries can only be added through a method and counted through another, never accessed directly from outside.",
+      "starter": "class Diary {\n  title: string = 'My Diary';\n  // TODO: make entries private and add addEntry / count methods\n}\nlet diary = new Diary();",
+      "hints": [
+        "private goes before the field declaration, like readonly did for interfaces.",
+        "Methods inside the class can still read private fields freely.",
+        "Code outside touching a private field is a compile error — test that it is."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "generic-jar",
+      "title": "Generic Jar",
+      "concept": "A generic function uses a type parameter so it works with any type while preserving it.",
+      "task": "A jar holds exactly one thing and gives back exactly that thing. Write a generic identity-style function firstItem that takes a value of type T and returns T, then call it with a string and with a number.",
+      "starter": "// TODO: make this function generic\nfunction firstItem(value) {\n  return value;\n}\nlet a = firstItem('marbles');\nlet b = firstItem(7);",
+      "hints": [
+        "The type parameter is declared in angle brackets after the function name.",
+        "Use T for both the parameter type and the return type.",
+        "Callers can let inference fill T in from the argument."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "generic-list-keeper",
+      "title": "Generic List Keeper",
+      "concept": "Generic arrays: a function accepting T[] and returning T or T[].",
+      "task": "A zookeeper needs the last animal from any list. Write a generic lastOf function that accepts an array of T and returns the final element (or undefined for an empty list), and test it on string and number arrays.",
+      "starter": "// TODO: write generic lastOf\nfunction lastOf(items) {\n  return items[items.length - 1];\n}\nlastOf(['ant', 'bear']);\nlastOf([3, 1, 4]);",
+      "hints": [
+        "The parameter type is T[] and the return type includes undefined.",
+        "Indexing an empty array yields undefined — let the return type admit it.",
+        "Inference picks T separately at each call site."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "partial-packing-list",
+      "title": "Partial Packing List",
+      "concept": "The Partial utility type makes every property of a type optional.",
+      "task": "A trip packing list starts half-filled and gets completed later. Given a full Trip type, write an update function accepting Partial of it so callers can supply just the fields they have decided.",
+      "starter": "interface Trip { destination: string; days: number; budget: number; }\n// TODO: type the patch parameter with Partial\nfunction updateTrip(trip: Trip, patch): Trip {\n  return { ...trip, ...patch };\n}",
+      "hints": [
+        "Partial wraps a type in angle brackets, like Partial<Trip>.",
+        "Partial changes optionality only — property types stay the same.",
+        "Spreading the patch over the original is the usual merge pattern."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "pick-your-toppings",
+      "title": "Pick Your Toppings",
+      "concept": "The Pick utility type builds a new type from selected properties of another.",
+      "task": "A public menu card should show only a dish's name and price, never its secret spice level. Use Pick on a Dish interface to create a MenuCard type with exactly those two properties.",
+      "starter": "interface Dish { name: string; price: number; spiceLevel: number; recipe: string; }\n// TODO: create MenuCard with Pick\ntype MenuCard = Dish;\nlet card: MenuCard = { name: 'Soup', price: 6 };",
+      "hints": [
+        "Pick takes the source type and a union of the property names to keep.",
+        "The property names are string literals in a union.",
+        "Any property not picked simply does not exist on the new type."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "record-collection",
+      "title": "Record Collection",
+      "concept": "The Record utility type types a dictionary with known keys and a uniform value type.",
+      "task": "A jukebox maps each genre name to its play count. Declare the counts object with a Record type whose keys are strings and values are numbers, then add two genres.",
+      "starter": "// TODO: annotate counts with Record\nlet counts = {};\ncounts['jazz'] = 12;\ncounts['rock'] = 30;",
+      "hints": [
+        "Record takes two arguments in angle brackets: key type, then value type.",
+        "An empty object literal needs the annotation to be checked on later assignments.",
+        "Record shines when the key set itself is a union of literals."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "strict-mode-detective",
+      "title": "Strict Mode Detective",
+      "concept": "The strict flag in tsconfig enables checks such as strictNullChecks and noImplicitAny.",
+      "task": "A tiny project compiles loosely and hides bugs. In your head (or a scratch project) enable strict mode conceptually: find the three starter lines that strict checking would flag — an implicit any, a possible null, and an uninitialised variable — and annotate or guard each one.",
+      "starter": "function shout(word) { return word.toUpperCase(); }\nlet maybe: string | null = null;\nlet len = maybe.length;\n// TODO: fix all three lines so strict mode is happy",
+      "hints": [
+        "strict is an umbrella flag that turns on a family of checks.",
+        "noImplicitAny complains about the unannotated parameter.",
+        "strictNullChecks insists the null case is handled before .length is read."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "modules-export-the-goods",
+      "title": "Modules: Export the Goods",
+      "concept": "Exporting and importing named bindings between TypeScript modules.",
+      "task": "A bakery keeps its prices in one file and its till logic in another. Write the export declarations for a price constant and a Price type in the first module, and the matching import line you would write in the second.",
+      "starter": "// prices.ts — TODO: export the constant and the type\nconst loafPrice = 2.5;\ntype Price = number;\n// till.ts — TODO: write the import for both",
+      "hints": [
+        "The export keyword can prefix a declaration directly.",
+        "Types and values are imported with the same import syntax.",
+        "A type-only import can be marked with the type keyword for clarity."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "type-the-form",
+      "title": "Type the Form",
+      "concept": "Typing form field values collected from input elements.",
+      "task": "A signup form has a name input and an age input. Write a function that reads both elements as input elements, builds a typed Signup object, and converts the age string to a number safely.",
+      "starter": "interface Signup { name: string; age: number; }\n// TODO: read #name and #age, build a Signup\nfunction collectSignup(): Signup { return { name: '', age: 0 }; }",
+      "hints": [
+        "Input values are always strings, even from number inputs.",
+        "Number() converts, but check the result is not NaN before trusting it.",
+        "The returned object must match the Signup interface exactly."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "bookmark-model-take-one",
+      "title": "Bookmark Model, Take One",
+      "concept": "Combining an interface, an optional property, and a literal-union property in one model.",
+      "task": "Model a browser bookmark properly this time: a title, a URL, an optional folder name, and a colour label restricted to a few literal values. Define the interface and create two valid bookmarks and note one invalid one in a comment.",
+      "starter": "// TODO: define the Bookmark interface with optional folder and literal colour\n// TODO: create two bookmarks\nlet first;\nlet second;",
+      "hints": [
+        "The colour property's type is a union of string literals, not plain string.",
+        "The folder uses the question-mark optional syntax from earlier.",
+        "An interface can mix required, optional, and literal-typed properties freely."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "string-or-number-id",
+      "title": "String or Number ID",
+      "concept": "Using a union type alias for identifiers that arrive in two formats.",
+      "task": "An old database uses numeric ids; the new one uses string ids, and both still arrive. Create an Id type alias for the union, write a function that normalises any Id to a string, and test both forms.",
+      "starter": "// TODO: define the Id alias\nfunction normaliseId(id): string { return ''; }\nnormaliseId(42);\nnormaliseId('user-42');",
+      "hints": [
+        "The alias is a union of string and number.",
+        "String() or a template string handles both branches uniformly here.",
+        "Annotate the parameter with the alias, not with any."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "labelled-tuple-coordinates",
+      "title": "Labelled Tuple Coordinates",
+      "concept": "Tuple labels improve readability without changing the tuple's structure.",
+      "task": "A treasure map stores a point as longitude and latitude. Declare a labelled tuple type for the point, create the buried-treasure location, and destructure it into two named constants.",
+      "starter": "// TODO: declare Point as a labelled tuple of two numbers\ntype Point = [number, number];\nlet treasure: Point = [-0.12, 51.5];\n// TODO: destructure treasure",
+      "hints": [
+        "Labels go before each element type, followed by a colon — like property names.",
+        "Destructuring a tuple follows array destructuring syntax.",
+        "Labels are documentation; the positions still rule."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "nested-objects",
+      "title": "Nested Objects",
+      "concept": "Interfaces can contain other interfaces as property types.",
+      "task": "A shop has an address, and an address is its own shape. Write an Address interface, use it inside a Shop interface, and create a shop whose nested address satisfies both.",
+      "starter": "// TODO: write Address, then Shop using it\ninterface Shop { name: string; }\nlet cornerShop: Shop = { name: 'Corner Shop' };",
+      "hints": [
+        "A property's type can be another interface's name.",
+        "The nested object literal must match the nested interface exactly.",
+        "Composing small interfaces beats one giant inline type."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "dictionary-of-scores",
+      "title": "Dictionary of Scores",
+      "concept": "Index signatures type objects used as dictionaries with arbitrary keys.",
+      "task": "A quiz night scoreboard adds teams nobody predicted. Type a Scoreboard interface with a string index signature and number values, then record three teams' scores.",
+      "starter": "// TODO: give Scoreboard an index signature\ninterface Scoreboard { }\nlet board: Scoreboard = {};\nboard['Wizards'] = 10;",
+      "hints": [
+        "An index signature is written with brackets around a key name and its type.",
+        "Every named property must conform to the index signature's value type.",
+        "Compare this with Record from earlier — they solve the same problem differently."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "discriminated-union-shapes",
+      "title": "Discriminated Union: Shapes",
+      "concept": "A shared literal property lets TypeScript discriminate union members automatically.",
+      "task": "Circles have a radius; squares have a side. Model both shapes with a common kind literal property, combine them in a Shape union, and write an area function that narrows on kind.",
+      "starter": "interface Circle { kind: 'circle'; radius: number; }\ninterface Square { kind: 'square'; side: number; }\ntype Shape = Circle | Square;\n// TODO: write area(shape: Shape) narrowing on kind",
+      "hints": [
+        "Checking kind in an if or switch narrows the union for you.",
+        "Each branch only exposes that shape's own property.",
+        "The literal kind values must differ between members for discrimination to work."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "narrowing-with-in",
+      "title": "Narrowing With in",
+      "concept": "The in operator narrows a union by checking whether a property exists.",
+      "task": "A pet is either a Dog with a bark method or a Fish with a swim method. Write a function accepting the union that uses the in operator to call the right method.",
+      "starter": "interface Dog { bark(): void; }\ninterface Fish { swim(): void; }\n// TODO: write makeItMove(pet: Dog | Fish) using 'in'",
+      "hints": [
+        "'bark' in pet is true only for one union member.",
+        "Inside the true branch, the pet is narrowed to the type that has that property.",
+        "No type assertion is needed when in does the narrowing."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "narrowing-with-instanceof",
+      "title": "Narrowing With instanceof",
+      "concept": "instanceof narrows a union of class instances to a specific class.",
+      "task": "A delivery function receives either a Date or a string representing one. Use instanceof to format a Date directly and parse the string case first, returning an ISO string either way.",
+      "starter": "function toIso(when: Date | string): string {\n  // TODO: narrow with instanceof\n  return '';\n}\ntoIso(new Date());\ntoIso('2026-01-15');",
+      "hints": [
+        "instanceof works with classes, not plain interfaces.",
+        "In the false branch the value is narrowed to the remaining member.",
+        "new Date(value) handles the string branch."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "user-defined-type-guard",
+      "title": "Tell the Compiler: is",
+      "concept": "A user-defined type guard is a function whose return type is a type predicate.",
+      "task": "Write an isString guard that takes unknown and tells the compiler the value is a string when it returns true, then use it to safely uppercase an unknown value.",
+      "starter": "// TODO: give isString a type-predicate return type\nfunction isString(value: unknown) {\n  return typeof value === 'string';\n}\nlet mystery: unknown = 'hello';",
+      "hints": [
+        "The predicate is written as parameterName is Type in the return position.",
+        "The guard body must actually perform the check it claims.",
+        "After an if with the guard, the guarded variable is narrowed inside the block."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "rest-parameters-typed",
+      "title": "Rest Parameters, Typed",
+      "concept": "Rest parameters collect arguments into a typed array.",
+      "task": "A scorekeeper totals any number of round scores. Write a totalScore function using a rest parameter of numbers, returning their sum, and call it with two, five, and zero scores.",
+      "starter": "// TODO: type the rest parameter\nfunction totalScore(...scores): number {\n  return scores.reduce((a, b) => a + b, 0);\n}\ntotalScore(10, 20);\ntotalScore();",
+      "hints": [
+        "A rest parameter's type is an array type.",
+        "Inside the function, the rest parameter behaves like any other array.",
+        "Zero arguments is legal — the reduce initial value covers it."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "callback-types",
+      "title": "Callback Types",
+      "concept": "Function types describe a callback's parameter and return types.",
+      "task": "A button factory accepts a callback that receives a label and returns a boolean for whether to enable it. Declare the callback as a named function type and write a function that uses it.",
+      "starter": "// TODO: declare the ShouldEnable function type\ntype ShouldEnable = (label: string) => boolean;\n// TODO: write makeButton(label, shouldEnable) using it",
+      "hints": [
+        "A function type writes parameters in parentheses, an arrow, then the return type.",
+        "A variable of that type can only hold functions matching the shape.",
+        "Inline function types in parameters work too, but a named type reads better."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "promise-of-a-string",
+      "title": "Promise of a String",
+      "concept": "Promise<T> types the eventual value of an asynchronous operation.",
+      "task": "A weather service eventually returns a forecast string. Write an async function whose return type is Promise of string, await it in a small main function, and store the result in a string variable.",
+      "starter": "// TODO: annotate the async function's return type\nasync function fetchForecast() {\n  return 'sunny with light cloud';\n}\n// TODO: await it and store the string",
+      "hints": [
+        "An async function's declared return type wraps its value in Promise.",
+        "Awaiting a Promise<string> gives you a plain string.",
+        "The awaited variable needs no Promise in its own annotation."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "array-methods-typed",
+      "title": "Array Methods, Typed",
+      "concept": "map and filter infer their callback types from the array's element type.",
+      "task": "A fruit stall has prices including tax to compute. Given a typed number array, use map to produce a string array of formatted prices and filter to keep only prices over a threshold, letting inference type the callbacks.",
+      "starter": "let prices: number[] = [1.2, 4.5, 0.8, 9.0];\n// TODO: map to formatted strings\n// TODO: filter to prices over 2",
+      "hints": [
+        "The callback parameter type is inferred — no annotation needed inside map.",
+        "map's return array type follows from what your callback returns.",
+        "filter keeps the same element type; it never changes it."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "readonly-arrays",
+      "title": "Readonly Arrays",
+      "concept": "ReadonlyArray prevents mutating methods while still allowing reads.",
+      "task": "A published league table must not be reordered by consumers. Write a function that accepts a readonly string array and returns its first entry, and note which array methods the compiler now forbids inside it.",
+      "starter": "// TODO: type the parameter as readonly\nfunction champion(table: string[]): string {\n  return table[0];\n}\nlet finalTable: string[] = ['Ada', 'Bo', 'Cy'];",
+      "hints": [
+        "readonly goes before the array type, or use the ReadonlyArray name.",
+        "push, pop, and sort disappear from a readonly array's available methods.",
+        "A normal array is assignable to a readonly parameter; the reverse is not."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "keyof-intro",
+      "title": "keyof Intro",
+      "concept": "keyof produces a union of a type's property names.",
+      "task": "A safe property reader should only accept real keys of a Car object. Write a generic-free getKey function whose key parameter is typed as keyof Car, and call it with a valid and (in a comment) an invalid key.",
+      "starter": "interface Car { make: string; year: number; electric: boolean; }\n// TODO: type the key parameter with keyof\nfunction readProp(car: Car, key) { return car[key]; }",
+      "hints": [
+        "keyof Car is the union 'make' | 'year' | 'electric'.",
+        "The return type depends on which key — a union of the property types here.",
+        "Misspelt keys become compile errors instead of silent undefined."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "typeof-type-query",
+      "title": "typeof Type Query",
+      "concept": "typeof in a type position captures the type of an existing value.",
+      "task": "A default settings object already exists and nobody wants to retype its shape. Derive a Settings type from the object using a type query, then declare a second settings value with that type.",
+      "starter": "const defaults = { theme: 'light', fontSize: 14, sounds: true };\n// TODO: derive the Settings type from defaults\nlet custom;",
+      "hints": [
+        "In type position, typeof refers to types, not the runtime operator's result.",
+        "The derived type mirrors the object's inferred property types.",
+        "Widening can surprise you: 'light' infers as string unless you guard it."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "string-literal-theme",
+      "title": "Theme Names, Exactly",
+      "concept": "A string literal union models a closed set of named options like UI themes.",
+      "task": "An app supports exactly three themes. Define a Theme literal union, a variable holding the current theme, and a function that accepts a Theme and returns its CSS class name.",
+      "starter": "// TODO: define Theme and type both uses\nlet currentTheme = 'light';\nfunction themeClass(theme): string { return theme; }",
+      "hints": [
+        "Start from the literal union pattern you used for the traffic light.",
+        "Annotating currentTheme stops it widening to plain string.",
+        "A switch over the union can be checked for exhaustiveness later."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "nullable-string",
+      "title": "Nullable: String or Null",
+      "concept": "A union with null models a value that may deliberately be absent.",
+      "task": "A middle name is either a string or explicitly null. Declare the variable with the right union, write a function returning its length or zero, and handle the null case without non-null assertions.",
+      "starter": "let middleName: string | null = null;\n// TODO: write middleNameLength handling both cases\nmiddleName = 'Rose';",
+      "hints": [
+        "Strict null checks make null a real type you must handle.",
+        "An if check or optional chaining both narrow away null.",
+        "Avoid the exclamation-mark assertion — handle the case honestly."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "undefined-vs-optional",
+      "title": "Undefined vs Optional",
+      "concept": "Optional properties and string | undefined are related but not identical.",
+      "task": "A profile may omit its bio entirely, or a different function may receive a bio that is string or undefined. Model the profile with an optional bio, write the function with an explicit undefined union, and in comments note the practical difference when constructing objects.",
+      "starter": "interface Profile { name: string; }\n// TODO: add optional bio to Profile\n// TODO: write describeBio(bio: string | undefined)",
+      "hints": [
+        "An optional property may be absent; a required union property must be present, even if undefined.",
+        "Reading an optional property yields a type including undefined.",
+        "exactOptionalPropertyTypes is the strict flag that sharpens this distinction — worth a look."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "input-value-casting",
+      "title": "The Input's Value",
+      "concept": "Selecting an input with the generic querySelector gives direct access to its value property.",
+      "task": "A search box filters a list as you type — later. For now, select the search input with a typed query, read its value into a string, and log its trimmed length, null-guarded.",
+      "starter": "// TODO: typed-select #search and read its value safely\nlet queryText: string = '';\nlet queryLength = 0;",
+      "hints": [
+        "The input element interface is the one exposing value as a string.",
+        "Optional chaining or an if guard handles the null case.",
+        "trim() belongs to string, so it is available once value is read."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "event-target-typing",
+      "title": "Event Target Typing",
+      "concept": "event.currentTarget and typed handlers avoid unsafe casts when reading the element that fired an event.",
+      "task": "An input's change handler should copy its value into a preview string. Write the handler with a properly typed event, read the value from the event's target in a type-safe way, and attach it.",
+      "starter": "let preview = '';\n// TODO: write the change handler with a typed event\n// TODO: attach it to #title-input",
+      "hints": [
+        "Change events on inputs use a specific event type tied to the element.",
+        "currentTarget is typed more helpfully than target in handler signatures.",
+        "A small assertion on the target is a common pragmatic fallback — know why you use it."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "generic-box-interface",
+      "title": "A Box for Anything",
+      "concept": "Generic interfaces declare a type parameter used by their properties.",
+      "task": "A gift box holds one item of any kind plus a label. Declare a generic Box interface with a contents property of type T and a label string, then create a box of numbers and a box of strings.",
+      "starter": "// TODO: make Box generic\ninterface Box { contents: number; label: string; }\nlet numberBox;\nlet wordBox;",
+      "hints": [
+        "The type parameter sits in angle brackets after the interface name.",
+        "Using Box requires supplying the type argument in angle brackets.",
+        "Each Box instance locks in its own T."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "generic-constraint-extends",
+      "title": "Generic With Rules",
+      "concept": "A generic constraint with extends limits what types a type parameter accepts.",
+      "task": "A name tag printer only works for things that have a name. Write a generic function constrained so its argument must have a name string property, returning a greeting, and test it on a person and a pet.",
+      "starter": "// TODO: constrain the type parameter\nfunction printTag(thing) {\n  return 'Hello, ' + thing.name;\n}\nprintTag({ name: 'Ada' });\nprintTag({ name: 'Biscuit', species: 'dog' });",
+      "hints": [
+        "The constraint follows the type parameter: T extends a shape.",
+        "Extra properties beyond the constraint are fine.",
+        "Passing an object without a name should now be an error."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "two-type-parameters",
+      "title": "Two Type Parameters",
+      "concept": "Functions and types can declare more than one type parameter.",
+      "task": "A pair links a key with a value of a different type. Write a generic makePair function with two type parameters returning a tuple of them, and create a string-number pair and a boolean-string pair.",
+      "starter": "// TODO: make makePair generic over two types\nfunction makePair(key, value) {\n  return [key, value];\n}\nlet p1 = makePair('age', 36);",
+      "hints": [
+        "Type parameters are comma-separated inside the angle brackets.",
+        "The return type is a tuple built from both parameters.",
+        "Inference usually fills both parameters from the two arguments."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "omit-the-secret",
+      "title": "Omit the Secret",
+      "concept": "The Omit utility type removes properties from a type.",
+      "task": "An internal User record includes a password hash that must never reach the profile page. Use Omit to derive a PublicUser type without that property and create a public profile value.",
+      "starter": "interface User { id: number; name: string; passwordHash: string; }\n// TODO: derive PublicUser with Omit\ntype PublicUser = User;\nlet profile: PublicUser = { id: 1, name: 'Ada' };",
+      "hints": [
+        "Omit takes the source type and the property name (or union) to drop.",
+        "Omit is Pick's mirror image — choose whichever list is shorter.",
+        "The omitted property must not appear in values of the new type."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "required-after-all",
+      "title": "Required After All",
+      "concept": "The Required utility type makes every property of a type mandatory.",
+      "task": "A draft address has all-optional fields, but checkout needs every one filled. Use Required on the draft type to define a CompleteAddress and write a value that must supply all fields.",
+      "starter": "interface DraftAddress { street?: string; city?: string; postcode?: string; }\n// TODO: derive CompleteAddress with Required\nlet shipping;",
+      "hints": [
+        "Required wraps the type in angle brackets like Partial did.",
+        "Required and Partial are opposites — one adds question marks, one removes them.",
+        "A CompleteAddress missing any field should fail to compile."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "readonly-utility",
+      "title": "Readonly, Everywhere",
+      "concept": "The Readonly utility type makes all properties of a type readonly at once.",
+      "task": "Published constants for a game — gravity, max lives, starting level — must not be tweaked at runtime. Use Readonly on a GameConfig interface for a published config value and confirm reassignment is rejected.",
+      "starter": "interface GameConfig { gravity: number; maxLives: number; startLevel: number; }\n// TODO: type published with Readonly\nlet published = { gravity: 9.8, maxLives: 3, startLevel: 1 };",
+      "hints": [
+        "Readonly wraps the whole object type, unlike marking properties one by one.",
+        "The protection is shallow — nested objects are a separate story.",
+        "Reads work exactly as before; only writes are blocked."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "string-enum-directions",
+      "title": "String Enum Directions",
+      "concept": "String enums give each member an explicit string value, useful for serialised data.",
+      "task": "Compass directions are stored in save files as text. Declare a string enum Direction with the four points mapped to their full names, and write a function returning the opposite direction's value.",
+      "starter": "// TODO: declare Direction as a string enum\n// TODO: write opposite(d) returning a Direction\nlet facing;",
+      "hints": [
+        "Each member is assigned its string explicitly — no auto-numbering.",
+        "String enum values survive JSON serialisation readably.",
+        "Compare with the literal union from earlier: enums exist at runtime."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "as-const-assertion",
+      "title": "As Const: Frozen Literals",
+      "concept": "A const assertion freezes an object or array's inferred types to their literal forms.",
+      "task": "A palette array of colour names keeps widening to string. Declare it with a const assertion so its element type becomes a union of the exact literals, and derive a Colour type from it.",
+      "starter": "let palette = ['red', 'teal', 'gold'];\n// TODO: add a const assertion and derive Colour from palette\ntype Colour = string;",
+      "hints": [
+        "The assertion goes after the value, where as normally goes.",
+        "A const assertion also makes the array readonly.",
+        "typeof on the palette's element access gives you the literal union."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "api-response-guard",
+      "title": "Guarding the API Response",
+      "concept": "Combining unknown, an interface, and a type guard to validate external data.",
+      "task": "A weather API might return anything on a bad day. Write a type guard that checks an unknown value has a numeric temp and a string summary, then use it before reading those properties.",
+      "starter": "interface Weather { temp: number; summary: string; }\n// TODO: write isWeather(value: unknown) as a type guard\nlet payload: unknown = JSON.parse('{\"temp\":18,\"summary\":\"mild\"}');",
+      "hints": [
+        "Check the value is a non-null object before checking properties.",
+        "Each property needs its own typeof check inside the guard.",
+        "The guard's return type uses the is predicate you met earlier."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "class-implements-interface",
+      "title": "Class Implements Interface",
+      "concept": "The implements clause checks that a class satisfies an interface's contract.",
+      "task": "Anything printable must offer a print method returning a string. Write a Printable interface, then a Receipt class that implements it, and fix whatever the compiler says is missing.",
+      "starter": "// TODO: write the Printable interface\nclass Receipt {\n  total: number = 12.5;\n  // TODO: satisfy the interface\n}\nlet receipt = new Receipt();",
+      "hints": [
+        "implements follows the class name in its declaration.",
+        "The class must provide every member the interface declares, with matching types.",
+        "implements checks shape only — it adds nothing at runtime."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "getters-and-setters",
+      "title": "Getters and Setters, Typed",
+      "concept": "Accessor properties expose a private field through typed get and set methods.",
+      "task": "A thermostat stores a private temperature but only accepts values in a sane range. Add a typed getter and a setter that clamps or rejects out-of-range values, keeping the field private.",
+      "starter": "class Thermostat {\n  private temp = 20;\n  // TODO: add a get and set for temperature\n}\nlet thermostat = new Thermostat();",
+      "hints": [
+        "get and set share the public name but are declared separately.",
+        "The setter's parameter type and the getter's return type should agree.",
+        "Outside code uses the accessor like a normal property assignment."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "static-members",
+      "title": "Static Members",
+      "concept": "Static properties and methods belong to the class itself, not to instances.",
+      "task": "A Counter class should track how many counters have ever been created. Add a static count property incremented in the constructor and a static method reporting it, then create three counters.",
+      "starter": "class Counter {\n  // TODO: add a static count and a static report method\n  constructor() { }\n}\nnew Counter(); new Counter(); new Counter();",
+      "hints": [
+        "static prefixes the member declaration inside the class.",
+        "Statics are reached through the class name, not through this on an instance.",
+        "The constructor runs per instance — the right place to bump a shared count."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "abstract-class-intro",
+      "title": "Abstract Class Intro",
+      "concept": "Abstract classes cannot be instantiated and can require subclasses to implement methods.",
+      "task": "Every animal makes a sound, but only specific animals know theirs. Write an abstract Animal class with an abstract sound method and a concrete name field, then a Cat subclass that implements it.",
+      "starter": "// TODO: make Animal abstract with an abstract sound method\nclass Animal { name: string = ''; }\n// TODO: write Cat extends Animal",
+      "hints": [
+        "abstract prefixes both the class and the method it leaves unimplemented.",
+        "An abstract method has a signature but no body.",
+        "Instantiating the abstract class directly should be an error."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "generic-dom-helper",
+      "title": "Generic DOM Helper",
+      "concept": "A generic helper function can wrap querySelector so callers get typed elements back.",
+      "task": "Tired of repeating generics at every call site? Write a small helper that takes a selector string and returns the element with the caller's chosen type, then use it for a button and an input.",
+      "starter": "// TODO: write a generic select helper wrapping querySelector\nfunction select(selector: string) {\n  return document.querySelector(selector);\n}\nlet btn = select('#save');",
+      "hints": [
+        "The helper's type parameter represents the element type the caller expects.",
+        "Pass that parameter straight into querySelector's generic slot.",
+        "The return type is the element type or null — keep the null."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "fetch-json-safely",
+      "title": "Fetch, Then Validate",
+      "concept": "Typed fetch handling: response JSON is unknown until validated by a guard.",
+      "task": "A jokes endpoint returns an object with a string joke. Write an async function returning Promise of string that fetches, treats the JSON as unknown, validates it with a guard, and falls back to a default joke.",
+      "starter": "// TODO: write fetchJoke(): Promise<string> with validation\nasync function fetchJoke() {\n  return 'a default joke';\n}",
+      "hints": [
+        "await response.json() is effectively any — assign it to unknown first.",
+        "Reuse the guard pattern from the API response exercise.",
+        "Every failure path still owes the caller a string."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "no-implicit-any-hunt",
+      "title": "noImplicitAny Hunt",
+      "concept": "The noImplicitAny flag reports parameters and variables with no inferrable type.",
+      "task": "Three functions in a utility file rely on implicit any. Annotate every parameter and return type so the file would compile with noImplicitAny enabled, without changing any behaviour.",
+      "starter": "function double(n) { return n * 2; }\nfunction label(name, excited) { return excited ? name + '!' : name; }\nfunction first(list) { return list[0]; }\n// TODO: annotate all three fully",
+      "hints": [
+        "Work parameter by parameter: what does each function actually receive?",
+        "first is a natural candidate for a generic — or a typed array parameter.",
+        "Return types can be inferred, but writing them documents intent."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "strict-null-checks-hunt",
+      "title": "strictNullChecks Hunt",
+      "concept": "strictNullChecks forces handling of null and undefined wherever a type admits them.",
+      "task": "A nickname display sometimes receives null. Rewrite the starter so every possibly-null value is guarded, using narrowing rather than assertions, until strict null checking would be satisfied.",
+      "starter": "function shoutNickname(nickname: string | null) {\n  return nickname.toUpperCase();\n}\nlet found: string | undefined = undefined;\n// TODO: make both cases safe",
+      "hints": [
+        "An early return for the null case narrows the rest of the function.",
+        "Optional chaining returns undefined rather than throwing.",
+        "A default via the nullish coalescing operator is another honest fix."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "import-type",
+      "title": "Import Type",
+      "concept": "import type imports only types, making type-only dependencies explicit and erasable.",
+      "task": "A view file needs the Bookmark type but none of the model file's runtime code. Write the import type statement for it, plus a normal import for a createBookmark function, showing you know which is which.",
+      "starter": "// models.ts exports: interface Bookmark, function createBookmark\n// view.ts — TODO: write both import lines\nlet draft;",
+      "hints": [
+        "import type uses the same braces syntax with the type keyword added.",
+        "Type-only imports are erased completely at compile time.",
+        "Mixing both in one file is normal — values one way, types the other."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "tsc-treasure-hunt",
+      "title": "tsc Treasure Hunt",
+      "concept": "Running tsc reports every type error with file and line before any JavaScript is emitted.",
+      "task": "Imagine running tsc on the starter: it contains one error of each flavour — a wrong argument type, a missing property, and a null misuse. Find and fix all three, noting the order you would tackle compiler errors in a real project.",
+      "starter": "function add(a: number, b: number) { return a + b; }\nadd('1', 2);\ninterface Cup { size: number; }\nlet cup: Cup = {};\nlet s: string | null = null; s.length;",
+      "hints": [
+        "Fix errors top-down; early errors often cause later phantom ones.",
+        "Each message names the expected and actual types — read both.",
+        "tsc --noEmit checks without writing files, handy while hunting."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "form-validator-skeleton",
+      "title": "Form Validator Skeleton",
+      "concept": "Typing a validator as a function from string input to an error string or null.",
+      "task": "A login form needs reusable field checks. Define a Validator function type returning an error message or null, then write a required-field validator and a minimum-length validator matching it.",
+      "starter": "// TODO: define the Validator type\n// TODO: write isRequired and minLength(3) validators\nlet emailError;",
+      "hints": [
+        "null meaning 'no error' is the convention to encode in the return union.",
+        "A factory like minLength returns a Validator rather than being one.",
+        "Both validators must be interchangeable wherever Validator is expected."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "typed-bookmark-model-full",
+      "title": "Mini-Project: Bookmark Model",
+      "concept": "A complete bookmark model combining interfaces, literal unions, optional fields, and typed collections.",
+      "task": "Build the data layer for a bookmark manager: a Bookmark interface with title, URL, tags array, an optional note, and a category literal union, plus a typed array of bookmarks and a function returning bookmarks in a given category.",
+      "starter": "// TODO: define Bookmark and the collection\n// TODO: write byCategory(category) returning Bookmark[]\nlet library;",
+      "hints": [
+        "Tags are an array of strings inside the interface.",
+        "The category parameter should use the same literal union as the model.",
+        "filter narrows the collection while preserving the Bookmark type."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "typed-form-validator-full",
+      "title": "Mini-Project: Form Validator",
+      "concept": "A small validation library built from a Validator type, Record, and string unions.",
+      "task": "Assemble a signup validator: a Record mapping each field name to an array of validators, a validate function returning per-field error arrays, and rules for name, email, and age fields. Type every piece.",
+      "starter": "// TODO: define Validator, the rules Record, and validate()\ninterface SignupValues { name: string; email: string; age: string; }\nlet values: SignupValues = { name: '', email: '', age: '' };",
+      "hints": [
+        "Record with SignupValues' keys keeps the rules aligned with the form.",
+        "validate runs each field's validators and collects the non-null errors.",
+        "String checks like includes('@') are enough for the email rule at this level."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "shopping-cart-typed",
+      "title": "Mini-Project: Shopping Cart",
+      "concept": "Modelling cart items as an interface and computing totals with typed array methods.",
+      "task": "A market stall cart holds items with a name, a unit price, and a quantity. Define the item interface, build a cart array, and write typed total and item-count functions.",
+      "starter": "// TODO: define CartItem, the cart, total(), and count()\nlet cart = [];",
+      "hints": [
+        "reduce with an initial value of zero types the accumulator as number.",
+        "The line cost is price times quantity — per item, inside the reducer.",
+        "Both functions take the cart array as a typed parameter."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "kanban-column-typed",
+      "title": "Mini-Project: Kanban Column",
+      "concept": "Literal-union column names and a card interface model a simple board column.",
+      "task": "Model one kanban column: cards have an id, a title, and an optional assignee; the column's status is a literal union of 'todo', 'doing', and 'done'. Write the types and a function counting cards in a column.",
+      "starter": "// TODO: define Card, Status, and Column types\n// TODO: write countCards(column)\nlet boardColumn;",
+      "hints": [
+        "The column type pairs a Status with an array of Card.",
+        "Ids from earlier exercises suggest a string | number union fits here.",
+        "Counting is just a typed read of the array's length."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "theme-switcher-typed",
+      "title": "Mini-Project: Theme Switcher",
+      "concept": "A Record keyed by a literal union guarantees a style entry for every theme.",
+      "task": "Build a theme switcher with no missing entries: define a Theme literal union, a Record from Theme to a style object with background and text colours, and a function applying a theme's styles to the page body.",
+      "starter": "// TODO: define Theme and the styles Record\n// TODO: write applyTheme(theme)\nlet active;",
+      "hints": [
+        "Keying the Record by the union forces an entry for every theme.",
+        "document.body.style accepts string colour values directly.",
+        "A missing theme entry becomes a compile error — that is the point."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "search-filter-typed",
+      "title": "Mini-Project: Search Filter",
+      "concept": "Filtering a typed collection by a query string with narrowing-safe code.",
+      "task": "A bookmark search takes the library from the earlier mini-project (or a fresh typed array) and a query string, returning bookmarks whose title or tags contain the query, case-insensitively.",
+      "starter": "interface MiniBookmark { title: string; tags: string[]; }\nlet items: MiniBookmark[] = [];\n// TODO: write search(items, query): MiniBookmark[]",
+      "hints": [
+        "Lowercase both the query and the fields before comparing.",
+        "Tags need an inner check — some() over the tags array fits.",
+        "filter returns the same element type it was given."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "quiz-scorer-typed",
+      "title": "Mini-Project: Quiz Scorer",
+      "concept": "Discriminated result types model correct, wrong, and unanswered quiz outcomes.",
+      "task": "Score a tiny quiz: questions have text and a correct answer index; answers arrive as a number array with null for skipped. Define the types and a scorer returning the number correct, ignoring skipped questions.",
+      "starter": "// TODO: define Question and write score(questions, answers)\nlet questions = [];\nlet answers: (number | null)[] = [];",
+      "hints": [
+        "The answers array's element type is a union with null for skips.",
+        "Compare indexes position by position — the arrays are parallel.",
+        "A null answer is skipped before any comparison happens."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "contact-book-record",
+      "title": "Mini-Project: Contact Book",
+      "concept": "Record models a contact book keyed by name with structured contact values.",
+      "task": "Build a contact book as a Record from string names to Contact objects holding an email and an optional phone. Add three contacts and write a lookup function returning a Contact or undefined.",
+      "starter": "// TODO: define Contact and the book Record\n// TODO: write lookup(name)\nlet book;",
+      "hints": [
+        "Indexing a Record by an arbitrary string gives the value type — but may be undefined in practice.",
+        "Let the lookup's return type admit undefined honestly.",
+        "Optional phone reuses the question-mark pattern inside Contact."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "settings-panel-partial",
+      "title": "Mini-Project: Settings Panel",
+      "concept": "Partial updates and a typed settings interface model a preferences panel.",
+      "task": "A settings panel edits a Settings object (theme literal union, font size, notifications boolean). Write an applySettings function taking the current settings and a Partial patch, returning the merged result, and apply two different patches.",
+      "starter": "// TODO: define Settings and applySettings\nlet current;\nlet next;",
+      "hints": [
+        "Reuse the Partial merge pattern from the packing-list exercise.",
+        "The theme field should be a literal union, not a free string.",
+        "Spreading preserves unpatched fields exactly."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "exhaustive-switch",
+      "title": "Exhaustive Switch",
+      "concept": "Checking a switch over a union for exhaustiveness using a never-typed default.",
+      "task": "A status icon function switches over a literal union of order states. Write it so that adding a new state without updating the switch becomes a compile error, using an exhaustiveness check in the default branch.",
+      "starter": "type OrderState = 'placed' | 'packed' | 'shipped';\n// TODO: write iconFor(state) with an exhaustive default\nfunction iconFor(state: OrderState): string { return ''; }",
+      "hints": [
+        "In the default branch, assign the narrowed state to a variable typed never.",
+        "If every case returns, the default's state really is never — until a new member appears.",
+        "This pattern turns a forgotten case into a compile error at exactly the right line."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "link-tree-node",
+      "title": "Capstone: Link Tree Node",
+      "concept": "A recursive interface models a tree of links and folders.",
+      "task": "A link tree node is either a link with a URL or a folder with child nodes. Model it with two interfaces and a union, build a small tree, and write a function counting all links at any depth.",
+      "starter": "// TODO: define LinkNode, FolderNode, and the Node union\n// TODO: write countLinks(node): number\nlet tree;",
+      "hints": [
+        "A folder's children are an array of the union type — recursion through the union.",
+        "Narrow on a kind literal to decide whether to count or recurse.",
+        "The recursive call runs once per child and the results are summed."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "typed-event-bus-mini",
+      "title": "Mini-Project: Typed Listener List",
+      "concept": "Arrays of typed callback functions model a tiny event listener registry.",
+      "task": "A notice board lets functions subscribe to string announcements. Type the listener as a function taking a string and returning void, keep an array of them, and write subscribe and announce functions.",
+      "starter": "// TODO: define the Listener type and the registry\nlet listeners = [];\n// TODO: write subscribe(fn) and announce(message)",
+      "hints": [
+        "void is the honest return type for fire-and-forget listeners.",
+        "announce loops the array and calls each listener with the message.",
+        "The array's element type is the Listener function type itself."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "countdown-state-machine",
+      "title": "Mini-Project: Countdown States",
+      "concept": "A discriminated union models the states of a countdown timer.",
+      "task": "A countdown is idle, running with seconds left, paused with seconds left, or finished. Model the states as a discriminated union and write a describe function returning a human sentence for each state.",
+      "starter": "// TODO: define the TimerState union with a kind discriminant\n// TODO: write describe(state)\nlet state;",
+      "hints": [
+        "Only the running and paused states carry a seconds field.",
+        "Switching on kind narrows each branch to one state's fields.",
+        "Try the exhaustive never check in the default branch."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "price-formatter-overload-intro",
+      "title": "Price Formatter, Two Ways",
+      "concept": "A union parameter with narrowing can serve two input shapes in one function.",
+      "task": "A price arrives either as a number of pounds or as a ready string. Write one formatPrice function accepting the union that returns a display string for both, narrowing with typeof.",
+      "starter": "// TODO: write formatPrice(price: number | string): string\nlet fromNumber;\nlet fromString;",
+      "hints": [
+        "The number branch needs formatting; the string branch can pass through or be tidied.",
+        "toFixed(2) belongs only to the number branch — narrowing makes it legal.",
+        "One honest union beats two loosely typed functions here."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "todo-list-typed",
+      "title": "Mini-Project: Todo List",
+      "concept": "A typed todo model with add, complete, and filter operations over an array.",
+      "task": "Build a tiny todo core: todos have an id, a text, and a done boolean. Write typed addTodo, completeTodo, and remaining functions operating on a todo array without mutating the original items carelessly.",
+      "starter": "// TODO: define Todo and the three functions\nlet todos = [];\nlet nextId = 1;",
+      "hints": [
+        "completeTodo can map to a new object with done flipped for the matching id.",
+        "remaining filters on the done flag being false.",
+        "Each function should declare the array parameter and return types."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "inventory-checker",
+      "title": "Mini-Project: Inventory Checker",
+      "concept": "Combining Record stock levels with literal-union item categories and threshold checks.",
+      "task": "A storeroom tracks stock in a Record from item names to quantities, each item belonging to a category union. Write the types and a lowStock function returning names below a threshold.",
+      "starter": "// TODO: define Category, the stock Record, and lowStock(threshold)\nlet stock;",
+      "hints": [
+        "Object.keys over a Record gives string keys to test against the Record.",
+        "lowStock returns a string array of names, not quantities.",
+        "The threshold is a plain number parameter — keep the signature boring and typed."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "greeting-cards-union",
+      "title": "Mini-Project: Greeting Cards",
+      "concept": "Literal unions for occasions plus a Record of messages guarantee a card for every occasion.",
+      "task": "A card shop covers birthdays, thanks, and new homes. Define the Occasion union, a Record of message templates per occasion, and a makeCard function combining an occasion and a recipient name into a finished message.",
+      "starter": "// TODO: define Occasion, the templates Record, and makeCard\nlet card;",
+      "hints": [
+        "Keying templates by the union means a missing occasion will not compile.",
+        "Template strings combine the recipient and the template neatly.",
+        "The function's parameters are an Occasion and a string — in that order, typed."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "strict-cleanup-capstone",
+      "title": "Capstone: Strict-Mode Cleanup",
+      "concept": "Applying annotations, narrowing, and null handling to make a loose snippet strict-safe.",
+      "task": "Take a deliberately loose snippet — unannotated parameters, a possibly-null lookup, and an any-typed parse — and rewrite it fully typed so it would pass strict mode, changing no runtime behaviour.",
+      "starter": "function parse(input) { return JSON.parse(input); }\nlet el = document.querySelector('#out');\nel.textContent = 'done';\n// TODO: rewrite all three pieces strict-safe",
+      "hints": [
+        "Give parse a string parameter and treat its result as unknown.",
+        "The element needs a null guard or a typed generic select before use.",
+        "Work error by error, in the order tsc would report them."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "bookmark-manager-capstone",
+      "title": "Capstone: Bookmark Manager",
+      "concept": "A capstone combining interfaces, unions, generics-free helpers, DOM typing, and validation.",
+      "task": "Assemble the full bookmark manager: the Bookmark model, a typed library array, add and search functions, and a render function that writes bookmark titles into a typed-selected list element, guarding null throughout.",
+      "starter": "// TODO: model, library, addBookmark, searchBookmarks, renderTitles\nlet library = [];\nconst listEl = document.querySelector('#bookmarks');",
+      "hints": [
+        "Build it from the pieces you already wrote: model, search filter, and DOM exercises.",
+        "renderTitles should create list items with textContent, never innerHTML from user data.",
+        "Every function gets full parameter and return annotations — no implicit any anywhere."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "form-validator-capstone",
+      "title": "Capstone: Typed Form Validator",
+      "concept": "A capstone combining Validator types, DOM input typing, event handling, and per-field error reporting.",
+      "task": "Finish the course with a working typed form validator: read name and email inputs with typed selects, run validators on submit with a typed event, and write each field's first error (or a success message) into a typed status element.",
+      "starter": "// TODO: wire typed selects, validators, and a submit handler\nconst form = document.querySelector('#signup-form');\nconst status = document.querySelector('#form-status');",
+      "hints": [
+        "The submit event has its own type, and preventDefault stops the page reload.",
+        "Reuse the Validator type from the skeleton exercise — null means valid.",
+        "Guard every element lookup; a missing element is a setup bug to surface, not crash on."
+      ]
+    }
+  ],
+  "path": "typescript/beginner"
+}
+
+

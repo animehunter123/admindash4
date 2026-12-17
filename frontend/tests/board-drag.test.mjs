@@ -1,3 +1,5 @@
+
+
 // Headless reproduction for the v0.0.6 board-drag bug (two sequential
 // drags): Lock reported that after cloning a few posts, the FIRST drag
 // re-order works and updates the list visually, but a SECOND drag does
@@ -17,6 +19,16 @@ import { transformSync } from "esbuild";
 import vm from "node:vm";
 
 const src = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
+// v0.0.44 harness repair: the extracted helpers now resolve UI text
+// through the i18n catalog (t("ui.…")). The sandbox supplies the same
+// function the bundle uses, backed by the real catalog's English
+// values (this harness's page is en), with {name} interpolation.
+const catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function t(key, args) {
+  let s = catalog[key]?.en ?? key;
+  if (args) for (const [k, v] of Object.entries(args)) s = s.replaceAll(`{${k}}`, String(v));
+  return s;
+}
 
 function extract(startMarker, endMarker) {
   const start = src.indexOf(startMarker);
@@ -113,6 +125,15 @@ const sandbox = {
   CSS: window.CSS ?? {
     escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`),
   },
+  // v0.0.40 harness repair: the board move handler now surfaces
+  // the response's undo token via undoFromResponse (defined in
+  // app.ts AFTER this harness's extract window). The fake server
+  // sends no token, so the stub returns null and the handler
+  // falls back to its plain "Post moved" toast — the behaviour
+  // this suite was written against. (Undo surfacing itself is
+  // covered by undo-matrix + undo-sweep-browser.)
+  undoFromResponse: () => null,
+  t,
 };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
@@ -231,6 +252,10 @@ check("drag 4 issued a third move", moveCalls.length === 3, `moves=${moveCalls.l
 
 console.log(failures === 0 ? "board-drag: all passed" : `board-drag: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

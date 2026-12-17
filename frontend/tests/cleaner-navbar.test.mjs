@@ -1,3 +1,5 @@
+
+
 // DNS/DHCP Cleaner navbar visibility (v0.0.30) — end-to-end in
 // real headless Chromium against the TEST-ONLY fake WinRM executor
 // (AD4_CLEANER_FAKE_WINRM=1).
@@ -105,7 +107,7 @@ async function setMaster(page, on) {
   }, on);
 }
 
-// Set the cleaner's three Manage boxes to the given values and
+// Set the cleaner's Manage visibility boxes to the given values and
 // save the table the way the UI does (fetch POST of the whole
 // form, so every other app's row is sent too).
 async function setCleanerBoxes(page, { home, anon, loggedIn }) {
@@ -113,9 +115,14 @@ async function setCleanerBoxes(page, { home, anon, loggedIn }) {
     const form = document.querySelector("#manage-apps-form");
     if (!form) return "no-apps-form";
     const box = (name) => form.querySelector(`input[name="${name}"]`);
-    if (home !== undefined) box("home_dns-dhcp-cleaner").checked = home;
-    if (anon !== undefined) box("nav_anon_dns-dhcp-cleaner").checked = anon;
-    if (loggedIn !== undefined) box("nav_loggedin_dns-dhcp-cleaner").checked = loggedIn;
+    // v0.0.45: the boxes are the shared 2x2 grid (vis_<id>_<slot>);
+    // the old single "home" flag maps to BOTH homepage audiences.
+    if (home !== undefined) {
+      box("vis_dns-dhcp-cleaner_homepage_anon").checked = home;
+      box("vis_dns-dhcp-cleaner_homepage_user").checked = home;
+    }
+    if (anon !== undefined) box("vis_dns-dhcp-cleaner_navbar_anon").checked = anon;
+    if (loggedIn !== undefined) box("vis_dns-dhcp-cleaner_navbar_user").checked = loggedIn;
     const r = await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
     return r.status;
   }, { home, anon, loggedIn });
@@ -146,7 +153,7 @@ try {
 
   // --- fresh seed: the row is ALL OFF and the master is OFF ------
   const fresh = JSON.parse(readFileSync(join(DATA, "admindash4.json"), "utf8"));
-  check("fresh seed ships the cleaner row all-off", JSON.stringify(fresh.apps.find((a) => a.id === "dns-dhcp-cleaner").visibility) === JSON.stringify({ homepage: false, navbar_anon: false, navbar_logged_in: false }), JSON.stringify(fresh.apps.find((a) => a.id === "dns-dhcp-cleaner").visibility));
+  check("fresh seed ships the cleaner row all-off", JSON.stringify(fresh.apps.find((a) => a.id === "dns-dhcp-cleaner").visibility) === JSON.stringify({ homepage_anon: false, homepage_user: false, navbar_anon: false, navbar_logged_in: false }), JSON.stringify(fresh.apps.find((a) => a.id === "dns-dhcp-cleaner").visibility));
   check("fresh seed ships the master flag off", fresh.ad?.ad_tools_enabled === false);
 
   // --- login as admin ----------------------------------------------
@@ -160,9 +167,9 @@ try {
 
   // --- master OFF: the boxes are disabled + the row is kept -------
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
-  check("master off: cleaner homepage box is disabled", await page.evaluate(() => document.querySelector('input[name="home_dns-dhcp-cleaner"]').disabled));
-  check("master off: cleaner navbar-anon box is disabled", await page.evaluate(() => document.querySelector('input[name="nav_anon_dns-dhcp-cleaner"]').disabled));
-  check("master off: cleaner navbar-logged-in box is disabled", await page.evaluate(() => document.querySelector('input[name="nav_loggedin_dns-dhcp-cleaner"]').disabled));
+  check("master off: cleaner homepage box is disabled", await page.evaluate(() => document.querySelector('input[name="vis_dns-dhcp-cleaner_homepage_anon"]').disabled));
+  check("master off: cleaner navbar-anon box is disabled", await page.evaluate(() => document.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_anon"]').disabled));
+  check("master off: cleaner navbar-logged-in box is disabled", await page.evaluate(() => document.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_user"]').disabled));
   check("master off: the row says why (master switch note)", await page.evaluate(() => {
     const row = document.querySelector('tr[data-app-row="dns-dhcp-cleaner"]');
     return !!row && row.textContent.includes("Master switch is off") && row.textContent.includes("Active Directory / DNS tools");
@@ -174,7 +181,7 @@ try {
     const form = document.querySelector("#manage-apps-form");
     await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
   });
-  check("master off: saving the table preserves the stored row", JSON.stringify(savedRow()) === JSON.stringify({ homepage: false, navbar_anon: false, navbar_logged_in: false }), JSON.stringify(savedRow()));
+  check("master off: saving the table preserves the stored row", JSON.stringify(savedRow()) === JSON.stringify({ homepage_anon: false, homepage_user: false, navbar_anon: false, navbar_logged_in: false }), JSON.stringify(savedRow()));
   // And the (all-off) cleaner is in neither nav while the master
   // is off — nor on home.
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
@@ -186,19 +193,23 @@ try {
   const masterStatus = await setMaster(page, true);
   check("master enables via Manage Site settings", masterStatus === 200 || masterStatus === 303, `got ${masterStatus}`);
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
-  check("master on: cleaner boxes are enabled again", await page.evaluate(() => !document.querySelector('input[name="nav_loggedin_dns-dhcp-cleaner"]').disabled));
+  check("master on: cleaner boxes are enabled again", await page.evaluate(() => !document.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_user"]').disabled));
   check("master on: the master-off note is gone", await page.evaluate(() => {
     const row = document.querySelector('tr[data-app-row="dns-dhcp-cleaner"]');
     return !!row && !row.textContent.includes("Master switch is off");
   }));
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-  check("master on + all-off: still no cleaner link in the nav", await page.evaluate(() => !document.querySelector("#sidebar a[href='/dns-dhcp-cleaner'], nav.topnav a[href='/dns-dhcp-cleaner']")));
+  // v0.0.45 graying rule: an all-off app's row stays VISIBLE to
+  // an admin — grayed (.nav-hidden) — so it can be found and
+  // re-enabled; audiences whose navbar slot is off never get
+  // the row at all (the anon checks below cover that side).
+  check("master on + all-off: cleaner row present for admin, GRAYED (shown nowhere)", await page.evaluate(() => !!document.querySelector("#sidebar a[href='/dns-dhcp-cleaner'].nav-hidden")));
   check("master on + all-off: still no cleaner section on home", await page.evaluate(() => !document.querySelector("[data-panel='dns-dhcp-cleaner']")));
 
   // --- check navbar-logged-in: left nav AND top nav --------------
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
   check("checking navbar-logged-in saves", (await setCleanerBoxes(page, { loggedIn: true })) === 200);
-  check("saved row has navbar_logged_in on, others off", JSON.stringify(savedRow()) === JSON.stringify({ homepage: false, navbar_anon: false, navbar_logged_in: true }), JSON.stringify(savedRow()));
+  check("saved row has navbar_logged_in on, others off", JSON.stringify(savedRow()) === JSON.stringify({ homepage_anon: false, homepage_user: false, navbar_anon: false, navbar_logged_in: true }), JSON.stringify(savedRow()));
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   check("left nav shows the cleaner link (logged in)", await page.evaluate(() => !!document.querySelector("#sidebar a[href='/dns-dhcp-cleaner']")));
   check("home still has no cleaner section (homepage off)", await page.evaluate(() => !document.querySelector("[data-panel='dns-dhcp-cleaner']")));
@@ -211,9 +222,9 @@ try {
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
   check("unchecking navbar-logged-in saves", (await setCleanerBoxes(page, { loggedIn: false })) === 200);
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-  check("left nav hides the cleaner link after uncheck", await page.evaluate(() => !document.querySelector("#sidebar a[href='/dns-dhcp-cleaner'], nav.topnav a[href='/dns-dhcp-cleaner']")));
+  check("left nav: cleaner row GRAYED for admin after uncheck (all four off)", await page.evaluate(() => !!document.querySelector("#sidebar a[href='/dns-dhcp-cleaner'].nav-hidden")));
   await setNavMode(page, "top");
-  check("top nav hides the cleaner link after uncheck", await page.evaluate(() => !document.querySelector("#sidebar a[href='/dns-dhcp-cleaner'], nav.topnav a[href='/dns-dhcp-cleaner']")));
+  check("top nav: cleaner row GRAYED for admin after uncheck", await page.evaluate(() => !!document.querySelector("nav.topnav a[href='/dns-dhcp-cleaner'].nav-hidden")));
   await setNavMode(page, "left");
 
   // --- check homepage: the home section appears --------------------
@@ -253,19 +264,28 @@ try {
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
   await page.evaluate(async () => {
     const form = document.querySelector("#manage-apps-form");
-    form.querySelector('input[name="nav_loggedin_buttonboard"]').checked = false;
+    form.querySelector('input[name="vis_buttonboard_navbar_user"]').checked = false;
     await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
   });
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-  check("ButtonBoard hides when its box is unchecked", await page.evaluate(() => !document.querySelector("#sidebar a[href='/buttonboard'], nav.topnav a[href='/buttonboard']")));
+  // v0.0.45: that was buttonboard's LAST box on (its seed row is
+  // homepage off / navbar-anon off), so the admin keeps the row
+  // — grayed, per the all-off rule — instead of losing it.
+  check("ButtonBoard grays for admin when its last box is unchecked", await page.evaluate(() => !!document.querySelector("#sidebar a[href='/buttonboard'].nav-hidden")));
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
   await page.evaluate(async () => {
     const form = document.querySelector("#manage-apps-form");
-    form.querySelector('input[name="nav_loggedin_buttonboard"]').checked = true;
+    form.querySelector('input[name="vis_buttonboard_navbar_user"]').checked = true;
+    // v0.0.49 RULE CHANGE: grayed ⟺ BOTH logged-out boxes off —
+    // re-checking the logged-in box ALONE no longer un-grays
+    // (the v0.0.45 assertion here expected exactly that). A
+    // logged-out box must come back on too; navbar_anon is the
+    // one this flow restores alongside it.
+    form.querySelector('input[name="vis_buttonboard_navbar_anon"]').checked = true;
     await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
   });
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-  check("ButtonBoard returns when its box is re-checked", await page.evaluate(() => !!document.querySelector("#sidebar a[href='/buttonboard']")));
+  check("ButtonBoard returns (normal color) when a logged-out box is re-checked [v0.0.49 rule]", await page.evaluate(() => { const a = document.querySelector("#sidebar a[href='/buttonboard']"); return !!a && !a.classList.contains("nav-hidden"); }));
 
   console.log(failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`);
 } catch (e) {
@@ -278,3 +298,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

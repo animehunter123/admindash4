@@ -1,3 +1,5 @@
+
+
 // admindash4 v0.0.30 TRUE-CLONE browser checks — real Chromium via Puppeteer.
 // 1. MessageBoard: clone a PINNED + PROTECTED post through the UI
 //    (clone button + confirm modal) -> the copy keeps both flags:
@@ -224,3 +226,7 @@ try {
 
 console.log(failures.length === 0 ? "true-clone: all passed" : `true-clone: ${failures.length} FAILED (${failures.join(", ")})`);
 process.exit(failures.length === 0 ? 0 : 1);
+
+
+
+

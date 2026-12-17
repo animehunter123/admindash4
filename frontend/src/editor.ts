@@ -1,3 +1,5 @@
+
+
 // Tiptap WYSIWYG editor island. Only downloaded when someone opens the "New post" form.
 // Pasting (Ctrl+V), dropping or picking a file uploads it to /api/uploads: images go
 // inline, other allowed files become a download link.
@@ -16,6 +18,7 @@
 // at all, with no error anywhere. The paste silently did nothing,
 // which is exactly what was reported. The fix reads BOTH `.files`
 // and `.items` (deduped), so either source works.
+import { t } from "./i18n";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -52,7 +55,7 @@ async function upload(url: string, file: File): Promise<Uploaded> {
   const fd = new FormData();
   fd.append("file", file);
   const r = await fetch(url, { method: "POST", body: fd });
-  if (!r.ok) throw new Error((await r.text()) || `upload failed (${r.status})`);
+  if (!r.ok) throw new Error((await r.text()) || t("editor.upload_failed_status", { status: String(r.status) }));
   const data = (await r.json()) as Uploaded;
   return { url: data.url, name: data.name || file.name, kind: data.kind || "file" };
 }
@@ -105,7 +108,7 @@ function buildLinkDialog(): HTMLDialogElement {
   const x = document.createElement("button");
   x.type = "button";
   x.className = "modal-x";
-  x.setAttribute("aria-label", "Close link dialog");
+  x.setAttribute("aria-label", t("editor.close_link_dialog"));
   x.textContent = "✕";
   x.addEventListener("click", () => dlg.close());
   dlg.append(x);
@@ -113,7 +116,7 @@ function buildLinkDialog(): HTMLDialogElement {
   form.className = "stack";
   const title = document.createElement("h2");
   title.className = "modal-title";
-  title.textContent = "Link";
+  title.textContent = t("editor.link");
   const urlLabel = document.createElement("label");
   urlLabel.textContent = "URL";
   const urlInput = document.createElement("input");
@@ -124,11 +127,11 @@ function buildLinkDialog(): HTMLDialogElement {
   urlInput.required = true;
   urlLabel.append(urlInput);
   const textLabel = document.createElement("label");
-  textLabel.textContent = "Link text (optional — defaults to the selected text)";
+  textLabel.textContent = t("editor.link_text_label");
   const textInput = document.createElement("input");
   textInput.name = "text";
   textInput.type = "text";
-  textInput.placeholder = "Link text";
+  textInput.placeholder = t("editor.link_text");
   textLabel.append(textInput);
   const actions = document.createElement("div");
   actions.className = "actions";
@@ -141,17 +144,17 @@ function buildLinkDialog(): HTMLDialogElement {
   const save = document.createElement("button");
   save.type = "submit";
   save.className = "btn primary";
-  save.textContent = "Save link";
+  save.textContent = t("editor.save_link");
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "btn";
   remove.setAttribute("data-link-remove", "");
-  remove.textContent = "Remove link";
+  remove.textContent = t("editor.remove_link");
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "btn";
   cancel.setAttribute("data-link-cancel", "");
-  cancel.textContent = "Cancel";
+  cancel.textContent = t("ui.cancel");
   left.append(remove);
   right.append(save, cancel);
   actions.append(left, right);
@@ -228,7 +231,7 @@ function openLinkDialog(editor: Editor): void {
   const removeBtn = linkDlg.querySelector<HTMLButtonElement>("[data-link-remove]")!;
   urlInput.value = prev || "https://";
   textInput.value = selectedText;
-  textInput.placeholder = selectedText || prev || "Link text";
+  textInput.placeholder = selectedText || prev || t("editor.link_text");
   removeBtn.hidden = !prev;
   if (linkDlg.open) linkDlg.close();
   linkDlg.showModal();
@@ -276,7 +279,7 @@ function installSubmitGate() {
     if ((host.__euPending?.() ?? 0) > 0 && !host.__euResubmit) {
       e.preventDefault();
       e.stopPropagation();
-      window.Ad4Toast?.("Still uploading — saving as soon as it lands…");
+      window.Ad4Toast?.(t("editor.still_uploading"));
       host.__euResubmit = true;
       const iv = setInterval(() => {
         if ((host.__euPending?.() ?? 0) <= 0) {
@@ -362,7 +365,7 @@ function mount(host: HTMLElement) {
     let attached = countFileAttachments();
     for (const f of files) {
       if (f.size > MAX_UPLOAD_BYTES) {
-        window.Ad4Toast?.(`“${f.name}” is over the 50 MB attachment limit — it was not uploaded.`, "error");
+        window.Ad4Toast?.(t("editor.file_too_big", { name: f.name }), "error");
         continue;
       }
       // v0.0.14: enforce the 5-file cap before uploading, so the
@@ -370,7 +373,7 @@ function mount(host: HTMLElement) {
       // do not count toward the cap.
       if (!isImage(f)) {
         if (attached >= MAX_FILE_ATTACHMENTS) {
-          window.Ad4Toast?.(`A post can have at most ${MAX_FILE_ATTACHMENTS} file attachments — “${f.name}” was not attached.`, "error");
+          window.Ad4Toast?.(t("editor.attachment_cap", { max: String(MAX_FILE_ATTACHMENTS), name: f.name }), "error");
           continue;
         }
         attached++;
@@ -384,7 +387,7 @@ function mount(host: HTMLElement) {
             editor.chain().focus().insertContent(`<a href="${up.url}">${escapeHtml(up.name)}</a>`).run();
           }
         })
-        .catch((err) => window.Ad4Toast?.(`Could not upload “${f.name}”: ${err.message || err}`, "error"))
+        .catch((err) => window.Ad4Toast?.(t("editor.upload_failed_for", { name: f.name, error: String(err.message || err) }), "error"))
         .finally(() => { pendingUploads--; });
     }
   };
@@ -483,20 +486,20 @@ function mount(host: HTMLElement) {
   // this as a hint (see board.rs `md-hint`); the toolbar buttons
   // below do the same things without typing anything.
   const buttons: Btn[] = [
-    ["B", "Bold", () => editor.chain().focus().toggleBold().run(), () => editor.isActive("bold")],
-    ["I", "Italic", () => editor.chain().focus().toggleItalic().run(), () => editor.isActive("italic")],
-    ["U", "Underline", () => editor.chain().focus().toggleUnderline().run(), () => editor.isActive("underline")],
-    ["S", "Strikethrough", () => editor.chain().focus().toggleStrike().run(), () => editor.isActive("strike")],
-    ["H2", "Heading", () => editor.chain().focus().toggleHeading({ level: 2 }).run(), () => editor.isActive("heading")],
-    ["• List", "Bullet list", () => editor.chain().focus().toggleBulletList().run(), () => editor.isActive("bulletList")],
-    ["1. List", "Numbered list", () => editor.chain().focus().toggleOrderedList().run(), () => editor.isActive("orderedList")],
-    ["❝", "Quote", () => editor.chain().focus().toggleBlockquote().run(), () => editor.isActive("blockquote")],
-    ["</>", "Code block", () => editor.chain().focus().toggleCodeBlock().run(), () => editor.isActive("codeBlock")],
-    ["Link", "Link", () => openLinkDialog(editor), () => editor.isActive("link")],
-    ["Img", "Insert image (or just paste one)", () => picker.click()],
-    ["Attach", "Attach a file — images go inline, other files become a link", () => attachPicker.click()],
-    ["↶", "Undo", () => editor.chain().focus().undo().run()],
-    ["↷", "Redo", () => editor.chain().focus().redo().run()],
+    ["B", t("editor.bold"), () => editor.chain().focus().toggleBold().run(), () => editor.isActive("bold")],
+    ["I", t("editor.italic"), () => editor.chain().focus().toggleItalic().run(), () => editor.isActive("italic")],
+    ["U", t("editor.underline"), () => editor.chain().focus().toggleUnderline().run(), () => editor.isActive("underline")],
+    ["S", t("editor.strikethrough"), () => editor.chain().focus().toggleStrike().run(), () => editor.isActive("strike")],
+    ["H2", t("editor.heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), () => editor.isActive("heading")],
+    ["• List", t("editor.bullet_list"), () => editor.chain().focus().toggleBulletList().run(), () => editor.isActive("bulletList")],
+    ["1. List", t("editor.numbered_list"), () => editor.chain().focus().toggleOrderedList().run(), () => editor.isActive("orderedList")],
+    ["❝", t("editor.quote"), () => editor.chain().focus().toggleBlockquote().run(), () => editor.isActive("blockquote")],
+    ["</>", t("editor.code_block"), () => editor.chain().focus().toggleCodeBlock().run(), () => editor.isActive("codeBlock")],
+    [t("editor.link"), t("editor.link"), () => openLinkDialog(editor), () => editor.isActive("link")],
+    [t("editor.img_label"), t("editor.insert_image"), () => picker.click()],
+    [t("editor.attach_label"), t("editor.attach_file"), () => attachPicker.click()],
+    ["↶", t("editor.undo"), () => editor.chain().focus().undo().run()],
+    ["↷", t("editor.redo"), () => editor.chain().focus().redo().run()],
   ];
   const els: [HTMLButtonElement, (() => boolean) | undefined][] = buttons.map(([label, title, run, active]) => {
     const b = document.createElement("button");
@@ -548,7 +551,7 @@ function mount(host: HTMLElement) {
     const colorInput = document.createElement("input");
     colorInput.type = "color";
     colorInput.value = "#e5484d";
-    colorInput.title = "Text colour — apply to the selected text";
+    colorInput.title = t("editor.text_color");
     colorInput.setAttribute("data-kanban-text-color", "");
     colorInput.addEventListener("input", () => {
       editor.chain().focus().setColor(colorInput.value).run();
@@ -558,8 +561,8 @@ function mount(host: HTMLElement) {
     const clearColor = document.createElement("button");
     clearColor.type = "button";
     clearColor.tabIndex = -1;
-    clearColor.textContent = "Clear colour";
-    clearColor.title = "Remove the text colour from the selected text";
+    clearColor.textContent = t("editor.clear_color");
+    clearColor.title = t("editor.clear_color_title");
     clearColor.setAttribute("data-kanban-clear-color", "");
     clearColor.onmousedown = (e) => e.preventDefault();
     clearColor.onclick = () => {
@@ -581,6 +584,10 @@ function mount(host: HTMLElement) {
 window.EUEditor = { mount };
 declare global { interface Window { EUEditor?: { mount(el: HTMLElement): void } } }
 export {};
+
+
+
+
 
 
 

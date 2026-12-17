@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.7 search / top-nav changes (§2, §4, §5):
 // the top-bar search starts OPEN on the home page (served expanded,
 // no flash, no JS fix-up on load), a restored `eu_last_query` is
@@ -35,7 +37,19 @@ function extract(src, startMarker, endMarker) {
 const helpers = extract(appSrc, "const $ = ", "window.Ad4Toast = toast;");
 const expandFns = extract(appSrc, "function searchWrap()", "// Navigation position (v0.0.3");
 const appJs = transformSync(`${helpers}\nwindow.Ad4Toast = toast;\n${expandFns}`, { loader: "ts" }).code;
-const searchJs = transformSync(searchSrc, { loader: "ts" }).code;
+const searchJs = transformSync(searchSrc.replace(/^import \{ t \} from "\.\/i18n";$/m, ""), { loader: "ts" }).code;
+// v0.0.44 harness repair: the sources under test now resolve UI
+// text through the i18n catalog (import { t } from "./i18n"). The
+// vm sandbox cannot run ES imports, so the import line is stripped
+// above and the sandbox supplies t() backed by the real catalog's
+// English values (this harness's pages are en), with {name}
+// interpolation — the same contract as src/i18n.ts.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let v = __catalog[key]?.en ?? key;
+  if (args) for (const [k, val] of Object.entries(args)) v = v.replaceAll(`{${k}}`, String(val));
+  return v;
+}
 
 let failures = 0;
 function check(name, cond, extra = "") {
@@ -133,6 +147,7 @@ function makePage({ restoredQuery = "", manage = false } = {}) {
     clearTimeout,
     console,
     URL,
+    t: __t,
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
@@ -294,6 +309,10 @@ function keydown(window, key, opts = {}, target = window.document) {
 
 console.log(failures === 0 ? "search-expand: all passed" : `search-expand: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

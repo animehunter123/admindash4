@@ -1,3 +1,5 @@
+
+
 {
   "schema_version": 1,
   "users": [
@@ -6,6 +8,10 @@
     { "username": "alice", "password": "alice", "role": "user" }
   ]
 }
+
+
+
+
 
 
 

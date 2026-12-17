@@ -1,0 +1,1312 @@
+
+{
+  "track": "maud/beginner",
+  "lang": "rust",
+  "title": "Maud — Basic",
+  "blurb": "Learn Maud from zero: the html! macro, escaping, control flow, attributes, and composing functions into real pages like admindash4's. Hint-only throughout — build each tiny template yourself.",
+  "exercises": [
+    {
+      "n": 1,
+      "slug": "hello-html-macro",
+      "title": "Hello, html!",
+      "concept": "The html! macro turns Rust-like markup syntax into a Markup value.",
+      "task": "Render a single h1 element containing the text Hello, Maud! — your first page heading for a very proud rubber duck.",
+      "starter": "use maud::{html, Markup};\nfn page() -> Markup {\n    // TODO: return html! with one h1\n}",
+      "hints": [
+        "Element syntax is name { contents } inside html!.",
+        "Text inside an element is a quoted string literal.",
+        "The macro result is the return value — no semicolon needed on it."
+      ]
+    },
+    {
+      "n": 2,
+      "slug": "paragraph-and-heading",
+      "title": "Heading Meets Paragraph",
+      "concept": "Sibling elements sit side by side inside one html! block.",
+      "task": "Render an h2 title and a p paragraph under it introducing a lost-and-found page for missing socks.",
+      "starter": "use maud::{html, Markup};\nfn intro() -> Markup {\n    // TODO: h2 followed by p\n}",
+      "hints": [
+        "Write the two elements one after the other in the same block.",
+        "Each element gets its own braces for its contents.",
+        "Order in the macro is order in the output."
+      ]
+    },
+    {
+      "n": 3,
+      "slug": "nesting-elements",
+      "title": "Boxes Inside Boxes",
+      "concept": "Elements nest by placing one element inside another element's braces.",
+      "task": "Render a div wrapping a p that wraps a strong word, like a gift box inside a gift box inside a gift box.",
+      "starter": "use maud::{html, Markup};\nfn nested() -> Markup {\n    // TODO: div > p > strong\n}",
+      "hints": [
+        "Open the outer element's braces, then write the inner element inside them.",
+        "A string and an element can sit side by side inside the same parent.",
+        "Check every opening brace has a closing brace."
+      ]
+    },
+    {
+      "n": 4,
+      "slug": "splice-a-variable",
+      "title": "Your Name Here",
+      "concept": "A value is spliced into markup with parentheses: (value).",
+      "task": "Given a name variable, render p { \"Welcome, \" (name) \"!\" } style greeting for a cat hotel check-in desk.",
+      "starter": "use maud::{html, Markup};\nfn greet(name: &str) -> Markup {\n    // TODO: splice name into a p\n}",
+      "hints": [
+        "Parentheses around a variable splice its value.",
+        "String literals and splices can be neighbours inside one element.",
+        "Borrowed &str values splice fine — no clone needed."
+      ]
+    },
+    {
+      "n": 5,
+      "slug": "splice-an-expression",
+      "title": "Maths in a Template",
+      "concept": "Any Rust expression can be spliced, not just variables: (a + b).",
+      "task": "Given apples and oranges counts, render a p that shows the total fruit count computed inside the splice.",
+      "starter": "use maud::{html, Markup};\nfn fruit(apples: u32, oranges: u32) -> Markup {\n    // TODO: splice the sum\n}",
+      "hints": [
+        "Put the whole arithmetic expression inside one pair of parentheses.",
+        "Numbers implement Maud's rendering — they splice as their digits.",
+        "Keep the label text as a separate string literal."
+      ]
+    },
+    {
+      "n": 6,
+      "slug": "escaping-by-default",
+      "title": "The Script That Became Text",
+      "concept": "Maud escapes interpolated strings by default, turning < and > into harmless entities.",
+      "task": "Render a user-supplied comment containing <script>alert(1)</script> inside a p and confirm it shows as text, not a running script.",
+      "starter": "use maud::{html, Markup};\nfn comment(text: &str) -> Markup {\n    // TODO: splice text into a p\n}",
+      "hints": [
+        "A normal (text) splice is escaped automatically — do nothing special.",
+        "Render to a string in a test and look for &lt; in the output.",
+        "Escaping is why splicing user input is safe by default."
+      ]
+    },
+    {
+      "n": 7,
+      "slug": "raw-with-preescaped",
+      "title": "Handle With Gloves: PreEscaped",
+      "concept": "PreEscaped(String) splices its contents raw, with no escaping.",
+      "task": "Render a trusted constant containing <em>really</em> inside a p using PreEscaped so the emphasis actually appears.",
+      "starter": "use maud::{html, Markup, PreEscaped};\nfn trusted() -> Markup {\n    let frag = \"<em>really</em>\";\n    // TODO: splice frag raw\n}",
+      "hints": [
+        "Wrap the string: PreEscaped(frag.to_string()) then splice it.",
+        "Only do this for markup you wrote or trust completely.",
+        "Compare the output with a plain splice of the same string."
+      ]
+    },
+    {
+      "n": 8,
+      "slug": "doctype-page-skeleton",
+      "title": "A Proper Front Door",
+      "concept": "maud::DOCTYPE spliced at the top produces <!DOCTYPE html>.",
+      "task": "Build a minimal full document: doctype, html, head with a title, and body with one h1 — the skeleton every admindash4 page starts from.",
+      "starter": "use maud::{html, Markup, DOCTYPE};\nfn doc() -> Markup {\n    // TODO: (DOCTYPE) then html { head {} body {} }\n}",
+      "hints": [
+        "Splice DOCTYPE before the html element, outside it.",
+        "title lives inside head and takes a string literal.",
+        "Nest head and body as siblings inside html."
+      ]
+    },
+    {
+      "n": 9,
+      "slug": "void-elements",
+      "title": "No Closing Invitation",
+      "concept": "Void elements (br, hr, img, input, meta, link) have no contents block and no closing tag.",
+      "task": "Render a p, then an hr, then another p with a br inside it — a poem rudely interrupted by a horizontal rule.",
+      "starter": "use maud::{html, Markup};\nfn poem() -> Markup {\n    // TODO: p, hr, p with br — voids get no {}\n}",
+      "hints": [
+        "Write a void element as just its name, with no braces after it.",
+        "Attributes may still follow a void element's name.",
+        "If the compiler complains about a block, check your voids first."
+      ]
+    },
+    {
+      "n": 10,
+      "slug": "comments-in-markup",
+      "title": "Notes to Future You",
+      "concept": "Rust comments (// and /* */) work inside html! and never reach the output.",
+      "task": "Add a // comment above each element of a small about section explaining what it is, and verify the comments do not appear in the rendered string.",
+      "starter": "use maud::{html, Markup};\nfn about() -> Markup {\n    // TODO: commented h2 and p\n}",
+      "hints": [
+        "Comments are Rust comments, not HTML <!-- --> comments.",
+        "Place them between elements inside the macro.",
+        "Render with .into_string() and search for your comment text."
+      ]
+    },
+    {
+      "n": 11,
+      "slug": "link-basics",
+      "title": "A Link That Goes Somewhere",
+      "concept": "Attributes follow the element name: a href=\"/path\" { \"label\" }.",
+      "task": "Render a link to /board labelled Message Board, the first stop on a treasure map for bored admins.",
+      "starter": "use maud::{html, Markup};\nfn nav_link() -> Markup {\n    // TODO: a with href attribute\n}",
+      "hints": [
+        "Attribute syntax is name=value after the tag name, before the braces.",
+        "String attribute values are quoted literals.",
+        "The link text is the element's contents."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "dynamic-href",
+      "title": "Choose Your Own URL",
+      "concept": "Attribute values can be spliced expressions: href=(url).",
+      "task": "Given a url and a label, render a link whose href comes from the variable — a bookmark whose destination nobody hard-coded.",
+      "starter": "use maud::{html, Markup};\nfn bookmark(url: &str, label: &str) -> Markup {\n    // TODO: a href=(url) with (label) inside\n}",
+      "hints": [
+        "Use parentheses, not quotes, for a dynamic attribute value.",
+        "Attribute splices are escaped too.",
+        "Both the href and the text can be splices in the same element."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "image-with-alt",
+      "title": "A Cat Picture, Responsibly",
+      "concept": "img is a void element taking src and alt attributes.",
+      "task": "Render an img for /static/cat.png with alt text describing the cat, because screen readers cannot appreciate whiskers directly.",
+      "starter": "use maud::{html, Markup};\nfn cat_pic() -> Markup {\n    // TODO: img src=... alt=...\n}",
+      "hints": [
+        "img takes attributes but no braces or children.",
+        "Write both attributes in any order after the tag name.",
+        "Alt text is a plain string attribute value."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "class-shorthand",
+      "title": "Dress It Up With .class",
+      "concept": "A dot after the tag name adds a class: p.intro or div.card.",
+      "task": "Render a p with class intro and a div with class card, the two hardest-working outfits in admindash4's wardrobe.",
+      "starter": "use maud::{html, Markup};\nfn styled() -> Markup {\n    // TODO: p.intro and div.card\n}",
+      "hints": [
+        "Shorthand goes directly after the tag name, no spaces.",
+        "The rendered output contains a normal class attribute.",
+        "You can still add other attributes after the shorthand."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "id-shorthand",
+      "title": "Name Tag: #id",
+      "concept": "A hash after the tag name sets the id: div#main.",
+      "task": "Render a main element with id content and a header with id topbar, so links and scripts can find them without a map.",
+      "starter": "use maud::{html, Markup};\nfn landmarks() -> Markup {\n    // TODO: main#content and header#topbar\n}",
+      "hints": [
+        "The # shorthand works like the . class shorthand.",
+        "An element normally has at most one id.",
+        "Combine element name and #id with no space between them."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "classes-and-id-together",
+      "title": "Full Name and Nickname",
+      "concept": "Class and id shorthands combine: div#main.card.wide.",
+      "task": "Render a section with id results, class panel, and class wide — one element, three ways for CSS to grab it.",
+      "starter": "use maud::{html, Markup};\nfn results() -> Markup {\n    // TODO: section#results.panel.wide\n}",
+      "hints": [
+        "Chain shorthands one after another after the tag name.",
+        "Multiple classes each get their own dot.",
+        "Order of shorthand in code does not change the meaning."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "class-attribute-longhand",
+      "title": "The Long Way Round",
+      "concept": "Classes can also be written as a normal class=\"...\" attribute or a spliced expression.",
+      "task": "Given a theme string, render a div whose class attribute is spliced from the variable, e.g. theme-dark, for a page that changes outfits at runtime.",
+      "starter": "use maud::{html, Markup};\nfn themed(theme: &str) -> Markup {\n    // TODO: div class=(theme)\n}",
+      "hints": [
+        "class=(expr) works like any other dynamic attribute.",
+        "Do not mix shorthand and a class attribute on the same element carelessly — pick one.",
+        "A format! expression can build compound class strings."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "optional-attribute",
+      "title": "Maybe an Attribute",
+      "concept": "attr=[Option] renders the attribute only when the Option is Some.",
+      "task": "Given an optional title tooltip, render a button that carries title only when one was provided — silent when there is nothing to whisper.",
+      "starter": "use maud::{html, Markup};\nfn btn(tip: Option<&str>) -> Markup {\n    // TODO: button title=[tip]\n}",
+      "hints": [
+        "Square brackets around an Option make the attribute optional.",
+        "Some(v) renders attr with v; None omits it entirely.",
+        "Test both the Some and None cases as strings."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "attribute-toggle",
+      "title": "On or Off, Nothing Between",
+      "concept": "attr=[bool] or attr[bool] toggles a bare attribute by a boolean condition.",
+      "task": "Given a hidden flag, render a list item that gains the bare attribute nav-hidden only when the flag is true, like admindash4's hidden nav entries.",
+      "starter": "use maud::{html, Markup};\nfn item(hidden: bool) -> Markup {\n    // TODO: li with a toggled attribute\n}",
+      "hints": [
+        "In admindash4 code the form is li.nav-hidden[hidden] — shorthand class plus bracketed bool.",
+        "A false toggle leaves no trace in the output.",
+        "Toggles suit boolean HTML attributes such as hidden or disabled."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "disabled-button-toggle",
+      "title": "The Forbidden Button",
+      "concept": "The disabled attribute is toggled from state to make a button inert.",
+      "task": "Render a Save button that is disabled while a saving flag is true and enabled otherwise — no double-clicking your way to two copies.",
+      "starter": "use maud::{html, Markup};\nfn save_button(saving: bool) -> Markup {\n    // TODO: button disabled[saving]\n}",
+      "hints": [
+        "Use the bracket toggle form on the disabled attribute.",
+        "The button label can change with the same flag later — for now keep it fixed.",
+        "Verify both flag values in the rendered string."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "if-else-login",
+      "title": "Logged In or Just Visiting?",
+      "concept": "@if / @else inside html! chooses markup by a Rust condition.",
+      "task": "Given a logged_in flag, render a Logout link when true and a Login link when false — the door behaves differently depending on your key.",
+      "starter": "use maud::{html, Markup};\nfn door(logged_in: bool) -> Markup {\n    // TODO: @if logged_in { } @else { }\n}",
+      "hints": [
+        "Control blocks inside html! start with @.",
+        "Each branch is a block of markup in braces.",
+        "@else follows the closing brace of the @if block."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "if-without-else",
+      "title": "Admins Only, Quietly",
+      "concept": "An @if with no @else renders nothing when the condition is false.",
+      "task": "Render an Admin badge next to a username only when is_admin is true; ordinary users see just their name, no empty badge-shaped hole.",
+      "starter": "use maud::{html, Markup};\nfn user_line(name: &str, is_admin: bool) -> Markup {\n    // TODO: name plus @if badge\n}",
+      "hints": [
+        "Place the @if block as a sibling of the name splice inside a p or span.",
+        "Nothing — not even whitespace markup — is emitted for a false branch.",
+        "A span makes a tidy badge element."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "else-if-chain",
+      "title": "Gold, Silver, Cardboard",
+      "concept": "@else if chains pick the first matching branch.",
+      "task": "Given a score, render Gold for 90+, Silver for 50+, and Cardboard participation medal otherwise — a podium for a snail race.",
+      "starter": "use maud::{html, Markup};\nfn medal(score: u32) -> Markup {\n    // TODO: @if / @else if / @else\n}",
+      "hints": [
+        "Branches are tested top to bottom; order matters.",
+        "Each @else if repeats the @-block pattern with its own condition.",
+        "The final @else needs no condition."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "if-let-optional-value",
+      "title": "A Nickname, If Any",
+      "concept": "@if let pattern matches inside a template, e.g. @if let Some(x) = opt.",
+      "task": "Given an optional nickname, render it in parentheses after the full name when present, and just the full name when absent.",
+      "starter": "use maud::{html, Markup};\nfn display(name: &str, nick: Option<&str>) -> Markup {\n    // TODO: @if let Some(n) = nick\n}",
+      "hints": [
+        "@if let works like Rust's if let, binding the inner value.",
+        "The bound variable is spliced with (n) inside the block.",
+        "No @else is needed when absence means adding nothing."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "for-loop-list",
+      "title": "One Item Per Duck",
+      "concept": "@for item in collection renders its block once per element.",
+      "task": "Given a slice of duck names, render a ul with one li per duck — a roll call no duck can skip.",
+      "starter": "use maud::{html, Markup};\nfn ducks(names: &[&str]) -> Markup {\n    // TODO: ul { @for name in names { li } }\n}",
+      "hints": [
+        "Iterate over the slice directly or by reference — both splice &str fine.",
+        "The li goes inside the @for block, the ul outside it.",
+        "Each iteration splices the loop variable with (name)."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "for-loop-structs",
+      "title": "Bookmarks on Parade",
+      "concept": "@for over structs splices fields of each item.",
+      "task": "Given Vec<Bookmark> with title and url fields, render a ul of links — the seed of admindash4's bookmark lists.",
+      "starter": "use maud::{html, Markup};\nstruct Bookmark { title: String, url: String }\nfn list(items: &[Bookmark]) -> Markup {\n    // TODO: @for b in items { li { a href=(b.url) } }\n}",
+      "hints": [
+        "Access fields inside splices: (b.title) and (b.url).",
+        "Iterate by reference so the Vec is not consumed.",
+        "The anchor's href and text come from the same item."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "empty-state-in-loop",
+      "title": "Nothing Here But Echoes",
+      "concept": "Check collection.is_empty() with @if to render an empty state instead of a list.",
+      "task": "Render a search-results div: when results are empty show p { \"No results — the void stares back.\" }, otherwise the ul of results.",
+      "starter": "use maud::{html, Markup};\nfn results(items: &[&str]) -> Markup {\n    // TODO: @if items.is_empty() { } @else { }\n}",
+      "hints": [
+        "Branch on the collection before looping over it.",
+        "The list branch still needs its @for inside.",
+        "An empty state is markup like any other — style it with a class."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "loop-with-index",
+      "title": "Numbered Contestants",
+      "concept": "enumerate() in a @for gives (index, item) pairs for numbering.",
+      "task": "Render an ol-style numbered list manually: each li shows its 1-based position and name, for a queue of robots waiting for oil changes.",
+      "starter": "use maud::{html, Markup};\nfn queue(names: &[&str]) -> Markup {\n    // TODO: @for (i, name) in names.iter().enumerate()\n}",
+      "hints": [
+        "Destructure the tuple in the @for pattern.",
+        "Splice (i + 1) for human-friendly numbering.",
+        "A plain ul plus manual numbers gives you full control of format."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "match-on-status",
+      "title": "Traffic Light Templates",
+      "concept": "@match expr { patterns } renders a different block per variant.",
+      "task": "Given a Status enum (Online, Away, Offline), render a coloured dot span and label per variant for a team-presence widget.",
+      "starter": "use maud::{html, Markup};\nenum Status { Online, Away, Offline }\nfn badge(s: &Status) -> Markup {\n    // TODO: @match s { ... }\n}",
+      "hints": [
+        "@match arms are pattern => { markup } — note the arrow.",
+        "Each arm's block is markup, just like an @if branch.",
+        "Match on &Status with reference patterns or match a copyable value."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "match-with-wildcard",
+      "title": "Everything Else Goes Here",
+      "concept": "A _ wildcard arm in @match catches every unmatched value.",
+      "task": "Given an HTTP status code, render specific messages for 200 and 404 and a generic Something happened for anything else.",
+      "starter": "use maud::{html, Markup};\nfn status_msg(code: u16) -> Markup {\n    // TODO: @match code { 200 => ..., 404 => ..., _ => ... }\n}",
+      "hints": [
+        "Literal number patterns work in @match arms.",
+        "Put the wildcard last — arms are tried in order.",
+        "Each arm can render a different element or class."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "let-inside-template",
+      "title": "Do the Maths First",
+      "concept": "@let binds a computed value inside html! for reuse in splices.",
+      "task": "Use @let to compute a total price once and splice it twice (in a p and in a button label) for a shop selling exactly one haunted toaster.",
+      "starter": "use maud::{html, Markup};\nfn shop(price: u32, tax: u32) -> Markup {\n    // TODO: @let total = ...; then splice twice\n}",
+      "hints": [
+        "@let name = expr; ends with a semicolon inside the macro.",
+        "After binding, splice it like any variable: (total).",
+        "Computing once avoids repeating the expression in every splice."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "nested-loops",
+      "title": "Shelves of Jars",
+      "concept": "@for blocks nest: an inner loop renders per outer item.",
+      "task": "Given shelves, each with a name and a Vec of jar labels, render a section per shelf containing a ul of its jars — a pantry inventory of alarming preserves.",
+      "starter": "use maud::{html, Markup};\nstruct Shelf { name: String, jars: Vec<String> }\nfn pantry(shelves: &[Shelf]) -> Markup {\n    // TODO: outer @for, inner @for\n}",
+      "hints": [
+        "The inner @for iterates a field of the outer loop variable.",
+        "Headings belong to the outer block; list items to the inner.",
+        "Keep braces matched by indenting as you nest."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "function-returning-markup",
+      "title": "A Badge Factory",
+      "concept": "A plain Rust function returning Markup is a reusable partial.",
+      "task": "Write fn badge(text: &str) -> Markup rendering a span.badge, then call it twice from a page function for Admin and Beta labels.",
+      "starter": "use maud::{html, Markup};\nfn badge(text: &str) -> Markup {\n    // TODO\n}\nfn page() -> Markup {\n    // TODO: splice (badge(\"Admin\")) and (badge(\"Beta\"))\n}",
+      "hints": [
+        "The partial is an ordinary function whose body is one html!.",
+        "Call it by splicing its result: (badge(\"Admin\")).",
+        "Markup splices unescaped — it is already-safe HTML."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "markup-as-argument",
+      "title": "Pass the Parcel",
+      "concept": "Markup can be passed as a function argument and spliced inside the receiver.",
+      "task": "Write fn panel(body: Markup) -> Markup that wraps any body in a section.panel, then pass it a paragraph about competitive knitting.",
+      "starter": "use maud::{html, Markup};\nfn panel(body: Markup) -> Markup {\n    // TODO: section.panel { (body) }\n}\nfn page() -> Markup { todo!() }",
+      "hints": [
+        "The parameter type is Markup, imported from maud.",
+        "Inside, splice the parameter like a variable: (body).",
+        "Build the argument with its own html! call at the call site."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "layout-function",
+      "title": "One Shell for Every Page",
+      "concept": "A layout function takes a title and body Markup and returns the full document skeleton.",
+      "task": "Write fn layout(title: &str, body: Markup) -> Markup producing doctype, head with (title), and body containing a header and main wrapping the body — admindash4's shell in miniature.",
+      "starter": "use maud::{html, Markup, DOCTYPE};\nfn layout(title: &str, body: Markup) -> Markup {\n    // TODO: full skeleton, splice title and body\n}",
+      "hints": [
+        "Splice (DOCTYPE) first, then the html element.",
+        "The page title goes inside head's title element as (title) — escaped, as it should be.",
+        "Put (body) inside main so callers supply only content."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "composing-partials",
+      "title": "Header, Footer, Middle",
+      "concept": "Pages compose by splicing several partial functions inside one html!.",
+      "task": "Write header_partial and footer_partial functions, then a page that splices both around a main paragraph — a sandwich with paperwork for bread.",
+      "starter": "use maud::{html, Markup};\nfn header_partial() -> Markup { todo!() }\nfn footer_partial() -> Markup { todo!() }\nfn page() -> Markup {\n    // TODO: splice both partials around main\n}",
+      "hints": [
+        "Each partial is its own small html! function.",
+        "Splice calls in page order: header, content, footer.",
+        "Partials with no inputs still return Markup."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "props-struct-component",
+      "title": "Too Many Arguments? Struct!",
+      "concept": "A component with many inputs takes a props struct instead of a long parameter list.",
+      "task": "Define struct CardProps { title, body, pinned } and fn card(props: CardProps) -> Markup rendering a card that shows a Pin badge when pinned is true.",
+      "starter": "use maud::{html, Markup};\nstruct CardProps { title: String, body: String, pinned: bool }\nfn card(props: CardProps) -> Markup {\n    // TODO: render fields, @if props.pinned badge\n}",
+      "hints": [
+        "Access props fields in splices: (props.title).",
+        "An @if inside the card handles the optional badge.",
+        "Borrow the struct or its fields if you need them again after the call."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "render-trait-values",
+      "title": "Numbers and Bools Can Talk",
+      "concept": "Maud renders many types directly: numbers, bools, chars, and &str all splice.",
+      "task": "Render a stats line showing a u32 count, an f64 rating, and a bool online flag, each spliced from variables for a server-status card.",
+      "starter": "use maud::{html, Markup};\nfn stats(count: u32, rating: f64, online: bool) -> Markup {\n    // TODO: one p, three splices with labels\n}",
+      "hints": [
+        "No to_string() needed — splice the values directly.",
+        "Separate values with string literals so the line reads well.",
+        "If a type refuses to render, check maud's Render implementations for it."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "owned-vs-borrowed-strings",
+      "title": "String, &str, Both Fine Here",
+      "concept": "String, &String, &str, and Cow<str> all splice as escaped text.",
+      "task": "Write a function taking one String and one &str and render both in a single p — a duet for two kinds of string.",
+      "starter": "use maud::{html, Markup};\nfn duet(owned: String, borrowed: &str) -> Markup {\n    // TODO: splice (owned) and (borrowed)\n}",
+      "hints": [
+        "Splice the String by reference or value — the template only reads it during rendering.",
+        "The rendered Markup owns its output; inputs need not outlive the call.",
+        "Watch the compiler: splicing moves a value used later will be flagged."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "render-to-string-test",
+      "title": "Prove It With a Test",
+      "concept": "Markup::into_string() (via Render) gives a String you can assert on in tests.",
+      "task": "Render a greeting function and write a #[test] asserting the output equals the exact expected HTML string, angle brackets and all.",
+      "starter": "use maud::{html, Markup};\nfn hi(name: &str) -> Markup { html! { p { \"Hi \" (name) } } }\n#[test]\nfn it_renders() {\n    // TODO: assert_eq!(hi(\"Ada\").into_string(), ...)\n}",
+      "hints": [
+        "into_string() is available through maud's Render trait — Markup has it directly.",
+        "Write the expected string exactly, including tags.",
+        "A failing diff shows you precisely what Maud emitted."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "unordered-list-from-data",
+      "title": "Shopping List From a Vec",
+      "concept": "A ul built with @for over owned data is the basic list-from-data pattern.",
+      "task": "Given Vec<String> groceries, render a ul.groceries with one li per item — milk, eggs, and the inevitable biscuits nobody wrote down but everybody expects.",
+      "starter": "use maud::{html, Markup};\nfn groceries(items: Vec<String>) -> Markup {\n    // TODO: ul with @for over &items\n}",
+      "hints": [
+        "Iterate &items so the Vec survives the call.",
+        "String items splice escaped — safe for user-typed groceries.",
+        "Put the class on the ul, not on every li."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "ordered-list-rankings",
+      "title": "Podium of Penguins",
+      "concept": "An ol expresses ranking; its items still come from a @for loop.",
+      "task": "Render an ol of the top three penguin names in order, waddling from gold to bronze.",
+      "starter": "use maud::{html, Markup};\nfn podium(names: &[&str]) -> Markup {\n    // TODO: ol { @for ... }\n}",
+      "hints": [
+        "ol needs no manual numbers — the browser counts.",
+        "The loop body is identical in shape to a ul loop.",
+        "Slice order is podium order."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "definition-list",
+      "title": "Words and Their Meanings",
+      "concept": "A dl pairs dt terms with dd definitions, looped from key-value data.",
+      "task": "Given Vec<(String, String)> glossary pairs, render a dl with a dt and dd per pair — a dictionary for pirate terminology.",
+      "starter": "use maud::{html, Markup};\nfn glossary(pairs: &[(String, String)]) -> Markup {\n    // TODO: dl { @for (term, def) in pairs }\n}",
+      "hints": [
+        "Destructure each tuple in the @for pattern.",
+        "dt and dd are siblings inside the loop block.",
+        "Both values splice escaped like any other text."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "simple-table",
+      "title": "Rows, Columns, No Tears",
+      "concept": "A table is thead with th cells plus a @for over rows emitting tr/td.",
+      "task": "Given Vec<(String, u32)> of player names and scores, render a table with Name and Score headers and one row per player.",
+      "starter": "use maud::{html, Markup};\nfn scores(rows: &[(String, u32)]) -> Markup {\n    // TODO: table { thead {} tbody { @for } }\n}",
+      "hints": [
+        "Headers are static markup — write them once outside the loop.",
+        "Each loop iteration emits one tr containing two td cells.",
+        "Numbers splice directly into td."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "table-from-structs",
+      "title": "Users in a Grid",
+      "concept": "Table rows from structs splice one field per td, in column order.",
+      "task": "Given &[User] with name, role, and active fields, render a table whose third column says Yes or No based on active — the admin user list in embryo.",
+      "starter": "use maud::{html, Markup};\nstruct User { name: String, role: String, active: bool }\nfn user_table(users: &[User]) -> Markup {\n    // TODO: rows with @if inside the third td\n}",
+      "hints": [
+        "Decide the Yes/No text with a small @if/@else inside the td.",
+        "Keep column order in the row identical to the header order.",
+        "Give the table a class so CSS can stripe it later."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "table-empty-state-row",
+      "title": "The Lonely Colspan",
+      "concept": "An empty table body can render one tr with a td colspan spanning all columns.",
+      "task": "Render the scores table so that with no rows it shows a single row whose cell spans 2 columns reading No scores yet — set one up, win it by default.",
+      "starter": "use maud::{html, Markup};\nfn scores(rows: &[(String, u32)]) -> Markup {\n    // TODO: @if rows.is_empty() colspan row @else @for rows\n}",
+      "hints": [
+        "colspan is a normal attribute: colspan=\"2\".",
+        "Branch inside tbody, not around the whole table.",
+        "The colspan should match your header count."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "basic-form",
+      "title": "A Form That Posts",
+      "concept": "A form element takes method and action attributes; inputs are void elements with name attributes.",
+      "task": "Render a form posting to /login with a text input named username and a submit button — the front door keypad of admindash4.",
+      "starter": "use maud::{html, Markup};\nfn login_form() -> Markup {\n    // TODO: form method=\"post\" action=\"/login\" { input, button }\n}",
+      "hints": [
+        "form attributes are ordinary attributes on the form tag.",
+        "An input needs type and name to submit anything useful.",
+        "button type=\"submit\" sends the form."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "input-with-value",
+      "title": "Prefilled and Proud",
+      "concept": "An input's current value is its value attribute, spliced from data.",
+      "task": "Given a current username, render a text input whose value is prefilled with it for an edit-profile form — no retyping your own name like a stranger.",
+      "starter": "use maud::{html, Markup};\nfn edit_name(current: &str) -> Markup {\n    // TODO: input type=\"text\" name=\"name\" value=(current)\n}",
+      "hints": [
+        "value=(current) splices and escapes the attribute.",
+        "Escaping in attributes stops a quote in the value breaking out.",
+        "Pair the input with a label for accessibility."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "label-for-input",
+      "title": "Labels That Point",
+      "concept": "A label's for attribute matches an input's id to associate them.",
+      "task": "Render a label for=\"email\" reading Email and an input with id email and name email, a matched pair like salt and pepper shakers.",
+      "starter": "use maud::{html, Markup};\nfn email_field() -> Markup {\n    // TODO: label for=\"email\" + input#email\n}",
+      "hints": [
+        "Use the #id shorthand on the input.",
+        "The for value must match the id exactly.",
+        "Label text is the label element's contents."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "textarea-with-content",
+      "title": "Big Text Energy",
+      "concept": "A textarea's value is its element content, not a value attribute.",
+      "task": "Given existing post text, render a textarea named body containing it (escaped) for an edit-post form.",
+      "starter": "use maud::{html, Markup};\nfn editor(existing: &str) -> Markup {\n    // TODO: textarea name=\"body\" { (existing) }\n}",
+      "hints": [
+        "Unlike input, textarea wraps its value in braces.",
+        "A plain splice escapes the text — exactly what stored post bodies need.",
+        "rows and cols are ordinary attributes if you want a bigger box."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "select-and-options",
+      "title": "Pick One, Any One",
+      "concept": "A select contains option elements; each option has a value attribute and a label.",
+      "task": "Render a select named theme with options light, dark, and system for a preferences form that respects indecisive users.",
+      "starter": "use maud::{html, Markup};\nfn theme_picker() -> Markup {\n    // TODO: select name=\"theme\" { option value=... }\n}",
+      "hints": [
+        "Options are normal elements inside select's braces.",
+        "The submitted value is the value attribute, the human sees the label.",
+        "Loop or hand-write the options — three is fine by hand."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "select-with-selected",
+      "title": "Preselected Destiny",
+      "concept": "The selected attribute on an option, toggled by state, marks the current choice.",
+      "task": "Given the current theme string, render the theme select with selected toggled onto the matching option only.",
+      "starter": "use maud::{html, Markup};\nfn theme_picker(current: &str) -> Markup {\n    // TODO: option selected[current == \"dark\"] style toggles\n}",
+      "hints": [
+        "Toggle each option with a comparison expression in brackets.",
+        "Exactly one option should end up selected.",
+        "Compare against each option's value string."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "options-from-data",
+      "title": "Options by the Dozen",
+      "concept": "Options generated with @for from data scale a select without hand-writing.",
+      "task": "Given Vec<(String, String)> of (value, label) pairs and a current value, render a select with looped options and the current one selected — a country picker with more countries than patience.",
+      "starter": "use maud::{html, Markup};\nfn picker(opts: &[(String, String)], current: &str) -> Markup {\n    // TODO: select { @for (v, label) in opts }\n}",
+      "hints": [
+        "Each iteration emits one option with value=(v).",
+        "The selected toggle compares v with current.",
+        "Destructure the tuple in the @for pattern."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "checkbox-checked-toggle",
+      "title": "Tick the Box",
+      "concept": "A checkbox input uses the checked attribute toggle to reflect a bool.",
+      "task": "Given a subscribed flag, render a checkbox named newsletter that is checked when subscribed is true, for a mailing list nobody remembers joining.",
+      "starter": "use maud::{html, Markup};\nfn subscribe(subscribed: bool) -> Markup {\n    // TODO: input type=\"checkbox\" checked[subscribed]\n}",
+      "hints": [
+        "checked takes the bracket toggle form.",
+        "A checkbox with no value attribute submits the string on when ticked.",
+        "Add a label next to it explaining the tick."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "radio-group",
+      "title": "Only One Winner",
+      "concept": "Radio inputs sharing a name form a group; checked marks the chosen one.",
+      "task": "Render three size radios (s, m, l) sharing name size, with m checked by default — the porridge temperature of t-shirt options.",
+      "starter": "use maud::{html, Markup};\nfn sizes() -> Markup {\n    // TODO: three inputs type=\"radio\" name=\"size\"\n}",
+      "hints": [
+        "Same name on all three makes the browser enforce single choice.",
+        "Each radio needs its own distinct value attribute.",
+        "Toggle checked with a comparison or a literal true for the default."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "hidden-input",
+      "title": "The Secret Passenger",
+      "concept": "A hidden input carries an id or token through a form submit invisibly.",
+      "task": "Render an edit form containing a hidden input named id whose value is a given post id, so the server knows which post the edits belong to.",
+      "starter": "use maud::{html, Markup};\nfn edit_form(id: u64) -> Markup {\n    // TODO: form { input type=\"hidden\" name=\"id\" value=(id) }\n}",
+      "hints": [
+        "Hidden inputs are void elements like other inputs.",
+        "Numbers splice into value attributes directly.",
+        "Hidden means not displayed — not secret; never put passwords there."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "search-form-with-query",
+      "title": "Remember the Search",
+      "concept": "A search form re-renders its input with the current query so the text survives the submit.",
+      "task": "Given the current query string, render a GET form to /search with an input named q prefilled with the query — admindash4's search box behaviour.",
+      "starter": "use maud::{html, Markup};\nfn search_box(q: &str) -> Markup {\n    // TODO: form method=\"get\" action=\"/search\" { input name=\"q\" value=(q) }\n}",
+      "hints": [
+        "GET forms put values in the URL — method=\"get\".",
+        "Prefill with value=(q); escaping keeps quotes in queries safe.",
+        "An empty query still renders the form, just with an empty value."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "password-and-email-inputs",
+      "title": "Types for Every Occasion",
+      "concept": "The input type attribute (email, password, number, date) changes browser behaviour and validation.",
+      "task": "Render a signup form with an email input, a password input, and a number input for age — three fields, three personalities.",
+      "starter": "use maud::{html, Markup};\nfn signup() -> Markup {\n    // TODO: form with three typed inputs\n}",
+      "hints": [
+        "type is an ordinary attribute; password hides typed characters.",
+        "Give each input a distinct name for submission.",
+        "Labels with matching for/id make the form usable."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "placeholder-and-required",
+      "title": "Hints Inside the Box",
+      "concept": "placeholder shows ghost text; required is a bare boolean attribute.",
+      "task": "Render a title input with placeholder \"Post title…\" and the required attribute written directly, for a form that refuses to stay silent and empty.",
+      "starter": "use maud::{html, Markup};\nfn title_field() -> Markup {\n    // TODO: input with placeholder and bare required\n}",
+      "hints": [
+        "A bare attribute is written as just its name, with no =value.",
+        "placeholder text never submits — it is decoration.",
+        "Combine with name and type on the same void element."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "form-errors-list",
+      "title": "Mistakes, Itemised",
+      "concept": "Validation errors render as a conditional list above a re-shown form.",
+      "task": "Given Vec<String> errors, render a ul.errors with one li per error when the list is non-empty, and nothing when it is empty — a form's conscience, itemised.",
+      "starter": "use maud::{html, Markup};\nfn errors(errors: &[String]) -> Markup {\n    // TODO: @if !errors.is_empty() { ul.errors { @for } }\n}",
+      "hints": [
+        "Guard the whole list with one @if.",
+        "Error strings splice escaped — they may contain user input.",
+        "This partial composes above any form partial."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "nav-list-of-links",
+      "title": "A Nav Is Just a List",
+      "concept": "Navigation markup is a nav wrapping a ul of anchor items.",
+      "task": "Given Vec<(String, String)> of (label, href) pairs, render a nav with one linked li per pair — the skeleton of admindash4's sidebar.",
+      "starter": "use maud::{html, Markup};\nfn nav(items: &[(String, String)]) -> Markup {\n    // TODO: nav { ul { @for (label, href) } }\n}",
+      "hints": [
+        "The anchor lives inside the li, the li inside the ul, the ul inside nav.",
+        "href splices from the pair's second field.",
+        "Destructure tuples in the @for pattern to keep splices short."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "active-nav-link",
+      "title": "You Are Here",
+      "concept": "A conditional class marks the link matching the current page.",
+      "task": "Given nav items and the current path, render the links with class active added only to the one whose href equals current — a map with a big red dot.",
+      "starter": "use maud::{html, Markup};\nfn nav(items: &[(&str, &str)], current: &str) -> Markup {\n    // TODO: a.active[href == current] shorthand toggle, or @if\n}",
+      "hints": [
+        "A class can be toggled: a.active[condition] using admindash4's pattern.",
+        "Alternatively branch with @if around two anchor variants — compare the outputs.",
+        "Only the matching link should carry the class in your test."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "breadcrumb-trail",
+      "title": "Breadcrumbs Back Home",
+      "concept": "A breadcrumb is an ordered list of links ending in plain text for the current page.",
+      "task": "Given Vec<String> crumbs, render all but the last as links to # and the last as a plain span — Hansel's trail, but the birds left it alone.",
+      "starter": "use maud::{html, Markup};\nfn crumbs(trail: &[String]) -> Markup {\n    // TODO: split last from rest; loop rest as links\n}",
+      "hints": [
+        "Slice helpers like split_last() separate the final crumb.",
+        "Loop the leading crumbs as anchors, render the final one differently.",
+        "Guard the empty-trail case so nothing panics."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "tag-chips-list",
+      "title": "Tags as Chips",
+      "concept": "A tag list renders each tag as a small styled span or link.",
+      "task": "Given a post's tags, render a div.tags with one span.tag per tag prefixed with # — hashtags without the social media drama.",
+      "starter": "use maud::{html, Markup};\nfn tags(tags: &[String]) -> Markup {\n    // TODO: div.tags { @for t in tags { span.tag } }\n}",
+      "hints": [
+        "Build each chip's text from a literal # plus the spliced tag.",
+        "An empty tag list can render nothing — decide and test it.",
+        "Chips are inline elements; spans fit."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "avatar-image-component",
+      "title": "Tiny Face, Big Responsibility",
+      "concept": "A component function can combine an img with fallback logic in one partial.",
+      "task": "Write fn avatar(name: &str, url: Option<&str>) -> Markup: with Some(url) render an img.avatar, with None render a span.avatar-initial showing the name's first letter.",
+      "starter": "use maud::{html, Markup};\nfn avatar(name: &str, url: Option<&str>) -> Markup {\n    // TODO: @match url or @if let\n}",
+      "hints": [
+        "@if let Some(u) = url handles the photo case; @else the fallback.",
+        "The first letter can be computed with chars().next() before the macro.",
+        "Both branches share the avatar class for consistent sizing."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "conditional-empty-section",
+      "title": "Section, But Only If",
+      "concept": "Whole sections are wrapped in @if so empty features vanish from the page.",
+      "task": "Given an optional announcement string, render a section.announce only when it is Some — no empty banner haunting the homepage.",
+      "starter": "use maud::{html, Markup};\nfn announce(msg: Option<&str>) -> Markup {\n    // TODO: @if let Some(m) = msg { section }\n}",
+      "hints": [
+        "Wrap the entire section element inside the conditional block.",
+        "Splice the bound message inside a p in the section.",
+        "Test None produces an empty string."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "join-classes-conditionally",
+      "title": "Classy and Conditional",
+      "concept": "Compound class strings are built with format! and spliced as one class attribute.",
+      "task": "Given pinned and protected flags, build a class string starting with post plus pin and lock when the flags hold, and render a div with it — a bouncer deciding which badges show.",
+      "starter": "use maud::{html, Markup};\nfn post_classes(pinned: bool, locked: bool) -> Markup {\n    // TODO: @let cls = format!(...) or build before html!\n}",
+      "hints": [
+        "Compute the string in Rust before or with @let, then class=(cls).",
+        "Push optional pieces conditionally onto a base string.",
+        "Keep exactly one space between class names."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "escaping-in-attributes",
+      "title": "Quotes Cannot Escape",
+      "concept": "Attribute splices escape quotes, so a value cannot break out of its attribute.",
+      "task": "Render an input whose value is a user string containing a double quote and <b>, and verify in a test that the output contains &quot; and stays one tidy attribute.",
+      "starter": "use maud::{html, Markup};\nfn field(v: &str) -> Markup {\n    // TODO: input value=(v)\n}\n// test with v = \"a \\\" <b>\"\n",
+      "hints": [
+        "Attribute escaping is automatic on splices, like text escaping.",
+        "Assert on the rendered string looking for &quot;.",
+        "This is why spliced values are safer than hand-built HTML strings."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "preescaped-icon-constant",
+      "title": "A Trusted Little Icon",
+      "concept": "A compile-time constant SVG string is a safe PreEscaped candidate because you wrote it.",
+      "task": "Define const STAR: &str holding a tiny inline svg, then render a button that splices PreEscaped(STAR) beside the label Favourite.",
+      "starter": "use maud::{html, Markup, PreEscaped};\nconst STAR: &str = \"<svg></svg>\"; // replace with a small real svg\nfn fav_button() -> Markup {\n    // TODO: button { (PreEscaped(STAR.to_string())) \" Favourite\" }\n}",
+      "hints": [
+        "Constants you author are the textbook safe PreEscaped case.",
+        "Splice the icon and the text as siblings inside the button.",
+        "Add aria-label or visible text so the icon is not the only clue."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "never-preescape-user-input",
+      "title": "Spot the Vulnerability",
+      "concept": "PreEscaped on user input disables escaping and creates an XSS hole.",
+      "task": "Write a comment renderer the safe way: splice the comment normally, then in a test feed it a script tag and assert the output is escaped — and leave a comment in code explaining why PreEscaped was refused.",
+      "starter": "use maud::{html, Markup};\nfn comment(text: &str) -> Markup {\n    // TODO: safe splice only; add a // comment why not PreEscaped\n}",
+      "hints": [
+        "The fix is doing less: a plain (text) splice.",
+        "Your test is the proof — look for &lt;script&gt; in the output.",
+        "Code comments documenting a refused pattern help future editors."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "semantic-page-sections",
+      "title": "Header, Main, Footer, Article",
+      "concept": "Semantic elements (header, main, article, footer, aside) structure a page for readers and tools.",
+      "task": "Compose a page with a header, a main containing an article, an aside with related links, and a footer — a newspaper front page in five elements.",
+      "starter": "use maud::{html, Markup};\nfn front_page() -> Markup {\n    // TODO: header, main { article, aside }, footer\n}",
+      "hints": [
+        "Semantic tags are written exactly like div in Maud.",
+        "Nesting carries the meaning: article and aside inside main.",
+        "Each section deserves at least a heading or a sentence."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "time-element-datetime",
+      "title": "Dates Machines Can Read",
+      "concept": "The time element pairs a machine-readable datetime attribute with human text.",
+      "task": "Given a date string like 2026-12-03 and a friendly label, render time datetime=(date) showing the label — a timestamp wearing both a suit and a name tag.",
+      "starter": "use maud::{html, Markup};\nfn when(date: &str, label: &str) -> Markup {\n    // TODO: time datetime=(date) { (label) }\n}",
+      "hints": [
+        "datetime is a dynamic attribute splice.",
+        "The visible text and attribute value are different representations of the same moment.",
+        "time is not a void element — it wraps its label."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "details-and-summary",
+      "title": "Click to Reveal",
+      "concept": "details/summary give expandable sections with no JavaScript; the open attribute toggles state.",
+      "task": "Render a details block whose summary says Advanced settings and whose body holds a p, with open toggled by a given bool — settings hiding behind a polite curtain.",
+      "starter": "use maud::{html, Markup};\nfn advanced(open: bool) -> Markup {\n    // TODO: details open[open] { summary {} p {} }\n}",
+      "hints": [
+        "summary must be the first child of details.",
+        "open takes the bracket toggle form.",
+        "The rest of the content follows the summary as siblings."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "figure-and-caption",
+      "title": "Picture, Captioned",
+      "concept": "figure groups an img with a figcaption describing it.",
+      "task": "Given an image url and caption, render a figure containing the img and a figcaption — a museum label for a photo of a suspiciously round owl.",
+      "starter": "use maud::{html, Markup};\nfn exhibit(url: &str, caption: &str) -> Markup {\n    // TODO: figure { img figcaption }\n}",
+      "hints": [
+        "Reuse the img void-element pattern inside figure.",
+        "The caption can double as the img alt text source.",
+        "Both url and caption splice escaped."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "button-vs-link",
+      "title": "Buttons Do, Links Go",
+      "concept": "Buttons trigger actions (often in forms); anchors navigate — Maud renders both, semantics are your choice.",
+      "task": "Render a toolbar with a link styled .btn to /new and a real submit button labelled Delete inside a small form — one goes somewhere, one does something irreversible.",
+      "starter": "use maud::{html, Markup};\nfn toolbar() -> Markup {\n    // TODO: a.btn plus form { button type=\"submit\" }\n}",
+      "hints": [
+        "Give the anchor a class so CSS can dress it as a button.",
+        "The Delete button needs a form around it to submit anything.",
+        "button type defaults to submit inside forms — write it explicitly anyway."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "nested-component-tree",
+      "title": "Components All the Way Down",
+      "concept": "Components call other components: a list component splices an item component per element.",
+      "task": "Write fn todo_item(text, done) rendering an li, and fn todo_list(items) that loops splicing todo_item — a matryoshka of good organisation.",
+      "starter": "use maud::{html, Markup};\nfn todo_item(text: &str, done: bool) -> Markup { todo!() }\nfn todo_list(items: &[(&str, bool)]) -> Markup {\n    // TODO: ul { @for (t, d) in items { (todo_item(t, *d)) } }\n}",
+      "hints": [
+        "The list function never writes li markup itself — it delegates.",
+        "Splice each item call inside the loop block.",
+        "Pass values out of the tuple by destructuring."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "recursive-tree-simple",
+      "title": "Folders Within Folders",
+      "concept": "A recursive component renders a node, then calls itself for each child.",
+      "task": "Define struct Node { name: String, children: Vec<Node> } and fn tree(n: &Node) -> Markup rendering the name in an li and, if children exist, a nested ul of recursive calls — admindash4's bookmark tree, sprouting.",
+      "starter": "use maud::{html, Markup};\nstruct Node { name: String, children: Vec<Node> }\nfn tree(n: &Node) -> Markup {\n    // TODO: li { (n.name) @if !n.children.is_empty() { ul { @for c in &n.children { (tree(c)) } } } }\n}",
+      "hints": [
+        "The function calls itself inside its own html! — that is the whole trick.",
+        "Guard the nested ul with an is_empty check to avoid empty lists.",
+        "Pass children by reference so the tree is not consumed."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "recursive-tree-with-links",
+      "title": "A Tree With Destinations",
+      "concept": "Recursive tree nodes can be folders (with children) or links (with a url), branched by Option or enum.",
+      "task": "Extend the tree: Node gains url: Option<String>; render a link when url is Some and a span folder label when None, still recursing into children — a bookmark tree where folders hold and leaves travel.",
+      "starter": "use maud::{html, Markup};\nstruct Node { name: String, url: Option<String>, children: Vec<Node> }\nfn tree(n: &Node) -> Markup {\n    // TODO: @if let Some(u) = &n.url { a } @else { span } plus recursion\n}",
+      "hints": [
+        "Branch on the Option before worrying about children.",
+        "Both branches live in the same li, followed by the optional nested ul.",
+        "Match admindash4's shape: folders and links share one Node type."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "tree-with-depth-class",
+      "title": "How Deep Are We?",
+      "concept": "Recursive components can pass a depth parameter down to vary rendering.",
+      "task": "Add a depth: usize parameter to the tree function; render each folder label with class level-{depth} built by format!, incrementing depth on recursion — spelunking, but for bookmarks.",
+      "starter": "use maud::{html, Markup};\nstruct Node { name: String, children: Vec<Node> }\nfn tree(n: &Node, depth: usize) -> Markup {\n    // TODO: class=(format!(\"level-{}\", depth)), recurse with depth + 1\n}",
+      "hints": [
+        "The recursive call passes depth + 1.",
+        "Build the class string before the macro or with @let inside it.",
+        "The public entry point calls the recursive fn with depth 0."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "tree-open-closed-state",
+      "title": "Open Sesame, Selectively",
+      "concept": "Tree UI state (which folders are open) is passed down as a set of ids consulted during recursion.",
+      "task": "Give Node an id, and pass a &[u64] of open ids: render a folder's children ul only when its id is in the open set — a tree that unfolds only where poked.",
+      "starter": "use maud::{html, Markup};\nstruct Node { id: u64, name: String, children: Vec<Node> }\nfn tree(n: &Node, open: &[u64]) -> Markup {\n    // TODO: @if open.contains(&n.id) { nested ul }\n}",
+      "hints": [
+        "contains() on the slice is your membership test inside @if.",
+        "Pass the same open set unchanged into recursive calls.",
+        "Closed folders still render their label — just not their children."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "test-contains-fragments",
+      "title": "Assert the Interesting Bit",
+      "concept": "Tests can assert rendered output contains a fragment instead of matching the whole string.",
+      "task": "Write tests for a badge function using .contains() to check the label and class appear, so harmless markup tweaks elsewhere do not break the suite.",
+      "starter": "use maud::{html, Markup};\nfn badge(text: &str) -> Markup { html! { span.badge { (text) } } }\n#[test]\nfn badge_contents() {\n    // TODO: let out = badge(\"New\").into_string(); assert!(out.contains(...))\n}",
+      "hints": [
+        "into_string() first, then assert on the String.",
+        "Check two fragments: the class attribute and the text.",
+        "Contains-style tests trade exactness for robustness — use both styles across a suite."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "test-escaping-behaviour",
+      "title": "Test That the Bad Input Lost",
+      "concept": "A security behaviour is testable: assert user input renders escaped.",
+      "task": "Write a test rendering a username of <img src=x onerror=alert(1)> through a profile line and asserting the output has no literal <img and does contain &lt;img.",
+      "starter": "use maud::{html, Markup};\nfn profile(name: &str) -> Markup { html! { p { \"User: \" (name) } } }\n#[test]\nfn escapes_evil_name() {\n    // TODO: assert !contains(\"<img\") and contains(\"&lt;\")\n}",
+      "hints": [
+        "Two assertions: absence of the raw tag, presence of the escaped form.",
+        "The input is just a string in the test — no browser needed.",
+        "This test guards the escaping you get for free from splicing."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "test-empty-and-full-branches",
+      "title": "Both Doors of the @if",
+      "concept": "Branching templates need a test per branch: empty and non-empty inputs.",
+      "task": "For an inbox function that shows No mail or a list, write two tests — one asserting the empty message for an empty slice, one asserting an item appears for a filled slice.",
+      "starter": "use maud::{html, Markup};\nfn inbox(msgs: &[&str]) -> Markup { todo!() }\n#[test]\nfn empty_inbox() { /* TODO */ }\n#[test]\nfn full_inbox() { /* TODO */ }",
+      "hints": [
+        "First implement inbox with @if/@else, then test it.",
+        "Name tests after the branch they cover.",
+        "Assert distinctive text unique to each branch."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "mini-profile-card",
+      "title": "Mini Project: Profile Card",
+      "concept": "Mini-project combining image, headings, lists, and conditional badges in one component.",
+      "task": "Build fn profile_card(user) rendering a div.card with an avatar img, an h3 name, a p bio, a tag chip list, and an Admin badge only for admins — a trading card for a extremely employable goblin.",
+      "starter": "use maud::{html, Markup};\nstruct User { name: String, bio: String, avatar: String, tags: Vec<String>, admin: bool }\nfn profile_card(u: &User) -> Markup {\n    // TODO: compose img, h3, p, tags loop, @if badge\n}",
+      "hints": [
+        "Reuse patterns: avatar from exercise 65, chips from 64.",
+        "Order the card: image, name, bio, tags, badge.",
+        "Write one contains-test per feature to keep yourself honest."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "mini-board-post",
+      "title": "Mini Project: Board Post Renderer",
+      "concept": "Mini-project rendering one message-board post with metadata, tags, and gated actions.",
+      "task": "Build fn post_card(post, can_edit) rendering an article with title, author line, body, tag chips, and Edit/Delete buttons only when can_edit — admindash4's board, one post at a time.",
+      "starter": "use maud::{html, Markup};\nstruct Post { title: String, author: String, body: String, tags: Vec<String> }\nfn post_card(p: &Post, can_edit: bool) -> Markup {\n    // TODO: article { h3, p.meta, p body, tags, @if can_edit buttons }\n}",
+      "hints": [
+        "Body text splices escaped — posts are user input.",
+        "Buttons can live in a div.actions inside the @if.",
+        "A pinned-style badge pattern works for any flag you add."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "mini-nav-renderer",
+      "title": "Mini Project: Nav Renderer",
+      "concept": "Mini-project rendering a full navigation bar from data with an active item.",
+      "task": "Build fn navbar(items, current, logged_in) rendering a header with a logo link, the item links with active highlighting, and a Login or Logout link at the end — the top of every admindash4 page.",
+      "starter": "use maud::{html, Markup};\nfn navbar(items: &[(&str, &str)], current: &str, logged_in: bool) -> Markup {\n    // TODO: header { a.logo, nav loop, @if login/logout }\n}",
+      "hints": [
+        "Compose three earlier patterns: nav list (61), active link (62), login door (21).",
+        "Keep the logo outside the loop — it is not an item.",
+        "Test the active class lands on exactly one link."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "mini-bookmark-tree-page",
+      "title": "Mini Project: Bookmark Tree Page",
+      "concept": "Mini-project: a full page whose body is the recursive bookmark tree inside the shared layout.",
+      "task": "Using your layout function and recursive tree function, render a complete bookmarks page for a small two-level tree — folders, links, doctype and all.",
+      "starter": "use maud::{html, Markup, DOCTYPE};\nstruct Node { name: String, url: Option<String>, children: Vec<Node> }\nfn tree(n: &Node) -> Markup { todo!() }\nfn bookmarks_page(roots: &[Node]) -> Markup {\n    // TODO: layout + @for roots { (tree(r)) }\n}",
+      "hints": [
+        "The page function loops roots; the tree function handles depth.",
+        "Wrap roots in a top-level ul so the HTML nests validly.",
+        "Reuse your layout from exercise 35 rather than rebuilding the shell."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "pagination-footer",
+      "title": "Page 3 of 9",
+      "concept": "Pagination links are generated from page numbers with the current page de-linked.",
+      "task": "Given current page and total pages, render a footer nav with numbered links /board?page=N, rendering the current page as a span instead of a link.",
+      "starter": "use maud::{html, Markup};\nfn pager(current: u32, total: u32) -> Markup {\n    // TODO: @for p in 1..=total { @if p == current { span } @else { a } }\n}",
+      "hints": [
+        "A range works as the @for collection: 1..=total.",
+        "Build each href with format! inside the attribute splice.",
+        "Branch per page number with @if/@else inside the loop."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "flash-message-partial",
+      "title": "Good News, Briefly",
+      "concept": "A flash message partial branches on a kind enum to pick styling and icon text.",
+      "task": "Given an enum Flash { Success(String), Error(String) } and an Option<Flash>, render a dismissible-looking div.flash with class success or error and the message — news that pops up, then politely leaves.",
+      "starter": "use maud::{html, Markup};\nenum Flash { Success(String), Error(String) }\nfn flash(f: &Option<Flash>) -> Markup {\n    // TODO: @match f { Some(Flash::Success(m)) => ..., Some(Flash::Error(m)) => ..., None => ... }\n}",
+      "hints": [
+        "@match on the Option with patterns for each variant.",
+        "The None arm can render empty markup: html! {} style block or nothing.",
+        "Messages splice escaped — flashes often echo user actions."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "search-results-with-query-echo",
+      "title": "You Searched For… Trouble",
+      "concept": "Search results echo the query (escaped) above a list or an empty state.",
+      "task": "Build fn search_page(q, results) rendering an h2 echoing q, then results as linked list items or a No results for q empty state that also echoes q — twice the echo, twice the escaping practice.",
+      "starter": "use maud::{html, Markup};\nfn search_page(q: &str, results: &[String]) -> Markup {\n    // TODO: h2 with (q); @if results.is_empty() empty state @else ul\n}",
+      "hints": [
+        "The query is attacker-controlled text — plain splices keep it safe.",
+        "Reuse the empty-state pattern from exercise 27.",
+        "Test with a query containing <script> for peace of mind."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "data-attributes",
+      "title": "Notes for the JavaScript",
+      "concept": "data-* attributes carry ids and flags from server markup to client scripts.",
+      "task": "Render a list of widget buttons each with data-widget-id spliced from its id, like admindash4's widget buttons, so a script can tell which button was poked.",
+      "starter": "use maud::{html, Markup};\nfn widget_buttons(ids: &[u64]) -> Markup {\n    // TODO: @for id in ids { button data-widget-id=(id) }\n}",
+      "hints": [
+        "data-widget-id is written literally as the attribute name, hyphens included.",
+        "The value splices from the loop variable.",
+        "Attribute names with hyphens need no special Maud syntax."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "aria-labels-on-icon-buttons",
+      "title": "Buttons That Explain Themselves",
+      "concept": "aria-label gives icon-only buttons an accessible name.",
+      "task": "Render an icon button splicing a PreEscaped pencil SVG constant, with aria-label=\"Edit\" and title=\"Edit\" — admindash4's pencil hover button, minus the mystery.",
+      "starter": "use maud::{html, Markup, PreEscaped};\nconst PENCIL: &str = \"<svg></svg>\"; // small real svg\nfn edit_button() -> Markup {\n    // TODO: button aria-label=\"Edit\" title=\"Edit\" { (PreEscaped(...)) }\n}",
+      "hints": [
+        "aria-label is an ordinary attribute with a hyphenated name.",
+        "Visible text is absent, so the label attributes carry the meaning.",
+        "Keep the trusted-constant rule: only your own SVG gets PreEscaped."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "style-attribute-splice",
+      "title": "A Little Inline Flair",
+      "concept": "The style attribute can be spliced from a computed string for one-off positioning.",
+      "task": "Given a percentage width, render a progress bar div.bar whose inner div fill has style built as width: N% — a loading bar for a kettle that boils at its own pace.",
+      "starter": "use maud::{html, Markup};\nfn progress(pct: u32) -> Markup {\n    // TODO: div.bar { div style=(format!(\"width: {}%\", pct)) }\n}",
+      "hints": [
+        "Build the style value with format! and splice it as the attribute.",
+        "Clamp or trust the number — decide and note it in a comment.",
+        "Prefer classes for repeated styling; inline style is for computed values."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "multiple-roots-fragment",
+      "title": "Fragments Without a Shell",
+      "concept": "A Markup value need not be a full document — fragments splice into htmx-style partial responses.",
+      "task": "Write fn post_list_fragment(posts) returning only a ul of post titles (no html or body), suitable for swapping into an existing page — admindash4's panel updates work this way.",
+      "starter": "use maud::{html, Markup};\nfn post_list_fragment(titles: &[String]) -> Markup {\n    // TODO: just the ul, no document shell\n}",
+      "hints": [
+        "Skip DOCTYPE and html entirely — the caller owns the page.",
+        "The fragment is a normal partial function; only its content differs.",
+        "Test that the output starts with <ul."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "combining-fragments-page",
+      "title": "Fragments Assemble!",
+      "concept": "A page composes by splicing independent fragment functions for each panel.",
+      "task": "Build a dashboard page from three fragment functions (stats, recent posts, quick links) spliced into a layout's main in order — a control panel assembled from spare parts.",
+      "starter": "use maud::{html, Markup};\nfn stats() -> Markup { todo!() }\nfn recent() -> Markup { todo!() }\nfn links() -> Markup { todo!() }\nfn dashboard() -> Markup {\n    // TODO: splice all three inside main\n}",
+      "hints": [
+        "Each fragment is independent — write and test them separately.",
+        "Order of splices is order on the page.",
+        "Sections with headings make fragments navigable."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "conditional-section-by-role",
+      "title": "Managers See More",
+      "concept": "Role-gated sections render extra controls for managers while others get the read-only view.",
+      "task": "Build fn widget_card(name, can_manage) rendering the widget name always, plus Save and Delete buttons only when can_manage — admindash4's workbench rule in one card.",
+      "starter": "use maud::{html, Markup};\nfn widget_card(name: &str, can_manage: bool) -> Markup {\n    // TODO: name plus @if can_manage { buttons }\n}",
+      "hints": [
+        "The read-only view is the default markup; controls are the @if addition.",
+        "Hiding a button is presentation — note in a comment the server must still check permissions.",
+        "Test both flag values for both presence and absence of Save."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "list-separators",
+      "title": "Commas Between Friends",
+      "concept": "Separator rendering branches on position inside a loop (not-first or not-last).",
+      "task": "Render a line of author names separated by commas with no trailing comma, using enumerate and an @if on the index — bylines for a paper written by a committee of cats.",
+      "starter": "use maud::{html, Markup};\nfn byline(names: &[&str]) -> Markup {\n    // TODO: @for (i, n) in names.iter().enumerate() { @if i > 0 { \", \" } (n) }\n}",
+      "hints": [
+        "Emit the separator before each item except the first.",
+        "A plain text splice of the name follows the conditional comma.",
+        "Wrap the whole line in a p or span."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "grouped-list-by-letter",
+      "title": "Alphabetical Neighbourhoods",
+      "concept": "Pre-grouped data renders as heading-plus-list sections in a nested loop.",
+      "task": "Given Vec<(char, Vec<String>)> groups, render for each group an h3 with the letter and a ul of its names — a phone book for very organised gnomes.",
+      "starter": "use maud::{html, Markup};\nfn directory(groups: &[(char, Vec<String>)]) -> Markup {\n    // TODO: @for (letter, names) in groups { h3, ul { @for } }\n}",
+      "hints": [
+        "This is the nested-loop pattern from exercise 32 with a char heading.",
+        "A char splices as a single character of text.",
+        "Grouping happens in Rust before the template — Maud just renders it."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "full-login-page",
+      "title": "Capstone: The Login Page",
+      "concept": "Capstone composition: layout, form partial, error list, and a flash message on one page.",
+      "task": "Assemble a complete login page: your layout, an errors list (possibly empty), the login form from exercise 47, and a footer note — every earlier trick reporting for duty.",
+      "starter": "use maud::{html, Markup, DOCTYPE};\nfn layout(title: &str, body: Markup) -> Markup { todo!() }\nfn login_page(errors: &[String]) -> Markup {\n    // TODO: build body from partials, pass to layout\n}",
+      "hints": [
+        "Build the body Markup first with its own html!, then hand it to layout.",
+        "Empty errors must produce no stray empty ul.",
+        "One contains-test per part verifies the assembly."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "full-board-page",
+      "title": "Capstone: The Board Page",
+      "concept": "Final capstone: a whole admindash4-style board page — layout, search form, post list, empty state, and pager.",
+      "task": "Build fn board_page(posts, q, page, total_pages, logged_in) composing layout, the search box echoing q, post cards or an empty state, a New Post button only when logged in, and the pagination footer — the full board, no training wheels.",
+      "starter": "use maud::{html, Markup, DOCTYPE};\nstruct Post { title: String, author: String, body: String, tags: Vec<String> }\nfn board_page(posts: &[Post], q: &str, page: u32, total: u32, logged_in: bool) -> Markup {\n    // TODO: compose layout + search + cards/empty + @if new-post + pager\n}",
+      "hints": [
+        "Every piece already exists in earlier exercises — this is assembly, not invention.",
+        "Build sub-Markups (search, list, pager) first, then splice into the layout body.",
+        "Finish with branch tests: logged-out hides New Post, empty posts show the empty state."
+      ]
+    }
+  ],
+  "path": "maud/beginner"
+}
+
+

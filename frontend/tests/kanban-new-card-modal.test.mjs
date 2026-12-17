@@ -1,3 +1,5 @@
+
+
 // Kanban New-card modal: exactly ONE visible file affordance (v0.0.31 §3).
 //
 // The bug: the New-card modal showed TWO stacked "Choose File /
@@ -265,3 +267,7 @@ try {
 
 console.log(failures === 0 ? "kanban-new-card-modal: all passed" : `kanban-new-card-modal: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

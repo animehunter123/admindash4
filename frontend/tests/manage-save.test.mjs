@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.6 Manage floating Save / Revert bar and
 // fetch-submit (frontend/src/pages/manage.ts).
 //
@@ -43,7 +45,20 @@ import { transformSync } from "esbuild";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(ROOT, "..", "src", "pages", "manage.ts"), "utf8");
-const CODE = transformSync(SRC, { loader: "ts" }).code;
+const CODE = transformSync(SRC.replace(/^import \{ t \} from "\.\.\/i18n";$/m, ""), { loader: "ts" }).code;
+// v0.0.44 harness repair: the source under test now resolves UI text
+// through the i18n catalog (import { t } from "…/i18n"). The vm
+// sandbox cannot run ES imports, so the import line is stripped
+// from the transformed code and the sandbox supplies t() backed by
+// the real catalog's English values (these harnesses run en pages),
+// with {name} interpolation — the same contract as src/i18n.ts.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let s = __catalog[key]?.en ?? key;
+  if (args) for (const [k, v] of Object.entries(args)) s = s.replaceAll(`{${k}}`, String(v));
+  return s;
+}
+
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -159,6 +174,7 @@ class FakeForm extends El {
   querySelector(sel) {
     if (sel === ".manage-form-error") return this.errorSlot;
     if (sel === 'input[name="key"]') return this.elements.find((e) => e.name === "key") ?? null;
+    if (sel === "#theme-picker") return this.elements.find((e) => e.id === "theme-picker") ?? null;
     if (sel === 'input[type="radio"][name="navbar_position"]:checked') {
       return this.elements.find((e) => e.name === "navbar_position" && e.type === "radio" && e.checked) ?? null;
     }
@@ -233,11 +249,16 @@ function loadManage({ themeAdmin = null, withConfirm = true } = {}) {
   let themeForm = null;
   let picker = null;
   if (themeAdmin !== null) {
-    themeForm = new FakeForm("theme-form", {}, "/prefs/theme");
+    // v0.0.57 (item 5): the theme form is dirty-tracked like the
+    // other Manage forms (data-manage-dirty), and the picker is
+    // one of its fields — the bar and the floating save both read
+    // the form's elements.
+    themeForm = new FakeForm("theme-form", { manageDirty: "1", manageLabel: "Theme" }, "/prefs/theme");
     themeForm.dataset.admin = themeAdmin;
     themeForm.dataset.saveDefault = "/admin/theme";
     picker = new FakeInput({ name: "theme", value: "dark" });
     picker.id = "theme-picker";
+    themeForm.addField(picker);
   }
 
   const bar = el("div", "manage-floating-bar");
@@ -247,6 +268,7 @@ function loadManage({ themeAdmin = null, withConfirm = true } = {}) {
 
   const fetchForms = [siteForm, appsForm, scForm, addForm, backupForm];
   const dirtyForms = [siteForm, appsForm, scForm, addForm];
+  if (themeForm) dirtyForms.push(themeForm);
 
   const docListeners = {};
   const documentStub = {
@@ -324,6 +346,7 @@ function loadManage({ themeAdmin = null, withConfirm = true } = {}) {
     HTMLSelectElement: class {},
     HTMLTextAreaElement: class {},
     console,
+    t: __t,
   });
   vm.runInContext(CODE, ctx);
 
@@ -502,45 +525,87 @@ const toastTexts = (h) => h.toasts.map(([m]) => m);
   check("revert-no-modal: toast says the dialog is unavailable", toastTexts(h).some((t) => t.includes("confirm dialog is not available")));
 }
 
-// 5. "Backup now": success navigates to the redirect target.
+// 5. "Backup now": success navigates to the Backups page.
+// v0.0.42 rewrite (the old block asserted the v0.0.41 behaviour,
+// which was the bug): the fetch used to run redirect:"manual"
+// and manage.ts navigated to r.url — the POST's own URL, a dead
+// page. The server now answers a fetch with JSON {ok, name,
+// next}; manage.ts toasts and navigates to `next` after a short
+// beat. The mock models that contract (clone() + json()).
 {
   const h = loadManage();
+  const body = { ok: true, name: "20261123-120000-000", next: "/admin/backups?backed_up=20261123-120000-000" };
   h.setFetchImpl(async (url) => ({
-    ok: true, status: 200, url: "/admin/tree?backed_up=20261123-120000-000",
-    text: async () => "",
+    ok: true, status: 200, url: "/admin/backups/now",
+    clone() { return this; },
+    json: async () => body,
+    text: async () => JSON.stringify(body),
   }));
   await h.submit(h.backupForm);
-  check("backup-now: navigates to the ?backed_up= target", h.locationHref === "/admin/tree?backed_up=20261123-120000-000");
-  check("backup-now: no toast, no reload", h.toasts.length === 0 && h.reloadCalls === 0);
+  check("backup-now: success toast shows", toastTexts(h).some((t) => t.includes("Backup now")), toastTexts(h).join(" | "));
+  // The navigation rides a 350 ms timer (toast first, then go);
+  // the harness queues window timers instead of running them —
+  // flush them like the reload tests do.
+  h.runTimers();
+  check("backup-now: navigates to the JSON next (the Backups page)", h.locationHref === "/admin/backups?backed_up=20261123-120000-000", h.locationHref);
+  check("backup-now: never navigates to the POST URL, no reload", h.locationHref !== "/admin/backups/now" && h.reloadCalls === 0);
 }
 
-// 6. Combined theme picker: admin saves the default, editor does not.
+// 6. Combined theme picker (v0.0.57 item 5): a pick asks the
+// confirm modal first and applies NOTHING until the floating
+// Save bar posts both halves — the browser half
+// (/prefs/theme, the form's action) and, for admins, the
+// site-default half (/admin/theme). Editors get the browser
+// half only.
 {
   const h = loadManage({ themeAdmin: "1" });
   h.picker.value = "ocean";
   h.picker.dispatch("change");
   await sleep(20);
-  check("theme-admin: one POST to /admin/theme", h.fetchCalls.length === 1 && h.fetchCalls[0].url === "/admin/theme");
-  check("theme-admin: posted value is the pick", h.fetchCalls[0].opts.body.get("theme") === "ocean");
-  check("theme-admin: no toast on success", h.toasts.length === 0);
+  check("theme-admin: confirm asked before anything saves", h.confirmCalls.length === 1);
+  check("theme-admin: bar appears, nothing posted yet", h.bar.hidden === false && h.fetchCalls.length === 0);
+  await h.click(h.saveBtn);
+  await sleep(30);
+  check("theme-admin: two POSTs (browser half, then site default)",
+    h.fetchCalls.length === 2 && h.fetchCalls[0].url === "/prefs/theme" && h.fetchCalls[1].url === "/admin/theme",
+    JSON.stringify(h.fetchCalls.map((c) => c.url)));
+  check("theme-admin: both halves carry the pick",
+    h.fetchCalls[0].opts.body.get("theme") === "ocean" && h.fetchCalls[1].opts.body.get("theme") === "ocean");
+  check("theme-admin: save toasts success", toastTexts(h).some((t) => t.includes("saved")));
 }
 {
   const h = loadManage({ themeAdmin: "0" });
   h.picker.value = "ocean";
   h.picker.dispatch("change");
   await sleep(20);
-  check("theme-editor: nothing posted to /admin/theme", h.fetchCalls.length === 0);
+  await h.click(h.saveBtn);
+  await sleep(30);
+  check("theme-editor: browser half posted, nothing to /admin/theme",
+    h.fetchCalls.length === 1 && h.fetchCalls[0].url === "/prefs/theme",
+    JSON.stringify(h.fetchCalls.map((c) => c.url)));
 }
 {
   const h = loadManage({ themeAdmin: "1" });
-  h.setFetchImpl(async (url) => ({
-    ok: false, status: 400, url, text: async () => "Unknown theme \"midnight\".",
-  }));
+  h.setConfirmResult(false);
+  h.picker.value = "ocean";
+  h.picker.dispatch("change");
+  await sleep(20);
+  check("theme-cancel: confirm asked, picker restored, bar hidden, nothing posted",
+    h.confirmCalls.length === 1 && h.picker.value === "dark" && h.bar.hidden === true && h.fetchCalls.length === 0);
+}
+{
+  const h = loadManage({ themeAdmin: "1" });
+  h.setFetchImpl(async (url) => (url === "/admin/theme"
+    ? { ok: false, status: 400, url, text: async () => "Unknown theme \"midnight\"." }
+    : { ok: true, status: 200, url, text: async () => "" }));
   h.picker.value = "midnight";
   h.picker.dispatch("change");
   await sleep(20);
+  await h.click(h.saveBtn);
+  await sleep(30);
   check("theme-fail: inline error shown", h.themeForm.errorSlot.textContent.includes("Unknown theme") && h.themeForm.errorSlot.hidden === false);
   check("theme-fail: toast names the problem", toastTexts(h).some((t) => t.includes("site default did not save") && t.includes("Unknown theme")));
+  check("theme-fail: bar stays up (nothing applied)", h.bar.hidden === false);
 }
 
 // Source guard: the ids/classes the coordinator styles are present.
@@ -550,6 +615,10 @@ check("guard: EUConfirm used, no window.confirm call", SRC.includes("EUConfirm")
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
+
+
+
+
 
 
 

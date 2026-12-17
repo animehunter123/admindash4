@@ -1,437 +1,184 @@
-# Webapp as a page — template (admindash4 v0.0.27)
 
-Lock's worry, in his own words: the site is working SO WELL and
-he is scared to change the code. This template is the answer to
-that worry: a new webapp is developed **outside** the dashboard
-first, as its own small Axum/Maud/htmx project, and brought in
-only when it works — through exactly five places, each one line. (v0.0.28: the
-page function moved into its own folder — see place 2.)
-Nothing else in the dashboard changes.
+# Webapp as a Page — wiring an "app" end to end (v0.0.38)
 
-> Design decision: five places, no more — and no wide refactor to
-> make it one. A page is a route, a handler in `apps/<app>/`, a
-> nav row, an icon, and (only if it ships its own TypeScript) a
-> frontend entry in `build.mjs`. There is no plugin system, no
-> dynamic loading, no registry to learn. A genuinely one-place
-> registration would need a page table threaded through `main.rs`,
-> `layout.rs` and `apps/` — a wide refactor
-> of the working shell for a problem this checklist already solves.
-> If a page needs more than these five places, it is not a page —
-> it is a redesign, and it gets its own discussion first.
+admindash4 grows by adding **apps**: self-contained pages (Kanban,
+CopyPasta, RemoteShell, the DNS/DHCP Cleaner…) that live inside the
+one binary and the one shell. This guide is the pattern, end to
+end. A copyable skeleton lives in
+[`templates/webapp-as-a-page/`](templates/webapp-as-a-page/README.md).
 
-## The five places
+The smallest real example is `backend/src/apps/links/mod.rs`
+(~150 lines). The most recent full example is the DNS/DHCP Cleaner
+(`backend/src/apps/dnsdhcp/`), which was built by following this
+very pattern.
 
-### 1. A route — `backend/src/main.rs`, `router()`
+## The five places you touch
+
+### 1. The backend module — `backend/src/apps/<name>/mod.rs`
+
+One folder per app. Declare it in `backend/src/apps/mod.rs`:
 
 ```rust
-.route("/dns-dhcp-cleaner", get(apps::dnsdhcp::dns_dhcp_cleaner_page))
+pub mod mything;
 ```
 
-One line, next to the other page routes (`/board`,
-`/widgets`, `/links`, `/kanban`, `/buttonboard`). If the page
-needs POST endpoints, they go in the page's own module router
-(see `backend/src/apps/board/mod.rs` for the router pattern;
-panel routers merge in `backend/src/panels/mod.rs`) — not
-in `main.rs`.
-
-### 2. A handler — `backend/src/apps/<your-app>/mod.rs`
-
-The handler lives in its own folder under `backend/src/apps/`
-(one folder per webapp — see `backend/src/apps/mod.rs`). It takes
-the app state + the viewer and returns Maud markup inside the
-shared shell. Copy this shape, do not invent your own shell:
+The module owns its routes via a `router()` function:
 
 ```rust
-// NOTE (v0.0.27 audit): the shell call below is the real one —
-// `layout::shell` takes a `Shell { title, current, search_index,
-// async_css }` struct, not a bare title string, and page handlers
-// return `Response` (see the shipped example in
-// `backend/src/apps/dnsdhcp/mod.rs`).
-pub async fn dns_dhcp_cleaner_page(
-    State(st): State<AppState>,
-    v: Viewer,
-) -> Response {
-    // Gate first: who may even see this page?
-    if !v.logged_in() {
-        return section_hidden("DNS/DHCP Cleaner"); // pages.rs helper: a 404 that names Manage
-    }
-    layout::shell(
-        &st,
-        &v,
-        Shell { title: "DNS/DHCP Cleaner", current: "/dns-dhcp-cleaner",
-                search_index: None, async_css: true },
-        html! {
-            main.wide {
-                h1 { "DNS / DHCP cleaner" }
-                p.muted { "Your page content goes here." }
-            }
-        },
-    )
-    .into_response()
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/mything", get(page))
+        .route("/api/mything/items", get(list).post(create))
 }
 ```
 
-Rules for the handler:
+Handlers follow the house shape (see the Rust onboarding guide):
+`State(st): State<AppState>`, a `Viewer` for auth, `Form<T>` or
+`Json<T>` extractors (pick deliberately — the 415 rule), and
+`Result<_, AppError>`.
 
-- **Always render through `layout::shell`** (or the page helper
-  your sibling pages use). That is what gives you the nav, the
-  theme, the search box placement and the footer for free. A page
-  that builds its own `<html>` will look wrong in both themes.
-- **Use the shared components** in `layout.rs`
-  (buttons, cards, modals, tables) instead of inventing markup.
-  Same classes = same look in light and dark, and the same
-  behaviour (modal drag/resize, Esc to close) comes along.
-- **Gate first, render second.** Decide public / logged-in /
-  admin before building any markup. The visibility flags
-  (`apps[].visibility`) control the *nav*; the handler controls
-  the *route* — both must agree (see "The route rule" below).
-- **Fragments over full pages for updates.** A button that
-  refreshes part of the page should `hx-get`/`hx-post` to a
-  fragment endpoint that returns just that fragment's markup,
-  not a whole page. That is the htmx pattern the rest of the
-  site uses (see exercise A21–A24 in `notes/exercises/`).
+### 2. Route registration — `backend/src/main.rs`
 
-### 3. A nav registration — the `apps` registry
+Merge the app's router into the top-level `router()`:
 
-Add one row to the `apps` array in the data file (or seed, for a
-page that ships by default). Since v0.0.30 a new page ships
-**all off** — hidden until an admin checks at least one box
-(the dns-dhcp-cleaner row shipped `navbar_logged_in: true`
-while its master flag shipped off, so the row *claimed* "on"
-while the nav hid it and the checkbox looked broken; see
-[CHANGELOG.md](CHANGELOG.md) §2):
+```rust
+.merge(apps::mything::router())
+```
 
-```json
-{
-  "id": "dns-dhcp-cleaner",
-  "name": "DNS / DHCP cleaner",
-  "route": "/dns-dhcp-cleaner",
-  "visibility": { "homepage": false, "navbar_anon": false, "navbar_logged_in": false },
-  "order": 8
+Order matters for one thing only: `.fallback(unknown_route)` stays
+**last**. Anything registered after the fallback is unreachable.
+
+### 3. Data — a section of the single file (only if you need state)
+
+Apps do not get their own files. If the app persists anything:
+
+1. Add the shape to `backend/src/model.rs` (serde defaults on every
+   field).
+2. Add a field to `AdmindashData` in `backend/src/store.rs`.
+3. Add a `JsonStore::section(...)` line and an `AppState` field in
+   `backend/src/main.rs` (`AppState::open` — its doc comment is the
+   recipe).
+4. Add a **schema step** in `backend/src/schema.rs` only if old
+   files need stored *values* reshaped (adding a section with serde
+   defaults usually doesn't — the v16→v17 cleaner step exists
+   because the section needed seeded placeholder content, not just
+   an empty default).
+
+Stateless apps (Links) skip this entirely.
+
+### 4. The page — shell, subnav, visibility
+
+Render the full page through the shell:
+
+```rust
+async fn page(State(st): State<AppState>, v: Viewer) -> Result<Markup, AppError> {
+    // gate first (below), then:
+    Ok(layout::shell(&st, &v,
+        Shell { title: "My Thing", current: "/mything", search_index: None, async_css: false },
+        body_markup))
 }
 ```
 
-That one row drives the nav, the Manage → Pages & sections
-toggles and the active-page highlight. Do not hand-edit nav markup
-in `layout.rs` to add a link — the registry is the nav.
+- `Shell.current` is the request path; the nav highlights the
+  matching app link from it.
+- **Subnav:** pages with sections copy the Manage "On this page"
+  pattern — a sticky mini-navbar of anchor links
+  (`data-manage-nav` attributes + the matching section ids), as the
+  cleaner does (`#ddc-connect`, `#ddc-steps`, …). Kanban's board
+  tabs are the same idea used for state switching instead of
+  anchors.
+- **Visibility / gating is three layers — use all that apply:**
+  1. The **apps row** (`AppEntry` in `data.apps`, edited in Manage
+     → Page & sections): navbar-anon / navbar-user / homepage /
+     enabled. Page handlers gate on the *viewer in front of them*
+     (`app_visibility(id).reachable_for(...)`), so an app that is
+     logged-in-only 404s (or redirects to the login flow) for
+     anonymous visitors **by URL too**, not just in the nav.
+     `AppState::app_reachable` (any-column-on) is for API endpoints,
+     not pages.
+  2. **Role gates** in the handler (`v.is_admin()`, `v.can_edit()`,
+     `v.logged_in()`) for what the page *does*.
+  3. App-specific master switches when the app is sensitive — the
+     cleaner's `ad.ad_tools_enabled` master flag is the model:
+     fail closed, default off, settable from Manage because the
+     app's own page is hidden while it's off.
+- **Home panel (optional):** to appear on the home page, add a
+  `PanelDef` to `panels/mod.rs`'s `REGISTRY` and a
+  `render_panel` fragment + `GET /panels/<id>` route. Home renders
+  panels **inline** in the first response (`pages::home` calls
+  `render_panel` directly); the `/panels/<id>` endpoint exists for
+  later htmx swaps. `panels::enabled` enforces the homepage flag
+  and ordering — do not re-implement it.
 
-The row does NOT put the page in the search index — that is
-place 5 below, and most pages do not need it. And the row reaches
-existing installs only through a schema step: the seed only
-reaches fresh installs, and `default_apps()` only fills an
-*empty* `apps` list. An existing install gets the row neither
-way — it needs an admin to add it in Manage (Pages & sections
-renders from the registry, no code change), or a schema step in
-`backend/src/schema.rs` that appends it once (the v10→v11 step
-did exactly this for the Button Board row; the v13→v14 step does
-it for dns-dhcp-cleaner — copy that pattern, with a test
-asserting the migration).
+### 5. The frontend bundle
 
-### 4. An icon — `backend/src/layout.rs`, `app_icon(id)`
+- Add `frontend/src/apps/<name>.ts` (or `src/pages/<name>.ts` for a
+  Manage-style page) and an entry point in `frontend/build.mjs`'s
+  `jobs` list. The bundle name is the file's key in `entryPoints`.
+- Load it from your page's markup (a `<script src="/static/<name>.js">`
+  alongside the shell's own tags — look at how an existing app page
+  does it in its module).
+- CSS goes in one of the four existing stylesheets, or a new entry
+  point in the same `build.mjs` jobs list if the app is big.
+- Use the shell globals instead of inventing new ones:
+  `EUConfirm`, `Ad4Toast`, `Ad4Undo` (see the TypeScript onboarding
+  guide §3). If your app deletes things, stash via the trash and
+  return the undo headers so `Ad4Undo.fromResponse` just works.
 
-One match arm:
+## Tests — the app is not done without them
 
-```rust
-"dns-dhcp-cleaner" => "network",
+- **Rust unit tests** in the module (`#[cfg(test)] mod tests`) for
+  pure logic and gate decisions; extract pure logic into its own
+  file (the `dnsdhcp/pure.rs` pattern) when there's real logic.
+- **A frontend harness** in `frontend/tests/<name>.test.mjs` —
+  jsdom for bundle behavior, or a real-browser suite (spawn the
+  server on a **random** port, drive headless Chromium) for
+  end-to-end flows. The header comment states what it guards.
+- **Playwright** specs in `frontend/tests-playwright/` when the
+  flow is a core user journey.
+- After a schema step: `backend/tests/migrator_compat.rs` must
+  still pass — old backups are the compatibility contract.
+
+## Checklist
+
+```text
+[ ] backend/src/apps/<name>/mod.rs + `pub mod` in apps/mod.rs
+[ ] .merge(apps::<name>::router()) in main.rs (before the fallback)
+[ ] model/store/AppState section + schema step (only if stateful)
+[ ] page through layout::shell, Shell.current set, subnav if sectioned
+[ ] apps-row visibility + role gates (+ master switch if sensitive)
+[ ] home PanelDef + /panels/<id> (only if it belongs on home)
+[ ] frontend bundle entry in build.mjs + <script> on the page
+[ ] deletes go through the trash (undo toast works)
+[ ] cargo test + a frontend/tests harness + typecheck clean
+[ ] VERSION-facing docs updated (README feature table, this folder)
 ```
 
-Unknown ids fall back to `layout-dashboard`, so this is optional
-on day one. Icon names must exist in `frontend/static/icons.svg`
-(`scripts/check-icons.sh` fails loudly on a typo).
+## Anti-patterns this codebase has already paid for
 
-### 5. Frontend entry — `frontend/build.mjs` (only if the page ships its own TypeScript)
+- **A visibility flag nobody reads.** The cleaner once had a
+  "Shown on Homepage" checkbox flipping a flag no panel read, and
+  ButtonBoard had the same class of bug. If you add a toggle, wire
+  the reader in the same change and test the reader.
+- **Checking "the app is on" for a page.** Pages gate on the
+  viewer; APIs gate on any-on. Mixing them leaks logged-in-only
+  pages to anonymous URLs (or locks out legitimate API calls).
+- **Posting the wrong content type** to a `Form<T>` handler → 415
+  and a silent no-op save. Match the extractor (RUNBOOK.md §6).
+- **Selecting the sidebar's copy of a shell element while in top
+  nav mode.** Scope selectors by `body.nav-top` (the v0.0.16
+  user-menu bug).
 
-Most pages need no JavaScript of their own (htmx + the shell cover
-it — the dns-dhcp-cleaner example has none). If yours does, put the
-page script in `frontend/src/apps/<your-app>.ts` and add one line to
-the entry points in `frontend/build.mjs`:
+## Where to look in the code
 
-```js
-myapp: "src/apps/myapp.ts",
-```
+| Piece | File |
+|---|---|
+| Smallest complete app | `backend/src/apps/links/mod.rs` |
+| Panel registry + rules | `backend/src/panels/mod.rs` (header is the recipe) |
+| App module registry | `backend/src/apps/mod.rs` |
+| Visibility model | `backend/src/model.rs` (`AppEntry`, `AppVisibility`), `main.rs` (`app_visibility`) |
+| Shell signature | `backend/src/layout.rs` (`Shell`, `shell`) |
+| Full modern example | `backend/src/apps/dnsdhcp/` + `notes/DNS-DHCP-CLEANER.md` |
+| Skeleton to copy | `notes/templates/webapp-as-a-page/` |
 
-The bundle lands in `dist/` as `myapp.js`; the page includes it with
-`<script src="/static/myapp.js?v={ver}" defer>` (see
-`backend/src/apps/copypasta/mod.rs` for the pattern). `app.ts` stays
-the shared shell — do not split it to add a page.
 
-Search is not a registration place: the search index covers tree
-nodes, user bookmarks, and widget launchers — app pages are not in
-it by themselves. A page becomes findable when a tree node links to
-it (add the node in the tree editor, or seed one). If the page must
-never be found, do nothing: that is the default. (`search_index`
-lives in `backend/src/pages.rs`.)
-
-And do not add a search *box* to a new page: it lives only on `/`
-and (logged-in) `/buttonboard` — the box is `search_index:
-Some(...)` in the `Shell` (top mode renders it in the top-bar
-slot, left mode renders the hero in `<main>` — see `pages.rs`
-`home()` and `apps/buttonboard/mod.rs` `buttonboard_page()`), and
-Manage passes `None` (the v0.0.7 "no search on Manage" rule).
-
-## The route rule (do not get this wrong)
-
-A page is reachable when its `homepage` flag OR that viewer's
-navbar flag is set. That is deliberate: "any flag serves" would
-let anyone bypass the nav by typing the URL. So:
-
-- Public page: `navbar_anon: true`.
-- Logged-in only: `navbar_anon: false`, `navbar_logged_in: true`,
-  **and** a login check in the handler.
-- Hidden from everyone except admins: handler checks
-  `viewer.is_admin()` and the Manage toggles reflect it.
-
-If the handler and the registry disagree, the registry wins in
-the nav and the handler wins on the URL — a user will see a link
-that 404s, or no link to a page that exists. Check both.
-
-## Development order (the safe way)
-
-1. **Standalone first.** Build the webapp as its own tiny
-   project (`cargo new`, one Axum server, Maud templates) using
-   the exercises in `notes/exercises/` as the pattern
-   (Track A, exercises 25–28 build exactly this shape). Prove it
-   works on its own port.
-2. **Copy the page function in.** One file (or one module) at a
-   time. Do not move its data model into `admindash4.json` yet —
-   keep its state in memory or its own file until the page is
-   proven inside the dashboard.
-3. **Wire the five places.** Route, handler, apps row,
-   icon, frontend entry if needed. Run `cargo test`, run the
-   frontend build, open the page logged out and logged in.
-4. **Move the data in (only if it needs to be).** If the page's
-   data belongs in the single JSON file, add a top-level key and
-   a schema migration step (`backend/src/schema.rs`) — never
-   silently change the shape of an existing key. Bump
-   `schema_version` by exactly one per step.
-5. **Checklist before calling it done:**
-   - [ ] Page renders in top mode and left mode.
-   - [ ] Page renders logged out and logged in (and the gate
-         behaves — 404 or login redirect, not a crash).
-   - [ ] Light theme and dark theme both readable.
-   - [ ] Backups still restore (the new key survives a
-         backup → mutate → restore round-trip).
-   - [ ] `cargo test` passes; `npm run build` passes.
-   - [ ] The new page is in the operator guide's page list
-         (or the change is small enough that it does not need
-         to be).
-
-## Testing a new page
-
-- Unit-test the pure parts (`cargo test` in `backend/` — the
-  template's `dns_check_fragment` is pure, so its tests assert on
-  the fragment with no server).
-- `cargo build` in `backend/` BEFORE any smoke test that spawns
-  the binary (the v0.0.8 stale-binary trap: `cargo test` alone
-  does not rebuild `target/debug/admindash4`).
-- `npm run build && npm run typecheck` in `frontend/`.
-- A browser harness copied from
-  `frontend/tests/buttonboard-modal.test.mjs` (real Chromium, temp
-  `DATA_DIR`, 200 logged in / 404 logged out, form posts and the
-  fragment lands).
-- Smoke URLs: `/` 200, your page 200 logged in, and
-  `/api/search-index` 200.
-
-## Worked example: dns-dhcp-cleaner (full page since v0.0.28)
-
-The candidate Lock named. In v0.0.27 the shipped example was
-deliberately smaller than the first sketch: a page listing three
-stale DHCP leases, each with a **Check** button (one POST
-endpoint, `/dns-dhcp-cleaner/api/check`, that reports whether
-the hostname still resolves — "still live, do not remove" or
-"stale, safe to remove"). The check was read-only on purpose:
-wiring a real clean-up (removing the DHCP reservation) was the
-follow-up the template left out.
-
-In **v0.0.28 the stub became the real thing** — the full
-DNS/DHCP Cleaner page, and the worked example of a complete
-webapp in `apps/dnsdhcp/`: an 11-step page with its own Settings
-section, a `dns_dhcp` section in the single JSON store
-(`model.rs` type + `store.rs` field + `main.rs` section view +
-schema step v16→v17), a background-job pattern for long steps,
-a dry-run + confirm flow for the one mutating step, and a
-TypeScript island (`frontend/src/apps/dnsdhcp.ts`, bundled as
-`dist/dnsdhcp.js`). See `notes/DNS-DHCP-CLEANER.md` for the
-full guide — it is the reference for "my page needs stored
-config, background jobs, and a mutating action with a confirm".
-
-That maps to exercises A23 (list + fragment) and A24 (form POST)
-— build those first, then follow the five places above. The
-small standalone example is still copy-pasteable:
-`notes/templates/webapp-as-a-page/dns-dhcp-cleaner.rs` keeps the
-v0.0.27 minimal shape (in-memory seed list, one check endpoint)
-— start a new page from the minimal
-`notes/templates/webapp-as-a-page/hello-webapp.rs` instead, and
-reach for the full cleaner only when your page needs stored
-config or background work. Moving data into the store (a field
-on `AdmindashData` in `store.rs` + a section type in `model.rs`
-+ a line in `AppState::open` in `main.rs`) is exactly what the
-cleaner did — the guide above shows how. A second file under
-`data/` is the middle path for **ephemeral** data only
-(`data/trash.json` is the pattern since v0.0.30 — short-lived
-undo entries with a TTL, not user data) — note `backup.rs`
-snapshots every file directly under `data/`, so a file there IS
-backed up and a subdirectory is not. Durable user data belongs
-in the single JSON file (the old `widget_history.rs` second
-file was merged into it in v0.0.28 — do not copy that pattern).
-
-The shipped, tested code is `backend/src/apps/dnsdhcp/mod.rs`
-(page + API routes + gates + jobs) and
-`backend/src/apps/dnsdhcp/pure.rs` (the pure comparison logic).
-The exact wiring (route in `main.rs`, apps row in `store.rs`
-`default_apps()` + the seed, icon in `layout.rs` `app_icon`, and
-the v13->v14 migration step that appends the row for existing
-installs) is in `notes/CHANGELOG.md` §3.
-
-> Testing note (from the v0.0.27 stub, kept for the template
-> file): this sandbox's DNS resolver answers every name (even
-> `.invalid`), so the live check proves only the "still live"
-> branch here; the "stale" branch fires on NXDOMAIN on a real
-> LAN. Do not "fix" it by faking a DNS failure. The full
-> cleaner does not use that check at all — its tests run against
-> the fake WinRM executor (`AD4_CLEANER_FAKE_WINRM=1`).
-
-## What not to do
-
-- Do not add a page by editing `layout.rs` nav markup directly.
-- Do not add a second data file "just for this page" without
-  discussing it — the one-file rule exists so backups stay
-  trivial.
-- Do not copy a whole other project's frontend in (no WASM, no
-  heavy dependencies — the first-paint budget is the whole point
-  of this dashboard).
-- Do not widen a gate to make testing easier and forget to put
-  it back. Test the gate as a visitor.
-
-## Autofocus rule for new modals (v0.0.33, one override v0.0.34)
-
-Every "New …" modal must autofocus on its first sensible field
-when it opens — Title, Label, Name, Username, or the
-equivalent. The rule is shared, not per-modal: `focusDialogFirstField()` in
-`frontend/src/app.ts` focuses an `[autofocus]` field first, else
-the first visible field, and it is called from the `#modal-body`
-`htmx:afterSwap` branch (which is how most modals open) and
-from `editNodeFromSearch`, plus the `#widget-form` branch.
-
-Why shared: before v0.0.33 the shared `#modal` was shown by the
-`afterSwap` handler calling `showModal()` directly, never via
-`openDialog`, so its forms never got `openDialog`'s first-field
-rule — that is why Widgets "New widget" opened on the Body
-field and Kanban's New-card modal opened on a button. If your
-new page opens a creation modal through the shared `#modal`,
-focus comes free; if it opens its own dialog, call
-`focusDialogFirstField()` after showing it.
-
-Exceptions, deliberate and documented: always-visible inline
-forms (Manage tree Rename/Clone, Manage Add shortcut) focus
-nothing — focusing them would swallow the global shortcuts;
-Kanban "Add column" inline focuses nothing for the same
-reason; the Login modal focuses Username and the Confirm modal
-focuses Cancel. **v0.0.34 override:** a new CopyPasta NOTE
-focuses its Contents field (`#cp-new-content`), not Title —
-the modal's whole point is typing free text, so the body is
-the first field that matters (file rename still focuses
-Title). The full table of every modal and its focus target is
-in the v0.0.34 entry of [CHANGELOG.md](CHANGELOG.md)
-("Autofocus table — updated").
-
-## Search + tag autocomplete patterns for new pages (v0.0.34)
-
-- **Page search:** if your page lists things (cards, widgets,
-  notes), add a filter that matches title + contents + tags
-  and lets Enter jump to the first match (scroll + highlight
-  + open). See `#kb-search` (Kanban), `#ad4-widget-search`
-  (Widgets), `#cp-search-btn` + `#cp-search-wrap`
-  (CopyPasta). Do NOT steal `/` — the global search box
-  owns it on every page. Esc clears and restores.
-- **Tag fields:** do not hand-roll autocomplete. Reuse
-  `window.Ad4TagAutocomplete.attach` in
-  `frontend/src/app.ts` (`TagAutocompleteOptions`: `format`
-  "hash"/"bare", `separator`, `single`, `onPick?`). List on
-  focus AND click, narrow as you type, Enter/Tab picks,
-  free text still allowed on no match. Tag pool comes from
-  the DOM + cached `GET /api/search-index`.
-- **Page-local `n`:** if your page has a "New …" action,
-  `n` may open it (Kanban, Widgets) — capture phase +
-  `stopImmediatePropagation`, bare `n` only, guarded against
-  typing/modal/modifiers, gated on the page's pathname so it
-  never leaks onto the board's `n`.
-
-## One-row subnav pattern (v0.0.35)
-
-A subnav (`display: flex; flex-wrap: wrap`) must stay exactly
-one row at desktop width, with every panel closed AND open.
-Never put a toggled panel in the subnav flow as a full-width
-row (`flex: 1 1 100%`): it adds a second row even when closed,
-because author `display: flex` beats the UA stylesheet's
-`[hidden] { display: none }` — that was the CopyPasta bug in
-v0.0.34 (two rows at 1440px from first paint, three at 360px).
-Instead, make the panel a **popover over an overlay**:
-
-- The toggle button sits in the button group; the panel is a
-  child of that group (NOT of the subnav), so it is out of the
-  subnav flow entirely.
-- The group gets `position: relative`; the panel is
-  `position: absolute; top: calc(100% + 6px); right: 0;
-  width: min(420px, calc(100vw - 16px))` with surface
-  background, border, radius and shadow — it overlays the
-  content below and never pushes it or wraps the subnav.
-- Reinforce hidden: `#cp-search-wrap[hidden] { display: none; }`
-  (the v0.0.31 lesson — `[hidden]` loses to any author
-  `display` rule, so say it explicitly next to the rule).
-- Close on outside click with a `document` `mousedown`
-  handler (like the filter dropdown), Esc clears + closes +
-  refocuses the toggle button. Same pattern as
-  `.cp-filter-menu` — a popover, never a row.
-
-Reference: `#cp-search-btn` + `#cp-search-wrap` (CopyPasta,
-`frontend/src/apps/copypasta.ts`, `frontend/src/styles/app.css`),
-harness `frontend/tests/copypasta-subnav-one-row.test.mjs`.
-
-## LocalStorage toggle pattern (v0.0.36)
-
-Every view control on a webapp page — toggles, selects, view
-modes, per-page, sort, filters — must stick per browser, so an
-anonymous visitor's setting survives a refresh exactly like a
-logged-in user's server-persisted one does. The rule for the
-whole app: **logged in → the server value wins; anonymous →
-localStorage wins.** Never let localStorage fight the server:
-the restore skips logged-in users entirely (the server renders
-their saved prefs), and the save writes localStorage only when
-anonymous (or writes both: the server POST for logged-in users,
-localStorage for anonymous ones — see `saveBoardPrefs`).
-
-- **Keys are namespaced per page** (`eu_board_*`,
-  `ad4_widget_search`, `ad4_kb_search`, `ad4_rs_tag_filter`,
-  `cp_filter`, `cp_view`, `cp_preview`) — one key per control,
-  never a shared blob, so a stale value for one control cannot
-  poison the others.
-- **Restore on load, before first paint matters:** apply the
-  saved value to the controls first (so the page never flashes
-  the old values), then re-run the filter / re-fetch the list in
-  that view. A restored value the control does not offer (a stale
-  per-page size) falls back to the rendered value — never leave
-  a select blank.
-- **Clearing clears the save:** Esc on a search box clears the
-  text AND removes the key, so the next load does not resurrect
-  a query the user deliberately cleared.
-- **What is NOT persisted, and why:** transient query text that
-  lives in a popover or a row that clears on close (the board
-  search, the CopyPasta search popover) — a restored query would
-  filter the list with no visible search box open. Form inputs
-  for a run (RemoteShell pickers, cleaner Step 0 drafts) are not
-  view settings. Per-step result filters on the cleaner are
-  transient table filters. The full audit table is
-  [CHANGELOG.md](CHANGELOG.md) §9; the harness is
-  `frontend/tests/localstorage-toggles.test.mjs` (set → reload →
-  still applied, anonymous AND logged in).
-
-## Status badges go in the instructions, not the subnav (v0.0.36)
-
-A subnav carries controls only — never live status text. The
-CopyPasta "Total Size / Disk / Live updates" badges lived in
-`#cp-subnav` and made it wrap; in v0.0.36 they moved into the
-`p.muted #cp-instructions` paragraph below the subnav, keeping
-the same element ids so the live updates keep working. A new
-page puts its status lines in the same instructions paragraph
-and keeps its subnav to one row of buttons.

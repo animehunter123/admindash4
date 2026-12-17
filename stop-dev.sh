@@ -1,3 +1,5 @@
+
+
 #!/bin/bash
 # stop-dev.sh — stop the admindash4 dev server, for real this time.
 #
@@ -16,6 +18,16 @@
 #
 # Usage: ./stop-dev.sh            (stops whatever holds port 9999)
 #        PORT=8080 ./stop-dev.sh  (another port, e.g. Docker's 8080)
+#
+# v0.0.64: it ALSO tears the Docker deployment down, forcefully:
+# `docker compose down`, then `docker rm -f admindash4` and
+# `docker rm -f admindash4-nginx` (the rm -f catches containers
+# compose no longer knows about, e.g. started by hand or left
+# behind by an older compose file). Every Docker step is
+# best-effort: no Docker installed, no compose file, or no such
+# container just prints a warning and the script carries on —
+# stopping the dev server must never fail because Docker is
+# absent.
 
 PORT="${PORT:-9999}"
 
@@ -47,6 +59,28 @@ fi
 # Best-effort: failing to match anything is fine.
 pkill -f 'npm run watch' 2>/dev/null || true
 
+# v0.0.64: ALSO tear down the Docker deployment, forcefully.
+# `docker compose down` needs the compose file, so it runs in
+# this script's own directory (where docker-compose.yml lives),
+# not wherever the caller happened to cd to. The two
+# `docker rm -f` lines then remove the app + nginx containers
+# by name even if compose did not know about them. All three
+# are best-effort (warn + continue): Docker may not be
+# installed on a dev box, and the containers may not exist.
+echo "Also tearing down Docker: docker compose down, docker rm -f admindash4, docker rm -f admindash4-nginx..."
+if command -v docker >/dev/null 2>&1; then
+  SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  echo "Running: docker compose down (in $SCRIPT_DIR)"
+  (cd "$SCRIPT_DIR" && docker compose down) || echo "WARNING: 'docker compose down' failed or found nothing to stop — continuing."
+  echo "Running: docker rm -f admindash4"
+  docker rm -f admindash4 || echo "WARNING: 'docker rm -f admindash4' failed (container may not exist) — continuing."
+  echo "Running: docker rm -f admindash4-nginx"
+  docker rm -f admindash4-nginx || echo "WARNING: 'docker rm -f admindash4-nginx' failed (container may not exist) — continuing."
+  echo "Docker teardown done."
+else
+  echo "WARNING: docker is not installed (or not on PATH) — skipping docker compose down / docker rm -f admindash4 / docker rm -f admindash4-nginx."
+fi
+
 # Prove it: the port must be free before the next `./dev.sh`.
 if ss -ltnp 2>/dev/null | grep -q ":$PORT "; then
   echo "WARNING: something is STILL on port $PORT:"
@@ -55,6 +89,10 @@ if ss -ltnp 2>/dev/null | grep -q ":$PORT "; then
 else
   echo "Port $PORT is free. Safe to run ./dev.sh."
 fi
+
+
+
+
 
 
 

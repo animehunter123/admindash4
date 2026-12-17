@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env python3
 """Merge admindash3 data into a LIVE admindash4 data file.
 
@@ -22,10 +24,14 @@ the script is now the merge tool Lock actually runs):
 Inputs (in the --from directory):
   - data_buttons.v3.json   REQUIRED. The admindash3 groups/buttons.
                            Merged into the data file's
-                           `admin_tree.nodes` — the Administrative
-                           tree (v0.0.14; this data used to land in
-                           a `buttonboard` section, which the app
-                           no longer has). Each group becomes a
+                           `tree.nodes` — the normal Bookmarks
+                           tree (v0.0.37: the default changed from
+                           the Administrative tree, so imported
+                           bookmarks are immediately searchable in
+                           the default bookmarks; pass
+                           --target admin_tree to import into the
+                           Administrative tree instead, as
+                           v0.0.14–v0.0.36 did). Each group becomes a
                            folder node and each button a child node
                            (title / url / tags / comments / secret —
                            the same fields a tree link carries).
@@ -127,7 +133,8 @@ def node_fields_match(old, new):
 
 def convert_buttonboard_section(data, stats):
     """A pre-v0.0.14 data file: convert `buttonboard` to
-    `admin_tree` in place (the app's schema v8 -> v9 step, mirrored)
+    `admin_tree` in place (the app's schema v8 -> v9 step, mirrored;
+    this legacy conversion is unrelated to the --target choice)
     and drop the old key. No-op when there is no buttonboard section,
     or when an admin_tree with nodes already exists (the old key is
     still dropped, like the app's step does)."""
@@ -175,13 +182,16 @@ def hashtag_tokens(buttons_data):
     return out
 
 
-def merge_tree(data, buttons_data, stats, target="admin_tree"):
-    """Merge the v3 groups into data[target]["nodes"] (default:
-    "admin_tree" — the ButtonBoard lives in the Administrative tree
-    since v0.0.14; "tree" is the public Bookmarks tree, which must
-    NOT receive the admin buttons): groups are root folder nodes
-    matched by title, buttons are their child nodes matched by
-    title (dividers match by kind, in order)."""
+def merge_tree(data, buttons_data, stats, target="tree"):
+    """Merge the v3 groups into data[target]["nodes"].
+
+    Default target is "tree" since v0.0.37 — the normal Bookmarks
+    tree, so imported bookmarks are searchable in the default
+    search scope straight away. "admin_tree" (the Administrative
+    tree) was the v0.0.14–v0.0.36 default and remains available
+    via --target admin_tree. Groups are root folder nodes matched
+    by title, buttons are their child nodes matched by title
+    (dividers match by kind, in order)."""
     convert_buttonboard_section(data, stats)
     tree = data.setdefault(target, {"nodes": []})
     roots = tree.setdefault("nodes", [])
@@ -272,9 +282,10 @@ def main():
         help="the admindash4 data file to merge into (default: data/admindash4.json)",
     )
     parser.add_argument(
-        "--target", choices=["tree", "admin_tree"], default="admin_tree",
-        help="target bookmark tree to import into (default: admin_tree = Administrative, "
-        "where the ButtonBoard lives since v0.0.14; tree = public Bookmarks)",
+        "--target", choices=["tree", "admin_tree"], default="tree",
+        help="target bookmark tree to import into (default: tree = the normal "
+        "Bookmarks tree, public and searchable by default; admin_tree = the "
+        "Administrative tree, the pre-v0.0.37 default)",
     )
     parser.add_argument(
         "--dry-run", action="store_true",
@@ -376,5 +387,9 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+
+
 
 

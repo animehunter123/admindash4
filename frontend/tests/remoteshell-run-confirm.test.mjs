@@ -1,3 +1,5 @@
+
+
 // RemoteShell Run-button confirm (v0.0.31).
 //
 // v0.0.30 added the "Are you sure you want to run this command on
@@ -114,6 +116,14 @@ try {
   browser = await puppeteer.launch(launchOpts);
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
+  // v0.0.56 (item 4): the RemoteShell steps page now guards
+  // navigation with a native beforeunload prompt when the run
+  // form is dirty — and this suite reloads the page with goto
+  // after typing. Accept the native prompt so the reload
+  // proceeds (the snapshot restores the typed state afterwards,
+  // as designed).
+  page.on("dialog", async (d) => { await d.accept(); });
+
   const apiCalls = [];
   page.on("request", (req) => {
     const u = req.url().replace(BASE, "");
@@ -159,6 +169,20 @@ try {
     await setField("rs-command", "echo hi");
     await setMethod("bash");
   };
+  // v0.0.48 commented update: "Run as a script" now starts
+  // CHECKED on the initial render, so sections 1–5 (which drive
+  // the one-line command box) first set the checkbox EXPLICITLY
+  // to the state each section needs instead of assuming the old
+  // unchecked default. setScript clicks only on a mismatch, like
+  // a user correcting the toggle.
+  const setScript = async (want) => {
+    const cur = await page.evaluate(() => document.getElementById("rs-is-script")?.checked ?? false);
+    if (cur !== want) {
+      await page.click("#rs-is-script");
+      await sleep(300);
+    }
+  };
+  await setScript(false);
 
   // ---- 1. Big Run button, fields filled: confirm, cancel, confirm ----
   await fillCommandRun();
@@ -263,8 +287,7 @@ try {
   check("Ctrl+Enter, confirm: POST /api/remoteshell/execute fires", runCalls().includes("POST /api/remoteshell/execute"), runCalls().join(", "));
 
   // ---- 6. Script mode via the big Run button ----
-  await page.click("#rs-is-script");
-  await sleep(300);
+  await setScript(true); // v0.0.48: explicit state, not a blind toggle (see setScript above)
   await page.click("#rs-script-text");
   await page.type("#rs-script-text", "echo s1\necho s2");
   await setField("rs-target", "localhost");
@@ -290,8 +313,7 @@ try {
     s.output.includes("script on localhost") && s.output.includes("s1") && s.output.includes("s2"),
     JSON.stringify(s.output.slice(0, 160)),
   );
-  await page.click("#rs-is-script");
-  await sleep(300);
+  await setScript(false); // v0.0.48: explicit state, not a blind toggle (see setScript above)
 
   // ---- 7. Saved-command Run rows ----
   // Seed one host + two saved commands through the real API (one
@@ -317,6 +339,14 @@ try {
   check("setup: saved-command Run rows render for both seeded commands", (await rowExists(seeded.withHost.id)) && (await rowExists(seeded.noTarget.id)));
 
   // 7a. No-target row: refused with the validation message.
+  // v0.0.48 commented update: the page.goto above no longer
+  // blanks the form — typed state now survives reloads (the
+  // form snapshot), so the target typed in earlier sections is
+  // still there, and loadCmdIntoForm for a target-less command
+  // (correctly) leaves it alone. The refusal this section pins
+  // is "no target anywhere", so clear the box explicitly first,
+  // as a user with an empty target box would present it.
+  await setField("rs-target", "");
   apiCalls.length = 0;
   await page.click(`[data-rs-run-cmd="${seeded.noTarget.id}"]`);
   await sleep(500);
@@ -397,3 +427,7 @@ try {
 
 console.log(failures === 0 ? "remoteshell-run-confirm: all passed" : `remoteshell-run-confirm: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

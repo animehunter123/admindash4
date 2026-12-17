@@ -1,0 +1,662 @@
+
+{
+  "track": "javascript/advanced",
+  "lang": "javascript",
+  "title": "JavaScript — Advanced",
+  "blurb": "A second fifty for advanced learners: proxies, symbols, async machinery, observers, platform APIs like Intl and URL, and small architecture projects that compose them. Hint-only, in learning order.",
+  "exercises": [
+    {
+      "n": 51,
+      "slug": "memoize-with-a-closure",
+      "title": "Memoize with a Closure",
+      "concept": "A closure over a Map cache turns repeated expensive calls into lookups.",
+      "task": "Write memoize(fn) that caches results by JSON-stringified arguments in a closure-held Map. Wrap a deliberately slow recursive-free function (count its real executions with a counter) and prove the second identical call is instant and does not re-run fn.",
+      "starter": "function memoize(fn) {\n  // TODO: closure cache; check before calling fn\n}\nlet runs = 0;\nconst slow = (n) => { runs++; return n * n; };\n// TODO: memoize slow, call twice with same and different args, log runs",
+      "hints": [
+        "The cache must live outside the returned function but inside memoize — that is the closure.",
+        "JSON.stringify(argsArray) makes a usable key for plain-data arguments; note its limits.",
+        "Return the cached value on a hit without touching fn, and count fn runs to prove it."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "curry-the-spice-mixer",
+      "title": "Curry the Spice Mixer",
+      "concept": "Currying transforms a multi-argument function into a chain of single-argument functions via closures.",
+      "task": "Write a generic curry(fn) that collects arguments across calls until fn.length is satisfied, then invokes fn. Curry an add3(a,b,c) spice mixer and also hand-write a curried multiplyBy factory used to build doubler and tripler.",
+      "starter": "function curry(fn) {\n  // TODO: return a collector that invokes fn when enough args gathered\n}\nconst add3 = (a, b, c) => a + b + c;\n// TODO: curry add3; call as (1)(2)(3) and (1,2)(3)",
+      "hints": [
+        "fn.length tells you how many arguments the original expects.",
+        "The collector returns itself (a new closure with more args) until the count is met.",
+        "Support both one-at-a-time and grouped calls by spreading each call's arguments."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "object-create-delegation",
+      "title": "Delegation with Object.create",
+      "concept": "Object.create(proto) makes an object that delegates property lookup to proto without any class.",
+      "task": "Build a greeter prototype object with a greet method, then create two instances with Object.create that shadow name differently. Change a method on the prototype afterwards and show both instances pick it up, then check ownership with hasOwnProperty along the chain.",
+      "starter": "const greeter = { greet() { return 'hi ' + this.name; } };\n// TODO: create two objects delegating to greeter, set names\n// TODO: mutate greeter.greet, re-run both, inspect hasOwnProperty('greet')",
+      "hints": [
+        "Object.create's argument becomes the new object's [[Prototype]] — verify with Object.getPrototypeOf.",
+        "this inside greet still refers to the instance you called it on.",
+        "Shadowing: assigning obj.greet creates an own property and stops delegation for that key only."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "private-fields-vault",
+      "title": "Private Fields Vault",
+      "concept": "Class #private fields are inaccessible outside the class body and are not enumerable properties.",
+      "task": "Write a Vault class with a #code private field and a #attempts counter: unlock(guess) returns true only for the right code and locks forever after 3 failures. Prove from outside that vault.code and Object.keys reveal nothing.",
+      "starter": "class Vault {\n  // TODO: #code and #attempts fields\n  // TODO: constructor(code), unlock(guess), isLocked getter\n}\n// TODO: try right/wrong codes; inspect the instance from outside",
+      "hints": [
+        "Declare #code at the top of the class body — assigning an undeclared #field is a syntax error.",
+        "Private fields are per-instance state, not prototype properties; each Vault gets its own.",
+        "Brand check: accessing this.#code on a non-Vault throws, which is a feature for validation."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "custom-iterable-range",
+      "title": "A Custom Iterable Range",
+      "concept": "Implementing [Symbol.iterator]() makes any object work with for...of and spread.",
+      "task": "Write a Range class (start, end, step) whose instances are iterable: for...of yields the sequence, spread collects it, and destructuring can take the first two values. Make the iterator return a fresh iterator on each pass so a Range can be looped twice.",
+      "starter": "class Range {\n  constructor(start, end, step = 1) { Object.assign(this, { start, end, step }); }\n  // TODO: [Symbol.iterator]() returning an iterator object\n}\n// TODO: for...of, spread, and double-loop the same Range",
+      "hints": [
+        "The iterator object needs a next() returning { value, done }.",
+        "Keep the cursor in the iterator's own closure, not on the Range, or the second loop breaks.",
+        "Symbol.iterator as a computed method name is what for...of actually looks up."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "generator-delegation-yield-star",
+      "title": "Generator Delegation with yield*",
+      "concept": "yield* delegates to another iterable inside a generator, splicing its values into the sequence.",
+      "task": "Write generators for a deck's suits and ranks, then a deck() generator that uses yield* to emit every card combination label. Also demonstrate generator return values: capture what a finishing yield* expression evaluates to.",
+      "starter": "function* suits() { yield '♠'; yield '♥'; }\nfunction* ranks() { /* TODO */ }\nfunction* deck() {\n  // TODO: yield* through combinations, tracking a delegated return value\n}",
+      "hints": [
+        "yield* works on any iterable, including arrays and other generators.",
+        "The value of a yield* expression is the delegated generator's return value.",
+        "Nested loops inside a generator still pause at every yield — order your loops for the card order you want."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "symbol-keyed-secrets",
+      "title": "Symbol-Keyed Secrets",
+      "concept": "Symbol keys are unique, non-enumerable by default loops, and invisible to JSON.stringify.",
+      "task": "Attach metadata to an object under a Symbol('meta') key: show that for...in, Object.keys and JSON.stringify all skip it, that another Symbol('meta') does NOT retrieve it, and that Object.getOwnPropertySymbols is the one way to list it.",
+      "starter": "const meta = Symbol('meta');\nconst record = { id: 1, name: 'Ada' };\n// TODO: set record[meta], then probe visibility four ways\n// TODO: try record[Symbol('meta')] and explain the result in a comment",
+      "hints": [
+        "Same description does not mean same symbol — uniqueness is by identity.",
+        "Symbol keys are made for collision-free extension of objects you do not own.",
+        "Reflect.ownKeys lists string and symbol keys together."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "global-symbol-registry",
+      "title": "The Global Symbol Registry",
+      "concept": "Symbol.for(key) shares symbols across code via a global registry; Symbol.keyFor reverses a registered symbol.",
+      "task": "Simulate two separate 'modules' (two functions) that must agree on a shared metadata key: use Symbol.for so both retrieve the identical symbol, store data with it in one and read it in the other, and recover the registry key with Symbol.keyFor. Contrast with a local Symbol that keyFor rejects.",
+      "starter": "function moduleA(obj) { /* TODO: set obj[Symbol.for('app.meta')] */ }\nfunction moduleB(obj) { /* TODO: read it back with Symbol.for */ }\n// TODO: prove identity with ===, and Symbol.keyFor on both kinds",
+      "hints": [
+        "Symbol.for checks the registry first and only creates on a miss.",
+        "Symbol.keyFor returns undefined for symbols that were not registered.",
+        "The registry is realm-wide, which is why libraries use namespaced keys like 'app.meta'."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "weakmap-private-data",
+      "title": "WeakMap Private Data",
+      "concept": "WeakMap keys must be objects, are held weakly, and are not enumerable — ideal for per-instance private state.",
+      "task": "Rebuild the closure-private-data pattern with a module-level WeakMap: a Counter class stores its count in the WeakMap keyed by instance, exposing only inc() and value. Show the entry vanishes from reach (conceptually) when the instance is dropped, and that WeakMap has no size or iteration.",
+      "starter": "const counts = new WeakMap();\nclass Counter {\n  // TODO: constructor sets counts.set(this, 0)\n  // TODO: inc() and get value() via the WeakMap\n}\n// TODO: two independent counters; note what counts.keys does (nothing!)",
+      "hints": [
+        "WeakMap get/set take the instance itself as the key: counts.get(this).",
+        "Weak keys allow garbage collection — that is the whole point versus a normal Map.",
+        "Attempting counts.size or spreading it demonstrates the non-enumerability by failing."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "weakset-visited-nodes",
+      "title": "WeakSet: Visited Nodes",
+      "concept": "WeakSet tracks object membership weakly, answering has() without preventing garbage collection.",
+      "task": "Write a tree walker that counts unique node objects in a possibly cyclic object graph (nodes reference parents and children). Use a WeakSet of visited nodes so cycles terminate and shared subtrees count once; log the unique count for a graph with a deliberate cycle.",
+      "starter": "function countUnique(root) {\n  const seen = new WeakSet();\n  // TODO: recursive walk over root.children and root.parent links\n}\n// TODO: build a small cyclic graph and count",
+      "hints": [
+        "Check seen.has(node) before recursing; add before descending to survive cycles.",
+        "WeakSet only stores objects — guard against null/primitive children.",
+        "A plain Set would also work here; the Weak part matters when the graph should be collectable later."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "proxy-validation-guard",
+      "title": "Proxy Validation Guard",
+      "concept": "A Proxy set trap can validate every property write and throw on invalid values.",
+      "task": "Wrap a user object in a Proxy whose set trap enforces rules: age must be a number 0-150, email must contain '@', unknown properties are rejected. Valid writes pass through with Reflect.set; invalid ones throw TypeError with a clear message.",
+      "starter": "const user = { name: 'Ada', age: 36, email: 'ada@example.com' };\nconst guarded = new Proxy(user, {\n  // TODO: set(target, prop, value) trap with rules\n});\n// TODO: try valid and invalid writes; inspect the target afterwards",
+      "hints": [
+        "The trap must return true (via Reflect.set) for accepted writes or strict mode throws a generic error.",
+        "Validate by property name with a small rules table instead of an if-chain per field.",
+        "Reads are untouched unless you also add a get trap — the object otherwise behaves normally."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "proxy-reflect-defaults",
+      "title": "Proxy + Reflect: Missing-Key Defaults",
+      "concept": "A get trap combined with Reflect.get can supply defaults for missing properties and log access.",
+      "task": "Build a config Proxy that returns target values when present, a defaults object's value when missing, and the string '(unset)' otherwise — logging every property read. Also add a has trap so 'key' in config checks both objects.",
+      "starter": "const defaults = { theme: 'light', pageSize: 20 };\nconst config = new Proxy({ theme: 'dark' }, {\n  // TODO: get trap: target -> defaults -> '(unset)', with logging\n  // TODO: has trap covering both objects\n});\n// TODO: read present, defaulted, and unset keys; test 'in'",
+      "hints": [
+        "Reflect.get(target, prop, receiver) forwards the read correctly — prefer it over target[prop] inside traps.",
+        "Order matters: own target first, then defaults, then your fallback.",
+        "Watch out for Symbol keys like util.inspect — return early for symbols to keep logging sane."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "event-loop-ordering-lab",
+      "title": "Event Loop Ordering Lab",
+      "concept": "Synchronous code runs first, then all microtasks (promises, queueMicrotask), then one macrotask (timers) per loop turn.",
+      "task": "Write a script mixing console.log, setTimeout(0), Promise.resolve().then, queueMicrotask and an async function, predict the exact output order in a comment BEFORE running it, then run and reconcile every surprise. Repeat with a promise that resolves inside a timer.",
+      "starter": "console.log('1 sync');\n// TODO: add a 0ms timer, a resolved-promise .then, queueMicrotask,\n// TODO: an async function with an await, each logging a labelled line\n// PREDICTION (write first!): ...",
+      "hints": [
+        "Microtasks drain completely between macrotasks — a microtask queued by a microtask still beats the timer.",
+        "await splits an async function: the part after await is itself a microtask.",
+        "setTimeout(0) is not 'immediate' — it is 'next macrotask at the earliest'."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "queue-microtask-batcher",
+      "title": "queueMicrotask Update Batcher",
+      "concept": "queueMicrotask schedules work after the current task but before rendering, enabling cheap batching.",
+      "task": "Build a render batcher for a fake UI counter: many synchronous increment() calls should schedule only ONE flush via queueMicrotask that writes the final value to the page. Prove batching by logging how many flushes happen for 100 increments.",
+      "starter": "let value = 0, flushes = 0, scheduled = false;\nfunction increment() {\n  value++;\n  // TODO: schedule one microtask flush if not already scheduled\n}\n// TODO: call increment 100 times, then check flushes in a later microtask",
+      "hints": [
+        "A boolean flag flipped inside the flush prevents scheduling duplicates.",
+        "queueMicrotask callbacks run before setTimeout(0) — verify your check runs after the flush.",
+        "This is the same trick frameworks use to batch state updates before a render."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "promise-any-first-success",
+      "title": "Promise.any: First Success Wins",
+      "concept": "Promise.any resolves with the first fulfilled promise and rejects with an AggregateError only if all reject.",
+      "task": "Three mirror servers respond at random delays and two of them fail. Use Promise.any to take the first successful response, and in the all-fail case catch the AggregateError and list every underlying error from its .errors array.",
+      "starter": "function mirror(name, ms, ok) {\n  return new Promise((res, rej) => setTimeout(() => ok ? res(name) : rej(new Error(name + ' down')), ms));\n}\n// TODO: Promise.any over three mirrors; handle the all-down case",
+      "hints": [
+        "any is race's optimistic sibling: rejections are ignored until none are left.",
+        "The rejection value is an AggregateError — read its .errors, not .message, for details.",
+        "Randomise ok/delay across runs to see both outcomes; make one run deterministically all-fail."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "promise-pool-concurrency-limit",
+      "title": "Promise Pool: Concurrency Limit",
+      "concept": "A concurrency pool runs at most N promise factories at once, starting the next as each settles.",
+      "task": "Given ten task factories that each take ~200ms, run them with a limit of 3 concurrent, collect results in original order, and log the maximum concurrency actually observed (tracked with a counter) to prove the limit held.",
+      "starter": "async function pool(factories, limit) {\n  // TODO: run at most `limit` at a time, preserve result order\n}\nconst tasks = Array.from({ length: 10 }, (_, i) =>\n  () => new Promise(r => setTimeout(() => r(i), 200)));\n// TODO: pool(tasks, 3) and log results + observed max concurrency",
+      "hints": [
+        "Store results by index, not by push order, or completion order scrambles them.",
+        "A worker pattern helps: spawn `limit` async workers pulling from a shared index.",
+        "Increment a running counter when a task starts, decrement in finally, and record the peak."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "async-iterator-by-hand",
+      "title": "An Async Iterator by Hand",
+      "concept": "An async iterator's next() returns a promise of {value, done} and is consumed by for await...of.",
+      "task": "Build an object with [Symbol.asyncIterator] that emits a countdown from 5, waiting 100ms between values via a promise-wrapped timer. Consume it with for await...of, then consume it again with manual .next() calls to see the protocol directly.",
+      "starter": "const countdown = {\n  // TODO: [Symbol.asyncIterator]() returning { next() -> Promise<{value, done}> }\n};\n// TODO: for await (const n of countdown) { log n }\n// TODO: manual iterator .next() loop",
+      "hints": [
+        "The delay belongs inside next(): return a promise that resolves to the result object.",
+        "for await also works on sync iterables — but here every step is genuinely async.",
+        "Keep the remaining count in the iterator's closure so two consumers don't interfere."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "async-generator-paged-feed",
+      "title": "Async Generator: Paged Feed",
+      "concept": "async function* yields values over time, fetching the next page only when the consumer asks.",
+      "task": "Write an async generator that lazily fetches pages from https://jsonplaceholder.typicode.com/posts?_page=N&_limit=10, yielding posts one by one. Consume with for await but break after 12 posts — and verify via logging that page 3 was never fetched.",
+      "starter": "async function* postFeed() {\n  // TODO: loop pages, fetch, yield each post, stop on an empty page\n}\n// TODO: for await with a counter and break at 12; log fetched pages",
+      "hints": [
+        "Breaking out of for await calls the generator's return() — laziness means unrequested pages cost nothing.",
+        "Track page numbers in a log array inside the generator to prove which fetches happened.",
+        "An empty array from the API is your natural 'done' signal for the page loop."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "abortcontroller-cancel-many",
+      "title": "AbortController: Cancel Many",
+      "concept": "One AbortSignal can be shared by many fetches so a single abort() cancels them all; signal.reason explains why.",
+      "task": "Start three slow fetches sharing one controller's signal, abort after 300ms from a 'cancel all' path, and catch each AbortError distinctly from real failures. Then build a second controller per-request and show aborting it leaves the others running.",
+      "starter": "const controller = new AbortController();\n// TODO: fetch three URLs with { signal: controller.signal }\n// TODO: setTimeout(() => controller.abort(), 300)\n// TODO: catch and check error.name === 'AbortError'",
+      "hints": [
+        "Pass the same signal object to every fetch you want grouped.",
+        "signal.addEventListener('abort', ...) lets non-fetch work clean up too — try it with a timer.",
+        "controller.abort(new Error('user cancelled')) sets a custom signal.reason you can read in the catch."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "structuredclone-deep-copy",
+      "title": "structuredClone Deep Copy",
+      "concept": "structuredClone() deep-copies values including Date, Map, Set and cycles, where JSON copying fails.",
+      "task": "Deep-copy a state object containing a Date, a Map, a nested array and a self-reference using structuredClone. Mutate the copy at depth and prove the original is untouched, then run the JSON copy attempt on the same object and catalogue exactly how it fails or corrupts data.",
+      "starter": "const state = { when: new Date(), tags: new Map([['a', 1]]), items: [{ n: 1 }] };\nstate.self = state;\n// TODO: structuredClone, mutate deep, verify original\n// TODO: try the JSON round-trip in try/catch and note the damage",
+      "hints": [
+        "structuredClone handles the cycle; JSON.stringify throws on it — catch and log that.",
+        "Functions and DOM nodes still cannot be cloned; a function property throws DataCloneError.",
+        "Check the cloned Date is a real Date (getTime works) — JSON would have made it a string."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "intl-numberformat-currency",
+      "title": "Intl.NumberFormat: Money and More",
+      "concept": "Intl.NumberFormat formats numbers per locale: currency, units, percent and compact notation.",
+      "task": "Format a price in EUR for de-DE and in USD for en-US, a distance in kilometres with unit style, and 1,200,000 in compact notation. Then write a formatPrice(amount, locale, currency) helper that reuses one formatter per currency via a cache object.",
+      "starter": "const price = 1234.5;\n// TODO: EUR de-DE and USD en-US currency formats\n// TODO: unit and compact formats\n// TODO: cached formatPrice helper",
+      "hints": [
+        "Constructing formatters is relatively expensive — caching them is the realistic pattern.",
+        "Currency needs both style: 'currency' and a currency code; the locale decides symbol placement.",
+        "formatToParts() exists when you need the currency symbol separated from the digits."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "intl-datetime-relative",
+      "title": "Intl.DateTimeFormat and Relative Time",
+      "concept": "Intl.DateTimeFormat renders dates per locale and options; Intl.RelativeTimeFormat renders 'in 3 days' style phrases.",
+      "task": "Render the same Date in en-GB and ja-JP with weekday and month names, then write timeAgo(date) using RelativeTimeFormat that picks the largest sensible unit (seconds under a minute, minutes under an hour, then hours, then days).",
+      "starter": "const when = new Date(Date.now() + 3 * 24 * 3600 * 1000);\n// TODO: two locale date formats with rich options\n// TODO: timeAgo(date) with RelativeTimeFormat('en', { numeric: 'auto' })",
+      "hints": [
+        "Divide the millisecond difference by progressively larger unit sizes, checking thresholds in order.",
+        "numeric: 'auto' gives words like 'yesterday' and 'tomorrow' for ±1 day.",
+        "Negative differences mean the past — RelativeTimeFormat wants a signed value in the chosen unit."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "url-parsing-surgery",
+      "title": "URL Parsing Surgery",
+      "concept": "The URL constructor parses a URL into protocol, host, pathname and searchParams you can read and mutate.",
+      "task": "Parse a messy product URL, extract its host and path segments, change the page parameter to 2, delete a tracking parameter (utm_source), add a sort parameter, and print the rebuilt URL — all through the URL API, no string splitting.",
+      "starter": "const raw = 'https://shop.example.com/items/shoes?page=1&utm_source=ad';\nconst url = new URL(raw);\n// TODO: read host/pathname, mutate searchParams, log url.toString()",
+      "hints": [
+        "url.searchParams is a live URLSearchParams view — mutating it updates the URL.",
+        "pathname splits on '/' into segments; the first element is an empty string.",
+        "new URL needs an absolute URL or a base as second argument for relative strings."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "urlsearchparams-query-builder",
+      "title": "URLSearchParams Query Builder",
+      "concept": "URLSearchParams builds and edits query strings with encoding handled, including repeated keys via append.",
+      "task": "Write buildQuery(filters) that turns { q, tags: ['a','b'], page } into a correctly encoded query string with repeated tag keys, skipping null/empty values. Then parse a given query string back and read all values of a repeated key with getAll.",
+      "starter": "function buildQuery(filters) {\n  // TODO: URLSearchParams; append for arrays; skip empties\n}\n// TODO: parse '?tag=x&tag=y&q=a b' and log getAll('tag') plus q",
+      "hints": [
+        "set() replaces a key; append() adds another value under the same key.",
+        "Encoding is automatic: spaces become '+', '&' in values is escaped — log to see it.",
+        "Object.entries plus a loop keeps the builder generic over any filter shape."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "formdata-files-multipart",
+      "title": "FormData with Files and Multipart",
+      "concept": "FormData can carry File values and repeated keys, and fetch sends it as multipart/form-data automatically.",
+      "task": "Build an upload form handler: take the form's FormData, append an extra 'album' field and a second file from a separate input, inspect every entry (logging file names and sizes, not contents), and POST it — without setting Content-Type yourself. Explain in a comment why you must not set it.",
+      "starter": "form.addEventListener('submit', (e) => {\n  e.preventDefault();\n  const data = new FormData(form);\n  // TODO: append album + extra file; log entries; fetch POST with body: data\n});",
+      "hints": [
+        "Entries holding files are File objects: .name, .size and .type are safe to log.",
+        "The browser must generate the multipart boundary, which lives in the Content-Type it sets for you.",
+        "data.getAll('photos') retrieves every file under a repeated input name."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "debounce-cancel-and-flush",
+      "title": "Debounce with Cancel and Flush",
+      "concept": "An advanced debounce returns a wrapped function exposing .cancel() to drop a pending call and .flush() to run it now.",
+      "task": "Upgrade a plain debounce: the wrapper preserves this and arguments, .cancel() discards the pending invocation, and .flush() immediately invokes with the last arguments if one is pending (no-op otherwise). Demonstrate all three behaviours against a fake search logger with timestamps.",
+      "starter": "function debounce(fn, wait) {\n  // TODO: timer + last args/this; wrapper.cancel and wrapper.flush\n}\n// TODO: schedule, cancel one, flush another, log what actually ran",
+      "hints": [
+        "Store lastArgs and lastThis on every call; flush and the timer both consume them.",
+        "After flush or cancel, clear the stored state so a second flush is a no-op.",
+        "Return fn's result from flush — the timer path cannot, which is an honest API asymmetry to note."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "performance-marks-measures",
+      "title": "Performance Marks and Measures",
+      "concept": "performance.now() gives high-resolution timestamps; performance.mark/measure create named timeline entries.",
+      "task": "Benchmark two ways of building a 10,000-row string (concatenation in a loop vs array join): time each with performance.now, and also bracket each with performance.mark and a performance.measure, then read the measure durations back via getEntriesByType.",
+      "starter": "function buildConcat() { /* TODO */ }\nfunction buildJoin() { /* TODO */ }\n// TODO: time both ways; add marks/measures; log the entries",
+      "hints": [
+        "performance.now is monotonic — immune to system clock changes, unlike Date.now.",
+        "measure(name, startMark, endMark) computes the duration for you.",
+        "Run each builder a few times and compare medians; single runs lie."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "drag-drop-file-zone",
+      "title": "Drag-and-Drop File Zone",
+      "concept": "File drops use dragenter/dragover (preventDefault), drop, and event.dataTransfer.files.",
+      "task": "Build a drop zone that highlights while a drag hovers, and on drop lists each file's name, size and type, rejecting files over 1 MB with a note. Also handle dragleave flicker when crossing child elements using a counter.",
+      "starter": "const zone = document.querySelector('#dropzone');\nlet dragDepth = 0;\n// TODO: dragenter/dragleave counter + highlight\n// TODO: dragover preventDefault; drop handler reading dataTransfer.files",
+      "hints": [
+        "Without preventDefault on dragover, the drop event never fires.",
+        "dataTransfer.files is a FileList — Array.from it before mapping.",
+        "The enter/leave counter increments on enter and decrements on leave; highlight only while it is above zero."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "drag-ghost-and-effect",
+      "title": "Drag Ghost and Drop Effect",
+      "concept": "setDragImage customises the drag preview; dropEffect/effectAllowed negotiate copy vs move during dragover.",
+      "task": "Make list items draggable with a custom drag ghost (a styled clone positioned offscreen before setDragImage), set effectAllowed='copyMove' at dragstart, and have two drop targets — a copy bin and a move bin — set dropEffect from the keys/target and act accordingly on drop.",
+      "starter": "item.addEventListener('dragstart', (e) => {\n  // TODO: build ghost element, e.dataTransfer.setDragImage(ghost, 10, 10)\n  // TODO: set effectAllowed and the item id\n});\n// TODO: bins set dropEffect on dragover and handle drop differently",
+      "hints": [
+        "The ghost element must be in the document (positioned offscreen) when setDragImage snapshots it; remove it right after.",
+        "dropEffect chosen in dragover must be compatible with effectAllowed or the drop is refused.",
+        "Read the dragged id in drop via getData — it is unavailable during dragover by design."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "intersectionobserver-lazy-images",
+      "title": "IntersectionObserver: Lazy Images",
+      "concept": "IntersectionObserver reports when elements enter the viewport (by threshold/rootMargin) without scroll handlers.",
+      "task": "Lazy-load images that carry data-src: observe all of them, swap data-src into src when one approaches the viewport (rootMargin 200px), add a fade-in class on load, and unobserve each image after it loads. Log how many images remain unloaded after initial scroll position.",
+      "starter": "const imgs = document.querySelectorAll('img[data-src]');\n// TODO: new IntersectionObserver(callback, { rootMargin: '200px' })\n// TODO: observe each; in callback swap src and unobserve",
+      "hints": [
+        "Entries give isIntersecting and target — act only on intersecting entries.",
+        "rootMargin expands the root box, which is what 'approach' means here.",
+        "unobserve (not disconnect) per image keeps the observer alive for the rest."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "intersectionobserver-infinite-scroll",
+      "title": "IntersectionObserver: Infinite Scroll",
+      "concept": "A sentinel element observed at the list end triggers loading the next page as it nears view.",
+      "task": "Build an infinite list: a sentinel div after the items is observed; when it intersects, append the next 20 numbered items (simulated with a short async delay), move the sentinel, and stop cleanly after 5 pages by disconnecting the observer and showing 'End of list'.",
+      "starter": "let page = 0;\nconst sentinel = document.querySelector('#sentinel');\n// TODO: observer appends a page when sentinel intersects\n// TODO: stop after 5 pages: disconnect + end message",
+      "hints": [
+        "Guard re-entry: the sentinel may intersect repeatedly while a page is 'loading' — use a loading flag.",
+        "Appending before the sentinel (insertBefore) keeps the sentinel last.",
+        "Disconnecting at the end is the honest finish; leaving the observer running wastes cycles."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "custom-events-detail",
+      "title": "Custom Events with detail",
+      "concept": "new CustomEvent(type, { detail, bubbles }) dispatches typed, data-carrying events through the DOM tree.",
+      "task": "A cart component must announce changes without direct references: dispatch a bubbling 'cart:changed' CustomEvent with detail { count, total } from the cart element, and have a header badge listener update itself purely from event.detail. Also dispatch a non-bubbling variant and observe who misses it.",
+      "starter": "const cartEl = document.querySelector('#cart');\nfunction announce(count, total) {\n  // TODO: cartEl.dispatchEvent(new CustomEvent('cart:changed', {...}))\n}\n// TODO: badge listener on document reading event.detail",
+      "hints": [
+        "bubbles: true is opt-in for CustomEvent — forgetting it is the classic silent failure.",
+        "detail can carry any value, including objects — no stringification needed.",
+        "Namespacing types like 'cart:changed' avoids collisions with built-in event names."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "eventtarget-pubsub-bus",
+      "title": "An EventTarget Pub/Sub Bus",
+      "concept": "Any EventTarget (not just DOM nodes) can dispatch and listen, making a decoupled in-app event bus.",
+      "task": "Build a tiny bus class extending EventTarget with emit(type, detail) and on(type, handler) helpers (on returns an unsubscribe function). Wire two independent modules — a logger and a counter — through the bus only, then unsubscribe the logger and prove the counter still works.",
+      "starter": "class Bus extends EventTarget {\n  // TODO: emit(type, detail) using CustomEvent\n  // TODO: on(type, handler) returning an unsubscribe closure\n}\n// TODO: two subscribers, emit twice, unsubscribe one, emit again",
+      "hints": [
+        "removeEventListener needs the identical function reference — keep it in the closure your on() returns.",
+        "CustomEvent works on any EventTarget, not only elements.",
+        "Handlers receive the event; pass detail through so handlers never import the emitter."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "error-subclassing-hierarchy",
+      "title": "Error Subclassing Hierarchy",
+      "concept": "Extending Error (with correct name and prototype handling) creates typed errors catchable by class.",
+      "task": "Create an AppError base class and ValidationError / NetworkError subclasses carrying extra fields (field name; status code). Throw each from small validators, catch selectively with instanceof, and verify .name, .stack and instanceof Error all behave.",
+      "starter": "class AppError extends Error {\n  // TODO: constructor(message) setting this.name = new.target.name\n}\n// TODO: ValidationError(field), NetworkError(status) subclasses\n// TODO: throw/catch demo with instanceof branching",
+      "hints": [
+        "Setting name from new.target.name gives each subclass its own name without repetition.",
+        "Pass message to super(message) first — Error's constructor owns message and stack.",
+        "instanceof works through the chain: a ValidationError is also an AppError and an Error."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "error-cause-and-aggregate",
+      "title": "Error cause and AggregateError",
+      "concept": "new Error(msg, { cause }) chains the underlying error; AggregateError bundles several failures into one.",
+      "task": "Wrap a low-level JSON parse failure in a higher-level ConfigError that keeps the original as .cause, and log the full chain by walking causes. Then run three independent validations, collect their errors, and throw one AggregateError if any failed.",
+      "starter": "function loadConfig(text) {\n  try { return JSON.parse(text); }\n  catch (e) { /* TODO: throw new Error('bad config', { cause: e }) */ }\n}\n// TODO: catch and walk .cause chain; validations -> AggregateError",
+      "hints": [
+        "cause is a standard option property now — no manual assignment needed, though reading it is just error.cause.",
+        "Walk the chain in a loop: while (err) { log; err = err.cause; }.",
+        "AggregateError's constructor takes (errorsArray, message); its .errors holds the bundle."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "pipe-and-compose",
+      "title": "Pipe and Compose",
+      "concept": "Function composition chains unary functions; pipe applies left-to-right, compose right-to-left, built on reduce/reduceRight.",
+      "task": "Implement pipe(...fns) and compose(...fns) generically, then build a text pipeline (trim -> lowercase -> slugify spaces -> append suffix) both ways and show they agree when order is mirrored. Include one function that breaks the unary rule and discuss the fix in a comment.",
+      "starter": "const pipe = (...fns) => (x) => { /* TODO: reduce */ };\nconst compose = (...fns) => (x) => { /* TODO: reduceRight */ };\n// TODO: slug pipeline both ways on '  Hello Big World  '",
+      "hints": [
+        "pipe is a reduce threading the value: fns.reduce((v, fn) => fn(v), x).",
+        "compose differs only in iteration direction — same skeleton.",
+        "Multi-argument steps must be pre-wrapped (currying or closures) to fit the unary chain."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "trampoline-deep-recursion",
+      "title": "Trampoline for Deep Recursion",
+      "concept": "A trampoline turns tail-recursive steps into a loop of returned thunks, avoiding stack overflow.",
+      "task": "Write sumTo(n) recursively in thunk-returning style plus a trampoline(fn) driver, and sum to 100,000 without a RangeError. Compare against the naive recursive version failing around the engine's stack limit, and log both outcomes.",
+      "starter": "function trampoline(fn) {\n  // TODO: call fn; while result is a function, call it\n}\nfunction sumStep(n, acc) {\n  // TODO: return value when done, else () => sumStep(n - 1, acc + n)\n}\n// TODO: trampoline(() => sumStep(100000, 0))",
+      "hints": [
+        "Each step returns either the final value or a zero-argument function producing the next step.",
+        "The trampoline loop is where the 'recursion' happens — the call stack stays flat.",
+        "Tail position matters: the recursive call must be the last thing, wrapped, not computed inline."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "immutable-update-structural-sharing",
+      "title": "Immutable Updates with Sharing",
+      "concept": "Immutable updates copy only the changed path, reusing untouched branches by reference.",
+      "task": "Given nested state { user: { name, prefs: { theme } }, items: [...] }, write updateTheme(state, theme) that returns a new state where only user and prefs are new objects — prove items and other branches are === to the originals, and that a deep-frozen input survives the update attempt unchanged.",
+      "starter": "function updateTheme(state, theme) {\n  // TODO: spread at each level along the changed path only\n}\n// TODO: identity checks with === on changed and unchanged branches",
+      "hints": [
+        "Spread copies are per-level: you need one spread for state, one for user, one for prefs.",
+        "Untouched branches keep identity automatically if you do not touch them — test it.",
+        "Object.freeze the input first in your test to catch accidental mutation loudly in strict mode."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "mutationobserver-dom-watcher",
+      "title": "MutationObserver DOM Watcher",
+      "concept": "MutationObserver batches DOM change records (childList, attributes, characterData) instead of polling.",
+      "task": "Watch a live log <ul>: count appended entries via a MutationObserver, react to a data-level attribute change on the list, and disconnect after 10 additions with a summary. Trigger the changes from buttons/an interval in your test page.",
+      "starter": "const log = document.querySelector('#log');\nconst observer = new MutationObserver((records) => {\n  // TODO: count addedNodes across records; check attribute records\n});\n// TODO: observer.observe(log, { childList: true, attributes: true })\n// TODO: disconnect at 10 with a summary log",
+      "hints": [
+        "Records arrive batched after the mutation burst — one callback can carry many records.",
+        "addedNodes is a NodeList per record; filter to element nodes if text nodes pollute the count.",
+        "takeRecords() drains pending records synchronously if you ever need them before disconnect."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "requestanimationframe-loop",
+      "title": "requestAnimationFrame Animation Loop",
+      "concept": "requestAnimationFrame schedules a callback before each repaint, receiving a timestamp for delta-based motion.",
+      "task": "Animate a box moving across the screen at a steady pixels-per-second speed using timestamp deltas (not fixed increments), stop it precisely at the edge, and support pause/resume via cancelAnimationFrame and a fresh start that does not jump.",
+      "starter": "let last = null, x = 0, rafId = null;\nfunction frame(ts) {\n  // TODO: delta from last; x += speed * delta; render; re-request or stop\n}\n// TODO: start/pause handlers managing rafId and last",
+      "hints": [
+        "The first frame's timestamp seeds `last` — treat null as 'no delta yet' or the box teleports.",
+        "Delta in milliseconds times speed-per-second needs a /1000 — units are the classic bug.",
+        "On resume, reset last to null again so the paused gap is not counted as motion."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "broadcastchannel-cross-tab",
+      "title": "BroadcastChannel Cross-Tab Sync",
+      "concept": "BroadcastChannel posts messages to other same-origin contexts (tabs) but never back to the sender.",
+      "task": "Sync a theme toggle across tabs: posting 'theme:dark' updates every OTHER open tab's page, while the sending tab updates itself directly. Handle the message event, ignore malformed messages, and close the channel on pagehide.",
+      "starter": "const channel = new BroadcastChannel('app-theme');\n// TODO: postMessage on toggle; channel.onmessage applies theme\n// TODO: pagehide -> channel.close()",
+      "hints": [
+        "No echo to self is a feature: update your own UI in the send path, not the receive path.",
+        "Messages are structured-cloned — send a small object like { type: 'theme', value: 'dark' }.",
+        "Test with two tabs of the same page; a single tab can only prove the send half."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "fetch-retry-backoff",
+      "title": "Fetch Retry with Backoff",
+      "concept": "Retrying failed requests with exponential backoff and jitter balances resilience against hammering a server.",
+      "task": "Write fetchWithRetry(url, { retries: 3, baseDelay: 300 }) that retries on network errors and 5xx responses (not on 4xx), doubling the delay each attempt with a little random jitter, and throwing the last error after exhaustion. Demonstrate against endpoints you force to fail, logging each attempt's delay.",
+      "starter": "async function fetchWithRetry(url, { retries = 3, baseDelay = 300 } = {}) {\n  // TODO: loop attempts; classify failure; sleep with backoff + jitter\n}\nconst sleep = (ms) => new Promise(r => setTimeout(r, ms));\n// TODO: call against a failing URL and log the attempt timeline",
+      "hints": [
+        "4xx means the request itself is wrong — retrying cannot help, so fail fast.",
+        "Delay for attempt k is baseDelay * 2**k plus jitter; cap it if you add a maxDelay.",
+        "Keep the last caught error and throw it at the end so callers see the real cause."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "finite-state-machine",
+      "title": "A Finite State Machine",
+      "concept": "A state machine models behaviour as states plus a transition table; invalid transitions are rejected by construction.",
+      "task": "Implement a small machine factory createMachine({ initial, states }) where states map events to target states with optional action functions. Model a fetch lifecycle (idle -> loading -> success/error -> retry -> loading) and prove an illegal transition (success from idle) is ignored or throws, per your documented choice.",
+      "starter": "function createMachine(config) {\n  // TODO: current state; send(event, payload) looks up transition\n  // TODO: run action, move state, notify listener if provided\n}\n// TODO: build the fetch machine and drive legal + illegal sends",
+      "hints": [
+        "The transition table is data: states[state][event] = { target, action }.",
+        "send should look up from the CURRENT state only — that is what makes illegal moves impossible.",
+        "Return the machine's state from send (or expose a getter) so tests can assert it."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "reactive-store-with-subscribers",
+      "title": "A Reactive Store with Subscribers",
+      "concept": "A store holds state, applies updates immutably, and notifies subscribed listeners with the new state.",
+      "task": "Build createStore(initial) with getState, setState(partial or updater function), and subscribe(listener) returning unsubscribe. Wire two fake 'views' (logging renderers) to a counter store, update state several times, unsubscribe one view, and show the state objects are never mutated in place.",
+      "starter": "function createStore(initial) {\n  // TODO: state in closure; listeners in a Set\n  // TODO: setState merges immutably and notifies a snapshot of listeners\n}\n// TODO: two subscribers, updates, unsubscribe, identity checks",
+      "hints": [
+        "Notify over a copy of the listener set so unsubscribing during notification cannot corrupt the loop.",
+        "Accept either a partial object or a function (state) => partial — normalise early.",
+        "Each setState should produce a NEW state object; keep an old reference and assert it is unchanged."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "plugin-registry-architecture",
+      "title": "Plugin Registry Architecture",
+      "concept": "A registry decouples a core from extensions: plugins register by name and the core invokes them by contract.",
+      "task": "Build a tiny markdown-ish text processor core with a plugin registry: plugins are functions (text, options) => text registered by name, run in registration order, and can be enabled/disabled by name. Ship three plugins (escape HTML, bold **text**, linkify URLs) and a pipeline that runs only the enabled ones.",
+      "starter": "function createProcessor() {\n  // TODO: registry Map; use(name, fn), disable(name), process(text)\n}\n// TODO: register escape, bold, linkify; process a sample string",
+      "hints": [
+        "Order is behaviour: escaping must run before bold/linkify inject markup — registration order encodes it.",
+        "Store plugins in a Map to preserve insertion order and allow lookup by name.",
+        "process should skip disabled plugins without removing them from the registry."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "tiny-client-router",
+      "title": "A Tiny Client Router",
+      "concept": "History API routing maps location.pathname to views, using pushState for navigation and popstate for back/forward.",
+      "task": "Build a three-route SPA router (/, /about, /items/:id) with a route table supporting one :param segment, link interception that preventDefaults and pushStates, a render function per route, and correct re-rendering on popstate. Unknown paths render a 404 view.",
+      "starter": "const routes = [\n  { path: '/', view: () => 'Home' },\n  // TODO: '/about' and '/items/:id'\n];\n// TODO: match(pathname) extracting params; navigate(); popstate handler",
+      "hints": [
+        "Match by splitting both pattern and path on '/' and comparing segment by segment.",
+        "pushState does NOT fire popstate — call your render directly after pushing.",
+        "Intercept only plain left-clicks on same-origin links; let modified clicks behave natively."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "event-sourced-counter",
+      "title": "Event-Sourced Counter",
+      "concept": "Event sourcing stores the log of events as truth and derives state by folding (reducing) the log.",
+      "task": "Implement an event-sourced counter: an append-only events array (increment/decrement/set with amounts), a derive(events) fold computing current value, undo implemented as appending a compensating event (never deleting), and a replay-from-scratch that proves derived state matches after serialising the log to JSON and back.",
+      "starter": "const events = [];\nfunction append(type, amount) { /* TODO: push {type, amount, at: Date.now()} */ }\nfunction derive(log) { /* TODO: reduce to a value */ }\n// TODO: append several, undo via compensation, JSON round-trip + replay",
+      "hints": [
+        "Undo as a new inverse event keeps the log append-only — deletion would break the model.",
+        "derive must be pure: same log in, same value out, no external state.",
+        "Snapshotting is the optimisation you would add later; note where it would slot in, don't build it."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "async-middleware-pipeline",
+      "title": "Async Middleware Pipeline",
+      "concept": "Middleware composition runs async steps in sequence around a shared context, each deciding to continue or halt.",
+      "task": "Implement compose(middlewares) in the onion style: each middleware is async (ctx, next) => { before; await next(); after; }. Build a request pipeline (log -> auth check that can halt with 401 -> handler) over a fake ctx and log the onion order to prove after-code runs in reverse.",
+      "starter": "function compose(middlewares) {\n  // TODO: return async (ctx) => dispatch(0) with an index guard\n}\n// TODO: logger, auth (halts when ctx.user missing), handler middlewares",
+      "hints": [
+        "The classic bug is calling next() twice — guard with an index that must strictly increase.",
+        "Halting is simply not calling next(); the after-code of outer layers still runs.",
+        "Errors thrown downstream should propagate up through await next() so outer layers can catch them — test that too."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "offline-fetch-queue",
+      "title": "Offline Fetch Queue",
+      "concept": "A durable outbox queues failed mutations and replays them in order when connectivity returns.",
+      "task": "Build an outbox for POST actions: try to send immediately; on network failure, push {url, body, id} onto a queue persisted in localStorage; a flush() (triggered by the 'online' event and manually) replays in FIFO order, stopping at the first failure and removing only successes. Survive a simulated reload by re-reading the queue.",
+      "starter": "const KEY = 'outbox';\nfunction loadQueue() { /* TODO: JSON.parse(localStorage) or [] */ }\nasync function sendOrQueue(url, body) { /* TODO: try fetch, else enqueue + persist */ }\nasync function flush() { /* TODO: FIFO replay, stop on first failure */ }\n// TODO: window 'online' listener calls flush",
+      "hints": [
+        "Persist after every queue mutation, or a crash loses the outbox — that durability is the point.",
+        "Stop-on-first-failure preserves ordering guarantees; skipping ahead can reorder dependent writes.",
+        "Give each entry an id so a server could dedupe a replayed-but-actually-delivered request."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-widget-dashboard",
+      "title": "Capstone: Widget Dashboard Loader",
+      "concept": "A capstone composing dynamic import(), custom events, IntersectionObserver and a store into one small architecture.",
+      "task": "Build a dashboard that lazy-loads widget modules: a registry maps widget names to dynamic import() loaders; cards render placeholders, an IntersectionObserver triggers loading a widget's module only when its card nears the viewport, loaded widgets publish updates on a shared EventTarget bus, and a header badge (subscribed to the bus) shows how many widgets are live. A failing widget must show an error card without breaking the others.",
+      "starter": "const registry = {\n  clock: () => import('./widgets/clock.js'),\n  notes: () => import('./widgets/notes.js')\n};\nconst bus = new EventTarget();\n// TODO: render placeholder cards; observe them\n// TODO: on intersect: await loader, call module.mount(el, bus), emit 'widget:live'\n// TODO: badge counts live widgets; per-widget try/catch error card",
+      "hints": [
+        "Isolate each widget load in its own try/catch — one bad module must not reject the whole dashboard.",
+        "Each widget module should export a mount(el, bus) contract; the loader knows nothing else about it.",
+        "Unobserve a card once loading starts so it cannot load twice, and mark it loaded in a Set."
+      ]
+    }
+  ],
+  "path": "javascript/advanced"
+}
+
+

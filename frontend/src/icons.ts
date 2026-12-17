@@ -1,3 +1,5 @@
+
+
 // Icon picker data (v3.4 §1).
 //
 // The Lucide icon library for the tree-editor icon picker, grouped by
@@ -88,6 +90,10 @@ export const ICON_NAMES: string[] = ICON_GROUPS.flatMap((grp) => grp.icons.map((
 
 /** Total icon count (179 at v3.5: 177 at v3.4 + pin + kanban). */
 export const ICON_COUNT: number = ICON_NAMES.length;
+
+
+
+
 
 
 

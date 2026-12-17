@@ -1,3 +1,5 @@
+
+
 // Real-browser test for tag autocomplete EVERYWHERE (v0.0.34 §4).
 //
 // THE ASK: RemoteShell's "filter by tags" autocompletes on click
@@ -127,6 +129,19 @@ try {
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
     page.keyboard.press("Enter"),
   ]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
   // ================= RemoteShell =================
   await page.goto(`${BASE}/remoteshell`, { waitUntil: "domcontentloaded" });
@@ -184,6 +199,14 @@ try {
     const val = await ev((id) => document.getElementById(id)?.value || "", inputId);
     check(`rs ${inputId}: picking one writes #tag`, val.includes("#"), val);
     await page.evaluate(() => document.querySelector("dialog[open] [data-rs-close-dialog]")?.click());
+    await sleep(400);
+    // v0.0.56 (item 1): closing a dirty RemoteShell dialog now
+    // asks the standard discard question instead of dropping
+    // the text silently — answer Discard so the next row's
+    // buttons are clickable again.
+    await page.evaluate(() => {
+      if (document.querySelector("#confirm-modal")?.open) document.querySelector("#confirm-ok")?.click();
+    });
     await sleep(400);
   }
 
@@ -264,22 +287,26 @@ try {
   await closeModal();
   await sleep(400);
 
-  // ================= ButtonBoard Tag Editor =================
+  // ================= Shared Tag Editor (v0.0.51) =================
+  // The ButtonBoard editor became the shared scoped modal;
+  // its Add input is #tag-editor-new now (same one-tag-bare
+  // autocomplete behaviour).
   await page.goto(`${BASE}/buttonboard`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#bb-tags-open", { timeout: 10000 });
+  await page.waitForSelector('[data-tag-editor][data-tag-scope="all"]', { timeout: 10000 });
   await sleep(800);
-  await page.click("#bb-tags-open");
+  await page.click('[data-tag-editor][data-tag-scope="all"]');
+  await page.waitForSelector("#tag-editor[open] #tag-editor-new", { timeout: 10000 });
   await sleep(500);
-  await page.click("#bb-tag-new");
+  await page.click("#tag-editor-new");
   await sleep(500);
-  st = await suggestState("bb-tag-new");
+  st = await suggestState("tag-editor-new");
   check("bb tag-new: suggestions appear on focus", st.visible && st.options.length > 0, JSON.stringify(st));
-  await page.type("#bb-tag-new", "do");
+  await page.type("#tag-editor-new", "do");
   await sleep(400);
-  st = await suggestState("bb-tag-new");
+  st = await suggestState("tag-editor-new");
   check("bb tag-new: typing 'do' narrows to #docs", st.visible && st.options.includes("#docs"), JSON.stringify(st));
-  await clickFirstOption("bb-tag-new");
-  const bbVal = await ev(() => document.getElementById("bb-tag-new")?.value || "");
+  await clickFirstOption("tag-editor-new");
+  const bbVal = await ev(() => document.getElementById("tag-editor-new")?.value || "");
   check("bb tag-new: picking writes one bare tag", bbVal === "docs", bbVal);
 } finally {
   if (browser) await browser.close().catch(() => {});
@@ -289,3 +316,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

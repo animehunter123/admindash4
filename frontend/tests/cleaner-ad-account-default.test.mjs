@@ -1,3 +1,5 @@
+
+
 // DNS/DHCP Cleaner — AD service account default is UNCHECKED
 // (v0.0.35). End-to-end in real headless Chromium against the
 // TEST-ONLY fake WinRM executor (AD4_CLEANER_FAKE_WINRM=1).
@@ -123,7 +125,7 @@ try {
     const appsRowOn = await page.evaluate(async () => {
       const form = document.querySelector("#manage-apps-form");
       if (!form) return "no-apps-form";
-      form.querySelector('input[name="nav_loggedin_dns-dhcp-cleaner"]').checked = true;
+      form.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_user"]').checked = true;
       const r = await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
       return r.status;
     });
@@ -257,3 +259,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

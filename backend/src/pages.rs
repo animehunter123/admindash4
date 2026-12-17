@@ -1,6 +1,8 @@
+
+
 use axum::{
-    extract::State,
-    http::header,
+    extract::{Path, State},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use maud::{Markup, html};
@@ -10,7 +12,6 @@ use std::collections::HashSet;
 use crate::{
     AppState,
     auth::Viewer,
-    bookmarks::UserBookmark,
     layout,
     layout::Shell,
     apps,
@@ -51,35 +52,79 @@ pub fn visible_clones(reg: &[crate::model::TreeEntry], logged_in: bool) -> Vec<C
         .collect()
 }
 
-/// The home search index (v0.0.14 rework): a JSON array of
-/// compact entries built from the two tree lists — the Bookmarks
-/// tree (`bookmarks_nodes`, data key `tree`) and the
-/// Administrative tree (`admin_nodes`, data key `admin_tree`) —
-/// plus the viewer's own bookmarks.
+/// One of the viewer's own My Bookmarks trees for the index
+/// (v0.0.39): its list id (the search pencil's `tr` mark is
+/// `my:<list_id>`), its display name (the breadcrumb lead), and
+/// its nodes. Only ever built for the owner themselves.
+pub struct MyTreeIndex<'a> {
+    pub list_id: &'a str,
+    pub label: &'a str,
+    pub nodes: &'a [Node],
+}
+
+/// v0.0.39 — the search visibility rule, replacing the old
+/// site-settings SearchScope for index building (Figa: "the
+/// searchbar should match what the navbar shows"):
+///   * Logged OUT: (public=true, admin=false) — ALWAYS. The old
+///     `search_scope_anon` setting could be set to
+///     "administrative", which both leaked the admin tree into
+///     the anonymous index AND hid the public trees; that is now
+///     impossible by construction, whatever an old data file
+///     still stores in the setting.
+///   * Logged IN: everything in their navbar (public + admin),
+///     narrowed only by the per-user scope toggle (?scope=) when
+///     the site enables it — a narrowing filter, never a widening
+///     one: "bookmarks" → public only, "administrative" → admin
+///     only, "both" → everything they can see.
+pub fn search_visibility(
+    logged_in: bool,
+    toggle_enabled: bool,
+    q_scope: Option<&str>,
+) -> (bool, bool) {
+    if !logged_in {
+        return (true, false);
+    }
+    if toggle_enabled {
+        match q_scope.and_then(crate::model::SearchScope::parse) {
+            Some(crate::model::SearchScope::Bookmarks) => return (true, false),
+            Some(crate::model::SearchScope::Administrative) => return (false, true),
+            Some(crate::model::SearchScope::Both) => return (true, true),
+            None => {}
+        }
+    }
+    (true, true)
+}
+
+/// The home search index: a JSON array of compact entries built
+/// from exactly the trees the viewer can SEE in their navbar
+/// (v0.0.39 — see `search_visibility`): the Bookmarks tree, the
+/// Administrative tree (signed-in only), the cloned trees per
+/// their visibility, and the viewer's own My Bookmarks trees.
 ///
-/// `scope` is the viewer's effective SearchScope (site settings,
-/// per login state — `SiteConfig::search_scope`): only the trees
-/// it includes contribute entries. Secrets follow the tree rule:
-/// the plaintext is in the index only when `reveal_secrets`
+/// `include_public` / `include_admin` come from
+/// `search_visibility`. Secrets follow the tree rule: the
+/// plaintext is in the index only when `reveal_secrets`
 /// (editors/admins at the call site); everyone else gets the
 /// has-secret flag `h`, which search.ts renders as a key icon.
+/// The viewer's OWN My Bookmarks entries always reveal (it is
+/// their own data, in their own per-viewer index).
 ///
 /// `widgets_visible`: whether THIS viewer can find the Widgets
 /// app through search — the call site passes
 /// `AppEntry::search_visible("widgets", apps, v.logged_in())`.
 /// When false, widget-launching items are left out — otherwise a
 /// hidden widget would still be findable (and launchable).
-///
-/// `clones` (v0.0.27 §11): the visible cloned trees — see
-/// `visible_clones`. A public clone follows the Bookmarks scope,
-/// a logged-in-only clone the Administrative scope.
+#[allow(clippy::too_many_arguments)]
 pub fn search_index(
     bookmarks_nodes: &[Node],
     admin_nodes: &[Node],
+    bookmarks_label: &str,
+    admin_label: &str,
     clones: &[CloneIndex<'_>],
-    scope: crate::model::SearchScope,
+    include_public: bool,
+    include_admin: bool,
     reveal_secrets: bool,
-    bookmarks: &[UserBookmark],
+    my_trees: &[MyTreeIndex<'_>],
     widgets_visible: bool,
     hidden_widgets: &std::collections::HashSet<String>,
     disabled_widgets: &std::collections::HashSet<String>,
@@ -134,7 +179,14 @@ pub fn search_index(
             // A widget-only item has no URL, but it is still
             // findable: search.ts renders it as a button that
             // launches the widget.
-            let url = n.href().map(|u| u.to_string());
+            // v0.0.52 (item 6): an iframe-mode node's `u` is
+            // its /open/{id} frame address (nav_href), never
+            // the raw URL — activating the result navigates
+            // same-tab to the frame view, exactly like the
+            // navbar click. `fr` marks it for the embedded
+            // cue in the result row.
+            let framed = n.is_iframe();
+            let url = n.nav_href();
             if url.is_none() && n.widget_id.is_none() && n.kind != NodeKind::Js {
                 continue;
             }
@@ -162,7 +214,31 @@ pub fn search_index(
             // "new tab" (`r.e.w !== 0`), so NO result could ever
             // open in the same tab via Enter — the same-tab Back
             // path could only be exercised synthetically.
-            m.insert("w".into(), json!(if n.new_window { 1 } else { 0 }));
+            // v0.0.52 (item 6): an iframe-mode node always
+            // navigates same-tab (to its frame view), whatever
+            // its stored new_window says.
+            m.insert("w".into(), json!(if n.new_window && !framed { 1 } else { 0 }));
+            if framed {
+                m.insert("fr".into(), json!(1));
+            }
+            // v0.0.68 (item 5): the item's icon, for the end of
+            // the search-result line. `ci` = custom uploaded
+            // image (wins, like the navbar), `i` = Lucide name.
+            // Only validated values ride the index (the same
+            // validators the navbar render uses), so a
+            // hand-edited tree cannot inject an arbitrary
+            // <img> or sprite reference through search.
+            // Widget / navitemjs items with no icon of their
+            // own get the navbar's zap fallback, so search
+            // shows what the navbar shows. No icon at all =
+            // neither key; search.ts still reserves the slot.
+            if let Some(url) = n.custom_icon.as_deref().filter(|u| layout::valid_custom_icon(u)) {
+                m.insert("ci".into(), json!(url));
+            } else if let Some(name) = n.icon.as_deref().filter(|n| layout::valid_icon_name(n)) {
+                m.insert("i".into(), json!(name));
+            } else if n.widget_id.is_some() || n.kind == NodeKind::Js {
+                m.insert("i".into(), json!("zap"));
+            }
             let mut crumbs = vec![list_label.to_string()];
             crumbs.extend(f.crumbs.iter().map(|c| c.to_string()));
             m.insert("p".into(), json!(crumbs.join(" › ")));
@@ -185,10 +261,10 @@ pub fn search_index(
             out.push(Value::Object(m));
         }
     }
-    if scope.includes_bookmarks() {
+    if include_public {
         push_tree(
             bookmarks_nodes,
-            "Bookmarks",
+            bookmarks_label,
             None,
             reveal_secrets,
             widgets_visible,
@@ -197,10 +273,10 @@ pub fn search_index(
             &mut out,
         );
     }
-    if scope.includes_administrative() {
+    if include_admin {
         push_tree(
             admin_nodes,
-            "Administrative",
+            admin_label,
             Some("a"),
             reveal_secrets,
             widgets_visible,
@@ -209,16 +285,12 @@ pub fn search_index(
             &mut out,
         );
     }
-    // v0.0.27 §11: cloned trees. A public clone follows the
-    // Bookmarks scope, a logged-in-only clone the Administrative
-    // scope — the same rule as the built-ins, so a clone never
-    // leaks into a scope that would not have shown its source.
+    // Cloned trees: a public clone follows the public trees, a
+    // logged-in-only clone the admin trees — the same rule as the
+    // built-ins, so a clone never leaks to a viewer who could
+    // not have seen its source.
     for c in clones {
-        let included = if c.admin_only {
-            scope.includes_administrative()
-        } else {
-            scope.includes_bookmarks()
-        };
+        let included = if c.admin_only { include_admin } else { include_public };
         if included {
             push_tree(
                 c.nodes,
@@ -232,29 +304,33 @@ pub fn search_index(
             );
         }
     }
-    // The viewer's own bookmarks (v3.1 §7): plain link entries, so
-    // "Test NAS" finds the bookmark and opens its URL. Anonymous
-    // visitors never reach here — home() passes an empty slice.
-    // A bookmark that duplicates a tree URL is skipped (the
-    // dedupe set above covers BOTH trees, searched or not).
-    for b in bookmarks {
-        if seen_urls.contains(b.url.as_str()) {
-            continue;
+    // v0.0.39: the viewer's own My Bookmarks TREES, indexed like
+    // the site trees (folders give breadcrumbs, the pencil mark
+    // is `my:<list_id>`), except URLs that duplicate a site-tree
+    // URL are skipped (one URL, one result — the dedupe set
+    // above covers both site trees, searched or not). Anonymous
+    // visitors never reach here — callers pass an empty slice.
+    for t in my_trees {
+        let mut mine: Vec<Value> = vec![];
+        push_tree(
+            t.nodes,
+            t.label,
+            Some(&format!("my:{}", t.list_id)),
+            true,
+            widgets_visible,
+            hidden_widgets,
+            disabled_widgets,
+            &mut mine,
+        );
+        for e in mine {
+            let dup = e
+                .get("u")
+                .and_then(|u| u.as_str())
+                .is_some_and(|u| seen_urls.contains(u));
+            if !dup {
+                out.push(e);
+            }
         }
-        let mut m = Map::new();
-        m.insert("t".into(), json!(b.title));
-        m.insert("u".into(), json!(b.url));
-        // v0.0.27: same `w` rule as the trees above — always emit
-        // it, so a same-tab bookmark can open in the same tab.
-        m.insert("w".into(), json!(if b.new_window { 1 } else { 0 }));
-        m.insert("p".into(), json!("My Bookmark"));
-        if !b.comments.is_empty() {
-            m.insert("c".into(), json!(b.comments));
-        }
-        if !b.tags.is_empty() {
-            m.insert("g".into(), json!(b.tags));
-        }
-        out.push(Value::Object(m));
     }
     serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
 }
@@ -271,94 +347,73 @@ pub struct SearchIndexQuery {
     pub scope: Option<String>,
 }
 
+/// The scope the search box DISPLAYS for a viewer (v0.0.39):
+/// what their search covers before any per-user toggle
+/// narrowing — visitors cover the public trees, signed-in users
+/// cover everything in their navbar. (The stored
+/// `search_scope_anon` / `search_scope_user` settings no longer
+/// decide anything; see `search_visibility`.)
+pub fn display_search_scope(logged_in: bool) -> crate::model::SearchScope {
+    if logged_in {
+        crate::model::SearchScope::Both
+    } else {
+        crate::model::SearchScope::Bookmarks
+    }
+}
+
+/// Build the search index for THIS viewer (v0.0.39): the one
+/// place the visibility rule is applied — home(), the
+/// /api/search-index endpoint and the ButtonBoard page all call
+/// this, so the three can never disagree about what a viewer
+/// may find. `q_scope` is the optional per-user toggle narrowing
+/// (see `search_visibility`); anonymous viewers are ALWAYS
+/// public-only, whatever the query or the stored site settings.
+pub fn build_search_index(st: &AppState, v: &Viewer, q_scope: Option<&str>) -> String {
+    let tree = st.tree.get();
+    let site = st.site.get();
+    let admin_tree = st.admin_tree.get();
+    let (include_public, include_admin) =
+        search_visibility(v.logged_in(), site.search_scope_toggle, q_scope);
+    let clones = visible_clones(&tree.trees, v.logged_in());
+    let owned = match v.name() {
+        Some(name) => crate::bookmarks::my_trees(&st.bookmarks.get(), name),
+        None => vec![],
+    };
+    let my: Vec<MyTreeIndex<'_>> = owned
+        .iter()
+        .map(|(id, name, nodes)| MyTreeIndex { list_id: id, label: name, nodes })
+        .collect();
+    search_index(
+        &tree.nodes,
+        &admin_tree.nodes,
+        &model::registry_tree_name(&tree.trees, model::TREE_BOOKMARKS_ID),
+        &model::registry_tree_name(&tree.trees, model::TREE_ADMIN_ID),
+        &clones,
+        include_public,
+        include_admin,
+        v.can_edit(),
+        &my,
+        model::AppEntry::search_visible("widgets", &st.data.get().apps, v.logged_in()),
+        &crate::apps::widgets::hidden_ids(st, v),
+        &crate::apps::widgets::disabled_ids(st, v),
+    )
+}
+
 pub async fn search_index_json(
     State(st): State<AppState>,
     v: Viewer,
     axum::extract::Query(q): axum::extract::Query<SearchIndexQuery>,
 ) -> Response {
-    let tree = st.tree.get();
-    let site = st.site.get();
-    let my_bookmarks: Vec<UserBookmark> = match v.name() {
-        Some(name) => st
-            .bookmarks
-            .get()
-            .bookmarks
-            .iter()
-            .filter(|b| b.username.eq_ignore_ascii_case(name))
-            .cloned()
-            .collect(),
-        None => vec![],
-    };
-
-    //    let scope = if v.logged_in() {
-    //        q.scope
-    //            .as_deref()
-    //            .and_then(model::SearchScope::parse)
-    //            .unwrap_or_else(|| site.search_scope(true))
-    //    } else {
-    //        site.search_scope(false)
-    //    };
-
-    let scope = if site.search_scope_toggle {
-        q.scope
-            .as_deref()
-            .and_then(model::SearchScope::parse)
-            .unwrap_or_else(|| site.search_scope(v.logged_in()))
-    } else {
-        site.search_scope(v.logged_in())
-    };
-
-    let admin_tree = st.admin_tree.get();
-    // v0.0.27 §11: cloned trees join the index (see search_index).
-    let clones = visible_clones(&tree.trees, v.logged_in());
-    let index = search_index(
-        &tree.nodes,
-        &admin_tree.nodes,
-        &clones,
-        scope,
-        v.can_edit(),
-        &my_bookmarks,
-        model::AppEntry::search_visible("widgets", &st.data.get().apps, v.logged_in()),
-        &crate::apps::widgets::hidden_ids(&st, &v),
-        &crate::apps::widgets::disabled_ids(&st, &v),
-    );
+    let index = build_search_index(&st, &v, q.scope.as_deref());
     ([(header::CONTENT_TYPE, "application/json")], index).into_response()
 }
 
 pub async fn home(State(st): State<AppState>, v: Viewer) -> Markup {
-    let tree = st.tree.get();
     let site = st.site.get();
-    // The logged-in viewer's own bookmarks, for the search index
-    // (v3.1 §7). Anonymous visitors get an empty list — no bookmark
-    // entries, and no other user's bookmarks either (owner-filtered
-    // here, case-insensitively, like the sidebar in bookmarks.rs).
-    let my_bookmarks: Vec<UserBookmark> = match v.name() {
-        Some(name) => st
-            .bookmarks
-            .get()
-            .bookmarks
-            .iter()
-            .filter(|b| b.username.eq_ignore_ascii_case(name))
-            .cloned()
-            .collect(),
-        None => vec![],
-    };
-    // v0.0.14: the search scope for this viewer (site settings,
-    // per login state) decides which tree lists the index covers.
-    let admin_tree = st.admin_tree.get();
-    // v0.0.27 §11: cloned trees join the index (see search_index).
-    let clones = visible_clones(&tree.trees, v.logged_in());
-    let index = search_index(
-        &tree.nodes,
-        &admin_tree.nodes,
-        &clones,
-        site.search_scope(v.logged_in()),
-        v.can_edit(),
-        &my_bookmarks,
-        model::AppEntry::search_visible("widgets", &st.data.get().apps, v.logged_in()),
-        &crate::apps::widgets::hidden_ids(&st, &v),
-        &crate::apps::widgets::disabled_ids(&st, &v),
-    );
+    // v0.0.39: the index follows the navbar (see
+    // build_search_index) — the viewer's session scope choice, if
+    // any, is applied by search.ts's re-fetch, not the embed.
+    let index = build_search_index(&st, &v, None);
     // Panel order: the logged-in user's saved order first, then the
     // site config order. Anonymous visitors always get the site order:
     // dragging is logged-in only, and the order lives on the server,
@@ -367,41 +422,82 @@ pub async fn home(State(st): State<AppState>, v: Viewer) -> Markup {
         .name()
         .map(|n| st.prefs.get().for_user(n).panel_order)
         .unwrap_or_default();
-    let panel_list = panels::enabled(&st.data.get().apps, &site, &my_order);
-    // v0.0.3 §8b / v0.0.5: turning an app's `homepage` flag off in
+    let panel_list = panels::enabled(&st.data.get().apps, &site, &my_order, v.logged_in());
+    // v0.0.3 §8b / v0.0.5: turning an app's homepage flag off in
     // Manage ("Pages & sections") hides its home panel too, not
     // just its nav link — `panels::enabled` above already filters
     // on the homepage flag, and this filter is the home-page side
     // of the same rule, kept so home() does not depend on
-    // panels::enabled's internals. Home is the same for logged-out
-    // and logged-in visitors: the homepage flag has no anon split.
-    let panel_list: Vec<(&str, String)> = panel_list
+    // panels::enabled's internals. v0.0.45: the homepage flag is
+    // per-audience now, so the slot for THIS viewer's login state
+    // decides.
+    let mut panel_list: Vec<(&str, String)> = panel_list
         .into_iter()
         .filter(|(id, _)| match *id {
-            "board" => model::AppEntry::visibility("board", &st.data.get().apps).homepage,
+            "board" => model::AppEntry::visibility("board", &st.data.get().apps).homepage_visible(v.logged_in()),
             "widgets" => {
-                model::AppEntry::visibility("widgets", &st.data.get().apps).homepage
+                model::AppEntry::visibility("widgets", &st.data.get().apps).homepage_visible(v.logged_in())
                     && !crate::apps::widgets::all_hidden(&st, &v)
             }
-            "links" => model::AppEntry::visibility("links", &st.data.get().apps).homepage,
+            "links" => model::AppEntry::visibility("links", &st.data.get().apps).homepage_visible(v.logged_in()),
             "buttonboard" => {
-                model::AppEntry::visibility("buttonboard", &st.data.get().apps).homepage
+                model::AppEntry::visibility("buttonboard", &st.data.get().apps).homepage_visible(v.logged_in())
             }
             // v0.0.30: the cleaner home panel — its homepage flag
             // is honoured here, like the other panels (before
             // this the cleaner was not in the panels registry at
             // all, so the flag did nothing).
             "dns-dhcp-cleaner" => {
-                model::AppEntry::visibility("dns-dhcp-cleaner", &st.data.get().apps).homepage
+                model::AppEntry::visibility("dns-dhcp-cleaner", &st.data.get().apps).homepage_visible(v.logged_in())
             }
             _ => true,
         })
         .collect();
+    // v0.0.45 (item 6): the per-browser Button Board quick toggle
+    // can only show/hide markup that is ON the page.
+    // v0.0.63 (item 5): the ButtonBoard is SPECIAL — the
+    // Manage boxes only set whether it shows BY DEFAULT.
+    // The section is now rendered ALWAYS (stamped with the
+    // Manage default, starting `hidden` when that default
+    // is off), so the navbar toggle can reveal it for
+    // anyone who clicks it: a visitor gets the board with
+    // secrets stripped (prepare_bb), a logged-in user the
+    // normal board. The old rule rendered nothing when the
+    // app was unreachable for the viewer and the toggle
+    // toasted "hidden by the administrator" — that toast
+    // is gone. Inserted at its apps-registry order position
+    // so the section keeps its Pages & sections place.
+    let bb_vis = model::AppEntry::visibility("buttonboard", &st.data.get().apps);
+    let bb_manage_default = bb_vis.homepage_visible(v.logged_in());
+    if !panel_list.iter().any(|(id, _)| *id == "buttonboard") {
+        let apps_now = st.data.get().apps.clone();
+        let order_of = |id: &str| {
+            apps_now
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| a.order)
+                .unwrap_or(usize::MAX)
+        };
+        let bb_order = order_of("buttonboard");
+        let pos = panel_list
+            .iter()
+            .position(|(id, _)| order_of(id) > bb_order)
+            .unwrap_or(panel_list.len());
+        panel_list.insert(pos, ("buttonboard", String::new()));
+    }
     let tree_error = if v.can_edit() {
         st.tree.last_error()
     } else {
         None
     };
+    // v0.0.76 (item 3): sync-not-green banner, admin-only,
+    // rendered directly under the data-file banner below (the
+    // same location Lock pointed at). `home_banner` decides
+    // which states count (conflict / peer problem / needs
+    // setup; never off, syncing, or green) — see sync.rs.
+    // Power/none/anonymous never see it: the Sync page is
+    // admin-only, and peer addresses/errors are admin data.
+    let sync_banner = if v.is_admin() { st.sync.home_banner() } else { None };
     // v0.0.3 §5: the search box's home depends on the mode. TOP
     // mode has NO hero — layout::shell renders #search-wrap in the
     // top-bar slot (the search_index below is what tells it to).
@@ -419,11 +515,23 @@ pub async fn home(State(st): State<AppState>, v: Viewer) -> Markup {
             current: "/",
             search_index: Some(index),
             async_css: true,
+            frame_page: false,
         },
         html! {
             main.wide {
                 @if let Some(e) = tree_error {
-                    div.banner.error { strong { "admindash4.json has an error on disk (showing the last good copy): " } (e) }
+                    div.banner.error { strong { (crate::i18n::t("home.tree_error")) } (e) }
+                }
+                @if let Some((status, detail)) = &sync_banner {
+                    div.banner.error.sync-home-banner data-sync-home-banner=(status) {
+                        strong { (crate::i18n::t("sync.heading")) " — " (crate::i18n::t(&format!("sync.badge_{status}"))) ": " }
+                        @if detail.is_empty() {
+                            (crate::i18n::t(&format!("sync.badge_{status}_msg")))
+                        } @else {
+                            (detail)
+                        }
+                        " " a href="/sync" { (crate::i18n::t("sync.home_banner_link")) }
+                    }
                 }
                 // Hero search (LEFT mode only, v0.0.3 §5, home
                 // v0.0.8): the search box lives in #search-wrap,
@@ -438,7 +546,7 @@ pub async fn home(State(st): State<AppState>, v: Viewer) -> Markup {
                 @if !nav_top {
                     section.hero {
                         div #hero-search-home {
-                            (layout::search_wrap(&site, false, site.search_scope(v.logged_in()), v.can_edit(), v.logged_in()))
+                            (layout::search_wrap(&site, false, display_search_scope(v.logged_in()), v.can_edit(), v.logged_in(), &layout::search_default_tree_key(&st)))
                         }
                     }
                 }
@@ -459,17 +567,29 @@ pub async fn home(State(st): State<AppState>, v: Viewer) -> Markup {
                         // see panels.css `.drag-handle` and app.ts
                         // `initPanelDrag()`. Anonymous visitors get no handle.
                         // `data-panel` is the stable id the order is saved under.
-                        section.panel id=(format!("panel-{id}")) data-panel=(id) {
+                        // v0.0.45 (item 6): the buttonboard section
+                        // carries the Manage-default stamp the
+                        // per-browser toggle reads; when the Manage
+                        // default for this audience is off it starts
+                        // hidden and the client may unhide it from
+                        // localStorage (see app.ts initBbLocalToggle).
+                        section.panel id=(format!("panel-{id}")) data-panel=(id)
+                            data-bb-manage-default=[if *id == "buttonboard" { Some(if bb_manage_default { "1" } else { "0" }) } else { None }]
+                            hidden[*id == "buttonboard" && !bb_manage_default] {
                             @match *id {
-                                "board" => (apps::board::render_panel(&st, &v, &apps::board::BoardQuery::default())),
+                                // v0.0.52 (item 1): home passes
+                                // no visibility banner — the
+                                // notice belongs to the app
+                                // pages (see board_page).
+                                "board" => (apps::board::render_panel(&st, &v, &apps::board::BoardQuery::default(), html! {})),
                                 "links" => (apps::links::render_panel(&st, &v)),
                                 "widgets" => {
-                                    (apps::widgets::render_panel(&st, &v))
+                                    (apps::widgets::render_panel(&st, &v, html! {}, false))
                                     (apps::widgets::render_history_panel(&st, &v))
                                 },
                                 "buttonboard" => (apps::buttonboard::home_buttonboard_panel(&st, &v)),
                                 "dns-dhcp-cleaner" => (apps::dnsdhcp::render_home_panel(&st, &v)),
-                                _ => div.skeleton { "Unknown panel " (id) },
+                                _ => div.skeleton { (crate::i18n::t("home.unknown_panel")) (id) },
                             }
                         }
                     }
@@ -532,17 +652,20 @@ pub async fn board_page(State(st): State<AppState>, v: Viewer) -> Response {
     if vis.is_off() || !vis.reachable_for(v.logged_in()) {
         return hidden_app_redirect("board", &v);
     }
+    // v0.0.52 (item 1): the visibility notice renders inside
+    // the panel, directly under its heading, with wording
+    // accurate to both visitor slots (layout::vis_banner) —
+    // it used to sit above the panel and mention only the
+    // navbar.
+    let banner = if v.can_edit() { layout::vis_banner(&vis, "Message Board") } else { html! {} };
     layout::shell(
         &st,
         &v,
-        Shell { title: "Message Board", current: "/board", search_index: None, async_css: true },
+        Shell { title: &crate::i18n::t("home.board_page_title"), current: "/board", search_index: None, async_css: true, frame_page: false },
         html! {
             main.wide {
-                @if !vis.navbar_anon && v.can_edit() {
-                    div.banner { "Message Board is not shown in the navbar to visitors right now — only logged-in users see the link. Change it from “Pages & sections” on /admin/tree." }
-                }
                 section.panel id="panel-board" data-panel="board" {
-                    (apps::board::render_panel(&st, &v, &apps::board::BoardQuery::default()))
+                    (apps::board::render_panel(&st, &v, &apps::board::BoardQuery::default(), banner))
                 }
             }
         },
@@ -561,17 +684,17 @@ pub async fn widgets_page(State(st): State<AppState>, v: Viewer) -> Response {
     if vis.is_off() || !vis.reachable_for(v.logged_in()) {
         return hidden_app_redirect("widgets", &v);
     }
+    // v0.0.52 (item 1): see board_page — the notice sits
+    // under the panel heading with 2×2-accurate wording.
+    let banner = if v.can_edit() { layout::vis_banner(&vis, "Widgets") } else { html! {} };
     layout::shell(
         &st,
         &v,
-        Shell { title: "Widgets", current: "/widgets", search_index: None, async_css: true },
+        Shell { title: &crate::i18n::t("home.widgets_page_title"), current: "/widgets", search_index: None, async_css: true, frame_page: false },
         html! {
             main.wide {
-                @if !vis.navbar_anon && v.can_edit() {
-                    div.banner { "Widgets are not shown in the navbar to visitors right now — only logged-in users see the link. Change it from “Pages & sections” on /admin/tree." }
-                }
                 section.panel id="panel-widgets" data-panel="widgets" {
-                    (apps::widgets::render_panel(&st, &v))
+                    (apps::widgets::render_panel(&st, &v, banner, true))
                     (apps::widgets::render_history_panel(&st, &v))
                 }
             }
@@ -593,7 +716,7 @@ pub async fn links_page(State(st): State<AppState>, v: Viewer) -> Response {
     layout::shell(
         &st,
         &v,
-        Shell { title: "Links", current: "/links", search_index: None, async_css: true },
+        Shell { title: &crate::i18n::t("home.links_page_title"), current: "/links", search_index: None, async_css: true, frame_page: false },
         html! {
             main.wide {
                 // v0.0.34 §5: the banner used to render here AND
@@ -609,6 +732,109 @@ pub async fn links_page(State(st): State<AppState>, v: Viewer) -> Response {
         },
     )
     .into_response()
+}
+
+/// GET /open/{id} — the embedded view for an iframe-mode node
+/// (v0.0.52, item 6): the app shell with the navbar in place
+/// and the node's stored URL loaded in an iframe filling the
+/// main area. Addressed by node id ONLY — the URL always
+/// comes from the stored node, never from a query parameter,
+/// so this route can never be used as an open redirector.
+///
+/// ACCESS mirrors navbar visibility exactly: a node in the
+/// public Bookmarks tree (or a public clone) frames for
+/// anyone; the Administrative tree and logged-in-only clones
+/// require a login; a My Bookmarks node frames only for its
+/// owner. Anything else — unknown id, a node that is not in
+/// iframe mode, a tree this viewer may not see — is the same
+/// 404 page, so the route leaks nothing about what exists.
+pub async fn open_frame(State(st): State<AppState>, v: Viewer, Path(id): Path<String>) -> Response {
+    let Some(node) = find_frame_node(&st, &v, &id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            layout::shell(
+                &st,
+                &v,
+                Shell { title: &crate::i18n::t("chrome.frame_not_found_title"), current: "/open", search_index: None, async_css: true, frame_page: false },
+                html! {
+                    main.wide {
+                        div.panel-head { h1 { (crate::i18n::t("chrome.frame_not_found_title")) } }
+                        p.muted { (crate::i18n::t("chrome.frame_not_found_body")) }
+                        p { a.btn href="/" { (crate::i18n::t("home.back_home")) } }
+                    }
+                },
+            ),
+        )
+            .into_response();
+    };
+    let url = node.href().unwrap_or_default().to_string();
+    layout::shell(
+        &st,
+        &v,
+        // v0.0.53 (item 5): frame_page pins the main column to
+        // the viewport height and omits the footer, so the
+        // iframe below the subnav takes every remaining pixel.
+        Shell { title: &node.title, current: "/open", search_index: None, async_css: true, frame_page: true },
+        html! {
+            main.wide.frame-main {
+                // The subnav bar: Back // title + URL // Open
+                // in new tab, with the refusal note as its
+                // muted second line (v0.0.53: the note lives
+                // IN the subnav so it never steals iframe
+                // height or covers framed content).
+                div.frame-head {
+                    div.frame-head-row {
+                        button.btn type="button" data-action="history-back" { (layout::icon("arrow-left")) (crate::i18n::t("chrome.frame_back")) }
+                        div.frame-title {
+                            h1 { (node.title) }
+                            span.frame-url { (url) }
+                        }
+                        a.btn href=(url) target="_blank" rel="noopener" { (layout::icon("external-link")) (crate::i18n::t("chrome.frame_open_new_tab")) }
+                    }
+                    p.muted.frame-note { (crate::i18n::t("chrome.frame_note")) }
+                }
+                iframe.frame-view src=(url) title=(crate::i18n::tf("chrome.frame_iframe_title", &[("title", &node.title)])) {}
+            }
+        },
+    )
+    .into_response()
+}
+
+/// Resolve an iframe-mode node for `open_frame` under the
+/// navbar-visibility access rule (see the handler). Returns
+/// the node only when it exists, is in iframe mode, AND the
+/// viewer may see its tree.
+fn find_frame_node(st: &AppState, v: &Viewer, id: &str) -> Option<Node> {
+    fn framed(n: &Node) -> Option<Node> {
+        n.is_iframe().then(|| n.clone())
+    }
+    let tree = st.tree.get();
+    if let Some(n) = model::find(&tree.nodes, id) {
+        return framed(n);
+    }
+    if v.logged_in() {
+        let admin_tree = st.admin_tree.get();
+        if let Some(n) = model::find(&admin_tree.nodes, id) {
+            return framed(n);
+        }
+    }
+    for t in &tree.trees {
+        if t.builtin || (t.admin_only && !v.logged_in()) {
+            continue;
+        }
+        if let Some(n) = model::find(&t.nodes, id) {
+            return framed(n);
+        }
+    }
+    if let Some(me) = v.name() {
+        let file = st.bookmarks.get();
+        for list in file.lists.iter().filter(|l| l.username == me) {
+            if let Some(n) = model::find(&list.nodes, id) {
+                return framed(n);
+            }
+        }
+    }
+    None
 }
 
 /// GET /help — the public keyboard-shortcuts page (v0.0.2).
@@ -628,28 +854,27 @@ pub async fn help(State(st): State<AppState>, v: Viewer) -> Markup {
         &st,
         &v,
         Shell {
-            title: "Help",
+            title: &crate::i18n::t("home.help_title"),
             current: "/help",
             search_index: None,
             async_css: false,
+            frame_page: false,
         },
         html! {
             main.wide {
                 div.panel-head {
-                    h1 { "Keyboard shortcuts" }
-                    span.actions { a.btn href="/" { "← Home" } }
+                    h1 { (crate::i18n::t("home.keyboard_shortcuts")) }
+                    span.actions { a.btn href="/" { (crate::i18n::t("home.back_home")) } }
                 }
                 p.muted {
-                    "Every keyboard shortcut in admindash4. Press " code { "?" } " anywhere to come back here."
+                    (crate::i18n::t("home.help_intro_prefix")) code { "?" } (crate::i18n::t("home.help_intro_suffix"))
                 }
                 (layout::shortcuts_table(&shortcuts))
                 p.muted {
-                    "On CopyPasta, “?” opens CopyPasta help instead of this page — CopyPasta has its own keys ("
-                    code { "c" } " copies the selected item, and so on)."
+                    (crate::i18n::t("home.help_copypasta_prefix"))
+                    code { "c" } (crate::i18n::t("home.help_copypasta_suffix"))
                 }
-                p.muted {
-                    "Editors and admins: “?” jumps to the same table on the Manage page (/admin/tree#manage-help) instead."
-                }
+                p.muted { (crate::i18n::t("home.help_editors_note")) }
             }
         },
     )
@@ -682,35 +907,34 @@ mod tests {
     /// flag, and tree entries carry their list in the breadcrumb.
     #[test]
     fn search_index_covers_both_trees_with_dedupe() {
-        use crate::model::SearchScope;
         let nodes = vec![node("Proxmox", "https://proxmox.lan")];
         let mut group = Node::new("Servers");
         let mut nas = node("NAS", "https://nas.lan");
         nas.secret = "admin/hunter2".into();
         group.children = vec![nas];
         let admin_nodes = vec![group];
-        let dup = UserBookmark {
-            title: "Proxmox copy".into(),
-            url: "https://proxmox.lan".into(),
-            comments: "dup".into(),
-            ..Default::default()
-        };
-        let fresh = UserBookmark {
-            title: "Admin only".into(),
-            url: "https://admin-only.example.com".into(),
-            comments: "admin note".into(),
-            tags: vec!["ops".into()],
-            new_window: false,
-            ..Default::default()
-        };
-        // Both: everything, secrets revealed for editors.
+        // v0.0.39: My Bookmarks are Node trees now — the
+        // fixtures are nodes in the owner's default list.
+        let mut dup = node("Proxmox copy", "https://proxmox.lan");
+        dup.comments = "dup".into();
+        let mut fresh = node("Admin only", "https://admin-only.example.com");
+        fresh.comments = "admin note".into();
+        fresh.tags = vec!["ops".into()];
+        fresh.new_window = false;
+        let my_nodes = vec![dup, fresh];
+        let my = [MyTreeIndex { label: "My Bookmarks", list_id: "default", nodes: &my_nodes }];
+        // Everything (the logged-in view): both trees + the
+        // owner's My Bookmarks, secrets revealed for editors.
         let idx = search_index(
             &nodes,
             &admin_nodes,
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Both,
             true,
-            &[dup, fresh.clone()],
+            true,
+            true,
+            &my,
             true,
             &Default::default(),
             &Default::default(),
@@ -734,20 +958,24 @@ mod tests {
         assert_eq!(nas_e["s"], "admin/hunter2", "editors see the secret");
         let admin = v.iter().find(|e| e["t"] == "Admin only").unwrap();
         assert_eq!(admin["c"], "admin note", "its comments are indexed");
-        assert_eq!(admin["p"], "My Bookmark");
+        assert_eq!(admin["p"], "My Bookmarks", "v0.0.39: the breadcrumb names the My Bookmarks list, like any tree");
         assert_eq!(
             admin["w"], 0,
             "v0.0.27: `w` is always emitted now — new_window=false means same tab (0), not a missing flag"
         );
-        // Bookmarks scope (the logged-out default): no admin tree,
-        // and secrets collapse to the has-secret flag.
+        // Logged out: public trees only — build_search_index
+        // passes NO My Bookmarks trees at all for a visitor, and
+        // include_admin is false whatever any old setting said.
         let idx = search_index(
             &nodes,
             &admin_nodes,
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Bookmarks,
+            true,
             false,
-            &[fresh.clone()],
+            false,
+            &[],
             true,
             &Default::default(),
             &Default::default(),
@@ -762,12 +990,20 @@ mod tests {
             titles.contains(&"Proxmox"),
             "the Bookmarks tree stays: {titles:?}"
         );
-        // Administrative scope (the logged-in default): the mirror.
+        assert!(
+            !titles.contains(&"Admin only"),
+            "a visitor never indexes anyone's My Bookmarks: {titles:?}"
+        );
+        // Administrative only (a logged-in user narrowing their
+        // own search with the scope toggle): the mirror.
         let idx = search_index(
             &nodes,
             &admin_nodes,
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Administrative,
+            false,
+            true,
             false,
             &[],
             true,
@@ -795,7 +1031,6 @@ mod tests {
     /// every entry carries `w` (1 = new tab, 0 = same tab).
     #[test]
     fn search_index_covers_cloned_trees_with_tr_mark() {
-        use crate::model::SearchScope;
         let nodes = vec![node("Proxmox", "https://proxmox.lan")];
         let mut clone_node = node("Cloned NAS", "https://cloned-nas.lan");
         clone_node.new_window = false; // same-tab, so `w` must be 0
@@ -808,8 +1043,11 @@ mod tests {
         let idx = search_index(
             &nodes,
             &[],
+            "Bookmarks",
+            "Administrative",
             &clones,
-            SearchScope::Both,
+            true,
+            true,
             false,
             &[],
             true,
@@ -824,13 +1062,16 @@ mod tests {
         assert_eq!(cloned["tr"], "clone:c1", "the pencil opens the clone's editor");
         assert_eq!(cloned["p"], "Bookmarks2", "the breadcrumb names the clone");
         assert_eq!(cloned["w"], 0, "same-tab entries carry w: 0, not a missing flag");
-        // Bookmarks scope: the public clone stays, the admin-only
+        // Public only: the public clone stays, the admin-only
         // clone drops out with the Administrative tree.
         let idx = search_index(
             &nodes,
             &[],
+            "Bookmarks",
+            "Administrative",
             &clones,
-            SearchScope::Bookmarks,
+            true,
+            false,
             false,
             &[],
             true,
@@ -845,7 +1086,6 @@ mod tests {
 
     #[test]
     fn disabled_widget_search_result_is_marked_for_admins() {
-        use crate::model::SearchScope;
         let mut widget_node = node("Launch me", "");
         widget_node.url = None;
         widget_node.widget_id = Some("alert001".into());
@@ -854,8 +1094,11 @@ mod tests {
         let idx = search_index(
             &nodes,
             &[],
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Bookmarks,
+            true,
+            false,
             true,
             &[],
             true,
@@ -871,8 +1114,11 @@ mod tests {
         let idx = search_index(
             &nodes,
             &[],
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Bookmarks,
+            true,
+            false,
             false,
             &[],
             true,
@@ -895,14 +1141,16 @@ mod tests {
         widget_node.url = None;
         widget_node.widget_id = Some("alert001".into());
         let nodes = vec![node("Proxmox", "https://proxmox.lan"), widget_node];
-        use crate::model::SearchScope;
         // Widgets findable: the widget-launching item is indexed
         // (as a button, no URL) alongside the plain tree link.
         let idx = search_index(
             &nodes,
             &[],
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Bookmarks,
+            true,
+            false,
             false,
             &[],
             true,
@@ -920,8 +1168,11 @@ mod tests {
         let idx = search_index(
             &nodes,
             &[],
+            "Bookmarks",
+            "Administrative",
             &[],
-            SearchScope::Bookmarks,
+            true,
+            false,
             false,
             &[],
             false,
@@ -948,7 +1199,7 @@ mod tests {
     #[test]
     fn hidden_app_redirect_names_app_and_reason() {
         use crate::auth::{Role, User};
-        let anon = Viewer { user: None, theme: None, sso: false, domain: false };
+        let anon = Viewer { user: None, theme: None, sso: false, domain: false, short_host: false, group: None, access: Default::default() };
         let r = hidden_app_redirect("remoteshell", &anon);
         assert_eq!(r.status(), axum::http::StatusCode::SEE_OTHER);
         assert_eq!(
@@ -960,7 +1211,7 @@ mod tests {
             user: Some(User { name: "admin".into(), role: Role::Admin }),
             theme: None,
             sso: false,
-            domain: false,
+            domain: false, short_host: false, group: None, access: Default::default(),
         };
         let r = hidden_app_redirect("dns-dhcp-cleaner", &admin);
         assert_eq!(r.status(), axum::http::StatusCode::SEE_OTHER);
@@ -973,7 +1224,7 @@ mod tests {
             user: Some(User { name: "sas".into(), role: Role::User }),
             theme: None,
             sso: false,
-            domain: false,
+            domain: false, short_host: false, group: None, access: Default::default(),
         };
         let r = hidden_app_redirect("remoteshell", &user);
         assert_eq!(
@@ -984,5 +1235,9 @@ mod tests {
     }
 
 }
+
+
+
+
 
 

@@ -1,3 +1,5 @@
+
+
 // Hidden-app redirect + toast + login modal (v0.0.29 §3) — in real
 // headless Chromium + node fetch against a fresh seed:
 //   anon → /remoteshell, /dns-dhcp-cleaner, /links: 303 home, toast
@@ -158,9 +160,11 @@ try {
     const form = document.querySelector("#manage-apps-form");
     if (!form) return "no-apps-form";
     const fd = new FormData(form);
-    fd.delete("home_remoteshell");
-    fd.delete("nav_anon_remoteshell");
-    fd.delete("nav_loggedin_remoteshell");
+    // v0.0.45: the 2x2 grid keys (was home_/nav_anon_/nav_loggedin_).
+    fd.delete("vis_remoteshell_homepage_anon");
+    fd.delete("vis_remoteshell_homepage_user");
+    fd.delete("vis_remoteshell_navbar_anon");
+    fd.delete("vis_remoteshell_navbar_user");
     const r = await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(fd) });
     return r.status;
   });
@@ -207,3 +211,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

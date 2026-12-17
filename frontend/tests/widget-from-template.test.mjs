@@ -1,5 +1,8 @@
+
+
 // Widgets from template (v0.0.30): the Widgets page has a
-// "+New widget from template" picker next to "+New widget"
+// "+ From template" picker next to "+ New" (v0.0.54 item 1:
+// was "+ New widget from template" next to "+ New widget")
 // listing the three shipped templates (clock001 / alert001 /
 // async001 — the same seed constants the shipped widgets use).
 // Picking one opens the ordinary New-widget form pre-filled
@@ -101,15 +104,17 @@ try {
       `status=${nope.status}`);
   }
 
-  // The picker, the real way: on /widgets, next to "+New widget".
+  // The picker, the real way: on /widgets, next to "+ New".
+  // v0.0.54 (item 1): the plain button is "+ New" now (was
+  // "+ New widget"); the picker summary is "+ From template".
   await page.goto(`${BASE}/widgets`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#widget-list [data-widget-row]");
   const picker = await page.evaluate(() => {
     const summaries = [...document.querySelectorAll("details.widget-template-picker summary")];
-    const s = summaries.find((el) => el.textContent.includes("from template"));
-    return { found: !!s, plain: !! [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "＋ New widget") };
+    const s = summaries.find((el) => el.textContent.includes("From template"));
+    return { found: !!s, plain: !! [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "＋ New") };
   });
-  check("picker sits next to +New widget", picker.found && picker.plain, JSON.stringify(picker));
+  check("picker sits next to + New", picker.found && picker.plain, JSON.stringify(picker));
   await page.evaluate(() => {
     document.querySelector("details.widget-template-picker summary").click();
   });
@@ -186,3 +191,7 @@ try {
 
 console.log(failures === 0 ? "widget-from-template: all passed" : `widget-from-template: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

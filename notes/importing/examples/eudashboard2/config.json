@@ -1,22 +1,3 @@
-{
-  "schema_version": 1,
-  "site_title": "eudashboard",
-  "search_placeholder": "Search everything… press / to search",
-  "search_history_limit": 10,
-  "panels": [
-    {
-      "id": "board",
-      "enabled": true
-    },
-    {
-      "id": "links",
-      "enabled": true
-    }
-  ],
-  "links_hidden": false,
-  "board_hidden": false,
-  "kanban_hidden": false,
-  "widgets_hidden": false
-}
 
+{"board_hidden":false,"kanban_hidden":false,"links_hidden":false,"panels":[{"enabled":true,"id":"board"},{"enabled":true,"id":"links"}],"schema_version":1,"search_history_limit":10,"search_placeholder":"Search everything… press / to search","site_title":"eudashboard","widgets_hidden":false}
 

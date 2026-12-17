@@ -1,3 +1,5 @@
+
+
 // Source-level regression checks for v0.0.19 features.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -41,6 +43,10 @@ check("Offline toolchain provides Bash and Fish startup integration", build.incl
 check("Offline toolchain checks Node shared-library resolution", build.includes("ldd \"$node_real\"") && build.includes("not found"));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;
+
+
+
+
 
 
 

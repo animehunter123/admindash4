@@ -1,3 +1,5 @@
+
+
 // Message Board as an anonymous visitor (public project).
 //
 // Posting needs a login since v0.0.16: the compose endpoint
@@ -32,3 +34,7 @@ test("anonymous post creation is refused with 401", async ({ page }) => {
   });
   expect(res.status()).toBe(401);
 });
+
+
+
+

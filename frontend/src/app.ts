@@ -1,3 +1,5 @@
+
+
 // Main UI glue for the dashboard. The page is server-rendered (Maud)
 // and htmx swaps fragments; this file only adds behaviour the server
 // cannot: theme (+ OS / site-default on first load), the sidebar
@@ -24,7 +26,37 @@
 // anonymous board view. The order is not a view.)
 
 import { ICON_GROUPS } from "./icons";
+import { t } from "./i18n";
 import { highlight } from "./highlight";
+
+/** v0.0.44 (Overhaul A) — the built-in scale is CSS `zoom`
+ *  on <html> (app.css; 80% in v0.0.44, 90% since v0.0.45).
+ *  Chromium splits the coordinate spaces
+ *  under CSS zoom: getBoundingClientRect() and pointer
+ *  coordinates are POST-zoom (visual) px, while style.left /
+ *  top / width writes are PRE-zoom (layout) px, and offsetWidth
+ *  is layout too. (Browser zoom — what Figa tested — unifies
+ *  the spaces; the CSS property does not.) Every rect→style
+ *  conversion must therefore divide by the zoom. UI_ZOOM is
+ *  PROBED, not hard-coded: on an engine without CSS `zoom`
+ *  (the @supports font-size fallback in app.css) the spaces
+ *  stay equal and the probe returns 1, making toLayoutPx a
+ *  no-op there. Keep app.css's `html { zoom: 0.9 }` the single
+ *  source of the factor itself. */
+export const UI_ZOOM = (() => {
+  try {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;width:100px;height:0;visibility:hidden;pointer-events:none";
+    document.body.appendChild(probe);
+    const z = probe.getBoundingClientRect().width / 100;
+    probe.remove();
+    return z > 0.2 && z < 5 ? z : 1;
+  } catch {
+    return 1;
+  }
+})();
+/** Convert a visual (rect/pointer) px value to a layout (style) px value. */
+export const toLayoutPx = (visual: number) => visual / UI_ZOOM;
 
 /** v0.0.34 §4 — options for the ONE shared tag autocomplete
  *  (attachTagAutocomplete, below the dialog helpers).
@@ -101,6 +133,10 @@ declare global {
      *  for page scripts (editor.ts, kanban.ts, copypasta.ts) that
      *  used to carry their own copies. */
     Ad4Toast?: (message: string, type?: "success" | "error") => void;
+    /** v0.0.78 (item 6): the non-standard-URL classifier
+     *  (twin of model::is_nonstandard_url), exposed for the
+     *  v078-items harness. */
+    Ad4IsNonStandardUrl?: (raw: string) => boolean;
     /** v0.0.30 §undo-delete — the ONE undo toast (see Ad4Undo
      *  below). `show` offers Undo for one trash token; `fromResponse`
      *  reads the undo token/label off a delete response's headers
@@ -109,7 +145,7 @@ declare global {
      *  Page scripts (kanban.ts, copypasta.ts, remoteshell.ts) call
      *  it guarded, the same way they call Ad4Toast. */
     Ad4Undo?: {
-      show(token: string, label: string): void;
+      show(token: string, label: string, expiresAt?: number, opts?: UndoOpts): void;
       fromResponse(res: Response, fallbackLabel: string): string | null;
       windowMs: number;
     };
@@ -183,14 +219,308 @@ const $$ = (s: string, root: ParentNode = document) => Array.from(root.querySele
 // shows (the Manage navigation-position toast is one of those —
 // its look is unchanged), "error" adds the .error border (panels.css
 // --danger), "success" adds the .ok border (--accent).
+/** v0.0.51 (item 5): host #toasts inside the topmost open
+ *  modal dialog, so a toast raised from inside a modal (the
+ *  Tag Editor's undo toast) paints and clicks ABOVE that
+ *  dialog instead of under its backdrop. A modal dialog
+ *  makes everything outside it inert, so a body-level toast
+ *  is unclickable while any modal is open; as a dialog
+ *  child it joins the dialog's top-layer subtree. The
+ *  container is position:fixed, so its corner spot is the
+ *  same wherever it is hosted. When the host dialog closes
+ *  the container moves back to <body> (a toast inside a
+ *  closed dialog would be display:none). */
+function raiseToasts(): void {
+  const box = document.getElementById("toasts");
+  if (!box) return;
+  const open = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+  const host: HTMLElement = open.length ? open[open.length - 1] : document.body;
+  if (box.parentElement !== host) host.appendChild(box);
+}
+document.addEventListener("close", (e) => {
+  const box = document.getElementById("toasts");
+  if (box && e.target instanceof HTMLDialogElement && box.parentElement === e.target) {
+    document.body.appendChild(box);
+    raiseToasts();
+  }
+}, true);
+
 function toast(message: string, type?: "success" | "error") {
   const box = document.getElementById("toasts");
   const t = document.createElement("div");
   t.className = `toast${type === "error" ? " error" : type === "success" ? " ok" : ""}`;
   t.textContent = message;
   (box ?? document.body).appendChild(t);
+  raiseToasts();
   setTimeout(() => t.classList.add("show"), 10);
   setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 400); }, 2600);
+}
+
+// ------------------------------------------------------------------
+// v0.0.78 (item 6): non-standard URL clicks. A stored URL may
+// be malformed on purpose (the JSON is the admin's notes and
+// saving one has always been allowed) — clicking it still
+// tries to open it exactly as before, and ADDITIONALLY raises
+// a copyable toast naming the URL text (and the item's
+// comments/description when it has one), so the text can be
+// selected and copied by hand. The toast does not
+// auto-expire (the plain toast's 2.6 s is too short to copy
+// from); it stays until its × is clicked, and a new one
+// replaces the old so they never stack up.
+//
+// Which anchors: server-rendered rows stamp
+// data-nonstandard-url (+ data-nonstandard-comments) only
+// when the server classifier (model::is_nonstandard_url)
+// flags the stored URL — navbar/flyout/top-nav, ButtonBoard
+// tiles, Links, My Bookmarks — so normal rows carry no extra
+// bytes. Rows built in the browser (search results, the
+// ButtonBoard folder modal) stamp data-node-url /
+// data-node-comments and are classified here by the twin
+// below. Iframe-mode items are not stamped: their click
+// goes to the /open/{id} frame view, not the stored URL.
+//
+// Same-tab items: a plain same-tab click would navigate
+// away and take the toast with it, so for a non-standard
+// URL only, the attempt is opened in a NEW tab instead and
+// this page (with the toast) stays. New-tab items
+// (target=_blank, Ctrl/Cmd/middle click) are untouched —
+// the browser opens its tab and the toast shows here.
+// javascript:/data:/vbscript: are never attempted at all:
+// only the toast shows.
+// ------------------------------------------------------------------
+
+/** The TypeScript twin of model::is_nonstandard_url — keep
+ *  the two agreeing case for case (the v078-items harness
+ *  clicks the same shapes through both). Standard: known
+ *  schemes with a real host, mailto:/tel:, //host,
+ *  site-relative paths, and the no-scheme short-hostname
+ *  forms (`cp/`, `wiki`, `ubuntu.com`, `host:8080/path`). */
+function isNonStandardUrl(raw: string): boolean {
+  const s = raw.trim();
+  if (!s) return false;
+  if (/[\s\u0000-\u001f\u007f\\<>"]/.test(s)) return true;
+  const validAuthority = (authority: string): boolean => {
+    const hostPort = authority.split("@").pop() ?? "";
+    if (!hostPort) return false;
+    let host = hostPort;
+    let port: string | null = null;
+    if (hostPort.startsWith("[")) {
+      const close = hostPort.indexOf("]");
+      if (close < 0) return false;
+      host = hostPort.slice(1, close);
+      const tail = hostPort.slice(close + 1);
+      if (tail) {
+        if (!tail.startsWith(":")) return false;
+        port = tail.slice(1);
+      }
+    } else if (hostPort.includes(":")) {
+      const i = hostPort.lastIndexOf(":");
+      host = hostPort.slice(0, i);
+      port = hostPort.slice(i + 1);
+    }
+    if (port !== null) {
+      if (!/^\d+$/.test(port)) return false;
+      const n = Number(port);
+      if (n === 0 || n > 65535) return false;
+    }
+    if (host.includes(":")) return /^[0-9A-Fa-f:.]+$/.test(host);
+    return host.length > 0 && host.split(".").every((label) => /^[A-Za-z0-9_-]+$/.test(label));
+  };
+  const m = s.match(/^([A-Za-z][A-Za-z0-9+.-]*):/);
+  if (m) {
+    const scheme = m[1].toLowerCase();
+    const rest = s.slice(m[0].length);
+    const slashSchemes = ["http", "https", "ftp", "ftps", "ws", "wss", "ssh", "sftp", "rdp", "smb", "vnc", "telnet", "ldap", "ldaps"];
+    if (slashSchemes.includes(scheme)) {
+      if (!rest.startsWith("//")) return true;
+      return !validAuthority(rest.slice(2).split(/[/?#]/)[0]);
+    }
+    // host:port with no scheme (`host:8080/path`) looks
+    // like a scheme named "host" — an unknown scheme whose
+    // rest is just a port number is the short-hostname form.
+    const portHead = rest.split(/[/?#]/)[0];
+    if (/^\d+$/.test(portHead) && !["mailto", "tel", "callto", "sms", "sip", "sips", "geo"].includes(scheme)) {
+      const first = s.split(/[/?#]/)[0];
+      return first.includes("@") || !validAuthority(first);
+    }
+    if (scheme === "mailto") return !rest.includes("@") || rest.startsWith("@") || rest.endsWith("@");
+    if (scheme === "tel" || scheme === "callto" || scheme === "sms") {
+      return (rest.match(/\d/g) ?? []).length < 3 || !/^[0-9+().-]+$/.test(rest);
+    }
+    if (scheme === "sip" || scheme === "sips" || scheme === "geo") return rest.length === 0;
+    return true;
+  }
+  if (s.startsWith("//")) return !validAuthority(s.slice(2).split(/[/?#]/)[0]);
+  if (s.startsWith("/") || s.startsWith("#") || s.startsWith("?") || s.startsWith("./") || s.startsWith("../")) return false;
+  const first = s.split(/[/?#]/)[0];
+  return first.includes("@") || !validAuthority(first);
+}
+window.Ad4IsNonStandardUrl = isNonStandardUrl;
+
+function showNonStandardUrlToast(url: string, comments: string): void {
+  const box = document.getElementById("toasts");
+  // One at a time: a fresh click replaces the previous toast.
+  document.querySelectorAll(".toast.nonstandard").forEach((el) => el.remove());
+  const el = document.createElement("div");
+  el.className = "toast nonstandard show";
+  el.dataset.nonstandardToast = "1";
+  const head = document.createElement("div");
+  head.className = "nonstandard-head";
+  const title = document.createElement("strong");
+  title.textContent = t("ui.nonstandard_url_clicked");
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "nonstandard-dismiss";
+  dismiss.textContent = "×";
+  dismiss.setAttribute("aria-label", t("ui.dismiss"));
+  dismiss.addEventListener("click", () => el.remove());
+  head.append(title, dismiss);
+  const hint = document.createElement("div");
+  hint.className = "nonstandard-hint";
+  hint.textContent = t("ui.nonstandard_url_hint");
+  const code = document.createElement("code");
+  code.className = "nonstandard-url";
+  code.textContent = url;
+  el.append(head, hint, code);
+  if (comments.trim()) {
+    const notes = document.createElement("div");
+    notes.className = "nonstandard-comments";
+    notes.textContent = comments;
+    el.appendChild(notes);
+  }
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "nonstandard-copy";
+  copy.textContent = t("ui.nonstandard_url_copy");
+  copy.addEventListener("click", () => {
+    const done = () => { copy.textContent = t("ui.nonstandard_url_copied"); };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(() => selectNonStandardText(code));
+    } else {
+      selectNonStandardText(code);
+    }
+  });
+  el.appendChild(copy);
+  (box ?? document.body).appendChild(el);
+  raiseToasts();
+}
+
+/** Clipboard API unavailable/refused (plain-http homelab):
+ *  select the URL text so Ctrl+C copies it manually. */
+function selectNonStandardText(code: HTMLElement): void {
+  const range = document.createRange();
+  range.selectNodeContents(code);
+  const sel = window.getSelection();
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+}
+
+function nonStandardAnchor(e: Event): { a: HTMLAnchorElement; url: string; comments: string } | null {
+  const target = e.target as HTMLElement | null;
+  const a = target?.closest?.("a[data-nonstandard-url], a[data-node-url]") as HTMLAnchorElement | null;
+  if (!a) return null;
+  if (a.dataset.nonstandardUrl) {
+    return { a, url: a.dataset.nonstandardUrl, comments: a.dataset.nonstandardComments ?? "" };
+  }
+  const url = a.dataset.nodeUrl ?? "";
+  if (!url || !isNonStandardUrl(url)) return null;
+  return { a, url, comments: a.dataset.nodeComments ?? "" };
+}
+
+document.addEventListener("click", (e) => {
+  const hit = nonStandardAnchor(e);
+  if (!hit) return;
+  const dangerous = /^\s*(javascript|data|vbscript):/i.test(hit.url);
+  const newTab = hit.a.target === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey;
+  if (dangerous) {
+    e.preventDefault();
+  } else if (!newTab) {
+    // Same-tab: open the attempt in a new tab so this page —
+    // and the copyable toast — survives (see the header).
+    e.preventDefault();
+    window.open(hit.url, "_blank", "noopener,noreferrer");
+  }
+  showNonStandardUrlToast(hit.url, hit.comments);
+});
+document.addEventListener("auxclick", (e) => {
+  if (e.button !== 1) return;
+  const hit = nonStandardAnchor(e);
+  if (!hit) return;
+  if (/^\s*(javascript|data|vbscript):/i.test(hit.url)) e.preventDefault();
+  showNonStandardUrlToast(hit.url, hit.comments);
+});
+
+// ------------------------------------------------------------------
+// v0.0.78 (item 1): dragging an item in an autosort tree is
+// blocked (the rows show sorted; a drag would write a manual
+// order from a display nobody chose) — but until now it
+// failed SILENTLY, so it read as "drag is broken". A genuine
+// drag ATTEMPT now toasts why, and how to turn autosort off
+// (the tree's edit pencil). Surfaces: every row stamped
+// data-autosort="1" — navbar / flyout / top-nav / My
+// Bookmarks rows (layout.rs, bookmarks.rs) and ButtonBoard
+// tiles + folder-modal rows (buttonboard/mod.rs, stamped
+// only when the viewer could otherwise drag). The Manage
+// tree editor is NOT autosort-blocked (it edits the manual
+// order), so it gets no toast. Only viewers who could
+// otherwise drag see it (canEditNav — the same gate that
+// arms the row drag).
+//
+// A plain click must NOT toast (clicking a row navigates):
+// the attempt is a press that MOVES past a small threshold,
+// or a native dragstart (the inner link's own drag ghost).
+// Once per press, and throttled across presses so repeated
+// tries do not stack toasts.
+// ------------------------------------------------------------------
+{
+  let candidate: { x: number; y: number; toasted: boolean } | null = null;
+  let lastToastAt = 0;
+  // A drag attempt ends with mouseup on the row's link,
+  // which would otherwise fire a click and navigate — the
+  // user tried to DRAG, so swallow that one click.
+  let suppressNextClick = false;
+  const autosortToast = () => {
+    const now = Date.now();
+    if (now - lastToastAt < 2500) return;
+    lastToastAt = now;
+    toast(t("ui.autosort_drag_toast"));
+  };
+  const autosortRowOf = (e: Event): HTMLElement | null => {
+    if (!canEditNav()) return null;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest?.(".nav-edit, .nav-clone, .nav-add, .tree-toggle, .bb-edit, input, select, textarea")) return null;
+    return target?.closest?.('[data-autosort="1"]') as HTMLElement | null;
+  };
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    candidate = autosortRowOf(e) ? { x: e.clientX, y: e.clientY, toasted: false } : null;
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!candidate || candidate.toasted) return;
+    if (Math.hypot(e.clientX - candidate.x, e.clientY - candidate.y) > 7) {
+      candidate.toasted = true;
+      suppressNextClick = true;
+      autosortToast();
+    }
+  });
+  document.addEventListener("mouseup", () => {
+    candidate = null;
+    if (suppressNextClick) setTimeout(() => { suppressNextClick = false; }, 500);
+  });
+  document.addEventListener("click", (e) => {
+    if (!suppressNextClick) return;
+    suppressNextClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  document.addEventListener("dragstart", (e) => {
+    if (!autosortRowOf(e)) return;
+    // Stop the inner link's native drag ghost too — the item
+    // is not draggable while autosort is on, and the toast
+    // says why.
+    e.preventDefault();
+    autosortToast();
+  });
 }
 
 // v0.0.29 §3 — the hidden-app redirect landing (the server half is
@@ -220,15 +550,15 @@ const DENIED_APP_NAMES: Record<string, string> = {
 };
 const DENIED_WHY_MESSAGES: Record<string, string> = {
   "dns-dhcp-cleaner:master":
-    "DNS/DHCP Cleaner is disabled — turn on “Active Directory / DNS tools” in Manage (Site settings, /admin/tree).",
+    t("ui.denied_why_cleaner_master"),
   "dns-dhcp-cleaner:apps":
-    "DNS/DHCP Cleaner is off — turn on at least one visibility box on Manage (/admin/tree), in the Pages & sections section.",
+    t("ui.denied_why_cleaner_apps"),
   "dns-dhcp-cleaner:ad-switch":
-    "DNS/DHCP Cleaner is disabled in Active Directory settings (/admin/ad) — turn on “Enable DNS/DHCP Cleaner” there.",
+    t("ui.denied_why_cleaner_ad"),
   "dns-dhcp-cleaner:own-switch":
-    "DNS/DHCP Cleaner is disabled in its own settings — turn on “Enable cleaner” in the Settings section of the cleaner page.",
+    t("ui.denied_why_cleaner_own"),
   "ad-tools:master":
-    "Active Directory / DNS tools are disabled — turn on “Active Directory / DNS tools” in Manage (Site settings, /admin/tree).",
+    t("ui.denied_why_ad_master"),
 };
 function handleDeniedRedirect() {
   const params = new URLSearchParams(window.location.search);
@@ -240,11 +570,33 @@ function handleDeniedRedirect() {
   const name = DENIED_APP_NAMES[denied]
     ?? denied.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   if (reason === "login" && !loggedIn()) {
-    toast(`You tried to access ${name}, but it requires a login`, "error");
+    toast(t("ui.denied_login", { name }), "error");
     toggleLoginModal();
     return;
   }
-  toast(DENIED_WHY_MESSAGES[`${denied}:${why}`] ?? `${name} is disabled — enable it in Manage`, "error");
+  toast(DENIED_WHY_MESSAGES[`${denied}:${why}`] ?? t("ui.denied_disabled", { name }), "error");
+}
+
+// v0.0.44 — the `?error=` landing (the server half is trash.rs
+// `error_redirect`). A plain-form-post handler whose failure is
+// a USER error (duplicate tree/list name, a validation miss)
+// redirects back to the page the form was opened from carrying
+// `?error=<message>` instead of returning AppError's bare text
+// body — the browser used to land on that body as an unstyled
+// white page (Figa's duplicate-tree-rename report). Toast the
+// message and strip the param textually (like the undo params),
+// so a refresh never re-toasts. The message is server text shown
+// via textContent (toast), never HTML.
+function handleErrorRedirect() {
+  const raw = (window.location.search ?? "").replace(/^\?/, "");
+  if (!raw) return;
+  const parts = raw.split("&");
+  const part = parts.find((p) => p.startsWith("error="));
+  if (!part) return;
+  const msg = decodeURIComponent(part.slice("error=".length).replace(/\+/g, " "));
+  const rest = parts.filter((p) => !p.startsWith("error=")).join("&");
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  if (msg) toast(msg, "error");
 }
 
 // ------------------------------------------------------------------
@@ -387,6 +739,102 @@ interface PendingUndo {
   token: string;
   label: string;
   expiresAt: number;
+  /** v0.0.37: non-delete undos carry a verb ("Added" / "Moved")
+   *  and an OPTIONAL confirm step: when `confirmMessage` is set,
+   *  clicking Undo opens EUConfirm first and only undoes on
+   *  confirm (the "+" add and navbar drag undos). Plain deletes
+   *  leave both unset and keep their instant undo. */
+  verb?: string;
+  confirmTitle?: string;
+  confirmMessage?: string;
+}
+
+interface UndoOpts {
+  verb?: string;
+  confirmTitle?: string;
+  confirmMessage?: string;
+}
+
+/** v0.0.37: the confirm options for an undo of the given action
+ *  kind (the server marks node creates with X-Ad4-Undo-Action:
+ *  add, and drag answers carry undo_action). */
+function undoOptsForAction(action: string | null, label: string): UndoOpts | undefined {
+  if (action === "add") {
+    return {
+      verb: "Added",
+      confirmTitle: t("ui.undo_add_title"),
+      confirmMessage: t("ui.undo_add_msg", { label }),
+    };
+  }
+  if (action === "drag") {
+    return {
+      verb: "Moved",
+      confirmTitle: t("ui.undo_drag_title"),
+      confirmMessage: t("ui.undo_drag_msg", { label }),
+    };
+  }
+  if (action === "clone") {
+    return {
+      verb: "Cloned",
+      confirmTitle: t("ui.undo_clone_title"),
+      confirmMessage: t("ui.undo_clone_msg", { label }),
+    };
+  }
+  // v0.0.39: edit / rename undos get their own verbs too, so the
+  // toast never says "Deleted" for something that was edited.
+  if (action === "edit") {
+    return { verb: "Edited" };
+  }
+  if (action === "rename") {
+    return { verb: "Renamed" };
+  }
+  return undefined;
+}
+
+/** v0.0.38 — EVERY undo asks first (Figa's site-wide audit):
+ *  v0.0.37 confirmed only the + add and drag undos; deletes and
+ *  every other kind undid instantly, which surprised him. Any
+ *  undo whose caller did not supply its own confirm wording gets
+ *  this per-verb default, so clicking Undo ALWAYS opens
+ *  EUConfirm describing what is about to be reversed. */
+function defaultUndoConfirm(verb: string, label: string): { confirmTitle: string; confirmMessage: string } {
+  switch (verb) {
+    case "Added":
+      return {
+        confirmTitle: t("ui.undo_addition_title"),
+        confirmMessage: t("ui.undo_addition_msg", { label }),
+      };
+    case "Moved":
+      return {
+        confirmTitle: t("ui.undo_move_title"),
+        confirmMessage: t("ui.undo_move_msg", { label }),
+      };
+    case "Cloned":
+      return {
+        confirmTitle: t("ui.undo_clone_title"),
+        confirmMessage: t("ui.undo_clone_msg", { label }),
+      };
+    case "Deleted":
+      return {
+        confirmTitle: t("ui.undo_delete_title"),
+        confirmMessage: t("ui.undo_delete_msg", { label }),
+      };
+    case "Edited":
+      return {
+        confirmTitle: t("ui.undo_edit_title"),
+        confirmMessage: t("ui.undo_edit_msg", { label }),
+      };
+    case "Renamed":
+      return {
+        confirmTitle: t("ui.undo_rename_title"),
+        confirmMessage: t("ui.undo_rename_msg", { label }),
+      };
+    default:
+      return {
+        confirmTitle: t("ui.undo_change_title"),
+        confirmMessage: t("ui.undo_change_msg", { label }),
+      };
+  }
 }
 
 function readPendingUndos(): PendingUndo[] {
@@ -424,7 +872,7 @@ function decodeUndoLabel(raw: string | null): string {
   }
 }
 
-function showUndoToast(token: string, label: string, expiresAt?: number): void {
+function showUndoToast(token: string, label: string, expiresAt?: number, opts?: UndoOpts): void {
   const box = document.getElementById("toasts");
   if (!box) return;
   const until = expiresAt ?? Date.now() + UNDO_WINDOW_MS;
@@ -433,30 +881,51 @@ function showUndoToast(token: string, label: string, expiresAt?: number): void {
   // A toast for this token already on screen (a re-show after a
   // reload races the old one) is a duplicate — keep the first.
   if (box.querySelector(`[data-undo-token="${CSS.escape(token)}"]`)) return;
-  const cleanLabel = label.trim() || "Deleted item";
+  const cleanLabel = label.trim() || t("ui.deleted_item");
+  // v0.0.38: every undo carries a confirm (see defaultUndoConfirm)
+  // — fill in the per-verb default when the caller supplied none,
+  // and persist the RESOLVED wording, so a toast re-shown after a
+  // reload asks with the same words.
+  const verb = opts?.verb ?? "Deleted";
+  const fallback = defaultUndoConfirm(verb, cleanLabel);
+  const confirmTitle = opts?.confirmTitle ?? fallback.confirmTitle;
+  const confirmMessage = opts?.confirmMessage ?? fallback.confirmMessage;
   writePendingUndos([
     ...readPendingUndos().filter((u) => u.token !== token && u.expiresAt > Date.now()),
-    { token, label: cleanLabel, expiresAt: until },
+    { token, label: cleanLabel, expiresAt: until, verb, confirmTitle, confirmMessage },
   ]);
-  const t = document.createElement("div");
-  t.className = "toast undo show";
-  t.dataset.undoToken = token;
+  const el = document.createElement("div");
+  el.className = "toast undo show";
+  el.dataset.undoToken = token;
   const msg = document.createElement("span");
   msg.className = "undo-msg";
-  msg.textContent = `Deleted “${cleanLabel}”`;
+  // v0.0.77: the verb is an internal code ("Added"/"Moved"/…,
+  // also the defaultUndoConfirm switch key); the DISPLAYED
+  // line is a catalog template so a Japanese browser reads
+  // Japanese word order, not an English verb (the confirm
+  // wording was already localized; this line was not).
+  const verbKey =
+    verb === "Added" ? "ui.undo_toast_added"
+    : verb === "Moved" ? "ui.undo_toast_moved"
+    : verb === "Cloned" ? "ui.undo_toast_cloned"
+    : verb === "Edited" ? "ui.undo_toast_edited"
+    : verb === "Renamed" ? "ui.undo_toast_renamed"
+    : "ui.undo_toast_deleted";
+  msg.textContent = t(verbKey, { label: cleanLabel });
   const undoBtn = document.createElement("button");
   undoBtn.type = "button";
   undoBtn.className = "undo-btn";
-  undoBtn.textContent = "Undo";
+  undoBtn.textContent = t("ui.undo");
   const dismissBtn = document.createElement("button");
   dismissBtn.type = "button";
   dismissBtn.className = "undo-dismiss";
   dismissBtn.textContent = "×";
-  dismissBtn.setAttribute("aria-label", "Dismiss");
+  dismissBtn.setAttribute("aria-label", t("ui.dismiss"));
   const bar = document.createElement("div");
   bar.className = "undo-bar";
-  t.append(msg, undoBtn, dismissBtn, bar);
-  box.appendChild(t);
+  el.append(msg, undoBtn, dismissBtn, bar);
+  box.appendChild(el);
+  raiseToasts();
   // The countdown bar drains over the time REMAINING (a re-show
   // after a reload starts part-drained, not full).
   requestAnimationFrame(() => {
@@ -465,38 +934,66 @@ function showUndoToast(token: string, label: string, expiresAt?: number): void {
   });
   const expire = () => {
     forgetPendingUndo(token);
-    t.classList.remove("show");
-    setTimeout(() => t.remove(), 400);
+    el.classList.remove("show");
+    setTimeout(() => el.remove(), 400);
   };
   const timer = window.setTimeout(expire, remaining);
   const clear = () => {
     window.clearTimeout(timer);
-    t.remove();
+    el.remove();
   };
   dismissBtn.addEventListener("click", () => {
     forgetPendingUndo(token);
     clear();
   });
   undoBtn.addEventListener("click", async () => {
+    // v0.0.37: an undo with a confirm step (+ add / navbar drag)
+    // asks FIRST; cancelling leaves the toast (and its pending
+    // entry) exactly as it was. v0.0.38: EVERY undo has a confirm
+    // step (defaultUndoConfirm fills the wording per verb), so
+    // this ask is unconditional now.
+    {
+      const ask = window.EUConfirm;
+      if (typeof ask !== "function") {
+        toast(t("ui.confirm_unavailable"));
+        return;
+      }
+      let ok = false;
+      try {
+        ok = await ask(confirmTitle, confirmMessage, t("ui.undo_it"));
+      } catch {
+        return;
+      }
+      if (!ok) return;
+    }
     undoBtn.setAttribute("disabled", "");
-    undoBtn.textContent = "Undoing…";
+    undoBtn.textContent = t("ui.undoing");
     forgetPendingUndo(token);
     try {
       const res = await fetch(`/api/undo/${encodeURIComponent(token)}`, { method: "POST" });
       if (!res.ok) {
         const why = (await res.text()).trim();
         clear();
-        toast(why || "Could not undo that — the undo window may have expired.", "error");
+        toast(why || t("ui.undo_expired"), "error");
         return;
       }
       clear();
-      toast(`Restored “${cleanLabel}” ✓`, "success");
+      // v0.0.38: the success line matches the verb — undoing an
+      // add/clone REMOVES the item, it does not "restore" it.
+      toast(
+        verb === "Added" || verb === "Cloned"
+          ? t("ui.undo_removed", { label: cleanLabel })
+          : verb === "Moved"
+            ? t("ui.undo_moved_back", { label: cleanLabel })
+            : t("ui.undo_restored", { label: cleanLabel }),
+        "success",
+      );
       // The restore is server-side and complete; reload so every
       // view of the item (list, nav, search) shows it again.
       location.reload();
     } catch {
       clear();
-      toast("Could not undo that — please check your connection and try again.", "error");
+      toast(t("ui.undo_failed_conn"), "error");
     }
   });
 }
@@ -511,7 +1008,7 @@ function undoFromResponse(res: Response, fallbackLabel: string): string | null {
   const token = res.headers.get("x-ad4-undo-token");
   if (!token) return null;
   const label = decodeUndoLabel(res.headers.get("x-ad4-undo-label")) || fallbackLabel;
-  showUndoToast(token, label);
+  showUndoToast(token, label, undefined, undoOptsForAction(res.headers.get("x-ad4-undo-action"), label));
   return token;
 }
 
@@ -526,16 +1023,31 @@ function initPendingUndos(): void {
   const params = new URLSearchParams(window.location.search);
   const token = params.get("undo");
   if (token) {
-    const label = decodeUndoLabel(params.get("undo_label")) || "Deleted item";
-    params.delete("undo");
-    params.delete("undo_label");
-    const rest = params.toString();
+    const label = decodeUndoLabel(params.get("undo_label")) || t("ui.deleted_item");
+    // v0.0.39: redirect undos can carry their action kind, so a
+    // rename/clone/add undo toasts with the right verb.
+    const action = params.get("undo_action");
+    // Strip the three undo params TEXTUALLY, preserving the rest
+    // of the query byte-for-byte: re-serialising through
+    // URLSearchParams would re-encode values (e.g. the
+    // `tree=clone:<id>` param's colon became %3A and broke
+    // every `tree=clone:` string check in the app).
+    const rest = window.location.search
+      .replace(/^\?/, "")
+      .split("&")
+      .filter((p) => !/^(undo|undo_label|undo_action)=/.test(p))
+      .join("&");
     window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
-    showUndoToast(token, label);
+    showUndoToast(token, label, undefined, undoOptsForAction(action, label));
   }
   const now = Date.now();
   for (const u of readPendingUndos()) {
-    if (u.expiresAt > now) showUndoToast(u.token, u.label, u.expiresAt);
+    if (u.expiresAt > now)
+      showUndoToast(u.token, u.label, u.expiresAt, {
+        verb: u.verb,
+        confirmTitle: u.confirmTitle,
+        confirmMessage: u.confirmMessage,
+      });
   }
   writePendingUndos(readPendingUndos().filter((u) => u.expiresAt > now));
 }
@@ -605,7 +1117,17 @@ function flashChanged(el: HTMLElement | null, opts: { key?: string; ms?: number 
   if (!opts.key) return;
   try {
     const raw = sessionStorage.getItem(FLASH_STORE_KEY);
-    const entries: FlashEntry[] = raw ? (JSON.parse(raw) as FlashEntry[]) : [];
+    // v0.0.55 (item 6): the stored value is VALIDATED now — a
+    // hand-edited value that parses to a non-array (or an array
+    // of non-objects) used to throw in the filter below
+    // (`e.until` on null) and lose the flash entirely.
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const entries: FlashEntry[] = Array.isArray(parsed)
+      ? parsed.filter((e): e is FlashEntry =>
+          typeof e === "object" && e !== null &&
+          typeof (e as { key: unknown }).key === "string" &&
+          typeof (e as { until: unknown }).until === "number")
+      : [];
     const now = Date.now();
     const kept = entries.filter((e) => e.until > now && e.key !== opts.key);
     kept.push({ key: opts.key, until: now + ms });
@@ -622,6 +1144,15 @@ window.Ad4FlashChanged = flashChanged;
 // body data attribute for this: there isn't one, and inventing one in
 // JS would silently break every logged-in-only check below.
 const loggedIn = () => !!document.querySelector(".who");
+
+/** v0.0.44 (Fix 5): the server stamps `data-can-edit` on <html>
+ *  (layout.rs `shell`) with the same `can_edit()` the nav hover
+ *  buttons' rendering is gated on — they simply don't render for
+ *  visitors who can't edit. The nav drag initializers gate
+ *  ARMING on this: no edit permission → no draggable, no
+ *  dragstart, and no "You are not allowed to do that" toast
+ *  after the fact. */
+const canEditNav = () => document.documentElement.dataset.canEdit === "true";
 
 // ------------------------------------------------------------------
 // Themes (10 names, v3 §3 + v3.1 §1)
@@ -697,9 +1228,9 @@ function applyTheme(theme: string, persist: boolean) {
 
 /** Display label for a theme name ("Glass Dark", not "glass-dark"). */
 function themeLabel(theme: string): string {
-  if (theme === "system") return "System";
-  if (theme === "glass-dark") return "Glass Dark";
-  if (theme === "glass-light") return "Glass Light";
+  if (theme === "system") return t("ui.theme_system");
+  if (theme === "glass-dark") return t("ui.theme_glass_dark");
+  if (theme === "glass-light") return t("ui.theme_glass_light");
   return theme.charAt(0).toUpperCase() + theme.slice(1);
 }
 
@@ -712,7 +1243,7 @@ function themeLabel(theme: string): string {
 function updateThemePickerLabel(theme?: string) {
   const picker = $("#theme-picker") as HTMLSelectElement | null;
   if (!picker) return;
-  const label = `Theme: ${themeLabel(theme ?? picker.value)}${followingOs ? " (following OS)" : ""} — scroll over the picker to change theme`;
+  const label = t("ui.theme_picker_label", { theme: themeLabel(theme ?? picker.value), following: followingOs ? t("ui.theme_following_os") : "" });
   picker.title = label;
   picker.setAttribute("aria-label", label);
 }
@@ -783,9 +1314,9 @@ async function postTheme(theme: string) {
       headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "fetch" },
       body: new URLSearchParams({ theme }),
     });
-    if (!r.ok) toast(`Theme did not save (${r.status}) — try again.`, "error");
+    if (!r.ok) toast(t("ui.theme_save_failed_status", { status: String(r.status) }), "error");
   } catch {
-    toast("Theme did not save — could not reach the server.", "error");
+    toast(t("ui.theme_save_failed_conn"), "error");
   }
 }
 
@@ -846,7 +1377,7 @@ function setTheme(theme: string) {
 // same dialog moves it to the top without losing its content.
 // ------------------------------------------------------------------
 
-const DIALOG_IDS = ["login-modal", "widget-modal", "navjs-modal", "modal", "confirm-modal"];
+const DIALOG_IDS = ["login-modal", "widget-modal", "navjs-modal", "modal", "confirm-modal", "help-modal"];
 
 function dialog(id: string): HTMLDialogElement | null {
   return document.getElementById(id) as HTMLDialogElement | null;
@@ -859,6 +1390,203 @@ function tagModalTitle(dlg: HTMLDialogElement) {
   const h = dlg.querySelector("h2");
   if (h && !h.classList.contains("modal-title")) h.classList.add("modal-title");
 }
+
+/** Focus `el` (or `fallback` when null), honouring the
+ *  v0.0.41 `data-select-all` rename-quick-type hook: a text-like
+ *  input carrying that attribute gets its whole value selected
+ *  right after focusing, so a rename form (kanban board / column
+ *  rename, tree rename) can be typed over at once. Shared by the
+ *  modal focus helpers below (openDialog, focusDialogFirstField
+ *  and the dirty-guard refocus), which otherwise duplicated the
+ *  same "[autofocus] wins, else first field" logic in three
+ *  places. */
+function focusWithSelectAll(el: HTMLElement | null, fallback: HTMLElement): void {
+  const target = el ?? fallback;
+  target.focus();
+  // v0.0.41: structural check, NOT `instanceof HTMLInputElement`
+  // — the jsdom test sandboxes don't define those globals, and
+  // the first version of this helper crashed them with a
+  // ReferenceError. An element carrying data-select-all with a
+  // select() method is exactly the input/textarea meant here.
+  const selectable = target as HTMLInputElement;
+  if (typeof selectable.select === "function" && target.hasAttribute("data-select-all")) {
+    selectable.select();
+  }
+}
+
+// v0.0.56 (item 1) — live duplicate-title check. Any text input
+// carrying `data-dup-titles` (a JSON array of the titles already
+// in use, rendered by the server — the record being edited is
+// already filtered out of it) is checked as the user types with
+// the SAME rule as the server (model.rs `dup_norm`: trim +
+// case-insensitive). A duplicate gets `.field-error` (the red
+// border in panels.css) and ONE red message, and the form cannot
+// be submitted: the capture-phase submit listener below stops
+// the submit before htmx (bubble phase) ever sees it, so it
+// works for htmx forms, fetch forms and plain posts alike. The
+// check also runs after every htmx swap, so a prefilled title
+// ("New from template") shows red the moment the form lands.
+// v0.0.57 (item 4): the message is exactly one element per
+// input, found by adjacency — see dupCheckInput.
+function dupNorm(s: string): string {
+  return s.trim().toLowerCase();
+}
+
+function dupCheckInput(input: HTMLInputElement): boolean {
+  // v0.0.56 (item 1): the same check covers URL values too —
+  // tree-node forms carry `data-dup-urls` on the URL input.
+  const raw = input.getAttribute("data-dup-titles") ?? input.getAttribute("data-dup-urls") ?? "[]";
+  let existing: string[] = [];
+  try {
+    existing = JSON.parse(raw) as string[];
+  } catch {
+    existing = [];
+  }
+  // v0.0.71 (item 4): a DIVIDER's title is just its line
+  // label — several dividers may share one ("Divider",
+  // "Divider", ...), so the node form's kind select set to
+  // divider exempts the title from the duplicate check.
+  // The server exempts it too (model.rs find_node_dup) and
+  // no longer lists divider siblings as taken titles.
+  const kindSel = input.closest("form")?.querySelector<HTMLSelectElement>('select[name="kind"]');
+  const dividerTitle = input.name === "title" && kindSel?.value === "divider";
+  const isDup = !dividerTitle && dupNorm(input.value) !== "" && existing.some((e) => dupNorm(e) === dupNorm(input.value));
+  input.classList.toggle("field-error", isDup);
+  // The message rides the form's own `p.error[data-form-error]`
+  // when it has one (kanban rename; the RemoteShell dialog's
+  // error line sits just OUTSIDE its form, inside the same
+  // <dialog>, so the dialog is searched too); otherwise exactly
+  // ONE `p.error.dup-error` lives right after the input's label
+  // (or the input itself when it has no label).
+  //
+  // v0.0.57 (item 4) — WHY adjacency: the old code searched
+  // `input.parentElement` for the message but CREATED it under
+  // the label's parent, so on a label-wrapped input (the widget
+  // form, the tree rename/clone forms, the node forms) the lookup
+  // never found the node it had just made: every keystroke while
+  // duplicate appended ANOTHER message, and when the name became
+  // unique there was nothing to hide — the messages stayed
+  // visible forever. The message is found by ADJACENCY now (the
+  // element right after the anchor), so the lookup and the
+  // creation can never disagree: one message per input, shown
+  // while duplicate, hidden the moment the name is unique (or
+  // the field is cleared).
+  const scope = input.closest("dialog") ?? input.closest("form");
+  let msg = scope?.querySelector<HTMLElement>("p.error[data-form-error]");
+  if (!msg) {
+    const anchor = input.closest("label") ?? input;
+    const next = anchor.nextElementSibling;
+    msg = next && next.matches("p.error.dup-error") ? (next as HTMLElement) : null;
+    if (!msg && isDup) {
+      msg = document.createElement("p");
+      msg.className = "error dup-error";
+      anchor.insertAdjacentElement("afterend", msg);
+    }
+  }
+  if (msg) {
+    msg.hidden = !isDup;
+    if (isDup) msg.textContent = t("ui.duplicate_title");
+  }
+  return isDup;
+}
+
+function dupCheckForm(form: HTMLFormElement): boolean {
+  let found = false;
+  form.querySelectorAll<HTMLInputElement>("input[data-dup-titles], input[data-dup-urls]").forEach((input) => {
+    if (dupCheckInput(input)) found = true;
+  });
+  return found;
+}
+
+document.addEventListener("input", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t && t.tagName === "INPUT" && (t.hasAttribute("data-dup-titles") || t.hasAttribute("data-dup-urls"))) {
+    dupCheckInput(t as HTMLInputElement);
+  }
+});
+
+// v0.0.71 (item 4): switching the node kind to/from divider
+// changes whether the title may duplicate (above) — re-check
+// the form's title the moment the kind changes, so the red
+// message clears (or appears) without another keystroke.
+document.addEventListener("change", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t && t.tagName === "SELECT" && (t as HTMLSelectElement).name === "kind") {
+    const form = t.closest("form");
+    form?.querySelectorAll<HTMLInputElement>("input[data-dup-titles]").forEach((input) => dupCheckInput(input));
+  }
+});
+
+// v0.0.56 (item 1): the widget Title field always selects its
+// whole value on focus, so a template name can be typed over in
+// one keystroke. Scoped to #widget-form on purpose: the rename
+// forms also carry `data-select-all`, but they select only when
+// the dialog OPENS (focusWithSelectAll above) — selecting again
+// every time the user clicks back into a rename field would wipe
+// a half-edited name.
+document.addEventListener("focusin", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (
+    t &&
+    t.tagName === "INPUT" &&
+    (t as HTMLInputElement).name === "title" &&
+    t.closest("#widget-form") &&
+    typeof (t as HTMLInputElement).select === "function"
+  ) {
+    (t as HTMLInputElement).select();
+  }
+});
+
+document.addEventListener(
+  "submit",
+  (e) => {
+    const form = e.target as HTMLFormElement | null;
+    if (!form || form.tagName !== "FORM") return;
+    if (dupCheckForm(form)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const first = form.querySelector<HTMLInputElement>("input[data-dup-titles].field-error, input[data-dup-urls].field-error");
+      first?.focus();
+    }
+  },
+  true,
+);
+
+document.addEventListener("htmx:afterSwap", () => {
+  document.querySelectorAll<HTMLInputElement>("input[data-dup-titles], input[data-dup-urls]").forEach((input) => dupCheckInput(input));
+});
+
+// v0.0.56 (items 2/5): a new tree REQUIRES an icon. The picker
+// starts with nothing selected; a save with no icon picked is
+// blocked here (the modal stays open, the red line under the
+// picker says why) and refused again by the server as the
+// backstop. The form is a plain POST (like the rename/clone
+// modals), so this is a submit listener, not htmx:configRequest.
+document.addEventListener(
+  "submit",
+  (e) => {
+    const form = e.target as HTMLFormElement | null;
+    if (!form || !form.matches("form[data-new-tree-form]")) return;
+    const icon = form.querySelector<HTMLInputElement>('input[name="icon"]');
+    if (icon && !icon.value.trim()) {
+      e.preventDefault();
+      const err = form.querySelector<HTMLElement>("[data-new-tree-icon-error]");
+      if (err) err.hidden = false;
+      form.querySelector<HTMLElement>("#icon-search")?.focus();
+    }
+  },
+  true,
+);
+
+// Picking an icon clears the "pick one" error line again.
+document.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement | null;
+  const item = t?.closest?.(".icon-picker-item") as HTMLElement | null;
+  if (!item) return;
+  const form = item.closest<HTMLFormElement>("form[data-new-tree-form]");
+  const err = form?.querySelector<HTMLElement>("[data-new-tree-icon-error]");
+  if (err) err.hidden = true;
+});
 
 function openDialog(id: string) {
   const dlg = dialog(id);
@@ -899,7 +1627,7 @@ function openDialog(id: string) {
   // htmx, so the manager must honour it.)
   const first = (dlg.querySelector("[autofocus]") as HTMLElement | null)
     ?? (dlg.querySelector("input:not([type='hidden']), textarea, select") as HTMLElement | null);
-  (first ?? dlg).focus();
+  focusWithSelectAll(first, dlg);
 }
 
 function closeDialog(dlg: HTMLDialogElement | null) {
@@ -927,7 +1655,12 @@ function focusDialogFirstField(dlg: HTMLDialogElement | null): void {
   if (!dlg) return;
   const first = (dlg.querySelector("[autofocus]") as HTMLElement | null)
     ?? (dlg.querySelector("input:not([type='hidden']), textarea, select") as HTMLElement | null);
-  (first ?? dlg).focus();
+  // v0.0.41: this is THE helper that runs when a modal form is
+  // swapped into #modal-body (the htmx:afterSwap #modal-body
+  // branch, and editNodeFromSearch) — the data-select-all hook
+  // lives in focusWithSelectAll, so rename forms swapped in
+  // here get their value pre-selected.
+  focusWithSelectAll(first, dlg);
 }
 
 function anyDialogOpen(): boolean {
@@ -1092,7 +1825,17 @@ function attachTagAutocomplete(input: HTMLInputElement, opts: TagAutocompleteOpt
     const pool = allKnownTags(opts.getTags);
     const starts = pool.filter((t) => t.toLowerCase().startsWith(q));
     const contains = pool.filter((t) => !t.toLowerCase().startsWith(q) && t.toLowerCase().includes(q));
-    matches = [...starts, ...contains].slice(0, 10);
+    matches = [...starts, ...contains];
+    // v0.0.39: with `toggle`, tags already ON go first — the
+    // pool grew when the search index started covering every
+    // tree the user can see (search-follows-the-navbar), and
+    // an already-on tag sliced off by the 10-option cap could
+    // never be toggled off from the full list.
+    if (opts.toggle) {
+      const on = currentTokens();
+      matches.sort((a, b) => Number(on.has(b.toLowerCase())) - Number(on.has(a.toLowerCase())));
+    }
+    matches = matches.slice(0, 10);
     if (!matches.length) {
       close();
       return;
@@ -1126,6 +1869,31 @@ function attachTagAutocomplete(input: HTMLInputElement, opts: TagAutocompleteOpt
     });
     box.hidden = false;
     open = true;
+    // v0.0.55 (item 8): FLIP UP when the list would be cut off
+    // below. The tag-editor dialog is overflow:hidden, so a
+    // list dropping below the Add input (which sits at the
+    // dialog's bottom) was clipped at the dialog's bottom edge
+    // — photo 3 showed only #backup, #docs of eight tags.
+    // After showing the box, compare its full height against
+    // the room below the input inside the nearest <dialog>:
+    // if it does not fit below but fits better above, flip it
+    // above the input (.drop-up, app.css) and clamp its height
+    // to the room above. When there IS room below, the class
+    // is removed — the default drop-down stays everywhere else
+    // (filters, node forms, RemoteShell).
+    const dialog = input.closest("dialog");
+    box.classList.remove("drop-up");
+    box.style.maxHeight = "";
+    if (dialog) {
+      const dlgRect = dialog.getBoundingClientRect();
+      const inputRect = input.getBoundingClientRect();
+      const below = dlgRect.bottom - inputRect.bottom - 4;
+      const above = inputRect.top - dlgRect.top - 4;
+      if (box.scrollHeight > below && above > below) {
+        box.classList.add("drop-up");
+        box.style.maxHeight = `${Math.max(48, Math.min(220, above))}px`;
+      }
+    }
   };
 
   const pick = (tag: string) => {
@@ -1273,18 +2041,20 @@ function attachModalTagInputs(root: ParentNode): void {
   });
 }
 
-/** The ButtonBoard Tag Editor (buttonboard/mod.rs renders it
- *  inline, so there is no buttonboard.ts to own this): its Add
- *  input and every Rename input take ONE tag each, bare — the
- *  server's rename/add endpoints take one word. */
-function initButtonBoardTagAutocomplete(): void {
-  const add = document.getElementById("bb-tag-new") as HTMLInputElement | null;
+/** The shared Tag Editor's inputs (v0.0.51 item 5 — this was
+ *  the ButtonBoard editor's hook): its Add input and every
+ *  Rename input take ONE tag each, bare — the server's
+ *  rename/add endpoints take one word. The dialog is built
+ *  lazily and its rows re-render per scope/load, so this is
+ *  called from tagEditorDialog/tagEditorLoad, not once at
+ *  page load (the attach guard makes re-calls no-ops). */
+function initTagEditorAutocomplete(): void {
+  const add = document.getElementById("tag-editor-new") as HTMLInputElement | null;
   if (add) attachTagAutocomplete(add, { format: "bare", single: true });
-  document.querySelectorAll<HTMLInputElement>("#bb-tags-list .bb-tag-row input").forEach((input) => {
+  document.querySelectorAll<HTMLInputElement>("#tag-editor-list .tag-editor-row input").forEach((input) => {
     attachTagAutocomplete(input, { format: "bare", single: true });
   });
 }
-initButtonBoardTagAutocomplete();
 
 // ------------------------------------------------------------------
 // Dirty-modal guard (v3.4 §7) — don't lose typed text.
@@ -1366,7 +2136,21 @@ document.addEventListener("change", markDirtyFromEvent);
 // listens in the capture phase.
 document.addEventListener("close", (e) => {
   const dlg = e.target as HTMLDialogElement | null;
-  if (dlg instanceof HTMLDialogElement) clearDirty(dlg);
+  if (dlg instanceof HTMLDialogElement) {
+    clearDirty(dlg);
+    // v0.0.64 (item 2): the login form leaves the DOM when the
+    // modal closes, so no password field lingers on the page
+    // (the Firefox insecure-page warning). The `close` event is
+    // queued, and the bring-to-front path closes + immediately
+    // re-opens — by the time this runs the dialog is open again,
+    // and the form must stay. Only a dialog that is still
+    // closed gets emptied.
+    if (dlg.id === "login-modal" && !dlg.open) {
+      const body = dlg.querySelector("#login-modal-body");
+      if (body) body.innerHTML = "";
+      delete dlg.dataset.fronted;
+    }
+  }
 }, true);
 
 /** Ask before closing a dialog that has unsaved edits; close a clean
@@ -1390,14 +2174,14 @@ async function requestClose(dlg: HTMLDialogElement | null): Promise<boolean> {
   try {
     const ask = window.EUConfirm;
     if (typeof ask !== "function") {
-      toast("The confirm dialog is not available yet — please try again in a moment.");
+      toast(t("ui.confirm_unavailable"));
       return false;
     }
     discard = await ask(
-      "Close without saving?",
-      "Are you sure you want to close without saving? Your changes will be lost.",
-      "Discard",
-      "Keep editing",
+      t("ui.close_without_saving_title"),
+      t("ui.close_without_saving_msg"),
+      t("ui.discard"),
+      t("ui.keep_editing"),
     );
   } catch {
     discard = false;
@@ -1413,8 +2197,54 @@ async function requestClose(dlg: HTMLDialogElement | null): Promise<boolean> {
   // so the user can carry on typing where they left off).
   const first = (dlg.querySelector("[autofocus]") as HTMLElement | null)
     ?? (dlg.querySelector("input:not([type='hidden']), textarea, select, button") as HTMLElement | null);
-  (first ?? dlg).focus();
+  focusWithSelectAll(first, dlg);
   return false;
+}
+
+// v0.0.64 (item 2): the login form is NOT in the page until the
+// modal is opened. Firefox warns "Password fields present on an
+// insecure (http://) page" for any page merely containing a
+// password input, and the shell rendered the hidden login dialog
+// on every page — so the console warned on every load. Now the
+// shell ships an empty #login-modal-body; opening the modal
+// fetches GET /login/fragment (the identical form) and injects
+// it, later opens reuse the cached HTML string (a string in
+// memory is not a password field in the DOM), and the close
+// listener below removes the form from the DOM again when the
+// modal closes. The dialog itself opens synchronously, exactly
+// as before (the form lands a moment later on first open, then
+// the username field is focused); if the fetch fails the modal
+// closes and the browser goes to the /login page, the same
+// fallback no-JS users get. While the modal is OPEN on http
+// Firefox still warns — that part needs HTTPS, which the
+// homelab deliberately does not use yet. loggedIn() (.who chip)
+// and the autologout timer never looked at this form, so
+// neither is affected.
+let loginFormHtml: string | null = null;
+
+function injectLoginForm(dlg: HTMLDialogElement): boolean {
+  const body = dlg.querySelector("#login-modal-body");
+  if (!body || loginFormHtml === null) return false;
+  if (!body.querySelector("form")) body.innerHTML = loginFormHtml;
+  return true;
+}
+
+function loadLoginForm(dlg: HTMLDialogElement): void {
+  if (injectLoginForm(dlg)) return;
+  void fetch("/login/fragment", { headers: { "X-Requested-With": "fetch" } })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      loginFormHtml = await res.text();
+      // Only inject into a modal that is still open: if the user
+      // already closed it, the password field must not land in
+      // the DOM of a closed dialog (that is the whole point).
+      // The cached string makes the next open instant.
+      if (dlg.open && injectLoginForm(dlg)) focusLoginUsername();
+    })
+    .catch(() => {
+      if (dlg.open) closeDialog(dlg);
+      window.location.assign("/login");
+    });
 }
 
 function toggleLoginModal() {
@@ -1469,8 +2299,20 @@ function toggleLoginModal() {
   // dialog first, open login LAST, then focus the username field by
   // name — never by "first input in DOM order" (that was the hidden
   // `next` field, which stole focus in v3.1).
+  // v0.0.76 (item 2): remember a pinned-open folder across
+  // the login reload (see snapshotLoginPinnedFlyout). Only
+  // snapshot when a pin exists here — the click path already
+  // snapshotted in the capture phase, before the
+  // click-elsewhere closer shut the flyout, and that snapshot
+  // must not be erased by finding no pin left now.
+  snapshotLoginPinnedFlyout(false);
   closeOtherDialogs("login-modal");
   openDialog("login-modal");
+  // v0.0.64 (item 2): inject/fetch the form now that the modal
+  // is open (see loadLoginForm); focus lands on the username
+  // field immediately when the form is cached, or when it
+  // arrives on first open.
+  loadLoginForm(dlg);
   focusLoginUsername();
 }
 
@@ -1508,7 +2350,11 @@ window.EUToggleLogin = toggleLoginModal;
 async function editNodeFromSearch(id: string, tree?: string): Promise<void> {
   const body = document.getElementById("modal-body");
   if (!body) return;
-  const url = `/admin/nodes/${encodeURIComponent(id)}/edit${tree === "a" ? "?tree=admin" : tree && tree.startsWith("clone:") ? `?tree=${encodeURIComponent(tree)}` : ""}`;
+  // v0.0.39: a My Bookmarks result (tr "my:<list_id>") opens the
+  // per-user node editor, not the admin tree editor.
+  const url = tree && tree.startsWith("my:")
+    ? `/bookmarks/${encodeURIComponent(id)}/edit?list=${encodeURIComponent(tree.slice(3))}`
+    : `/admin/nodes/${encodeURIComponent(id)}/edit${tree === "a" ? "?tree=admin" : tree && tree.startsWith("clone:") ? `?tree=${encodeURIComponent(tree)}` : ""}`;
   try {
     const res = await fetch(url, { headers: { "HX-Request": "true" } });
     if (!res.ok) throw new Error(String(res.status));
@@ -1526,7 +2372,7 @@ async function editNodeFromSearch(id: string, tree?: string): Promise<void> {
     // without htmx, so it needs the call too.
     focusDialogFirstField(dlg);
   } catch {
-    toast("Could not open the editor for that entry.");
+    toast(t("ui.editor_open_failed"));
   }
 }
 (window as unknown as { EUEditNode?: (id: string, tree?: string) => void }).EUEditNode = editNodeFromSearch;
@@ -1552,19 +2398,82 @@ async function editNodeFromSearch(id: string, tree?: string): Promise<void> {
  *  Never call it twice without awaiting: a second call while the
  *  dialog is open closes it first and the first promise resolves
  *  `false`. Sequential awaits (the v0.0.30 two-step protected
- *  delete) are fine — see the stale-close guard on `onClose`
- *  below. */
+ *  delete, the v0.0.37 double reset) are fine — see the
+ *  pending-close counter below. */
+let confirmClosesPending = 0;
+let activeConfirm: { settle: (v: boolean) => void } | null = null;
+let confirmDrainAttached = false;
+/** v0.0.58 (item 2): the ONE `close` listener for #confirm-modal.
+ *
+ *  A <dialog> `close` event is delivered ASYNCHRONOUSLY — it lands
+ *  after the .click() that closed the dialog returns (measured in
+ *  this Chromium: the event fires on a later task, though its
+ *  timeStamp is the close() time). So the first confirm's OK closes
+ *  the dialog, the second confirm re-opens it, and THEN the first
+ *  close's event is delivered. v0.0.30 guarded that stale event by
+ *  comparing its timeStamp against when the second call opened the
+ *  dialog — a comparison between two clocks that must agree. Lock's
+ *  v0.0.58 report is exactly the failure that guard cannot rule
+ *  out: Cancel on the second ("Are you absolutely sure?") modal did
+ *  nothing, while the ✕ and a backdrop click still closed it — the
+ *  second promise had already settled (so its Cancel listener was
+ *  gone) while the dialog itself stayed open. The guard held in
+ *  this sandbox's Chromium (8/8 double-confirm cycles, Cancel
+ *  closing every time), so the failure could not be reproduced
+ *  here — but the hazard is structural, not a misreading: any
+ *  browser whose close-event timeStamp is stamped at dispatch
+ *  time (or 0) settles the second promise early.
+ *
+ *  The fix counts instead of comparing clocks. Every close this
+ *  code issues itself goes through issueConfirmClose, which bumps
+ *  confirmClosesPending; this drain — the only `close` listener on
+ *  the dialog — swallows exactly that many events and resolves the
+ *  active promise `false` for any other close (Esc, backdrop, the
+ *  ✕, closeOtherDialogs, requestClose). A stale event can never
+ *  settle a later promise, because it is consumed by the count
+ *  before any promise sees it, and a real dismissal always finds
+ *  the count at zero. */
+function confirmCloseDrain(): void {
+  if (confirmClosesPending > 0) {
+    confirmClosesPending--;
+    return;
+  }
+  if (activeConfirm) {
+    const cur = activeConfirm;
+    activeConfirm = null;
+    cur.settle(false);
+  }
+}
+/** Close #confirm-modal for a reason the code itself chose
+ *  (Confirm, Cancel, pre-closing for the next question): the
+ *  matching `close` event is expected, so the drain ignores it. */
+function issueConfirmClose(dlg: HTMLDialogElement): void {
+  confirmClosesPending++;
+  dlg.close();
+}
 function confirmDialog(title: string, message: string, okLabel?: string, cancelLabel?: string): Promise<boolean> {
   const dlg = dialog("confirm-modal");
   if (!dlg) return Promise.resolve(false);
+  if (!confirmDrainAttached) {
+    confirmDrainAttached = true;
+    dlg.addEventListener("close", confirmCloseDrain);
+  }
   const titleEl = document.getElementById("confirm-title");
   const msgEl = document.getElementById("confirm-message");
   if (titleEl) titleEl.textContent = title;
   if (msgEl) msgEl.textContent = message;
-  // If a previous confirm is still open, close it first — its promise
-  // resolves false via the `close` listener below, before we attach
-  // this call's listeners.
-  if (dlg.open) dlg.close();
+  // If a previous confirm is still open, settle it false FIRST
+  // (explicitly — the old code relied on the close event for
+  // this, which is the stale-event path) and then close it
+  // through the counter, so its event is swallowed by the drain.
+  if (dlg.open) {
+    if (activeConfirm) {
+      const prev = activeConfirm;
+      activeConfirm = null;
+      prev.settle(false);
+    }
+    issueConfirmClose(dlg);
+  }
   return new Promise<boolean>((resolve) => {
     let settled = false;
     const ok = document.getElementById("confirm-ok");
@@ -1572,8 +2481,8 @@ function confirmDialog(title: string, message: string, okLabel?: string, cancelL
     // Relabelled buttons are restored on settle, so a Discard /
     // Keep editing call never leaks its labels into the next
     // (destructive-action) confirm.
-    const okText = ok?.textContent ?? "Confirm";
-    const cancelText = cancel?.textContent ?? "Cancel";
+    const okText = ok?.textContent ?? t("ui.confirm");
+    const cancelText = cancel?.textContent ?? t("ui.cancel");
     if (okLabel !== undefined && ok) ok.textContent = okLabel;
     if (cancelLabel !== undefined && cancel) cancel.textContent = cancelLabel;
     const cleanup = () => {
@@ -1581,49 +2490,26 @@ function confirmDialog(title: string, message: string, okLabel?: string, cancelL
       if (cancel) cancel.textContent = cancelText;
       ok?.removeEventListener("click", onOk);
       cancel?.removeEventListener("click", onCancel);
-      dlg.removeEventListener("close", onClose);
     };
+    let controller: { settle: (v: boolean) => void } | null = null;
     const done = (v: boolean) => {
       if (settled) return;
       settled = true;
+      if (controller && activeConfirm === controller) activeConfirm = null;
       cleanup();
       resolve(v);
     };
-    // Confirm: resolve true, then close (the `close` event fires but
-    // `settled` makes it a no-op). Cancel / ✕ / backdrop / Esc only
-    // close the dialog — the `close` event resolves false.
-    const onOk = () => { done(true); dlg.close(); };
-    const onCancel = () => { dlg.close(); };
-    // v0.0.30 §protected-delete — the stale-close guard (a
-    // PRE-EXISTING EUConfirm bug, first tripped by the two-step
-    // delete, which awaits one confirm and then immediately asks
-    // a second). Measured in this Chromium: a <dialog> `close`
-    // event is delivered ASYNCHRONOUSLY — it lands after the
-    // .click() that closed the dialog returns. So the first
-    // confirm's OK closes the dialog, the second confirm
-    // re-opens it, and THEN the first close's event is delivered
-    // — straight into the SECOND promise's listener, resolving
-    // it false and stripping its buttons before the user has
-    // clicked anything (Cancel then does nothing and the dialog
-    // sticks open; the delete is correctly blocked, but the
-    // modal never goes away). The discriminator is the event's
-    // own timeStamp against when THIS call opened the dialog:
-    // a stale event was created before this call opened it, a
-    // real one after. (The overlapping case still works too: a
-    // second call made while the first is open pre-closes the
-    // dialog, and that close's event postdates the FIRST call's
-    // open, so the first promise still resolves false while the
-    // second ignores the same event.) When timeStamp is 0
-    // (unavailable) the guard is skipped rather than risking a
-    // real dismissal being ignored.
-    const openedAt = typeof performance !== "undefined" ? performance.now() : 0;
-    const onClose = (ev: Event) => {
-      if (ev.timeStamp > 0 && ev.timeStamp < openedAt) return;
-      done(false);
-    };
+    // Confirm / Cancel resolve directly, then close through the
+    // counter — neither waits on the `close` event, so a stale
+    // event from an earlier confirm can never strand this one.
+    // Esc / backdrop / ✕ close the dialog without touching the
+    // buttons: the drain resolves this promise `false`.
+    const onOk = () => { done(true); issueConfirmClose(dlg); };
+    const onCancel = () => { done(false); issueConfirmClose(dlg); };
+    controller = { settle: done };
     ok?.addEventListener("click", onOk);
     cancel?.addEventListener("click", onCancel);
-    dlg.addEventListener("close", onClose);
+    activeConfirm = controller;
     openDialog("confirm-modal");
     // openDialog focuses the first field, or the dialog when there is
     // none — a confirm has no fields, so focus Cancel explicitly.
@@ -1633,6 +2519,697 @@ function confirmDialog(title: string, message: string, okLabel?: string, cancelL
 
 window.EUConfirm = confirmDialog;
 window.EURequestClose = requestClose;
+
+/** v0.0.58 (item 3): the red delete flash for a whole TREE.
+ *
+ *  The node-delete flash (the `data-action="delete-item"` handler
+ *  below) only matches NODE urls (`/admin/nodes/{id}/delete`,
+ *  DELETE /bookmarks/{id}) and only looks up `li.tree-node` /
+ *  `#tree li` rows — a whole-tree delete posts to
+ *  `/admin/trees/{id}/delete` through htmx (`ask_then_issue`,
+ *  admin.rs), so it never passed through that handler at all:
+ *  the tree vanished with no red wash, while every node delete
+ *  flashed. This helper is the tree half: the caller (the
+ *  htmx-confirm inline handler) awaits it AFTER the shared
+ *  confirm resolves true and BEFORE issuing the request, so the
+ *  tree's own areas wash red for ~600 ms first. The targets are
+ *  every `[data-tree-flash="<reg id>"]` on the page — the navbar
+ *  section (left `details.side-bookmarks` / top `.topnav-root`),
+ *  the Manage > Trees section, and the ButtonBoard section —
+ *  so one call flashes the tree wherever it is visible. The
+ *  class is left on for the request itself (the page reloads or
+ *  swaps the tree away right after) and cleared 1.5 s later if
+ *  the elements are still there, so a refused delete never
+ *  leaves a stuck-red section behind. No matching targets → no
+ *  delay, the delete proceeds at once. */
+(window as unknown as { EUFlashTreeDelete?: (id: string) => Promise<void> }).EUFlashTreeDelete = async function (
+  id: string,
+): Promise<void> {
+  const targets = Array.from(document.querySelectorAll<HTMLElement>(`[data-tree-flash="${CSS.escape(id)}"]`));
+  if (!targets.length) return;
+  targets.forEach((el) => el.classList.add("nav-deleting"));
+  await new Promise((r) => setTimeout(r, 600));
+  window.setTimeout(() => {
+    targets.forEach((el) => {
+      if (el.isConnected) el.classList.remove("nav-deleting");
+    });
+  }, 900);
+};
+
+/** v0.0.51 (item 5): the ONE shared Tag Editor modal.
+ *
+ *  Figa loved the ButtonBoard tag editor and asked for it in
+ *  three more places; this is the single implementation all
+ *  of them open (the buttons carry `data-tag-editor` +
+ *  `data-tag-scope` + `data-tag-label`):
+ *    - the tree pencil modals (scope: that tree only)
+ *    - the My Bookmarks list pencil modal (scope: that list)
+ *    - Manage > Tags (per-tree + all-trees)
+ *    - the Button Board page (all-trees head button +
+ *      per-section editors)
+ *  The scope rides on every request, so a rename from a tree
+ *  pencil can never touch another tree's same-named tag.
+ *  Rename/delete are undoable (the server stashes the exact
+ *  nodes touched) and described in History; the navs + boards
+ *  refresh in place after a save, no F5. The dialog is a flex
+ *  column with a bounded, scrolling list between a fixed
+ *  header and footer — the old editor's scrollbar "wasn't
+ *  working well" because the whole dialog scrolled as one
+ *  block.
+ *
+ *  v0.0.52 (item 2): explicit Save/Cancel staging. Figa hit
+ *  two bugs in the v0.0.51 per-row-apply model: the ✕ carried
+ *  data-action="close-modal" (which targets the tree editor
+ *  #modal — from Manage it did nothing, from a tree pencil it
+ *  closed the modal BEHIND this one), and typing a rename
+ *  armed the dirty guard's "Close without saving?" prompt
+ *  even though there was no Save button to save with. Now:
+ *    - the ✕ uses data-action="close-dialog" like every other
+ *      dialog ✕, so it dismisses THIS dialog;
+ *    - edits STAGE: a changed name field stages a rename, the
+ *      per-row Delete button stages a delete (click again —
+ *      now labelled Keep — to un-stage; staging a delete drops
+ *      any staged rename on that row), the Add row stages an
+ *      add (shown as a "New" row with a Remove button).
+ *      Nothing reaches the server until Save;
+ *    - Save applies the staged set sequentially through the
+ *      v0.0.51 endpoints: renames first, then deletes, then
+ *      adds. (Rename A→B with B staged for deletion merges
+ *      into B, then the delete removes the merged tag; delete
+ *      A + rename C→A renames C onto the still-existing A and
+ *      merges, then the delete removes A — either way the
+ *      server's per-change semantics rule, in this fixed
+ *      order.) Renaming A→B and B→C in one Save is likewise
+ *      plain sequential: A→B lands first, so B→C then also
+ *      catches the items that just became B. Each applied
+ *      change shows its own undo toast as it lands (the
+ *      v0.0.51 behaviour; the toasts stack, and each undoes
+ *      exactly its own change, with its own History sentence).
+ *      A change that fails stays staged: the list re-fetches,
+ *      applied changes leave the stage, failed ones are
+ *      re-applied to the fresh rows, and an error toast says
+ *      so — fix and Save again, or Cancel. Full success
+ *      closes the modal (a save never asks);
+ *    - Cancel / ✕ / backdrop / Esc go through requestClose:
+ *      with anything staged (or an invalid name field, or
+ *      text typed in the Add box but not yet Added) the dirty
+ *      guard asks "Close without saving?" — wording that now
+ *      makes sense because there IS a Save button; with
+ *      nothing staged they close at once. The guard flag is
+ *      driven from the staged state (tagEditorSyncStage), not
+ *      from raw typing: reverting a name field to its
+ *      original un-stages the rename and the dialog is clean
+ *      again;
+ *    - an emptied or whitespace-containing name field is
+ *      invalid staging: Save stays disabled and the field is
+ *      marked aria-invalid until it holds a one-word name
+ *      again (the server 400s both shapes). */
+let tagEditorScope = "all";
+let tagEditorLabel = "";
+let tagEditorSaving = false;
+
+/** Normalize a typed tag name the way the server does (trim +
+ *  strip leading '#'); validity is judged separately. */
+function tagEditorNorm(raw: string): string {
+  return raw.trim().replace(/^#+/, "");
+}
+
+/** A stageable tag name: non-empty, one word (the server's
+ *  rule for rename/add targets). */
+function tagEditorNameValid(name: string): boolean {
+  return name.length > 0 && !/\s/.test(name);
+}
+
+interface TagStage {
+  renames: { from: string; to: string }[];
+  deletes: string[];
+  adds: string[];
+  invalid: boolean;
+  count: number;
+}
+
+/** Read the staged set off the DOM (the rows ARE the stage:
+ *  a name field differing from its row's tag, a row marked
+ *  is-staged-delete, a staged-add row). Name comparison is
+ *  case-insensitive, matching the server's tag_key — a
+ *  case-only "rename" is no rename (the server 400s it as
+ *  err_same), so it stages nothing. */
+function tagEditorCollectStage(): TagStage {
+  const stage: TagStage = { renames: [], deletes: [], adds: [], invalid: false, count: 0 };
+  document.querySelectorAll<HTMLElement>("#tag-editor-list .tag-editor-row").forEach((row) => {
+    const typed = tagEditorNorm(row.querySelector<HTMLInputElement>("input")?.value ?? "");
+    if (row.dataset.stagedAdd === "1") {
+      if (!tagEditorNameValid(typed)) stage.invalid = true;
+      else if (!stage.adds.some((a) => a.toLowerCase() === typed.toLowerCase())) stage.adds.push(typed);
+      return;
+    }
+    const from = row.dataset.tag ?? "";
+    if (row.classList.contains("is-staged-delete")) {
+      stage.deletes.push(from);
+      return;
+    }
+    if (typed.toLowerCase() === from.toLowerCase()) return;
+    if (!tagEditorNameValid(typed)) {
+      stage.invalid = true;
+      return;
+    }
+    stage.renames.push({ from, to: typed });
+  });
+  stage.count = stage.renames.length + stage.deletes.length + stage.adds.length;
+  return stage;
+}
+
+/** Re-derive everything the stage controls: row badges +
+ *  classes, Save's enabled state, the footer summary, and
+ *  the dirty-guard flag (dirty exactly when the stage is
+ *  non-empty, a name field is invalid, or the Add box holds
+ *  un-Added text — typed text the guard exists to protect,
+ *  even though Save alone would not commit it). */
+function tagEditorSyncStage(): void {
+  const dlg = document.getElementById("tag-editor") as HTMLDialogElement | null;
+  if (!dlg) return;
+  document.querySelectorAll<HTMLElement>("#tag-editor-list .tag-editor-row").forEach((row) => {
+    const input = row.querySelector<HTMLInputElement>("input");
+    const badge = row.querySelector<HTMLElement>(".tag-editor-badge");
+    const delBtn = row.querySelector<HTMLButtonElement>("[data-tag-delete]");
+    const typed = tagEditorNorm(input?.value ?? "");
+    const isAdd = row.dataset.stagedAdd === "1";
+    const isDelete = row.classList.contains("is-staged-delete");
+    const renamed = !isAdd && !isDelete && typed.toLowerCase() !== (row.dataset.tag ?? "").toLowerCase();
+    const invalid = (isAdd || renamed) && !tagEditorNameValid(typed);
+    row.classList.toggle("is-staged-rename", renamed && !invalid);
+    row.classList.toggle("is-invalid", invalid);
+    if (input) {
+      input.disabled = tagEditorSaving || isDelete;
+      if (invalid) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    }
+    if (isAdd) {
+      const name = row.querySelector(".tag-editor-name");
+      if (name) name.textContent = `#${typed || "…"}`;
+    }
+    if (badge) {
+      const text = isAdd ? t("tags.staged_new") : isDelete ? t("tags.staged_delete") : renamed && !invalid ? t("tags.staged_rename") : "";
+      badge.textContent = text;
+      badge.hidden = text === "";
+    }
+    if (delBtn) {
+      delBtn.disabled = tagEditorSaving;
+      if (!isAdd) {
+        delBtn.textContent = isDelete ? t("tags.keep") : t("tags.delete");
+        delBtn.setAttribute("aria-pressed", isDelete ? "true" : "false");
+      }
+    }
+    const unstage = row.querySelector<HTMLButtonElement>("[data-tag-unstage-add]");
+    if (unstage) unstage.disabled = tagEditorSaving;
+  });
+  const stage = tagEditorCollectStage();
+  const save = document.getElementById("tag-editor-save") as HTMLButtonElement | null;
+  if (save) save.disabled = tagEditorSaving || stage.invalid || stage.count === 0;
+  const summary = document.getElementById("tag-editor-staged");
+  if (summary) {
+    summary.textContent = stage.invalid
+      ? t("tags.name_required")
+      : stage.count > 0
+        ? t("tags.staged_count", { n: String(stage.count) })
+        : "";
+  }
+  const emptyNote = document.querySelector<HTMLElement>("#tag-editor-list .tag-editor-empty");
+  if (emptyNote) emptyNote.hidden = stage.adds.length > 0;
+  const addInput = document.getElementById("tag-editor-new") as HTMLInputElement | null;
+  const addBtn = document.getElementById("tag-editor-add-btn") as HTMLButtonElement | null;
+  if (addInput) addInput.disabled = tagEditorSaving;
+  if (addBtn) addBtn.disabled = tagEditorSaving;
+  const addTyped = (addInput?.value.trim() ?? "") !== "";
+  if (stage.count > 0 || stage.invalid || addTyped) dirtyDialogs.add(dlg);
+  else dirtyDialogs.delete(dlg);
+}
+
+/** The staged state must have the LAST word over the generic
+ *  dirty tracker: markDirtyFromEvent (a document bubble
+ *  listener registered earlier in this module) marks this
+ *  dialog dirty on ANY input/change — including typing that
+ *  reverts a field to its original, and the `change` a field
+ *  fires on blur when the ✕ click itself causes the blur.
+ *  These listeners are registered after it (same phase,
+ *  registration order), so within the very same event the
+ *  flag is re-derived from the stage — synchronously, before
+ *  any click handler can consult it. (A deferred sync lost
+ *  exactly that race: blur-change re-marked dirty, the ✕
+ *  click landed before the timer ran, and a reverted field
+ *  still prompted.) */
+function tagEditorSyncFromEvent(e: Event): void {
+  const dlg = document.getElementById("tag-editor") as HTMLDialogElement | null;
+  if (!dlg?.open) return;
+  if (!(e.target as HTMLElement | null)?.closest?.("#tag-editor")) return;
+  tagEditorSyncStage();
+}
+document.addEventListener("input", tagEditorSyncFromEvent);
+document.addEventListener("change", tagEditorSyncFromEvent);
+
+function tagEditorDialog(): HTMLDialogElement {
+  let dlg = document.getElementById("tag-editor") as HTMLDialogElement | null;
+  if (dlg) return dlg;
+  dlg = document.createElement("dialog");
+  dlg.id = "tag-editor";
+  dlg.className = "tag-editor";
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "modal-x";
+  // v0.0.52: close-dialog (dismisses the closest dialog —
+  // this one), NOT close-modal (which targets #modal, the
+  // tree editor: from Manage the ✕ did nothing, from a tree
+  // pencil it closed the modal behind this one).
+  x.dataset.action = "close-dialog";
+  x.setAttribute("aria-label", t("buttonboard.close_tag_editor"));
+  x.textContent = "✕";
+  const title = document.createElement("h2");
+  title.id = "tag-editor-title";
+  const intro = document.createElement("p");
+  intro.className = "muted";
+  intro.id = "tag-editor-intro";
+  const list = document.createElement("div");
+  list.className = "tag-editor-list";
+  list.id = "tag-editor-list";
+  const note = document.createElement("p");
+  note.className = "muted tag-editor-note";
+  note.id = "tag-editor-note";
+  const addRow = document.createElement("div");
+  addRow.className = "tag-editor-add";
+  addRow.id = "tag-editor-add";
+  const addLabel = document.createElement("label");
+  addLabel.textContent = t("tags.add_label");
+  const addInput = document.createElement("input");
+  addInput.type = "text";
+  addInput.id = "tag-editor-new";
+  addInput.placeholder = t("tags.new_placeholder");
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "btn small";
+  addBtn.id = "tag-editor-add-btn";
+  addBtn.textContent = t("tags.add");
+  addLabel.appendChild(addInput);
+  addRow.append(addLabel, addBtn);
+  // v0.0.52: the Save/Cancel footer (fixed at the bottom of
+  // the flex column, under the add row). Cancel dismisses
+  // through the same close-dialog path as the ✕, so the
+  // dirty guard asks before dropping staged changes.
+  const footer = document.createElement("div");
+  footer.className = "tag-editor-footer";
+  const summary = document.createElement("span");
+  summary.className = "muted tag-editor-staged";
+  summary.id = "tag-editor-staged";
+  summary.setAttribute("aria-live", "polite");
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn";
+  cancelBtn.dataset.action = "close-dialog";
+  cancelBtn.textContent = t("ui.cancel");
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "btn primary";
+  saveBtn.id = "tag-editor-save";
+  saveBtn.disabled = true;
+  saveBtn.textContent = t("tags.save");
+  footer.append(summary, cancelBtn, saveBtn);
+  dlg.append(x, title, intro, list, note, addRow, footer);
+  document.body.appendChild(dlg);
+  initTagEditorAutocomplete();
+  addBtn.addEventListener("click", () => tagEditorStageAdd());
+  addInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      tagEditorStageAdd();
+    }
+  });
+  saveBtn.addEventListener("click", () => void tagEditorSave());
+  list.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement;
+    const row = target.closest(".tag-editor-row") as HTMLElement | null;
+    if (!row) return;
+    if (target.closest("[data-tag-delete]")) tagEditorToggleDelete(row);
+    else if (target.closest("[data-tag-unstage-add]")) {
+      row.remove();
+      tagEditorSyncStage();
+    }
+  });
+  // Typing (or an autocomplete pick, which dispatches a
+  // bubbling input event) re-stages from the field values —
+  // via the document listeners by tagEditorSyncStage, which
+  // run after the generic dirty tracker (see there).
+  return dlg;
+}
+
+async function tagEditorRefreshViews(): Promise<void> {
+  await refreshBothNavs();
+  notifyAd4Changed();
+  await (window as unknown as { EURefreshButtonBoard?: () => Promise<void> }).EURefreshButtonBoard?.();
+}
+
+async function tagEditorLoad(): Promise<void> {
+  const list = document.getElementById("tag-editor-list");
+  if (!list) return;
+  list.replaceChildren();
+  let tags: { tag: string; count: number; in_list: boolean }[] = [];
+  try {
+    const res = await fetch(`/tags?scope=${encodeURIComponent(tagEditorScope)}`);
+    if (!res.ok) throw new Error(String(res.status));
+    tags = ((await res.json()) as { tags?: typeof tags }).tags ?? [];
+  } catch {
+    toast(t("tags.load_failed"), "error");
+    tagEditorSyncStage();
+    return;
+  }
+  if (tags.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted tag-editor-empty";
+    p.textContent = t("tags.empty");
+    list.appendChild(p);
+    tagEditorSyncStage();
+    return;
+  }
+  for (const { tag, count } of tags) {
+    const row = document.createElement("div");
+    row.className = "tag-editor-row";
+    row.dataset.tag = tag;
+    // v0.0.53 (item 4): the Save review modal names each
+    // change's item count; keep the number on the row so
+    // the review never parses localized count text.
+    row.dataset.count = String(count);
+    const name = document.createElement("span");
+    name.className = "tag-editor-name";
+    name.textContent = `#${tag}`;
+    const countEl = document.createElement("span");
+    countEl.className = "muted tag-editor-count";
+    countEl.textContent = t("tags.items", { n: String(count) });
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = tag;
+    input.setAttribute("aria-label", t("buttonboard.new_name"));
+    const badge = document.createElement("span");
+    badge.className = "tag-editor-badge";
+    badge.hidden = true;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn small danger";
+    del.dataset.tagDelete = "1";
+    del.setAttribute("aria-pressed", "false");
+    del.textContent = t("tags.delete");
+    row.append(name, countEl, input, badge, del);
+    list.appendChild(row);
+  }
+  initTagEditorAutocomplete();
+  tagEditorSyncStage();
+}
+
+/** A staged-add row (v0.0.52): a tag that exists only in
+ *  the stage until Save posts it to the site list. Its name
+ *  field stays editable; Remove un-stages it. */
+function tagEditorAddRow(name: string): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "tag-editor-row is-staged-add";
+  row.dataset.tag = name;
+  row.dataset.stagedAdd = "1";
+  const nameEl = document.createElement("span");
+  nameEl.className = "tag-editor-name";
+  nameEl.textContent = `#${name}`;
+  const countEl = document.createElement("span");
+  countEl.className = "muted tag-editor-count";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.value = name;
+  input.setAttribute("aria-label", t("buttonboard.new_name"));
+  const badge = document.createElement("span");
+  badge.className = "tag-editor-badge";
+  badge.textContent = t("tags.staged_new");
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "btn small danger";
+  remove.dataset.tagUnstageAdd = "1";
+  remove.textContent = t("tags.remove");
+  row.append(nameEl, countEl, input, badge, remove);
+  return row;
+}
+
+/** Stage (or un-stage) a delete. Staging supersedes a
+ *  staged rename on the same row: the name field resets to
+ *  the original and disables until the delete is un-staged.
+ *  No confirm here — the stage is reversible, Save is the
+ *  commit, and the undo toast after Save brings the tag
+ *  back (the v0.0.51 pre-delete confirm guarded an immediate
+ *  apply; there is nothing immediate left to guard). */
+function tagEditorToggleDelete(row: HTMLElement): void {
+  const staging = !row.classList.contains("is-staged-delete");
+  row.classList.toggle("is-staged-delete", staging);
+  if (staging) {
+    const input = row.querySelector<HTMLInputElement>("input");
+    if (input) input.value = row.dataset.tag ?? "";
+  }
+  tagEditorSyncStage();
+}
+
+/** Stage an add from the Add box. A name already listed
+ *  (a server row, or a staged add under its current field
+ *  value) is pointed at instead of duplicated. */
+function tagEditorStageAdd(): void {
+  const input = document.getElementById("tag-editor-new") as HTMLInputElement | null;
+  const name = tagEditorNorm(input?.value ?? "");
+  if (!name) return;
+  if (!tagEditorNameValid(name)) {
+    toast(t("tags.name_required"), "error");
+    return;
+  }
+  const existing = [...document.querySelectorAll<HTMLElement>("#tag-editor-list .tag-editor-row")].find((r) => {
+    const cur = r.dataset.stagedAdd === "1"
+      ? tagEditorNorm(r.querySelector<HTMLInputElement>("input")?.value ?? "")
+      : (r.dataset.tag ?? "");
+    return cur.toLowerCase() === name.toLowerCase();
+  });
+  if (input) input.value = "";
+  if (existing) {
+    toast(t("tags.already_listed"));
+    existing.scrollIntoView({ block: "nearest" });
+    existing.querySelector<HTMLInputElement>("input")?.focus();
+    tagEditorSyncStage();
+    return;
+  }
+  const list = document.getElementById("tag-editor-list");
+  if (!list) return;
+  const row = tagEditorAddRow(name);
+  list.appendChild(row);
+  initTagEditorAutocomplete();
+  tagEditorSyncStage();
+  row.scrollIntoView({ block: "nearest" });
+  row.querySelector<HTMLInputElement>("input")?.focus();
+}
+
+async function tagEditorPost(path: string, body: Record<string, string>): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* error bodies are plain text; handled by caller */
+  }
+  return { ok: res.ok, data };
+}
+
+function tagEditorShowUndo(data: Record<string, unknown>): void {
+  const token = data.undo_token;
+  if (typeof token === "string" && token) {
+    window.Ad4Undo?.show(token, typeof data.undo_label === "string" ? data.undo_label : t("tags.manage_heading"));
+  }
+}
+
+/** Re-apply the un-applied remainder of a Save onto the
+ *  freshly loaded rows (v0.0.52): failed renames refill
+ *  their name fields, failed deletes re-mark their rows,
+ *  failed adds re-appear as staged rows. A rename whose
+ *  source row no longer exists (an earlier applied change
+ *  already moved it) is moot and drops out. */
+function tagEditorReapplyStage(failed: TagStage): void {
+  const list = document.getElementById("tag-editor-list");
+  if (!list) return;
+  const rowFor = (tag: string) =>
+    list.querySelector<HTMLElement>(`.tag-editor-row[data-tag="${CSS.escape(tag)}"]:not([data-staged-add])`);
+  for (const r of failed.renames) {
+    const input = rowFor(r.from)?.querySelector<HTMLInputElement>("input");
+    if (input) input.value = r.to;
+  }
+  for (const tag of failed.deletes) {
+    rowFor(tag)?.classList.add("is-staged-delete");
+  }
+  for (const tag of failed.adds) {
+    const listed = [...list.querySelectorAll<HTMLElement>(".tag-editor-row")].some(
+      (r) => (r.dataset.tag ?? "").toLowerCase() === tag.toLowerCase(),
+    );
+    if (!listed) list.appendChild(tagEditorAddRow(tag));
+  }
+  initTagEditorAutocomplete();
+}
+
+/** v0.0.53 (item 4): the Save review. Save no longer
+ *  applies on the spot — it first opens the shared confirm
+ *  modal listing every staged change in plain language
+ *  (renames with their item counts, a merge called out
+ *  when the target tag already exists, deletes, adds) and
+ *  naming the scope, so the whole set can be read over
+ *  before it touches the many records a tag change
+ *  rewrites. Cancel resolves false and the caller returns
+ *  with the stage exactly as it was — nothing here mutates
+ *  the rows. */
+async function tagEditorReview(stage: TagStage): Promise<boolean> {
+  const counts = new Map<string, string>();
+  const existing = new Set<string>();
+  document.querySelectorAll<HTMLElement>("#tag-editor-list .tag-editor-row").forEach((row) => {
+    const tag = (row.dataset.tag ?? "").toLowerCase();
+    if (!tag) return;
+    if (row.dataset.count !== undefined) counts.set(tag, row.dataset.count);
+    if (row.dataset.stagedAdd !== "1") existing.add(tag);
+  });
+  const items = (tag: string): string => t("tags.items", { n: counts.get(tag.toLowerCase()) ?? "0" });
+  const lines: string[] = [];
+  for (const r of stage.renames) {
+    const merges = existing.has(r.to.toLowerCase()) && r.to.toLowerCase() !== r.from.toLowerCase();
+    lines.push(t(merges ? "tags.review_rename_merge" : "tags.review_rename", {
+      from: r.from, to: r.to, items: items(r.from),
+    }));
+  }
+  for (const tag of stage.deletes) {
+    lines.push(t("tags.review_delete", { tag, items: items(tag) }));
+  }
+  for (const tag of stage.adds) {
+    lines.push(t("tags.review_add", { tag }));
+  }
+  const intro = tagEditorScope === "all"
+    ? t("tags.review_intro_all")
+    : t("tags.review_intro_in", { name: tagEditorLabel });
+  return confirmDialog(t("tags.review_title"), `${intro}\n\n${lines.join("\n")}`, t("tags.save"), t("ui.cancel"));
+}
+
+/** Save (v0.0.52): apply the staged set sequentially —
+ *  renames, then deletes, then adds (see the header note) —
+ *  through the v0.0.51 endpoints, showing each applied
+ *  change's undo toast as it lands. Full success closes the
+ *  modal; a partial failure keeps it open with the failed
+ *  changes still staged on the re-fetched list. v0.0.53:
+ *  the review modal (tagEditorReview) stands between the
+ *  Save click and the first write. */
+async function tagEditorSave(): Promise<void> {
+  if (tagEditorSaving) return;
+  const stage = tagEditorCollectStage();
+  if (stage.invalid || stage.count === 0) return;
+  // Hold the saving flag across the review so a double
+  // Save click cannot stack two reviews; Cancel releases
+  // it with the stage untouched.
+  tagEditorSaving = true;
+  tagEditorSyncStage();
+  if (!(await tagEditorReview(stage))) {
+    tagEditorSaving = false;
+    tagEditorSyncStage();
+    return;
+  }
+  const failed: TagStage = { renames: [], deletes: [], adds: [], invalid: false, count: 0 };
+  let applied = 0;
+  const apply = async (path: string, body: Record<string, string>): Promise<boolean> => {
+    try {
+      const { ok, data } = await tagEditorPost(path, body);
+      if (!ok) return false;
+      tagEditorShowUndo(data);
+      applied++;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (const r of stage.renames) {
+    if (!(await apply("/tags/rename", { scope: tagEditorScope, from: r.from, to: r.to }))) failed.renames.push(r);
+  }
+  for (const tag of stage.deletes) {
+    if (!(await apply("/tags/delete", { scope: tagEditorScope, tag }))) failed.deletes.push(tag);
+  }
+  for (const tag of stage.adds) {
+    if (!(await apply("/tags/add", { tag }))) failed.adds.push(tag);
+  }
+  tagEditorSaving = false;
+  failed.count = failed.renames.length + failed.deletes.length + failed.adds.length;
+  if (applied > 0) await tagEditorRefreshViews();
+  const dlg = document.getElementById("tag-editor") as HTMLDialogElement | null;
+  if (failed.count === 0) {
+    // A save never asks: close directly, guard flag cleared.
+    if (dlg) {
+      clearDirty(dlg);
+      closeDialog(dlg);
+    }
+    return;
+  }
+  toast(t("tags.change_failed"), "error");
+  // The user may have discarded mid-save (Cancel stays live
+  // while applying); the applied changes and their undo
+  // toasts stand, and there is no stage left to restore.
+  if (!dlg?.open) return;
+  await tagEditorLoad();
+  tagEditorReapplyStage(failed);
+  tagEditorSyncStage();
+}
+
+function openTagEditor(scope: string, label: string): void {
+  tagEditorScope = scope;
+  tagEditorLabel = label;
+  // v0.0.52: every open starts with an empty stage — the
+  // list reload below rebuilds the rows, and the Add box
+  // (the one staged-state survivor outside the list) clears.
+  tagEditorSaving = false;
+  const addInput = document.getElementById("tag-editor-new") as HTMLInputElement | null;
+  if (addInput) addInput.value = "";
+  const dlg = tagEditorDialog();
+  const title = document.getElementById("tag-editor-title");
+  if (title) title.textContent = scope === "all" ? t("tags.title_all") : t("tags.title_in", { name: label });
+  const intro = document.getElementById("tag-editor-intro");
+  if (intro) intro.textContent = scope === "all" ? t("tags.intro_all") : t("tags.intro");
+  const note = document.getElementById("tag-editor-note");
+  if (note) note.textContent = scope === "all" ? t("tags.zero_note") : "";
+  const addRow = document.getElementById("tag-editor-add");
+  // The site tag list is a site-scope concept; a personal
+  // list's editor renames/deletes its own tags only.
+  if (addRow) addRow.hidden = scope.startsWith("my:");
+  openDialog("tag-editor");
+  void tagEditorLoad();
+  void dlg;
+}
+
+// Every Tag Editor entry point is a plain button carrying
+// the scope — one delegated handler opens the shared modal.
+document.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-tag-editor]");
+  if (!btn) return;
+  e.preventDefault();
+  openTagEditor(btn.dataset.tagScope ?? "all", btn.dataset.tagLabel ?? "");
+});
+
+// v0.0.71 (item 2): the tree rename modal's "Edit tree icon"
+// button expands the shared Icon editor INSIDE the modal
+// (admin.rs tree_rename_form renders it hidden, preselected
+// with the tree's current icon) — expanding in place keeps
+// an unsaved name/autosort edit alive, where swapping the
+// modal content would throw it away. The pick saves with
+// the Rename submit; initIconPicker (htmx:afterSwap) has
+// already wired the grid by the time this can be clicked.
+document.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-tree-icon-toggle]");
+  if (!btn) return;
+  e.preventDefault();
+  const panel = document.getElementById(btn.getAttribute("aria-controls") ?? "");
+  if (!panel) return;
+  const open = panel.hidden;
+  panel.hidden = !open;
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) panel.querySelector<HTMLInputElement>(".icon-search")?.focus();
+});
 
 /** v0.0.30 §protected-delete — the ONE two-step delete confirm
  *  (see the Ad4ConfirmDelete declaration on Window above).
@@ -1663,8 +3240,8 @@ async function confirmDeleteWithProtection(
   if (!isProtected) return true;
   try {
     ok = await ask(
-      `Delete protected ${kind}?`,
-      `Are you really sure you want to delete “${name}”? It was marked as protected.`,
+      t("ui.delete_protected_title", { kind }),
+      t("ui.delete_protected_msg", { name }),
     );
   } catch {
     return false;
@@ -1758,6 +3335,19 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
   if (!(t instanceof HTMLDialogElement) || !t.open) return;
+  const r = t.getBoundingClientRect();
+  // v0.0.46 (item 6): a click INSIDE the dialog's box is never a
+  // backdrop click — but it can still TARGET the dialog element
+  // itself: clicks on the dialog's own padding, on gaps between
+  // its children, and on replaced elements like the help modal's
+  // <video> (whose surface the browser attributes to the dialog
+  // in some paths) all land here with target === dialog while
+  // being plainly INSIDE the box. Figa hit exactly that: clicking
+  // around inside the Welcome modal closed it. The old test —
+  // "target is the dialog" — cannot tell an inside click from a
+  // backdrop click; the coordinates can. Only a click OUTSIDE
+  // the box is a backdrop click.
+  if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
   // A click whose target IS the <dialog> landed on its backdrop —
   // but the bottom-right ~20px is the native CSS `resize: both`
   // grip, not the backdrop: a resize release lands there and must
@@ -1765,8 +3355,9 @@ document.addEventListener("click", (e) => {
   // the shared grip returns the <dialog> itself while native resize
   // is on — the ButtonBoard modal's resize grip). A genuine backdrop
   // click in that corner is ignored too; that corner is the resize
-  // zone, not content, so in practice nothing is lost.
-  const r = t.getBoundingClientRect();
+  // zone, not content, so in practice nothing is lost. (The rect
+  // check above already covers the corner when the dialog is the
+  // click's coordinate home; this stays for the portaled cases.)
   if (e.clientX >= r.right - 20 && e.clientY >= r.bottom - 20) return;
   void requestClose(t);
 });
@@ -1797,7 +3388,7 @@ async function launchWidget(id: string, command?: number) {
   const dlg = dialog("widget-modal");
   const body = $("#widget-modal-body");
   if (!dlg || !body) return;
-  body.innerHTML = "Loading…";
+  body.innerHTML = t("ui.loading");
   openDialog("widget-modal");
   const q = command !== undefined ? `?command=${command}` : "";
   fetch(`/panels/widgets/${encodeURIComponent(id)}/launch${q}`)
@@ -1816,7 +3407,7 @@ async function launchWidget(id: string, command?: number) {
       // already stale — refresh it now, no F5 needed.
       void refreshHomeWidgetActivity();
     })
-    .catch(() => { body.innerHTML = `<p class="err">Failed to load that widget.</p>`; });
+    .catch(() => { body.innerHTML = `<p class="err">${t("ui.widget_load_failed")}</p>`; });
 }
 
 // ------------------------------------------------------------------
@@ -1943,7 +3534,7 @@ function initWidgetWorkbench(body: HTMLElement) {
       consoleLog.dataset.empty = "1";
       const hint = document.createElement("span");
       hint.className = "muted";
-      hint.textContent = "Console cleared — run the widget to see its output.";
+      hint.textContent = t("ui.console_cleared");
       consoleLog.appendChild(hint);
     }
   };
@@ -2007,7 +3598,7 @@ function initWidgetWorkbench(body: HTMLElement) {
   wb.querySelector("[data-widget-save]")?.addEventListener("click", async () => {
     const title = wb.querySelector<HTMLInputElement>('input[name="title"]')?.value.trim() ?? "";
     if (!title) {
-      toast("The widget needs a title.");
+      toast(t("ui.widget_needs_title"));
       return;
     }
     const height = wb.querySelector<HTMLInputElement>('input[name="height"]')?.value ?? "180";
@@ -2039,16 +3630,18 @@ function initWidgetWorkbench(body: HTMLElement) {
     try {
       res = await fetch(`/panels/widgets/${encodeURIComponent(widgetId)}`, { method: "POST", body: fd });
     } catch {
-      toast("Could not save that widget — please try again.");
+      toast(t("ui.widget_save_failed_retry"));
       return;
     }
     if (!res.ok) {
-      toast((await res.text()).trim() || "Could not save that widget.");
+      toast((await res.text()).trim() || t("ui.widget_save_failed"));
       return;
     }
     const dlg = dialog("widget-modal");
     clearDirty(dlg);
-    toast("Widget saved ✓");
+    // v0.0.40: widget edits are undoable — the undo toast
+    // replaces the plain one when the server sent a token.
+    if (!undoFromResponse(res, title)) toast(t("ui.widget_saved"));
     // Refresh the list behind the modal, so the new title shows.
     const list = document.querySelector("#widget-list") as HTMLElement | null;
     if (list) {
@@ -2092,7 +3685,7 @@ function launchNavJs(id: string) {
   const dlg = dialog("navjs-modal");
   const body = $("#navjs-modal-body");
   if (!dlg || !body) return;
-  body.innerHTML = "Loading…";
+  body.innerHTML = t("ui.loading");
   openDialog("navjs-modal");
   fetch(`/panels/navjs/${encodeURIComponent(id)}/launch`)
     .then((r) => {
@@ -2104,7 +3697,7 @@ function launchNavJs(id: string) {
       const h = body.querySelector("h2");
       if (h) h.classList.add("modal-title");
     })
-    .catch(() => { body.innerHTML = `<p class="err">Failed to load that JavaScript item.</p>`; });
+    .catch(() => { body.innerHTML = `<p class="err">${t("ui.navjs_load_failed")}</p>`; });
 }
 
 window.EUlaunchWidget = launchWidget;
@@ -2174,32 +3767,65 @@ function startModalDrag(el: HTMLElement, handle: HTMLElement, e: PointerEvent) {
   // Never start a drag from a control inside the header: the ✕,
   // the CopyPasta tab buttons, a search box — those keep working.
   if ((e.target as HTMLElement).closest("button, input, select, textarea, a, [contenteditable]")) return;
-  // A maximised modal does not drag: un-maximise first is the
-  // behaviour users expect from a title drag, and it is what the
-  // old handler did implicitly (it cleared left/top on restore).
-  if (el.classList.contains("maximized") || el.dataset.ad4Maximized === "1") toggleModalMaximized(el);
-  const rect = el.getBoundingClientRect();
-  const startX = e.clientX;
-  const startY = e.clientY;
-  const startLeft = rect.left;
-  const startTop = rect.top;
-  // position:fixed at the current rect FIRST: a static element
-  // (CopyPasta's .cp-modal, a flex item in its overlay) ignores
-  // left/top entirely, which is the whole v0.0.4 §2 bug. A <dialog>
-  // is already absolutely positioned by the browser, so this is a
-  // no-op for it — except it also pins the rect, so the browser's
-  // centering stops fighting the drag.
-  el.style.position = "fixed";
-  el.style.margin = "0";
-  el.style.transform = "none";
-  const at = clampModalPos(startLeft, startTop);
-  el.style.left = `${at.left}px`;
-  el.style.top = `${at.top}px`;
+  // v0.0.51 (item 4): a maximised modal un-maximises when a
+  // title DRAG actually starts (pointer movement past a small
+  // threshold), not on pointerdown. Un-maximising on
+  // pointerdown moved the title out from under the pointer,
+  // so the second click of a double-click-to-restore landed
+  // on the backdrop and CLOSED the modal instead of restoring
+  // it. With the threshold, a double-click's two stationary
+  // presses leave the modal maximised and the dblclick
+  // handler restores it; a real drag still un-maximises first,
+  // as users expect from a title drag.
+  const wasMaximized = el.classList.contains("maximized") || el.dataset.ad4Maximized === "1";
+  let startX = e.clientX;
+  let startY = e.clientY;
+  let startLeft = 0;
+  let startTop = 0;
+  let dragging = false;
+  const begin = (ev: PointerEvent) => {
+    if (wasMaximized) {
+      toggleModalMaximized(el);
+      // The modal just shrank back to its prior geometry:
+      // re-anchor the drag there so it follows the pointer
+      // from where it now sits instead of jumping.
+      startX = ev.clientX;
+      startY = ev.clientY;
+    }
+    const rect = el.getBoundingClientRect();
+    startLeft = rect.left;
+    startTop = rect.top;
+    // position:fixed at the current rect FIRST: a static element
+    // (CopyPasta's .cp-modal, a flex item in its overlay) ignores
+    // left/top entirely, which is the whole v0.0.4 §2 bug. A <dialog>
+    // is already absolutely positioned by the browser, so this is a
+    // no-op for it — except it also pins the rect, so the browser's
+    // centering stops fighting the drag.
+    el.style.position = "fixed";
+    el.style.margin = "0";
+    el.style.transform = "none";
+    // v0.0.44 (Overhaul A): the drag math stays in VISUAL px
+    // (rect + pointer space, which clampModalPos also uses); the
+    // style writes convert with toLayoutPx (see UI_ZOOM).
+    const at = clampModalPos(startLeft, startTop);
+    el.style.left = `${toLayoutPx(at.left)}px`;
+    el.style.top = `${toLayoutPx(at.top)}px`;
+    dragging = true;
+  };
   handle.setPointerCapture(e.pointerId);
+  // A modal that is not maximised starts its drag at
+  // pointerdown exactly as before (position:fixed at its
+  // rect immediately); only the maximised case waits for
+  // real movement, for the double-click reason above.
+  if (!wasMaximized) begin(e);
   const move = (ev: PointerEvent) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      begin(ev);
+    }
     const p = clampModalPos(startLeft + ev.clientX - startX, startTop + ev.clientY - startY);
-    el.style.left = `${p.left}px`;
-    el.style.top = `${p.top}px`;
+    el.style.left = `${toLayoutPx(p.left)}px`;
+    el.style.top = `${toLayoutPx(p.top)}px`;
   };
   const up = () => {
     handle.removeEventListener("pointermove", move);
@@ -2212,38 +3838,102 @@ function startModalDrag(el: HTMLElement, handle: HTMLElement, e: PointerEvent) {
 
 /** Maximise / restore a modal. Dialogs use the .maximized class
  *  (app.css sizes it); div modals save their inline geometry in
- *  dataset and restore it, since they have no such class. */
+ *  dataset and restore it, since they have no such class.
+ *
+ *  v0.0.51 (item 4) — why the ButtonBoard folder modal never
+ *  truly maximised, three stacked causes, all fixed here:
+ *  (1) The BB inline script calls Ad4Modal.makeDraggable on
+ *      the modal (binding its own dblclick on the head) AND
+ *      the delegated document dblclick handler below also
+ *      fired for the .modal-title inside that head — two
+ *      toggles per double-click, net no-op. makeDraggable now
+ *      marks the element ad4DragManaged and the delegated
+ *      handlers skip managed dialogs, so exactly one binding
+ *      owns each modal.
+ *  (2) Size caps ate the geometry: `#bb-modal { max-width:
+ *      min(56rem, 94vw) }` (an ID rule) beats the class's
+ *      width, and a manual resize's leftover inline
+ *      width/height beats it too. Maximising now writes the
+ *      full geometry inline (inline beats ID rules), caps
+ *      included, for every modal.
+ *  (3) vw/vh do not account for the 90% CSS zoom: 96vw
+ *      resolves against the unzoomed viewport and renders at
+ *      86.4% of the visual width. The geometry is therefore
+ *      computed in visual px and written through toLayoutPx,
+ *      like every other modal coordinate since v0.0.44.
+ *  The full prior inline geometry (position included) is
+ *  saved and restored exactly, so the second double-click
+ *  returns the modal to where it was — dragged position and
+ *  manual size included. */
 function toggleModalMaximized(el: HTMLElement) {
-  if (el instanceof HTMLDialogElement) {
-    el.classList.toggle("maximized");
-    if (el.classList.contains("maximized")) {
-      el.style.left = "";
-      el.style.top = "";
+  const saveGeom = () => {
+    el.dataset.ad4Left = el.style.left;
+    el.dataset.ad4Top = el.style.top;
+    el.dataset.ad4Margin = el.style.margin;
+    el.dataset.ad4Width = el.style.width;
+    el.dataset.ad4Height = el.style.height;
+    el.dataset.ad4MaxWidth = el.style.maxWidth;
+    el.dataset.ad4MaxHeight = el.style.maxHeight;
+    el.dataset.ad4Position = el.style.position;
+    const r = el.getBoundingClientRect();
+    el.dataset.ad4RectW = String(r.width);
+    el.dataset.ad4RectH = String(r.height);
+  };
+  const restoreGeom = () => {
+    el.style.left = el.dataset.ad4Left ?? "";
+    el.style.top = el.dataset.ad4Top ?? "";
+    el.style.margin = el.dataset.ad4Margin ?? "";
+    el.style.maxWidth = el.dataset.ad4MaxWidth ?? "";
+    el.style.maxHeight = el.dataset.ad4MaxHeight ?? "";
+    el.style.position = el.dataset.ad4Position ?? "";
+    // A dialog whose size was content-driven (no inline
+    // width/height) can come back a different size: its
+    // content may have grown while maximised (the kanban
+    // card editor does). Pin the exact prior rect so restore
+    // means restore; the dialog scrolls internally if the
+    // content no longer fits, exactly as after a manual
+    // resize. Div modals keep their CSS sizing (explicit
+    // widths, internal scroll areas — restore is exact by
+    // construction there).
+    if (el instanceof HTMLDialogElement) {
+      el.style.width = el.dataset.ad4Width || `${toLayoutPx(Number(el.dataset.ad4RectW || 0))}px`;
+      el.style.height = el.dataset.ad4Height || `${toLayoutPx(Number(el.dataset.ad4RectH || 0))}px`;
     } else {
-      el.style.left = "";
-      el.style.top = "";
-      el.style.margin = "";
+      el.style.width = el.dataset.ad4Width ?? "";
+      el.style.height = el.dataset.ad4Height ?? "";
     }
+  };
+  const applyMaximized = () => {
+    const w = `${toLayoutPx(window.innerWidth * 0.96)}px`;
+    const h = `${toLayoutPx(window.innerHeight * 0.92)}px`;
+    el.style.position = "fixed";
+    el.style.margin = "0";
+    el.style.left = `${toLayoutPx(window.innerWidth * 0.02)}px`;
+    el.style.top = `${toLayoutPx(window.innerHeight * 0.04)}px`;
+    el.style.width = w;
+    el.style.height = h;
+    el.style.maxWidth = w;
+    el.style.maxHeight = h;
+  };
+  if (el instanceof HTMLDialogElement) {
+    if (el.classList.contains("maximized")) {
+      el.classList.remove("maximized");
+      restoreGeom();
+      return;
+    }
+    saveGeom();
+    el.classList.add("maximized");
+    applyMaximized();
     return;
   }
   if (el.dataset.ad4Maximized === "1") {
     delete el.dataset.ad4Maximized;
-    el.style.left = el.dataset.ad4Left ?? "";
-    el.style.top = el.dataset.ad4Top ?? "";
-    el.style.width = el.dataset.ad4Width ?? "";
-    el.style.height = el.dataset.ad4Height ?? "";
+    restoreGeom();
     return;
   }
   el.dataset.ad4Maximized = "1";
-  el.dataset.ad4Left = el.style.left;
-  el.dataset.ad4Top = el.style.top;
-  el.dataset.ad4Width = el.style.width;
-  el.dataset.ad4Height = el.style.height;
-  el.style.position = "fixed";
-  el.style.left = "2vw";
-  el.style.top = "2vh";
-  el.style.width = "96vw";
-  el.style.height = "92vh";
+  saveGeom();
+  applyMaximized();
 }
 
 /** Drag a modal by its header/title bar (makeDraggable), and add a
@@ -2252,11 +3942,21 @@ function toggleModalMaximized(el: HTMLElement) {
  *  re-render never double-binds. `handleSelector` defaults to the
  *  shell dialogs' `.modal-title`; CopyPasta passes ".cp-modal-head". */
 function makeModalDraggable(el: HTMLElement, handleSelector = ".modal-title") {
+  // v0.0.51 (item 4): claim ownership. The delegated document
+  // handlers below cover every <dialog> by default; a modal
+  // wired here (the ButtonBoard folder modal, CopyPasta's div
+  // modals) must be owned by THIS binding alone, or a title
+  // double-click toggles maximise twice (once per binding)
+  // and nets to nothing — the BB modal's actual bug.
+  el.dataset.ad4DragManaged = "1";
   el.querySelectorAll<HTMLElement>(handleSelector).forEach((handle) => {
     if (handle.dataset.ad4DragBound) return;
     handle.dataset.ad4DragBound = "1";
     handle.addEventListener("pointerdown", (e) => startModalDrag(el, handle, e));
-    handle.addEventListener("dblclick", () => toggleModalMaximized(el));
+    handle.addEventListener("dblclick", (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.("button, input, select, textarea, a, [contenteditable]")) return;
+      toggleModalMaximized(el);
+    });
   });
 }
 
@@ -2274,7 +3974,7 @@ function makeModalResizable(el: HTMLElement) {
   const grip = document.createElement("div");
   grip.className = "ad4-resize-handle";
   grip.setAttribute("aria-hidden", "true");
-  grip.title = "Drag to resize";
+  grip.title = t("ui.drag_to_resize");
   el.appendChild(grip);
   grip.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -2286,8 +3986,13 @@ function makeModalResizable(el: HTMLElement) {
     const startH = rect.height;
     grip.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
-      el.style.width = `${Math.min(Math.max(240, startW + ev.clientX - startX), window.innerWidth * 0.96)}px`;
-      el.style.height = `${Math.min(Math.max(160, startH + ev.clientY - startY), window.innerHeight * 0.92)}px`;
+      // v0.0.44 (Overhaul A): startW/startH and the pointer
+      // deltas are VISUAL px; the min/max bounds and the style
+      // writes are LAYOUT px — convert the visual target with
+      // toLayoutPx, then clamp in layout space (window sizes
+      // divided by UI_ZOOM are the layout viewport).
+      el.style.width = `${Math.min(Math.max(240, toLayoutPx(startW + ev.clientX - startX)), (window.innerWidth / UI_ZOOM) * 0.96)}px`;
+      el.style.height = `${Math.min(Math.max(160, toLayoutPx(startH + ev.clientY - startY)), (window.innerHeight / UI_ZOOM) * 0.92)}px`;
     };
     const up = () => {
       grip.removeEventListener("pointermove", move);
@@ -2310,6 +4015,11 @@ document.addEventListener("pointerdown", (e) => {
   if (!title) return;
   const dlg = title.closest("dialog") as HTMLDialogElement | null;
   if (!dlg || !dlg.open) return;
+  // v0.0.51 (item 4): a dialog wired through
+  // Ad4Modal.makeDraggable (the ButtonBoard folder modal) is
+  // owned by that binding — handling it here too would start
+  // the drag twice and toggle maximise twice per double-click.
+  if (dlg.dataset.ad4DragManaged) return;
   startModalDrag(dlg, title, e);
 });
 
@@ -2320,6 +4030,7 @@ document.addEventListener("dblclick", (e) => {
   if (!title) return;
   const dlg = title.closest("dialog") as HTMLDialogElement | null;
   if (!dlg || !dlg.open) return;
+  if (dlg.dataset.ad4DragManaged) return;
   toggleModalMaximized(dlg);
 });
 
@@ -2366,7 +4077,7 @@ function savePanelOrder(previous: string[]) {
           if (el) parent.appendChild(el);
         }
       }
-      toast("Could not save the panel order — are you still logged in?");
+      toast(t("ui.panel_order_save_failed"));
     });
 }
 
@@ -2423,7 +4134,7 @@ function initPanelDrag() {
       if (after) panel.insertAdjacentElement("afterend", dragged);
       else panel.insertAdjacentElement("beforebegin", dragged);
       savePanelOrder(previous);
-      toast("Panel order saved");
+      toast(t("ui.panel_order_saved"));
     });
   });
 }
@@ -2499,22 +4210,27 @@ document.addEventListener("click", async (e) => {
   if (action === "clone") {
     const ask = window.EUConfirm;
     if (typeof ask !== "function") {
-      toast("The confirm dialog is not available yet — please try again in a moment.");
+      toast(t("ui.confirm_unavailable"));
       return;
     }
     let ok = false;
     try {
-      ok = await ask("Clone this post?", "Clone this post? A copy will be added to the board.");
+      ok = await ask(t("ui.post_clone_title"), t("ui.post_clone_msg"));
     } catch {
       return;
     }
     if (!ok) return;
   }
   const res = await fetch(`/panels/board/posts/${encodeURIComponent(id)}/${action}`, { method: "POST" });
-  if (!res.ok) { toast("That didn't work — are you still logged in?"); return; }
+  if (!res.ok) { toast(t("ui.that_didnt_work")); return; }
   const view = boardViewFromPage();
   await reloadBoard(view.single, view.size, view.sort);
-  toast(action === "clone" ? "Post cloned" : action === "pin" ? "Pin toggled" : "Protection toggled");
+  // v0.0.40: clone / pin / protect are undoable now — the undo
+  // toast replaces the plain one when the server sent a token.
+  const postTitle = btn.closest("[data-post-id]")?.querySelector(".post-title, summary")?.textContent?.trim() || "post";
+  if (!undoFromResponse(res, postTitle)) {
+    toast(action === "clone" ? t("ui.post_cloned") : action === "pin" ? t("ui.pin_toggled") : t("ui.protection_toggled"));
+  }
 });
 
 /** Delete a board post, both views (v3.1 §11). The diagnosis: the
@@ -2547,21 +4263,21 @@ document.addEventListener("click", async (e) => {
   const postTitle =
     postEl?.querySelector(".post-title")?.textContent?.trim() ||
     postEl?.querySelector("h3")?.textContent?.trim() ||
-    "this post";
+    t("ui.this_post");
   const ask = window.Ad4ConfirmDelete;
   if (typeof ask !== "function") {
-    toast("The confirm dialog is not available yet — please try again in a moment.");
+    toast(t("ui.confirm_unavailable"));
     return;
   }
   let ok = false;
   try {
-    ok = await ask("post", postTitle, isProtected, "Delete this post?", "Delete this post? This cannot be undone.");
+    ok = await ask("post", postTitle, isProtected, t("ui.post_delete_title"), t("ui.post_delete_msg"));
   } catch {
     return;
   }
   if (!ok) return;
   const res = await fetch(url, { method: "DELETE" });
-  if (!res.ok) { toast("Could not delete that post — are you still logged in?"); return; }
+  if (!res.ok) { toast(t("ui.post_delete_failed")); return; }
   const view = boardViewFromPage();
   await reloadBoard(view.single, view.size, view.sort);
   // v0.0.30 §undo-delete: the server stashed the post and answers
@@ -2569,7 +4285,7 @@ document.addEventListener("click", async (e) => {
   // (The confirm still says "cannot be undone": that wording is
   // what the protected-delete harness asserts, and it is true
   // once the 20-second window closes.)
-  if (!undoFromResponse(res, postTitle)) toast("Post deleted");
+  if (!undoFromResponse(res, postTitle)) toast(t("ui.post_deleted"));
 });
 
 /** Drag a post by its ⠿ handle. Only the handle starts a drag, and
@@ -2584,9 +4300,9 @@ document.addEventListener("click", async (e) => {
 // before the board opened up; the server already allowed the move.
 // The PANEL drag (initPanelDrag, above) is different — panel order
 // is a per-user preference, so that one stays logged-in only.
-// A protected post has no grip at all for non-admins (board.rs
-// only renders .post-drag when the viewer may move it), so the
-// drag cannot start on one; move_post also refuses it server-side.
+// The grip only renders for board read/write viewers (board
+// mod.rs, v0.0.75 two modes), so a read-only/anonymous drag
+// cannot start; move_post refuses it server-side too.
 //
 // v0.0.6 §7 — DELEGATED, and the pinned boundary is explicit.
 // The old code bound a dragstart/dragover/drop listener to EVERY
@@ -2765,7 +4481,7 @@ function initBoardDrag() {
     if (!id || id === (post as HTMLElement).dataset.postId) return;
     const targetPinned = (post as HTMLElement).dataset.pinned === "1";
     if (boardDragSource && boardDragSource.pinned !== targetPinned) {
-      toast("Pinned posts always stay at the top — drag within the pinned group or within the unpinned group.");
+      toast(t("ui.pinned_posts_hint"));
       return;
     }
     // "before" is this post, or the next post if dropped below it,
@@ -2784,12 +4500,12 @@ function initBoardDrag() {
       const row = list.querySelector<HTMLElement>(`[data-post-id="${CSS.escape(pid)}"]`);
       return row?.querySelector(".post-title")?.textContent?.trim() ?? "";
     };
-    const srcTitle = titleOf(id) || "this post";
+    const srcTitle = titleOf(id) || t("ui.this_post");
     const where = before === null
-      ? "at the end of the board"
-      : `${after ? "below" : "above"} “${titleOf(before) || "that post"}”`;
+      ? t("ui.at_end_board")
+      : t(after ? "ui.where_below" : "ui.where_above", { title: titleOf(before) || t("ui.that_post") });
     const ok = window.EUConfirm
-      ? await window.EUConfirm("Move post?", `Put “${srcTitle}” ${where}?`, "Move")
+      ? await window.EUConfirm(t("ui.move_post_title"), t("ui.move_put", { title: srcTitle, where }), t("ui.move"))
       : true;
     if (!ok) return;
     const res = await fetch(`/panels/board/posts/${encodeURIComponent(id)}/move`, {
@@ -2797,10 +4513,11 @@ function initBoardDrag() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ before }),
     });
-    if (!res.ok) { toast("Could not move that post."); return; }
+    if (!res.ok) { toast(t("ui.post_move_failed")); return; }
     const view = boardViewFromPage();
     await reloadBoard(view.single, view.size, view.sort, view.page);
-    toast("Post moved");
+    // v0.0.40: post moves are undoable (the order stash).
+    if (!undoFromResponse(res, srcTitle)) toast(t("ui.post_moved"));
   });
 }
 
@@ -2939,16 +4656,16 @@ function initWidgetDrag() {
     const srcPinned = srcRow?.dataset.pinned === "1";
     const tgtPinned = row.dataset.pinned === "1";
     if (srcRow && srcPinned !== tgtPinned) {
-      toast("Pinned widgets always stay at the top — drag within the pinned group or within the unpinned group.");
+      toast(t("ui.pinned_widgets_hint"));
       return;
     }
     const nameOf = (r: HTMLElement | null): string =>
       r?.querySelector(".widget-name")?.textContent?.trim() ?? "";
     const where = before === null
-      ? "at the end of the list"
-      : `${after ? "below" : "above"} “${nameOf(list.querySelector<HTMLElement>(`[data-widget-row="${CSS.escape(before)}"]`)) || "that widget"}”`;
+      ? t("ui.at_end_list")
+      : t(after ? "ui.where_below" : "ui.where_above", { title: nameOf(list.querySelector<HTMLElement>(`[data-widget-row="${CSS.escape(before)}"]`)) || t("ui.that_widget") });
     const ok = window.EUConfirm
-      ? await window.EUConfirm("Move widget?", `Put “${nameOf(srcRow) || "this widget"}” ${where}?`, "Move")
+      ? await window.EUConfirm(t("ui.move_widget_title"), t("ui.move_put", { title: nameOf(srcRow) || t("ui.this_widget"), where }), t("ui.move"))
       : true;
     if (!ok) return;
     const res = await fetch(`/panels/widgets/${encodeURIComponent(id)}/move`, {
@@ -2957,12 +4674,13 @@ function initWidgetDrag() {
       body: JSON.stringify({ before }),
     });
     if (!res.ok) {
-      toast("Could not move that widget.");
+      toast(t("ui.widget_move_failed"));
       return;
     }
     (list as HTMLElement).innerHTML = await res.text();
     if (window.htmx) window.htmx.process(list as HTMLElement);
-    toast("Widget moved");
+    // v0.0.40: widget moves are undoable (the order stash).
+    if (!undoFromResponse(res, nameOf(srcRow) || t("ui.widget_fallback"))) toast(t("ui.widget_moved"));
   });
 }
 
@@ -3046,7 +4764,7 @@ document.addEventListener("change", (e) => {
   const boxes = [...form.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name^="search_match_"]')];
   if (boxes.some((b) => b.checked)) return;
   (box as HTMLInputElement).checked = true;
-  toast("At least one search field must stay on.");
+  toast(t("ui.search_field_required"));
 });
 
 document.addEventListener("click", (e) => {
@@ -3055,7 +4773,7 @@ document.addEventListener("click", (e) => {
   const subs = $$("details.subtree") as HTMLDetailsElement[];
   const anyClosed = subs.some((d) => !d.open);
   subs.forEach((d) => { d.open = anyClosed; });
-  btn.textContent = anyClosed ? "Collapse all" : "Expand all";
+  btn.textContent = anyClosed ? t("ui.collapse_all") : t("ui.expand_all");
 });
 
 // ------------------------------------------------------------------
@@ -3065,11 +4783,11 @@ document.addEventListener("click", (e) => {
 // TWO ways to open a submenu, and they mean different things:
 //   * HOVER a parent row -> its submenu opens after a short beat
 //     (150 ms, so sweeping the mouse across rows doesn't flicker
-//     panels open) and closes when the mouse leaves the row AND the
-//     panel (a configurable grace, default 600 ms — Manage → Site
-//     settings, "Flyout menus: seconds…"; the 8px gap between row
-//     and panel doesn't kill it mid-travel). Hover-opened flyouts
-//     are NOT pinned.
+//     panels open) and closes when the mouse leaves the whole
+//     hover unit — row, action cluster/strip, panel, nested
+//     panels, and the travel gaps between them (v0.0.53 item 2;
+//     a generous grace, at least the Manage flyout-close
+//     setting). Hover-opened flyouts are NOT pinned.
 //   * CLICK a parent row -> the submenu opens PINNED: it stays open
 //     after the mouse leaves, until the row is clicked again, another
 //     parent is clicked, the user clicks outside, presses Esc, or
@@ -3189,12 +4907,25 @@ function closeFlyout(flyout: HTMLElement) {
     home.classList.remove("flyout-open");
     home.querySelector(":scope > .tree-row > .tree-toggle")?.setAttribute("aria-expanded", "false");
     home.appendChild(flyout);
+    // v0.0.58 (item 5): the rail tree's list moves back out of the
+    // panel into its <details>, ahead of the (now hidden, empty)
+    // flyout — the twin of the move-in in openFlyout. Without it
+    // an un-collapse would show an empty tree: the list would sit
+    // inside a display:none panel instead of under its header.
+    if (typeof home.matches === "function" && home.matches("details.side-bookmarks")) {
+      const list = flyout.querySelector(":scope > ul.side-bookmarks-list, :scope > section.user-bookmarks") as HTMLElement | null;
+      if (list) home.insertBefore(list, flyout);
+    }
   }
 }
 
 function closeAllFlyouts() {
   // Snapshot: closing mutates the live list.
   openFlyouts().forEach((f) => closeFlyout(f));
+  // v0.0.53 (item 2): every close-all path (outside click,
+  // scroll, resize, nav refresh, widget launch) ends the
+  // hover unit too — the next hover anchors fresh.
+  resetHoverUnit();
 }
 
 /** Close the topmost (deepest) open flyout only — the Esc behaviour. */
@@ -3275,30 +5006,59 @@ function positionFlyout(flyout: HTMLElement, row: HTMLElement, preRect?: DOMRect
   if (flyout.dataset.downward === "1") {
     left = rect.left;
     top = rect.bottom + GAP;
+    // v0.0.44 (Fix 1): when this trigger's action strip is open
+    // (it hangs directly below the trigger), the panel drops
+    // below the strip instead of overlapping it. The offset is
+    // measured from the live strip; the position is fixed at
+    // open time, so the panel does not jump when the strip
+    // later closes.
+    if (openStrip && stripHome.get(openStrip) === row) {
+      top += openStrip.offsetHeight * UI_ZOOM + 4;
+    }
   } else {
-    left = rect.right + GAP;
+    // v0.0.53 (item 2) / v0.0.54 (item 2): in left mode a LEAF
+    // row's action cluster hangs between the row and its flyout
+    // (row → cluster → flyout, one menu), so the panel starts to
+    // the RIGHT of the cluster's reserved slot instead of
+    // overlapping it. The reserve is the cluster's measured width
+    // (cached when it opens; a close default until then) plus its
+    // 4px offset from the row. A PARENT row has no cluster any
+    // more (its actions ride in the flyout itself), so
+    // clusterReserveFor returns 0 for it and the panel sits
+    // directly right of the row.
+    left = rect.right + GAP + clusterReserveFor(row);
     top = rect.top;
   }
-  flyout.style.left = `${left}px`;
-  flyout.style.top = `${top}px`;
+  // v0.0.44 (Overhaul A): all math here is in VISUAL px (rect
+  // space, the same space as window.innerWidth/Height); the
+  // flyout's own size is offsetWidth/Height (LAYOUT px), so it
+  // is scaled by UI_ZOOM before use, and the final style writes
+  // convert back with toLayoutPx. With UI_ZOOM == 1 (no CSS
+  // zoom) every conversion is the identity.
+  flyout.style.left = `${toLayoutPx(left)}px`;
+  flyout.style.top = `${toLayoutPx(top)}px`;
   // Measure now that it is visible (openFlyout un-hides it first),
   // then clamp into the viewport.
-  const h = flyout.offsetHeight;
-  const w = flyout.offsetWidth;
+  const h = flyout.offsetHeight * UI_ZOOM;
+  const w = flyout.offsetWidth * UI_ZOOM;
   if (top + h > window.innerHeight - GAP) top = Math.max(GAP, window.innerHeight - h - GAP);
   if (left + w > window.innerWidth - GAP) {
     if (flyout.dataset.downward === "1") {
       left = Math.max(GAP, rect.right - w);
     } else {
-      // No room on the right: flip to the left side of the row.
-      const flipped = rect.left - w - GAP;
+      // No room on the right: flip to the left side of the row
+      // (v0.0.53: past the cluster's slot too — at the right
+      // edge the cluster flips to the row's left, and the
+      // panel belongs beyond it, same row → cluster → flyout
+      // order mirrored).
+      const flipped = rect.left - w - GAP - clusterReserveFor(row);
       left = flipped >= GAP ? flipped : Math.max(GAP, window.innerWidth - w - GAP);
     }
   }
   if (left < GAP) left = GAP;
   if (top < GAP) top = GAP;
-  flyout.style.left = `${left}px`;
-  flyout.style.top = `${top}px`;
+  flyout.style.left = `${toLayoutPx(left)}px`;
+  flyout.style.top = `${toLayoutPx(top)}px`;
 }
 
 /** Pin a flyout AND its ancestor flyouts, so the whole chain stays
@@ -3340,6 +5100,230 @@ function pinFlyoutChain(flyout: HTMLElement, node: HTMLElement) {
   ancestorFlyouts(node).forEach((f) => pinnedFlyouts.add(f));
 }
 
+/** v0.0.49 (item 6): pin the open flyout chain that `el` lives in —
+ *  `el`'s own submenu when that is the open one (a parent row's
+ *  action button), else the panel containing `el` (a leaf row's
+ *  button, a My Bookmarks head button), with all of that panel's
+ *  ancestors. No-op when no flyout around `el` is open. This is
+ *  the pin the v0.0.47 link-click path applied to links, shared:
+ *  an action launched FROM a flyout (pencil edit, row clone, +)
+ *  engages the menu exactly as much as a link click does, and
+ *  the modal flow it opens (edit form, clone/delete confirm)
+ *  must find the chain still open when it finishes — most
+ *  visibly the delete flow, whose ~600 ms red flash
+ *  (.nav-deleting) plays on a row inside the panel. */
+function pinFlyoutChainFor(el: HTMLElement) {
+  const node = el.closest(".tree-node") as HTMLElement | null;
+  const own = node ? flyoutOf(node) : null;
+  if (own && own.classList.contains("open")) {
+    pinFlyoutChain(own, el);
+    return;
+  }
+  const panel = containingFlyout(el);
+  if (panel) pinFlyoutChain(panel, el);
+}
+
+// ------------------------------------------------------------------
+// v0.0.76 (item 2) — login restores the pinned-open folder, and
+// ONLY then skips the search autofocus. Lock's scenario: logged
+// out, click a left-nav folder to pin it open, then decide to
+// log in — after login the pinned folder should be open again
+// and search should NOT be autofocused. A normal login (no
+// pinned folder) keeps the autofocus exactly as before.
+//
+// Mechanism: the pinned chain (outermost first, as node/tree
+// ids — the same identities revealNavNode uses) is snapshotted
+// into sessionStorage when login STARTS, and consumed once on
+// the first logged-in load, where the chain re-opens pinned
+// and autofocusHomeSearch is skipped (init, below). Why
+// sessionStorage: it survives the login POST's full-page
+// reload in this tab, and dies with the tab — a pin from
+// yesterday's tab can never resurrect. A 15-minute expiry
+// covers the abandoned-modal case inside one tab session.
+//
+// When the snapshot is taken matters: clicking the Log in
+// button is a click OUTSIDE the flyout, so the click-elsewhere
+// closer shuts the pinned flyout before the modal even opens.
+// The snapshot therefore runs in the CAPTURE phase of that
+// click, before any bubble-phase closer. The `\` shortcut
+// path snapshots in toggleLoginModal (no click, pin still
+// open), and the login form's submit snapshots again if a pin
+// is somehow still open (the /login page path, where the nav
+// pin can be made on that page). Cancel/Esc in the modal
+// restores the pin in place and clears the snapshot —
+// cancelling a login must not cost the folder you pinned.
+// A failed login keeps the snapshot, so the retry still
+// restores. If the folder is gone or not visible to the
+// logged-in user, nothing restores and search autofocuses as
+// usual — the restore never invents a folder.
+
+type PinnedFlyoutRef = { kind: "node" | "tree"; id: string };
+const LOGIN_PIN_KEY = "eu_login_pinned_flyout";
+const LOGIN_PIN_MAX_AGE_MS = 15 * 60 * 1000;
+let loginFormSubmitted = false;
+
+/** The currently pinned flyout chain, outermost first, as
+ *  stable ids: a folder row is its node id (`data-id`), a
+ *  tree section (rail flyout / top-nav dropdown) is its
+ *  registry id (`data-tree-id` / `data-nav-section`). */
+function pinnedFlyoutChain(): PinnedFlyoutRef[] {
+  return Array.from(pinnedFlyouts)
+    .filter((f) => f.classList.contains("open"))
+    .sort((a, b) => flyoutAncestors(a).size - flyoutAncestors(b).size)
+    .map((f): PinnedFlyoutRef | null => {
+      const home = flyoutHomes.get(f);
+      if (!home) return null;
+      if (home.dataset.id) return { kind: "node", id: home.dataset.id };
+      const tree = home.dataset.treeId ?? home.dataset.navSection;
+      if (tree) return { kind: "tree", id: tree };
+      return null;
+    })
+    .filter((r): r is PinnedFlyoutRef => r !== null);
+}
+
+/** Snapshot the pinned chain for the login reload. With
+ *  `clearIfNone`, finding no pin erases any older snapshot
+ *  (the Log in click: this login starts with no pin, so it
+ *  is a normal login and must autofocus). Without it, an
+ *  existing snapshot stands (the modal-open / submit paths,
+ *  where the pin may already have been closed by the click
+ *  that started login). Logged-in viewers never snapshot:
+ *  the account menu is not a login. */
+function snapshotLoginPinnedFlyout(clearIfNone: boolean) {
+  if (loggedIn()) return;
+  try {
+    const chain = pinnedFlyoutChain();
+    if (chain.length) {
+      sessionStorage.setItem(LOGIN_PIN_KEY, JSON.stringify({ at: Date.now(), chain }));
+    } else if (clearIfNone) {
+      sessionStorage.removeItem(LOGIN_PIN_KEY);
+    }
+  } catch { /* sessionStorage unavailable: login just behaves as before */ }
+}
+
+/** Re-open a snapshotted chain, pinned, in the ACTIVE nav.
+ *  Returns true only when the DEEPEST folder restored — a
+ *  partial chain (an ancestor opened, the folder itself
+ *  gone/hidden) does not count, so search still autofocuses
+ *  and the user is not left staring at a half-restore.
+ *  Homes are all resolved BEFORE opening anything: opening
+ *  a flyout moves its panel (and the nested rows inside it)
+ *  to <body>, so resolving level by level would lose the
+ *  deeper rows. Ids are duplicated across the sidebar and
+ *  top-nav copies, so resolution is scoped to the active
+ *  nav root — the same rule revealNavNode's callers use. */
+function restorePinnedFlyoutChain(chain: PinnedFlyoutRef[]): boolean {
+  const root = document.querySelector(
+    document.body.classList.contains("nav-top") ? ".topnav" : ".side-nav",
+  ) as HTMLElement | null;
+  if (!root || !chain.length) return false;
+  const homes = chain.map((ref) => (ref.kind === "node"
+    ? root.querySelector(`li.tree-node[data-id="${CSS.escape(ref.id)}"]`)
+    : root.querySelector(`details[data-tree-id="${CSS.escape(ref.id)}"], .topnav-root[data-nav-section="${CSS.escape(ref.id)}"]`)
+  ) as HTMLElement | null);
+  if (!homes[homes.length - 1]) return false;
+  let deepestRestored = false;
+  homes.forEach((home, i) => {
+    if (!home) return;
+    const last = i === homes.length - 1;
+    // The tree section holding this row must be open or the
+    // row has no measurable place to pin against (the
+    // revealNavNode rule). Opening it is the user's own
+    // pinned intent, so it wins over the section defaults.
+    const section = home.closest("details[data-tree-id]") as HTMLDetailsElement | null;
+    if (section && section !== home) section.open = true;
+    if (home instanceof HTMLDetailsElement && !railActive()) {
+      // Expanded sidebar: a tree "pin" is just the open
+      // section (its flyout form only exists in the rail).
+      home.open = true;
+      if (last) deepestRestored = true;
+      return;
+    }
+    if (home instanceof HTMLDetailsElement && !railFlyoutFor(home)) return;
+    const row = (home.querySelector(":scope > .tree-row")
+      ?? home.querySelector(":scope > summary")) as HTMLElement | null;
+    if (!row || !flyoutOf(home)) return;
+    openFlyout(home, row, { pinned: true });
+    if (last) deepestRestored = !!flyoutOf(home)?.classList.contains("open");
+  });
+  return deepestRestored;
+}
+
+/** Consume the login snapshot on the first logged-in load.
+ *  True = the pinned folder is back, so init skips the
+ *  search autofocus (and blurs the hero input's native
+ *  `autofocus`, which fires before this bundle runs).
+ *  The snapshot is removed either way: one login, one
+ *  restore attempt — a later F5 is a normal load. */
+function consumeLoginPinnedFlyout(): boolean {
+  if (!loggedIn()) return false;
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(LOGIN_PIN_KEY);
+    if (raw) sessionStorage.removeItem(LOGIN_PIN_KEY);
+  } catch { return false; }
+  if (!raw) return false;
+  try {
+    const saved = JSON.parse(raw) as { at?: number; chain?: PinnedFlyoutRef[] };
+    if (!saved.chain?.length) return false;
+    if (typeof saved.at !== "number" || Date.now() - saved.at > LOGIN_PIN_MAX_AGE_MS) return false;
+    return restorePinnedFlyoutChain(saved.chain);
+  } catch { return false; }
+}
+
+// The three listeners below are registered from init
+// (initLoginPinRestore), not at module level: this section
+// is extracted and evaluated against a fake DOM by the
+// flyout harnesses, which have no document.addEventListener.
+function initLoginPinRestore() {
+// The Log in click, CAPTURE phase: snapshot before the
+// bubble-phase click-elsewhere closer shuts the pinned
+// flyout. clearIfNone: a login started with nothing pinned
+// is a normal login (autofocus stands).
+document.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t?.closest?.('[data-action="open-login"]')) snapshotLoginPinnedFlyout(true);
+}, true);
+
+// The login form itself (modal fragment or /login page —
+// both are plain POST /login forms): mark the submit so the
+// modal-close restore below does not fire on the way out,
+// and snapshot if a pin is still open (the /login page,
+// where the folder can be pinned on that very page).
+document.addEventListener("submit", (e) => {
+  const form = e.target as HTMLFormElement | null;
+  if (!form || form.tagName !== "FORM") return;
+  let path = "";
+  try { path = new URL(form.action, window.location.href).pathname; } catch { return; }
+  if (path !== "/login") return;
+  loginFormSubmitted = true;
+  snapshotLoginPinnedFlyout(false);
+}, true);
+
+// Cancel / Esc / ✕ in the login modal: put the pinned
+// folder back exactly as it was and forget the snapshot —
+// no login happened, so nothing is owed to a future one.
+// The bring-to-front close+reopen is excluded by the
+// still-open check (the close event is queued; by the time
+// it runs the dialog is open again — the same guard the
+// login-form removal above uses).
+document.addEventListener("close", (e) => {
+  const dlg = e.target as HTMLDialogElement | null;
+  if (!(dlg instanceof HTMLDialogElement)) return;
+  if (dlg.id !== "login-modal" || dlg.open || loginFormSubmitted || loggedIn()) return;
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(LOGIN_PIN_KEY);
+    if (raw) sessionStorage.removeItem(LOGIN_PIN_KEY);
+  } catch { return; }
+  if (!raw) return;
+  try {
+    const saved = JSON.parse(raw) as { chain?: PinnedFlyoutRef[] };
+    if (saved.chain?.length) restorePinnedFlyoutChain(saved.chain);
+  } catch { /* a corrupt snapshot restores nothing */ }
+}, true);
+}
+
 /** Open a flyout against its row.
  *
  *  `opts.pinned` — the open came from a CLICK: the flyout is pinned
@@ -3354,6 +5338,10 @@ function pinFlyoutChain(flyout: HTMLElement, node: HTMLElement) {
 function openFlyout(node: HTMLElement, row: HTMLElement, opts?: { pinned?: boolean; keepPinned?: boolean }) {
   const flyout = flyoutOf(node);
   if (!flyout) return;
+  // v0.0.44: a flyout opening for a DIFFERENT row supersedes
+  // the topbar action strip; the strip of THIS row stays —
+  // positionFlyout drops the panel below it (see there).
+  if (openStrip && stripHome.get(openStrip) !== row) closeTopnavStrip();
   // v0.0.4 §1 — MEASURE FIRST, CLOSE SECOND. Both reads below need
   // the row where it is RIGHT NOW, inside its (open) parent panel:
   // the rect, and whether the row is in the top navbar (the
@@ -3399,6 +5387,15 @@ function openFlyout(node: HTMLElement, row: HTMLElement, opts?: { pinned?: boole
   flyoutByHome.set(node, flyout);
   if (parentPanel) flyoutParent.set(flyout, parentPanel);
   else flyoutParent.delete(flyout);
+  // v0.0.58 (item 5): a rail tree flyout carries the tree's own
+  // list — it moves in here, before the move to <body> and before
+  // positionFlyout measures the panel, and moves back out in
+  // closeFlyout. Without the move the panel would open empty (the
+  // list is the tree's contents, not a duplicate of them).
+  if (typeof node.matches === "function" && node.matches("details.side-bookmarks")) {
+    const list = railListOf(node);
+    if (list && list.parentElement !== flyout) flyout.appendChild(list);
+  }
   document.body.appendChild(flyout);
   flyout.hidden = false;
   flyout.classList.add("open");
@@ -3422,21 +5419,138 @@ function toggleFlyout(node: HTMLElement, row: HTMLElement) {
   } else openFlyout(node, row, { pinned: true });
 }
 
-// Hover to open (v3.7 §4): a parent row hovered for 150 ms opens its
-// flyout unpinned; leaving the menu system (every row and every open
-// panel) closes the unpinned ones after the configured close grace
-// (v0.0.5 §2: `flyoutCloseDelayMs`, default 600 ms). The two
-// timers are what make it feel intentional instead of twitchy:
-// without the open delay, sweeping the mouse down the sidebar
-// flickers a panel open for every row you pass; without the close
-// grace, the 8px gap between a row and its panel kills the panel
-// while the pointer is still travelling to it. `mouseover` /
-// `mouseout` (not `mouseenter` / `mouseleave`, which don't bubble)
-// with a `relatedTarget` check: moving between children of the same
-// row, or from a row into its own panel, must not start the close.
-let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null;
-let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
-let hoverNode: HTMLElement | null = null;
+// ------------------------------------------------------------------
+// v0.0.58 (item 5) — the collapsed rail's tree flyouts.
+//
+// The rail (a collapsed desktop sidebar, or the permanent rail
+// below 861px) shows one icon per tree — the header. Clicking it
+// used to toggle the native <details>, whose list is display:none
+// in the rail, so nothing visible ever opened; below 861px the
+// header ALSO showed its chevron (the mobile hide rule lost the
+// specificity fight with the header rule — see app.css) and the
+// in-flow list did open, so the two widths behaved differently.
+// The rail header is now the submenu trigger at every width: its
+// flyout is the tree's OWN list, moved into a panel on open and
+// back out on close (openFlyout / closeFlyout below), so the rows
+// inside are the real rows — their own child flyouts, clusters,
+// drag and edit flows all work unchanged, and no markup is
+// duplicated. Hover opens it through the unit (ensureUnitOpens),
+// a click pins it (the click handler below), Esc / click
+// elsewhere / scroll / resize close it through the existing
+// paths, because to them it is an ordinary .tree-flyout.
+/** Is the sidebar an icon rail right now (collapsed desktop, or
+ *  the permanent rail at or below the 860px breakpoint)? */
+function railActive(): boolean {
+  if (!document.body.classList.contains("nav-left")) return false;
+  return document.body.classList.contains("sidebar-collapsed") || window.innerWidth <= 860;
+}
+/** The list element a rail flyout carries: a site tree's direct
+ *  <ul>, or a My Bookmarks list's <section> (which wraps its <ul>
+ *  plus the empty-state note — the whole section moves, so the
+ *  flyout shows exactly what the sidebar would). */
+function railListOf(details: HTMLElement): HTMLElement | null {
+  return details.querySelector(
+    ":scope > ul.side-bookmarks-list, :scope > section.user-bookmarks",
+  ) as HTMLElement | null;
+}
+/** The rail flyout for a tree's <details>, created on demand.
+ *  The panel starts EMPTY: the list moves into it in openFlyout
+ *  (so positionFlyout measures the real height) and back out in
+ *  closeFlyout. Creating the empty panel early is harmless — a
+ *  hover that never fires its timer leaves an empty hidden panel
+ *  and the list exactly where it was. */
+function railFlyoutFor(details: HTMLElement): HTMLElement | null {
+  // v0.0.62 (item 5) — the panel is found two ways. Closed, it is
+  // still a child of the <details>; OPEN, openFlyout moved it to
+  // <body> (and the tree's list into it), so the child query finds
+  // nothing and railListOf is empty too — the old code returned
+  // null exactly when the flyout was open. That broke the click
+  // path: the rail header's click handler gates on this function,
+  // so a click on an open rail flyout fell through to the
+  // click-elsewhere closer (and the native <summary> toggle),
+  // closing the flyout instead of pinning it. flyoutOf already
+  // had this fallback (child query, else the reverse map) — this
+  // is the same one, so the click and hover gates work open or
+  // closed. The create path below only runs when no panel exists
+  // yet, which is when the list is still in place.
+  const existing = (details.querySelector(":scope > .tree-flyout") as HTMLElement | null)
+    ?? flyoutByHome.get(details) ?? null;
+  if (existing) return existing;
+  if (!railListOf(details)) return null;
+  const flyout = document.createElement("div");
+  flyout.className = "tree-flyout";
+  flyout.hidden = true;
+  flyout.setAttribute("role", "menu");
+  const label = details.querySelector(":scope > summary.side-bookmarks-head .side-label")?.textContent?.trim();
+  if (label) flyout.setAttribute("aria-label", label);
+  details.appendChild(flyout);
+  flyoutHomes.set(flyout, details);
+  flyoutByHome.set(details, flyout);
+  return flyout;
+}
+
+// ------------------------------------------------------------------
+// v0.0.53 (item 2) — ONE HOVER UNIT: row + actions + flyout.
+//
+// Figa has hand pain (carpal tunnel) from precisely
+// threading the mouse to keep submenus and action icons
+// open: the row, the pencil/+/clone cluster and the flyout
+// were three separate hover targets, each with its own
+// close timer, and a slow diagonal move between them could
+// drop the menu mid-travel. They are ONE menu now:
+//
+//   * The unit anchored at the hovered row = that row, its
+//     action cluster (left mode, LEAF rows only since
+//     v0.0.54 — a parent row's actions ride in its flyout)
+//     or below-strip (top mode), its open flyout, every
+//     nested flyout in the chain, AND the travel gaps
+//     between them (the corridor: the bounding box spanning
+//     each pair of unit elements, so a diagonal path across a
+//     gap never leaves the unit).
+//   * While the pointer is anywhere in that union, nothing
+//     in the unit closes. Hovering the cluster keeps the
+//     flyout open; hovering the flyout keeps the cluster.
+//     A parent row's flyout action row is INSIDE the flyout,
+//     so travelling row → actions → children never leaves
+//     the unit either.
+//   * The unit closes only after the pointer has been
+//     outside the WHOLE union for a generous grace
+//     (max(500ms, the Manage flyout-close setting)), or on
+//     click-elsewhere / Esc / scroll / resize (the
+//     existing paths, unchanged).
+//   * Moving to a different row switches the unit to that
+//     row after the same show delays as before (flyout
+//     150ms, cluster 280ms, strip immediate), so sweeping
+//     the mouse down the nav still strobes nothing.
+//   * Keyboard focus inside the unit holds it open; Esc
+//     closes the deepest flyout and returns focus to its
+//     row (see the Esc handler).
+//
+// Geometry: in left mode the flyout opens to the RIGHT of
+// the cluster's slot (positionFlyout's cluster reserve),
+// so the three pieces sit side by side — row, cluster,
+// flyout — with no overlap; nested flyouts chain the same
+// way. Since v0.0.54 a PARENT row has no cluster (its
+// actions are the flyout's top row), so the unit is TWO
+// pieces there — row + flyout, the panel directly right of
+// the row — while leaf rows keep the three-piece shape.
+// In top mode the dropdown already drops below the
+// strip; the strip is a unit member now, which is what
+// stops the old "dropdown closes while I hover the pencil
+// strip" bug (the strip is portaled to <body>, and the old
+// mouseout handler read it as "outside the menu system").
+//
+// Implementation: ONE pointermove handler drives the unit
+// (the old mouseover/mouseout timer trio — flyout, strip,
+// cluster — is gone). Membership is derived live from the
+// DOM on every move; the only state kept is the anchor
+// row, the timers, and the last pointer position (for
+// focus-out decisions). The hard-won guards ride along
+// unchanged: pinned flyouts ignore unit closes, a dialog
+// or an unfocused window stands the close down
+// (v0.0.47/v0.0.49), a pressed mouse button (a drag)
+// stands the whole unit down, and the modal-launch pins
+// (pinFlyoutChainFor) still override everything.
 
 function closeUnpinnedFlyouts() {
   openFlyouts().forEach((f) => {
@@ -3467,54 +5581,776 @@ function flyoutCloseDelayMs(): number {
   return Math.min(2000, Math.max(0, Math.round(ms)));
 }
 
-function scheduleHoverClose() {
-  if (hoverCloseTimer) return;
-  hoverCloseTimer = setTimeout(() => {
-    hoverCloseTimer = null;
-    closeUnpinnedFlyouts();
-  }, flyoutCloseDelayMs());
+const UNIT_FLYOUT_OPEN_DELAY = 150;
+let unitRow: HTMLElement | null = null;
+let unitOpenTimer: number | null = null;
+let unitOpenRow: HTMLElement | null = null;
+let unitCloseTimer: number | null = null;
+let unitFocusHeld = false;
+let lastPointerX = -1;
+let lastPointerY = -1;
+/** v0.0.54 (item 2): when the pointer last moved (see the
+ *  reopen timer in ensureUnitOpens). */
+let lastPointerMoveAt = 0;
+/** A row whose flyout a CLICK just closed: the unit must
+ *  not hover-reopen it until the pointer leaves the row
+ *  (set by the flyout click handler, cleared on switch /
+ *  unit exit / reset). */
+let unitSuppressRow: HTMLElement | null = null;
+
+/** The unit's close grace: generous by design (v0.0.53),
+ *  and never shorter than the Manage flyout-close setting. */
+function unitGraceMs(): number {
+  return Math.max(500, flyoutCloseDelayMs());
+}
+function cancelUnitOpen() {
+  if (unitOpenTimer) { clearTimeout(unitOpenTimer); unitOpenTimer = null; }
+  unitOpenRow = null;
+}
+function cancelUnitClose() {
+  if (unitCloseTimer) { clearTimeout(unitCloseTimer); unitCloseTimer = null; }
+}
+/** The menus are done (every closeAllFlyouts path): forget
+ *  the unit so the next hover anchors fresh. */
+function resetHoverUnit() {
+  cancelUnitOpen();
+  cancelUnitClose();
+  cancelClusterShow();
+  unitRow = null;
+  unitFocusHeld = false;
+  unitSuppressRow = null;
 }
 
-document.addEventListener("mouseover", (e) => {
-  const t = e.target as HTMLElement;
-  const row = t.closest(".tree-row") as HTMLElement | null;
-  const node = row?.closest(".tree-node") as HTMLElement | null;
-  if (node && flyoutOf(node)) {
-    // Hovering a parent row: cancel any pending close, open after
-    // a beat (unless this is the row the open timer is already for).
-    if (hoverCloseTimer) { clearTimeout(hoverCloseTimer); hoverCloseTimer = null; }
-    if (hoverNode !== node) {
-      if (hoverOpenTimer) clearTimeout(hoverOpenTimer);
-      hoverNode = node;
-      const r = row!;
-      hoverOpenTimer = setTimeout(() => {
-        hoverOpenTimer = null;
-        hoverNode = null;
-        openFlyout(node, r, { keepPinned: true });
-      }, 150);
+/** The menu row an element belongs to, for unit purposes:
+ *  the open cluster's / strip's home row; a nav row (tree
+ *  row, app item, My Bookmarks head) inside the sidebar,
+ *  the topbar, or an open flyout; or, on a flyout's
+ *  padding, that flyout's home row. Rows elsewhere on the
+ *  page (the Manage tree editor, ButtonBoard tiles) are
+ *  NOT menu rows — hovering them is outside the unit.
+ *  v0.0.54 (item 2): a flyout's ACTION-ROW buttons resolve
+ *  here too — they sit inside .tree-flyout but in no
+ *  .tree-row, so the closest() below misses and the panel
+ *  branch returns the flyout's home row (via flyoutHomes),
+ *  exactly like a click on the flyout's padding. */
+function menuRowOf(t: HTMLElement): HTMLElement | null {
+  if (openCluster && openCluster.contains(t)) return clusterHome.get(openCluster) ?? null;
+  if (openStrip && openStrip.contains(t)) return stripHome.get(openStrip) ?? null;
+  const row = t.closest(".tree-row, .app-item, .side-bookmarks-head") as HTMLElement | null;
+  if (row) return row.closest("#sidebar, .topnav, .tree-flyout") ? row : null;
+  const panel = t.closest(".tree-flyout") as HTMLElement | null;
+  if (panel) {
+    const home = flyoutHomes.get(panel);
+    // v0.0.58 (item 5): a rail tree flyout's home is the tree's
+    // <details>, which has no .tree-row — its row is the header.
+    if (home && typeof home.matches === "function" && home.matches("details.side-bookmarks")) {
+      return home.querySelector(":scope > summary.side-bookmarks-head") as HTMLElement | null;
     }
+    return home?.querySelector<HTMLElement>(":scope > .tree-row") ?? null;
+  }
+  return null;
+}
+
+/** The open flyouts that belong to the unit: the anchor
+ *  row's own flyout, the panels containing the anchor, and
+ *  every deeper flyout in that chain. */
+function unitFlyouts(): HTMLElement[] {
+  const node = unitRow?.closest(".tree-node") as HTMLElement | null;
+  if (!node) {
+    // v0.0.58 (item 5): a rail tree header anchors its own flyout
+    // — the header is a summary, not a .tree-node, so the node's
+    // chain above does not apply; the unit is the header plus its
+    // panel.
+    const details = unitRow?.closest("details.side-bookmarks") as HTMLElement | null;
+    if (!details) return [];
+    const own = flyoutOf(details);
+    return own?.classList.contains("open") ? [own] : [];
+  }
+  const set = new Set<HTMLElement>();
+  ancestorFlyouts(node).forEach((f) => set.add(f));
+  const own = flyoutOf(node);
+  if (own?.classList.contains("open")) {
+    set.add(own);
+    openFlyouts().forEach((f) => { if (flyoutAncestors(f).has(own)) set.add(f); });
+  }
+  return [...set];
+}
+
+function unitContainsTarget(t: HTMLElement): boolean {
+  if (!unitRow) return false;
+  if (unitRow.contains(t)) return true;
+  if (openCluster && clusterHome.get(openCluster) === unitRow && openCluster.contains(t)) return true;
+  if (openStrip && stripHome.get(openStrip) === unitRow && openStrip.contains(t)) return true;
+  return unitFlyouts().some((f) => f.contains(t));
+}
+
+/** The unit's rectangles (visual px): the anchor row, its
+ *  cluster/strip when open, and its flyouts. */
+function unitRects(): DOMRect[] {
+  if (!unitRow) return [];
+  const rects = [unitRow.getBoundingClientRect()];
+  if (openCluster && clusterHome.get(openCluster) === unitRow) rects.push(openCluster.getBoundingClientRect());
+  if (openStrip && stripHome.get(openStrip) === unitRow) rects.push(openStrip.getBoundingClientRect());
+  unitFlyouts().forEach((f) => rects.push(f.getBoundingClientRect()));
+  return rects;
+}
+
+/** Is the point inside the unit's union area? Inside any
+ *  element (with a few px of forgiveness), or inside the
+ *  corridor between any two elements — the bounding box
+ *  spanning the pair, which is what makes slow diagonal
+ *  travel across the gaps safe. */
+function pointInUnit(x: number, y: number): boolean {
+  const rects = unitRects();
+  const M = 6;
+  const inBox = (l: number, r: number, tp: number, b: number) => x >= l && x <= r && y >= tp && y <= b;
+  if (rects.some((r) => inBox(r.left - M, r.right + M, r.top - M, r.bottom + M))) return true;
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i], b = rects[j];
+      if (inBox(Math.min(a.left, b.left), Math.max(a.right, b.right), Math.min(a.top, b.top), Math.max(a.bottom, b.bottom))) return true;
+    }
+  }
+  return false;
+}
+
+function pointerInUnit(x: number, y: number, t: HTMLElement): boolean {
+  return unitContainsTarget(t) || pointInUnit(x, y);
+}
+
+/** Open what the anchor row's unit needs, at the show
+ *  delays the menus always had: strip immediately, flyout
+ *  after 150ms, cluster after 280ms. Idempotent — safe to
+ *  call on every pointermove over the anchor row. */
+function ensureUnitOpens(row: HTMLElement) {
+  // Top mode: the trigger's strip (immediate, as before).
+  // A row with no strip of its own lets the open strip go
+  // after its short grace.
+  const sr = stripTriggerRow(row);
+  if (sr) openTopnavStrip(sr);
+  else if (openStrip && stripHome.get(openStrip) !== row) scheduleStripClose();
+  // Left mode: the row's cluster (280ms show delay). A row
+  // with no cluster of its own lets the open cluster go
+  // after its grace. v0.0.54 (item 2): a PARENT row has no
+  // cluster — its actions ride in its flyout — so clusterRow
+  // returns null for it and a stale cluster closes on the
+  // way in, exactly like a row with no cluster at all.
+  const cr = clusterRow(row);
+  if (cr === row) {
+    if (openCluster && clusterHome.get(openCluster) === row) cancelClusterClose();
+    else if (pendingClusterRow !== row) {
+      cancelClusterShow();
+      pendingClusterRow = row;
+      clusterShowTimer = window.setTimeout(() => {
+        if (pendingClusterRow === row && row.isConnected) openSidenavCluster(row);
+      }, CLUSTER_SHOW_DELAY);
+    }
+  } else if (openCluster && clusterHome.get(openCluster) !== row) {
+    scheduleClusterClose();
+  }
+  // The row's flyout (150ms). Scheduled even when the
+  // flyout is already open: openFlyout closes any deeper
+  // flyout that is not an ancestor, which is how returning
+  // to a parent row folds its submenu back up.
+  // v0.0.58 (item 5): in the rail, a tree HEADER is a flyout row
+  // too — its node is the tree's <details> (railFlyoutFor creates
+  // the panel on demand). In the expanded sidebar the header is
+  // not a flyout row: railActive is false, railNode is null, and
+  // the native <details> toggle is untouched.
+  const node = row.closest(".tree-node") as HTMLElement | null;
+  const railNode =
+    !node && railActive() && row.matches(".side-bookmarks-head")
+      ? (row.closest("details.side-bookmarks") as HTMLElement | null)
+      : null;
+  const flyNode = node ?? railNode;
+  if (flyNode && (railNode ? railFlyoutFor(railNode) : flyoutOf(flyNode)) && row !== unitSuppressRow) {
+    if (unitOpenRow !== row) {
+      cancelUnitOpen();
+      unitOpenRow = row;
+      // The fire check lives in its own step so a lapsed
+      // timer can re-arm: the pointer may still be
+      // TRAVELLING over the row (slow stepped moves) when
+      // the first 150 ms expire, and a lapsed timer that
+      // never re-arms would leave the row's flyout closed
+      // for the rest of the hover.
+      const fire = () => {
+        unitOpenTimer = null;
+        unitOpenRow = null;
+        if (unitRow !== row || !row.isConnected) return;
+        // v0.0.54 (item 2): only fire while the pointer is
+        // still on THIS row's own turf — the row itself, its
+        // cluster/strip, or its flyout (padding and action
+        // row included: menuRowOf resolves those to the home
+        // row) — AND has rested there: a diagonal to a NESTED
+        // child crosses the parent's flyout padding, and the
+        // pointer is still over that padding 150 ms later
+        // (the mouse moves in ~90 ms steps), so turf alone
+        // cannot tell transit from "came back to the parent".
+        // Stillness can: a pointer that has not moved for
+        // 100 ms is resting, not travelling. Firing mid-travel
+        // would close the nested flyout the pointer is
+        // heading for, because openFlyout closes every
+        // flyout that is not an ancestor of this row (the
+        // v0.0.53 (c) path only survived because the rows
+        // sat higher, inside their band — the action row
+        // pushed them down onto the padding). Off turf
+        // (corridor, page, nested panel) the timer simply
+        // lapses; the grace close still handles a genuine
+        // leave. On turf but still moving, re-arm: the
+        // pointer may yet come to rest on the row, and the
+        // fold/open must still happen then.
+        const el = (lastPointerX >= 0 ? document.elementFromPoint(lastPointerX, lastPointerY) : null) as HTMLElement | null;
+        const onTurf = !!el && menuRowOf(el) === row;
+        if (!onTurf) return;
+        if (Date.now() - lastPointerMoveAt < 100) {
+          unitOpenRow = row;
+          unitOpenTimer = window.setTimeout(fire, UNIT_FLYOUT_OPEN_DELAY);
+          return;
+        }
+        openFlyout(flyNode, row, { keepPinned: true });
+      };
+      unitOpenTimer = window.setTimeout(fire, UNIT_FLYOUT_OPEN_DELAY);
+    }
+  } else {
+    cancelUnitOpen();
+  }
+  // An open flyout that is not part of THIS row's unit is
+  // on its way out: a leaf row in another branch (or a
+  // sibling parent whose own flyout has not opened yet)
+  // lets the previous chain close after the grace — the
+  // old mouseout scheduled the same close. The close
+  // callback re-checks the pointer, so a flyout that
+  // opened in the meantime (the sibling-parent switch)
+  // is never closed by this.
+  const mine = new Set(unitFlyouts());
+  if (openFlyouts().some((f) => !mine.has(f) && !pinnedFlyouts.has(f))) scheduleUnitClose();
+}
+
+function switchUnitRow(row: HTMLElement) {
+  unitRow = row;
+  unitSuppressRow = null;
+  cancelUnitClose();
+  cancelUnitOpen();
+  cancelClusterShow();
+  ensureUnitOpens(row);
+}
+
+/** Re-anchor the unit from the pointer's last known
+ *  position. Chrome synthesizes mouseover when the DOM
+ *  under a stationary pointer changes, but pointermove
+ *  does not refire — so after anything that resets the
+ *  unit without moving the mouse (a nav refresh swapping
+ *  the sidebar under the pointer, a sidebar scroll, a
+ *  resize), the unit re-reads what is under the pointer
+ *  now. Without this, hovering a row whose cluster timer
+ *  a refresh just cancelled would leave the row menuless
+ *  until the mouse moved again. */
+function reevaluateUnitFromPointer() {
+  if (lastPointerX < 0 || anyDialogOpen()) return;
+  const el = document.elementFromPoint(lastPointerX, lastPointerY) as HTMLElement | null;
+  if (!el) return;
+  const row = menuRowOf(el);
+  if (!row) return;
+  if (row !== unitRow) switchUnitRow(row);
+  else ensureUnitOpens(row);
+}
+
+function scheduleUnitClose() {
+  if (unitCloseTimer) return;
+  unitCloseTimer = window.setTimeout(() => {
+    unitCloseTimer = null;
+    // v0.0.47 (item 2): never hover-close into a background
+    // tab — the user would come back to a folder that
+    // closed "by itself" (Figa's report).
+    if (!document.hasFocus()) return;
+    // v0.0.49 (item 6): never hover-close under an open
+    // dialog either — a modal launched from the unit sits
+    // far from the panel, and the chain must still be open
+    // when the modal finishes (a confirmed delete's red
+    // flash plays on a row inside the panel).
+    if (anyDialogOpen()) return;
+    if (unitFocusHeld) return;
+    // The pointer may have come back inside the unit
+    // since this close was scheduled (a sibling-parent
+    // switch opens its flyout at 150ms, well inside the
+    // grace) — the unit's OWN flyouts are never closed
+    // under the pointer. A FOREIGN flyout (the previous
+    // branch's, while the pointer rests on a leaf row in
+    // another branch) still closes: it is not part of the
+    // unit the pointer is in.
+    const el = document.elementFromPoint(lastPointerX, lastPointerY) as HTMLElement | null;
+    const inUnit = !!el && pointerInUnit(lastPointerX, lastPointerY, el);
+    const mine = new Set(unitFlyouts());
+    openFlyouts().forEach((f) => {
+      if (pinnedFlyouts.has(f)) return;
+      if (inUnit && mine.has(f)) return;
+      closeFlyout(f);
+    });
+    if (!inUnit) {
+      if (openCluster) closeSidenavCluster();
+      if (openStrip) scheduleStripClose();
+    }
+  }, unitGraceMs());
+}
+
+document.addEventListener("pointermove", (e) => {
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  lastPointerMoveAt = Date.now();
+  // A pressed mouse button means a drag is in progress —
+  // the unit stands down (the drag owns the pointer).
+  if (e.buttons !== 0) return;
+  if (anyDialogOpen()) return;
+  const t = e.target as HTMLElement;
+  const row = menuRowOf(t);
+  if (row) {
+    if (row !== unitRow) switchUnitRow(row);
+    else { cancelUnitClose(); ensureUnitOpens(row); }
     return;
   }
-  // Inside an open flyout panel (a row without children, its
-  // padding): keep everything open.
-  if (t.closest(".tree-flyout")) {
-    if (hoverCloseTimer) { clearTimeout(hoverCloseTimer); hoverCloseTimer = null; }
+  if (unitRow && pointerInUnit(e.clientX, e.clientY, t)) {
+    cancelUnitClose();
+    return;
   }
+  unitSuppressRow = null;
+  cancelUnitOpen();
+  cancelClusterShow();
+  scheduleUnitClose();
 });
 
-document.addEventListener("mouseout", (e) => {
-  const rel = e.relatedTarget as HTMLElement | null;
-  // Still inside the menu system (a row or an open panel)? Nothing
-  // to do — this also covers moving from a row into its own panel.
-  if (rel && (rel.closest(".tree-row") || rel.closest(".tree-flyout"))) return;
-  const t = e.target as HTMLElement;
-  if (!t.closest(".tree-row") && !t.closest(".tree-flyout")) return;
-  // Left the menu system entirely: cancel a pending open, close the
-  // unpinned flyouts after the grace period.
-  if (hoverOpenTimer) { clearTimeout(hoverOpenTimer); hoverOpenTimer = null; }
-  hoverNode = null;
-  scheduleHoverClose();
+// The pointer left the window entirely: the unit's grace
+// starts (a blur cancels it again — see below).
+document.documentElement.addEventListener("mouseleave", () => {
+  cancelUnitOpen();
+  cancelClusterShow();
+  scheduleUnitClose();
 });
+
+// v0.0.47 (item 2): a window blur is NOT the pointer
+// leaving the unit. Clicking a target=_blank nav link
+// opens a new tab; the unit's state must be exactly as it
+// was when focus returns (link clicks also PIN their
+// chain — see the click handler). Cancelling every unit
+// timer freezes it; the next real pointermove after focus
+// returns re-evaluates from the live DOM.
+window.addEventListener("blur", () => {
+  cancelUnitOpen();
+  cancelUnitClose();
+  cancelClusterShow();
+  cancelClusterClose();
+  cancelStripClose();
+});
+
+// Keyboard focus inside the unit holds it open. The hold
+// engages for keyboard focus (:focus-visible) or focus
+// inside the unit's panels (cluster/strip/flyout, reached
+// by Tab) — a mouse click's focus on a row link must not
+// pin the menus open after the pointer leaves. The
+// cluster/strip open immediately for keyboard focus, as
+// before; flyouts still open by click/Enter (pinned).
+document.addEventListener("focusin", (e) => {
+  const t = e.target as HTMLElement;
+  const row = menuRowOf(t);
+  if (!row) return;
+  if (row !== unitRow) { unitRow = row; cancelUnitOpen(); }
+  const inPanel = (openCluster?.contains(t) ?? false)
+    || (openStrip?.contains(t) ?? false)
+    || !!t.closest(".tree-flyout.open");
+  unitFocusHeld = t.matches(":focus-visible") || inPanel;
+  if (unitFocusHeld) cancelUnitClose();
+  const sr = stripTriggerRow(t);
+  if (sr) openTopnavStrip(sr);
+  else if (openStrip && openStrip.contains(t)) cancelStripClose();
+  else if (openStrip && stripHome.get(openStrip) !== row) scheduleStripClose();
+  if (openCluster && openCluster.contains(t)) cancelClusterClose();
+  // Keyboard focus only (:focus-visible): a mousedown on
+  // the row also focuses its link, and that focus must not
+  // reopen the cluster the mousedown just closed for a
+  // drag. Mouse users get the hover delay instead.
+  else if (t.matches(":focus-visible") && clusterRow(t) === row) openSidenavCluster(row);
+  else if (openCluster && clusterHome.get(openCluster) !== row) scheduleClusterClose();
+});
+
+document.addEventListener("focusout", (e) => {
+  const rel = e.relatedTarget as HTMLElement | null;
+  if (rel && menuRowOf(rel)) return; // still inside; focusin re-anchors
+  unitFocusHeld = false;
+  if (!pointInUnit(lastPointerX, lastPointerY)) scheduleUnitClose();
+});
+
+// ------------------------------------------------------------------
+// v0.0.44 (Fix 1) — TOP MODE trigger action strips. In the top
+// bar, a tree trigger's action buttons (pencil / clone / +) live
+// in a `.topnav-actions` span inside the trigger row, rendered
+// display:none so the trigger at rest is exactly icon + label +
+// chevron in EVERY fit stage (v0.0.43's fit-icons stage reserved
+// blank in-flow slots for them — Figa's photo of the bloated,
+// scrolling topbar). On hover/focus this code portals the strip
+// to <body> (the flyout pattern — .topnav has overflow-x:auto,
+// which would clip an in-DOM absolute child) and hangs it
+// directly BELOW the trigger with position:fixed. The strip
+// never changes the bar's scrollWidth or any neighbour's
+// position, and because it hangs below the bar it cannot sprawl
+// over neighbouring triggers the way the v0.0.43 right-edge
+// overlay did in the fit-icons stage. Flyout ROWS keep the
+// v0.0.43 overlay (app.css) — only triggers moved to the strip.
+const stripHome = new WeakMap<HTMLElement, HTMLElement>();
+let openStrip: HTMLElement | null = null;
+let stripCloseTimer: number | null = null;
+
+function cancelStripClose() {
+  if (stripCloseTimer) { clearTimeout(stripCloseTimer); stripCloseTimer = null; }
+}
+
+function closeTopnavStrip() {
+  cancelStripClose();
+  if (!openStrip) return;
+  const strip = openStrip;
+  openStrip = null;
+  strip.classList.remove("open");
+  strip.style.left = "";
+  strip.style.top = "";
+  const home = stripHome.get(strip);
+  if (home && home.isConnected) home.appendChild(strip);
+}
+
+function scheduleStripClose() {
+  cancelStripClose();
+  stripCloseTimer = window.setTimeout(closeTopnavStrip, 250);
+}
+
+function openTopnavStrip(row: HTMLElement) {
+  cancelStripClose();
+  const strip = (row.querySelector(":scope > .topnav-actions") as HTMLElement | null)
+    ?? (openStrip && stripHome.get(openStrip) === row ? openStrip : null);
+  if (!strip) return;
+  if (openStrip && openStrip !== strip) closeTopnavStrip();
+  if (!stripHome.has(strip)) stripHome.set(strip, row);
+  if (strip.parentElement !== document.body) document.body.appendChild(strip);
+  const r = row.getBoundingClientRect();
+  // Rect space is visual; style writes are layout (toLayoutPx —
+  // see UI_ZOOM). The right-edge clamp compares visual to visual.
+  let left = r.left;
+  strip.style.left = `${toLayoutPx(left)}px`;
+  strip.style.top = `${toLayoutPx(r.bottom + 2)}px`;
+  strip.classList.add("open");
+  openStrip = strip;
+  // Keep the strip on-screen at the right edge.
+  const sr = strip.getBoundingClientRect();
+  if (sr.right > window.innerWidth - 4) {
+    left = Math.max(4, r.right - sr.width);
+    strip.style.left = `${toLayoutPx(left)}px`;
+  }
+}
+
+function stripTriggerRow(t: HTMLElement): HTMLElement | null {
+  if (!document.body.classList.contains("nav-top")) return null;
+  const row = t.closest(".topnav-root > .tree-row") as HTMLElement | null;
+  if (row) {
+    if (row.querySelector(":scope > .topnav-actions")) return row;
+    if (openStrip && stripHome.get(openStrip) === row) return row;
+    return null;
+  }
+  // v0.0.46 (item 8): webapp items ride the same strip — the
+  // visibility eye used to overlay the app link's right edge and
+  // swallow its clicks; now the eye lives in a `.topnav-actions`
+  // span inside the `.app-item`, and hovering the item hangs the
+  // strip below it exactly like a tree trigger. The "row" for
+  // strip purposes is the `.app-item` itself.
+  const item = t.closest(".topnav-apps .app-item") as HTMLElement | null;
+  if (!item) return null;
+  if (item.querySelector(":scope > .topnav-actions")) return item;
+  if (openStrip && stripHome.get(openStrip) === item) return item;
+  return null;
+}
+
+// v0.0.53 (item 2): the strip's hover/focus wiring lives
+// in the hover unit now (ensureUnitOpens opens it, the
+// unit's membership keeps it — and its dropdown — open
+// while the pointer or focus is anywhere in the unit).
+
+// A click on a strip button does its work (the modal/confirm
+// opens through the buttons' own handlers); the strip's job is
+// done. Scrolling anything (the topbar scrolls horizontally) or
+// resizing also closes it — its anchor has moved.
+document.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  if (openStrip && openStrip.contains(t) && t.closest("button, a")) closeTopnavStrip();
+});
+document.addEventListener("scroll", () => { if (openStrip) closeTopnavStrip(); }, true);
+window.addEventListener("resize", () => { if (openStrip) closeTopnavStrip(); });
+
+// ------------------------------------------------------------------
+// v0.0.52 (item 3) — LEFT MODE hover clusters. The left nav's
+// row actions (pencil / + / clone, My Bookmarks' pin, tree
+// heads, the webapp visibility eye) used to reveal in-flow on
+// hover, sitting on top of the row and growing it. They now
+// ride a `.sidenav-actions` span (layout.rs / bookmarks.rs)
+// and this code — the topnav strip's mechanism, a different
+// placement — portals the span to <body> and hangs it as a
+// VERTICAL stack at the row's right edge, clear of the label
+// and the chevron, vertically centred on the row. Timing is
+// Figa's: a short SHOW delay (sweeping the mouse down the
+// nav flashes nothing) and the strip's 250ms hide grace (the
+// mouse can travel from the row onto the icons without
+// losing them). Keyboard focus opens immediately, like the
+// strip. One cluster at a time; a click on a cluster button,
+// a scroll (the anchor moved), a resize, a nav refresh, or a
+// mousedown on the row body (a drag is arming — the v0.0.38
+// arming surface must stay clean) closes it.
+// v0.0.54 (item 2): TWO exclusions since v0.0.52 — a PARENT
+// row (one with a flyout) has no cluster any more, its actions
+// ride at the top of its flyout (clusterRow / clusterReserveFor
+// / openSidenavCluster all return early for it); and the webapp
+// visibility eye is back in its row (layout.rs renders it
+// directly in .app-item), so app rows have no cluster either.
+const clusterHome = new WeakMap<HTMLElement, HTMLElement>();
+let openCluster: HTMLElement | null = null;
+let clusterShowTimer: number | null = null;
+let clusterCloseTimer: number | null = null;
+let pendingClusterRow: HTMLElement | null = null;
+const CLUSTER_SHOW_DELAY = 280;
+const CLUSTER_CLOSE_GRACE = 250;
+
+function cancelClusterShow() {
+  if (clusterShowTimer) { clearTimeout(clusterShowTimer); clusterShowTimer = null; }
+  pendingClusterRow = null;
+}
+function cancelClusterClose() {
+  if (clusterCloseTimer) { clearTimeout(clusterCloseTimer); clusterCloseTimer = null; }
+}
+function closeSidenavCluster(cancelPending = true) {
+  // The grace-close path passes cancelPending=false: when
+  // the mouse travels row A → row B, A's 250ms close timer
+  // fires before B's 280ms show timer, and cancelling the
+  // pending show there would leave B clusterless (the
+  // flyout-child case: the parent cluster overlaps the
+  // child's left edge, so the mouse crosses it en route).
+  if (cancelPending) cancelClusterShow();
+  cancelClusterClose();
+  if (!openCluster) return;
+  const cluster = openCluster;
+  openCluster = null;
+  cluster.classList.remove("open");
+  cluster.style.left = "";
+  cluster.style.top = "";
+  const home = clusterHome.get(cluster);
+  if (home && home.isConnected) home.appendChild(cluster);
+  else cluster.remove();
+}
+function scheduleClusterClose() {
+  cancelClusterClose();
+  clusterCloseTimer = window.setTimeout(() => closeSidenavCluster(false), CLUSTER_CLOSE_GRACE);
+}
+function clusterRow(t: HTMLElement): HTMLElement | null {
+  if (!document.body.classList.contains("nav-left")) return null;
+  const row = t.closest(".tree-row, .app-item, .side-bookmarks-head") as HTMLElement | null;
+  if (!row) return null;
+  // The collapsed rail shows no row actions (its flyouts do).
+  if (document.body.classList.contains("sidebar-collapsed") && !row.closest(".tree-flyout")) return null;
+  // v0.0.58 (item 5): in the rail a tree HEADER never gets a
+  // cluster either — below 861px the rail has no
+  // `sidebar-collapsed` class, so the rule above does not cover
+  // it, and the header would open its pencil/clone/+ cluster
+  // next to the submenu flyout (the two-popup problem v0.0.54
+  // fixed for parent rows). Leaf rows keep their clusters.
+  if (railActive() && row.matches(".side-bookmarks-head") && !row.closest(".tree-flyout")) return null;
+  // v0.0.54 (item 2): a PARENT row (one with a flyout) has no
+  // cluster in left mode — its actions ride at the top of its
+  // flyout — so hovering it must never open (or keep) one.
+  // The markup gate (layout.rs menu_item) already renders no
+  // span for such rows; this guard is the JS twin, so a stale
+  // span can never resurrect the second popup.
+  if (document.body.classList.contains("nav-left")) {
+    const node = row.closest(".tree-node") as HTMLElement | null;
+    if (node && flyoutOf(node)) return null;
+  }
+  if (row.querySelector(":scope > .sidenav-actions")) return row;
+  if (openCluster && clusterHome.get(openCluster) === row) return row;
+  return null;
+}
+/** v0.0.53 (item 2): each row's measured cluster width
+ *  (visual px), cached when its cluster opens — the slot
+ *  positionFlyout reserves between the row and its flyout
+ *  so the three pieces sit side by side, never overlapping. */
+const clusterWidths = new WeakMap<HTMLElement, number>();
+
+/** The horizontal slot a row's cluster occupies next to
+ *  the row (its 4px offset + measured width), reserved by
+ *  positionFlyout. Zero when the row shows no cluster
+ *  (top mode, or the collapsed rail's own rows) — and, since
+ *  v0.0.54, zero for a PARENT row in left mode: its actions
+ *  ride in its flyout, so its panel sits directly right of
+ *  the row with no cluster slot in between. */
+function clusterReserveFor(row: HTMLElement): number {
+  if (!document.body.classList.contains("nav-left")) return 0;
+  if (document.body.classList.contains("sidebar-collapsed") && !row.closest(".tree-flyout")) return 0;
+  // v0.0.58 (item 5): a rail tree header reserves no cluster slot
+  // — its actions never open in the rail (see clusterRow), so the
+  // header's flyout sits directly right of the row. Without this
+  // the header's in-DOM .sidenav-actions span would read as a
+  // cluster and push the panel 44px right for nothing (mobile rail
+  // only: the collapsed rule above already covers desktop).
+  if (railActive() && row.matches(".side-bookmarks-head") && !row.closest(".tree-flyout")) return 0;
+  // v0.0.54 (item 2): a parent row has no cluster in left
+  // mode (see clusterRow) — reserve nothing for it.
+  const node = row.closest(".tree-node") as HTMLElement | null;
+  if (node && flyoutOf(node)) return 0;
+  const hasCluster = !!row.querySelector(":scope > .sidenav-actions")
+    || (openCluster !== null && clusterHome.get(openCluster) === row);
+  if (!hasCluster) return 0;
+  return (clusterWidths.get(row) ?? 40) + 4;
+}
+
+function positionSidenavCluster(row: HTMLElement, cluster: HTMLElement) {
+  const r = row.getBoundingClientRect();
+  const cr = cluster.getBoundingClientRect();
+  clusterWidths.set(row, cr.width);
+  // The cluster hangs just OUTSIDE the row's right edge —
+  // clear of the label (even a truncated one) and of the
+  // chevron, which both stay fully visible and clickable.
+  // The 250ms grace covers the few pixels of travel. At the
+  // viewport's right edge it flips to the row's left.
+  let left = r.right + 4;
+  if (left + cr.width > window.innerWidth - 4) left = r.left - cr.width - 4;
+  let top = r.top + r.height / 2 - cr.height / 2;
+  left = Math.max(4, Math.min(left, window.innerWidth - cr.width - 4));
+  top = Math.max(4, Math.min(top, window.innerHeight - cr.height - 4));
+  cluster.style.left = `${toLayoutPx(left)}px`;
+  cluster.style.top = `${toLayoutPx(top)}px`;
+}
+function openSidenavCluster(row: HTMLElement) {
+  cancelClusterShow();
+  cancelClusterClose();
+  // v0.0.54 (item 2): a parent row has no cluster in left
+  // mode — its actions ride in its flyout. Never open one
+  // for it, even if a stale span is in the markup (the My
+  // Bookmarks renderer keeps the span: its fragments swap
+  // without nav-mode info, so the JS guard is the only
+  // thing standing between a parent row and a second popup).
+  if (document.body.classList.contains("nav-left")) {
+    const node = row.closest(".tree-node") as HTMLElement | null;
+    if (node && flyoutOf(node)) return;
+  }
+  const cluster = (row.querySelector(":scope > .sidenav-actions") as HTMLElement | null)
+    ?? (openCluster && clusterHome.get(openCluster) === row ? openCluster : null);
+  if (!cluster) return;
+  if (openCluster && openCluster !== cluster) closeSidenavCluster();
+  if (!clusterHome.has(cluster)) clusterHome.set(cluster, row);
+  if (cluster.parentElement !== document.body) document.body.appendChild(cluster);
+  cluster.classList.add("open");
+  openCluster = cluster;
+  positionSidenavCluster(row, cluster);
+  // v0.0.53 (item 2): the row's flyout may already be open
+  // (it opens at 150ms, the cluster at 280ms) — re-place it
+  // now that the cluster's true width is measured, so it
+  // sits exactly right of the cluster. With the reserve's
+  // close default this is at most a few px.
+  const node = row.closest(".tree-node") as HTMLElement | null;
+  const fly = node ? flyoutOf(node) : null;
+  if (fly?.classList.contains("open")) positionFlyout(fly, row);
+}
+
+// v0.0.53 (item 2): the cluster's hover/focus wiring
+// lives in the hover unit now (ensureUnitOpens schedules
+// the 280ms show; the unit's membership — row, cluster,
+// flyout and the corridors between them — keeps all three
+// open together, and the unit's grace closes them).
+
+document.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  if (openCluster && openCluster.contains(t) && t.closest("button, a")) closeSidenavCluster();
+});
+// A mousedown on the row body arms a nav drag (v0.0.38) — the
+// cluster gets out of the way first. A mousedown ON a cluster
+// button is left alone so its click still fires.
+document.addEventListener("mousedown", (e) => {
+  const t = e.target as HTMLElement;
+  if (openCluster && openCluster.contains(t)) return;
+  // v0.0.53 (item 2): a pending unit flyout-open must not
+  // fire mid-drag either.
+  if (menuRowOf(t)) cancelUnitOpen();
+  if (openCluster && clusterHome.get(openCluster)?.contains(t)) closeSidenavCluster();
+});
+document.addEventListener("scroll", () => { if (openCluster) closeSidenavCluster(); }, true);
+window.addEventListener("resize", () => { if (openCluster) closeSidenavCluster(); });
+document.addEventListener("ad4:changed", () => { if (openCluster) closeSidenavCluster(); });
+
+// Keyboard order: the portaled cluster sits at <body>'s end,
+// so natural Tab would never reach its buttons from the row.
+// While a cluster is open, Tab walks row → cluster → next
+// row explicitly: from the row's last focusable (chevron, or
+// the link/button itself) into the cluster's first button,
+// through the cluster, then out to the next row's first
+// focusable. Shift+Tab walks the same path backwards.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || !openCluster) return;
+  const row = clusterHome.get(openCluster);
+  if (!row || !row.isConnected) return;
+  const active = document.activeElement as HTMLElement | null;
+  if (!active) return;
+  const rowFocusables = [...row.querySelectorAll<HTMLElement>("a[href], button.menu-btn, button.tree-toggle")]
+    .filter((el) => el.offsetParent !== null);
+  const clusterBtns = [...openCluster.querySelectorAll<HTMLElement>("button")];
+  if (!clusterBtns.length) return;
+  const inCluster = clusterBtns.indexOf(active);
+  const inRow = rowFocusables.indexOf(active);
+  if (!e.shiftKey) {
+    if (inRow === rowFocusables.length - 1 && inRow >= 0) {
+      e.preventDefault();
+      clusterBtns[0].focus();
+    } else if (inCluster >= 0 && inCluster < clusterBtns.length - 1) {
+      e.preventDefault();
+      clusterBtns[inCluster + 1].focus();
+    } else if (inCluster === clusterBtns.length - 1) {
+      e.preventDefault();
+      closeSidenavCluster();
+      const next = nextRowFocusable(row);
+      if (next) next.focus();
+    }
+  } else {
+    if (inCluster === 0) {
+      e.preventDefault();
+      rowFocusables[rowFocusables.length - 1]?.focus();
+    } else if (inCluster > 0) {
+      e.preventDefault();
+      clusterBtns[inCluster - 1].focus();
+    } else if (inRow === 0) {
+      e.preventDefault();
+      closeSidenavCluster();
+      const prev = prevRowFocusable(row);
+      if (prev) prev.focus();
+    }
+  }
+});
+function rowFocusablesOf(row: HTMLElement): HTMLElement[] {
+  return [...row.querySelectorAll<HTMLElement>("a[href], button.menu-btn, button.tree-toggle")]
+    .filter((el) => el.offsetParent !== null);
+}
+function siblingRows(row: HTMLElement): HTMLElement[] {
+  const list = row.closest("ul, nav, .side-apps");
+  if (!list) return [];
+  return [...list.querySelectorAll<HTMLElement>(".tree-row, .app-item, .side-bookmarks-head")]
+    .filter((r) => r.offsetParent !== null);
+}
+function nextRowFocusable(row: HTMLElement): HTMLElement | null {
+  const rows = siblingRows(row);
+  const i = rows.indexOf(row);
+  for (let j = i + 1; j < rows.length; j++) {
+    const f = rowFocusablesOf(rows[j]);
+    if (f.length) return f[0];
+  }
+  return null;
+}
+function prevRowFocusable(row: HTMLElement): HTMLElement | null {
+  const rows = siblingRows(row);
+  const i = rows.indexOf(row);
+  for (let j = i - 1; j >= 0; j--) {
+    const f = rowFocusablesOf(rows[j]);
+    if (f.length) return f[f.length - 1];
+  }
+  return null;
+}
 
 // Make the pencil's edit click immune to the flyout row's delegated
 // click-to-pin handler. htmx installs its hx-get click listener on the
@@ -3526,12 +6362,36 @@ document.addEventListener("mouseout", (e) => {
 const navEditGuarded = new WeakSet<HTMLElement>();
 function guardNavEditButtons(root: ParentNode = document) {
   const buttons: HTMLElement[] = [];
-  if (root instanceof Element && root.matches(".nav-edit")) buttons.push(root as HTMLElement);
-  root.querySelectorAll?.<HTMLElement>(".nav-edit").forEach((button) => buttons.push(button));
+  // v0.0.38: the tree-header clone button (.nav-clone) gets the
+  // same click guard as the pencil — its click must never toggle
+  // the <details> / flyout it sits in.
+  // v0.0.41: the row "+" (.nav-add) joins the guard for the same
+  // reason (see the flyout click handler: a + click used to fall
+  // into toggleFlyout and close/open the folder's flyout before
+  // the add modal even opened). EXCEPTION: a .nav-clone carrying
+  // data-action="clone-item" (the v0.0.41 ROW clone buttons) is
+  // NOT guarded — it has no hx-get of its own; the delegated
+  // clone-item handler on `document` does the work, and stopping
+  // propagation here would starve it. The flyout handler exempts
+  // .nav-clone itself, so an unguarded row clone still never
+  // toggles a flyout. Header clones are hx-get (no data-action)
+  // and stay guarded, exactly as before.
+  const guardable = (b: HTMLElement) => !(b.classList.contains("nav-clone") && b.dataset.action === "clone-item");
+  if (root instanceof Element && root.matches(".nav-edit, .nav-clone, .nav-add") && guardable(root as HTMLElement)) buttons.push(root as HTMLElement);
+  root.querySelectorAll?.<HTMLElement>(".nav-edit, .nav-clone, .nav-add").forEach((button) => { if (guardable(button)) buttons.push(button); });
   buttons.forEach((button) => {
     if (navEditGuarded.has(button)) return;
     navEditGuarded.add(button);
-    button.addEventListener("click", (ev) => ev.stopPropagation());
+    button.addEventListener("click", (ev) => {
+      // v0.0.49 (item 6): pin the flyout chain this button was
+      // launched from BEFORE the modal it opens takes over — the
+      // stopPropagation below means the document flyout handler
+      // never sees this click, so the pin must happen here. No-op
+      // for buttons that live outside any open flyout (Manage
+      // tree rows, topbar strips, sidebar rows).
+      pinFlyoutChainFor(button);
+      ev.stopPropagation();
+    });
   });
 }
 
@@ -3563,20 +6423,126 @@ document.addEventListener("htmx:afterSwap", (ev) => {
 // (its padding) leave the flyouts alone.
 document.addEventListener("click", (e) => {
   const t = e.target as Element;
+  // v0.0.49 (item 6): a click inside ANY dialog is part of that
+  // dialog's own flow, never an "outside" click on the menus.
+  // Before this, the edit modal's Delete button (and the delete
+  // confirm's OK) fell through to the closeAllFlyouts at the
+  // bottom of this handler — a dialog is neither a .tree-flyout
+  // nor a .tree-row — so the first Delete click shut the flyout
+  // chain the delete was launched from, and the red flash that
+  // followed played inside a closed panel. Modal dialogs make
+  // the background inert anyway, so no genuine dismiss click is
+  // lost by stepping aside here.
+  if (t?.closest?.("dialog")) return;
   // A pencil inside a re-homed top-navbar flyout must remain an edit
   // action, never a click-to-pin gesture. SVG <use> targets and other
   // nested SVG nodes are not HTMLElement instances, so inspect the
   // composed path rather than relying only on target.closest(). Do
   // not stop propagation: htmx needs the click for its hx-get.
   const path = typeof e.composedPath === "function" ? e.composedPath() : [];
-  const clickedEdit = !!t?.closest?.(".nav-edit") || path.some((part) =>
-    part instanceof Element && (part.matches(".nav-edit") || !!part.closest(".nav-edit")),
+  const clickedEdit = !!t?.closest?.(".nav-edit, .nav-clone") || path.some((part) =>
+    part instanceof Element && (part.matches(".nav-edit, .nav-clone") || !!part.closest(".nav-edit, .nav-clone")),
   );
-  if (clickedEdit) return;
+  if (clickedEdit) {
+    // v0.0.49 (item 6): the row clone buttons reach this handler
+    // unguarded (see guardNavEditButtons) — pin their chain here,
+    // the twin of the pin in the guard listener, so the clone
+    // confirm (and any modal the click opens) leaves the chain
+    // open behind it. Guarded pencils/adds never reach this
+    // handler; they pin in the guard listener itself.
+    if (t instanceof HTMLElement) pinFlyoutChainFor(t);
+    return;
+  }
+  // v0.0.41 (Task 3 root cause): the row "+" (.nav-add) and the
+  // My Bookmarks pin (.nav-pin) are action buttons too — a click
+  // on one must NEVER toggle the row's flyout. Before this, a +
+  // click on a folder row fell through to toggleFlyout below:
+  // on a PINNED-open folder it CLOSED the flyout before the add
+  // modal even opened (and on a closed folder it spuriously
+  // opened one), so the pane the user was adding into was shut
+  // by the + click itself and the post-save reveal had to
+  // resurrect a chain the click should never have touched.
+  // Do not stop propagation: htmx (the +'s hx-get, the pin's
+  // hx-post) and the delegated clone/delete handlers still
+  // need the click — this handler only steps aside.
+  if (t?.closest?.(".nav-add, .nav-pin")) {
+    // v0.0.49 (item 6): an unguarded + / pin that reaches this
+    // handler pins its chain too (guarded ones pin in the guard
+    // listener), so the add modal opens over a chain that stays.
+    if (t instanceof HTMLElement) pinFlyoutChainFor(t);
+    return;
+  }
   // Any widget / navitemjs launch closes the flyouts first.
   if (t.closest("[data-widget-id], [data-navjs-id]")) {
     closeAllFlyouts();
     return;
+  }
+  // v0.0.47 (item 2) — a nav LINK click PINS the flyout chain it
+  // lives in before the browser follows the link. Figa's repro:
+  // add folder01 > url01, click url01 (target=_blank), come back
+  // from the new tab to find folder01 CLOSED and its toggle
+  // feeling dead. The chain was only hover-open (unpinned), and
+  // the tab switch's blur mouseout (see the blur guard by the
+  // hover timers) started the hover-close countdown, which shut
+  // the folder while he was looking at the new tab. A click is
+  // the strongest engagement signal the menu system has — the
+  // row-click path pins for exactly that reason — so a link
+  // click now pins its whole chain the same way: the folder
+  // stays open with the clicked item visible, however the user
+  // got there (hover, reveal or click), and pinning is what
+  // every later toggle reads, so open/close keeps working.
+  const link = t.closest("a") as HTMLElement | null;
+  if (link) {
+    const lrow = link.closest(".tree-row") as HTMLElement | null;
+    const lnode = lrow?.closest(".tree-node") as HTMLElement | null;
+    if (lnode) {
+      // v0.0.49 (item 6): the shared helper (pinFlyoutChainFor)
+      // is exactly this branch's original logic — the node's own
+      // open submenu, else the panel containing it.
+      pinFlyoutChainFor(link);
+      return; // a tree link click never closes flyouts
+    }
+    // A link inside a flyout panel that is not a tree row (the
+    // My Bookmarks list rides in one): leave the panel alone,
+    // exactly as the outside-click rule below already did.
+    if (link.closest(".tree-flyout")) return;
+  }
+  const head = t.closest("summary.side-bookmarks-head") as HTMLElement | null;
+  if (head && railActive()) {
+    // v0.0.58 (item 5): in the collapsed rail the tree HEADER is
+    // the submenu trigger. The header's action buttons (pencil /
+    // clone / +) were handled above and return first, so this only
+    // fires on the icon / label area. preventDefault stops the
+    // native <details> toggle — its list is display:none in the
+    // rail, so toggling it would open nothing visible — and the
+    // click toggles the rail flyout with pin semantics instead,
+    // exactly like a row click below. In the expanded sidebar
+    // railActive is false and the native toggle is untouched.
+    const details = head.closest("details.side-bookmarks") as HTMLDetailsElement | null;
+    if (details && railFlyoutFor(details)) {
+      e.preventDefault();
+      cancelUnitOpen();
+      toggleFlyout(details, head);
+      const fly = flyoutOf(details);
+      if (fly && !fly.classList.contains("open")) unitSuppressRow = head;
+      // v0.0.58 (item 5, leftnav-persist): the click ALSO still
+      // toggles the tree's stored open state, exactly as the
+      // native <summary> click did before the flyout existed.
+      // The rail list is display:none, so the toggle opens
+      // nothing visible — but the `toggle` event is what
+      // persists eu_sidebar_open (initSidebarMemory), and a
+      // rail click that never toggled would leave a tree the
+      // user collapsed in the rail re-opening on the next
+      // load (and vice versa). Setting .open programmatically
+      // does not reliably fire `toggle` in this codebase's
+      // experience (the open-all button dispatches one
+      // manually for the same reason), so dispatch it too —
+      // both listeners are idempotent, so a double fire is
+      // harmless.
+      details.open = !details.open;
+      details.dispatchEvent(new Event("toggle"));
+      return;
+    }
   }
   const row = t.closest(".tree-row") as HTMLElement | null;
   const node = row?.closest(".tree-node") as HTMLElement | null;
@@ -3586,12 +6552,17 @@ document.addEventListener("click", (e) => {
     // CLOSE reopens 150 ms later while the mouse is still on it
     // (v3.16 §2 — moving the mouse onto the row to click it starts
     // the hover timer, and the click alone does not cancel it).
-    if (hoverOpenTimer) { clearTimeout(hoverOpenTimer); hoverOpenTimer = null; }
-    hoverNode = null;
+    cancelUnitOpen();
     // Link text navigates — the caret and the row padding are what
     // toggle for those nodes.
     if (t.closest("a")) return;
     toggleFlyout(node, row!);
+    // v0.0.53 (item 2): a click that CLOSED the flyout also
+    // suppresses the unit's hover-reopen until the pointer
+    // leaves the row — the same-row pointermove path would
+    // otherwise reopen it under the resting mouse.
+    const fly = flyoutOf(node);
+    if (fly && !fly.classList.contains("open")) unitSuppressRow = row;
     return;
   }
   if (!t.closest(".tree-flyout") && !t.closest(".tree-row")) closeAllFlyouts();
@@ -3647,7 +6618,7 @@ function initIconPicker(root: ParentNode = document) {
       img.alt = "";
       img.setAttribute("aria-hidden", "true");
       preview.prepend(img);
-      nameEl.textContent = "Custom image";
+      nameEl.textContent = t("ui.custom_image");
     } else if (ICON_SET.has(name)) {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "ic");
@@ -3658,7 +6629,7 @@ function initIconPicker(root: ParentNode = document) {
       preview.prepend(svg);
       nameEl.textContent = name;
     } else {
-      nameEl.textContent = "None";
+      nameEl.textContent = t("ui.none");
     }
     grid.querySelectorAll(".icon-picker-item").forEach((b) => {
       const btn = b as HTMLElement;
@@ -3685,14 +6656,14 @@ function initIconPicker(root: ParentNode = document) {
   noneBtn.type = "button";
   noneBtn.className = "icon-picker-item icon-picker-none";
   noneBtn.dataset.icon = "";
-  noneBtn.title = "None — no icon";
-  noneBtn.textContent = "None";
+  noneBtn.title = t("ui.none_no_icon");
+  noneBtn.textContent = t("ui.none");
   noneBtn.addEventListener("click", () => selectIcon(""));
   grid.appendChild(noneBtn);
   const empty = document.createElement("p");
   empty.className = "muted icon-picker-empty";
   empty.hidden = true;
-  empty.textContent = "No icons match that search.";
+  empty.textContent = t("ui.no_icons_match");
   for (const grp of ICON_GROUPS) {
     const section = document.createElement("div");
     section.className = "icon-picker-group";
@@ -3709,7 +6680,7 @@ function initIconPicker(root: ParentNode = document) {
       btn.className = "icon-picker-item";
       btn.dataset.icon = entry.name;
       btn.title = entry.name;
-      btn.setAttribute("aria-label", `Icon: ${entry.name}`);
+      btn.setAttribute("aria-label", t("ui.icon_aria", { name: entry.name }));
       btn.innerHTML = `<svg class="ic" aria-hidden="true"><use href="/static/icons.svg#${entry.name}"></use></svg><span>${entry.name}</span>`;
       btn.addEventListener("click", () => selectIcon(entry.name));
       items.appendChild(btn);
@@ -3748,22 +6719,22 @@ function initIconPicker(root: ParentNode = document) {
     if (!file) return;
     const okType = file.type.startsWith("image/") || /\.ico$/i.test(file.name);
     if (!okType) {
-      setStatus("That file is not an image — pick a PNG, JPG, GIF, WEBP or ICO file.");
+      setStatus(t("ui.not_an_image"));
       upload.value = "";
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      setStatus(`That icon is ${(file.size / 1024 / 1024).toFixed(1)} MB — icons must be 2 MB or smaller.`);
+      setStatus(t("ui.icon_too_big", { size: (file.size / 1024 / 1024).toFixed(1) }));
       upload.value = "";
       return;
     }
-    setStatus("Uploading…");
+    setStatus(t("ui.uploading"));
     const body = new FormData();
     body.append("subdir", "icons");
     body.append("file", file);
     fetch("/api/uploads", { method: "POST", body })
       .then(async (r) => {
-        if (!r.ok) throw new Error((await r.text()) || `Upload failed (HTTP ${r.status})`);
+        if (!r.ok) throw new Error((await r.text()) || t("ui.upload_failed_http", { status: String(r.status) }));
         return r.json() as Promise<{ url: string }>;
       })
       .then((data) => {
@@ -3772,9 +6743,9 @@ function initIconPicker(root: ParentNode = document) {
         // Announce the programmatic change to the dirty guard (§7).
         customField.dispatchEvent(new Event("input", { bubbles: true }));
         renderPreview();
-        setStatus(`Uploaded ✓ — “${file.name}” is now this item's custom icon.`);
+        setStatus(t("ui.uploaded_icon", { name: file.name }));
       })
-      .catch((err: Error) => setStatus(err.message || "Upload failed."))
+      .catch((err: Error) => setStatus(err.message || t("ui.upload_failed")))
       .finally(() => { upload.value = ""; });
   });
 
@@ -3783,10 +6754,143 @@ function initIconPicker(root: ParentNode = document) {
     // Announce the programmatic change to the dirty guard (§7).
     customField.dispatchEvent(new Event("input", { bubbles: true }));
     renderPreview();
-    setStatus("Custom image removed.");
+    setStatus(t("ui.custom_image_removed"));
   });
 
+  // v0.0.49 (item 7): kind-linked icon defaults on EVERY editor
+  // instance — create AND edit forms, at every entry point (the
+  // server stamps data-kind-icon-default on every picker since
+  // v0.0.49 — see layout::icon_picker_kind; before, edit forms
+  // carried no stamp, so switching Type in an edit modal never
+  // moved the picker: one of the entry points behind Figa's
+  // "in many cases" report). This is the ONE shared handler:
+  // it binds by the picker's stamp + the form's
+  // `select[name="kind"]`, so every form that renders the
+  // shared picker (admin node editor, My Bookmarks editor —
+  // both server-rendered; the ButtonBoard and Manage editors
+  // reuse the admin form) is covered by construction.
+  // Folder → the folder icon is the default; URL (or divider /
+  // JS) → NO icon at all. Switching the Type select moves the
+  // picker selection IMMEDIATELY, but ONLY while the user has
+  // not manually picked an icon or uploaded one in this modal
+  // session: a manual pick is never overridden.
+  //
+  // MANUAL-PICK SIGNAL: the dirty flag below is mirrored into
+  // the picker's hidden `icon_manual` field ("1"), which the
+  // form submits — the server reads it to tell an untouched
+  // picker (apply the kind default) from a deliberate manual
+  // pick (the submitted icon wins, folders and URLs alike).
+  // The automatic sync itself never sets it.
+  const pickerRoot = grid.closest(".icon-picker") as HTMLElement | null;
+  if (pickerRoot?.dataset.kindIconDefault) {
+    const manualField = $("#icon-manual-field", root) as HTMLInputElement | null;
+    let iconDirty = false;
+    const markManual = () => {
+      iconDirty = true;
+      if (manualField) manualField.value = "1";
+    };
+    grid.addEventListener("click", markManual);
+    upload?.addEventListener("change", markManual);
+    clearBtn?.addEventListener("click", markManual);
+    const kindSel = grid.closest("form")?.querySelector('select[name="kind"]') as HTMLSelectElement | null;
+    kindSel?.addEventListener("change", () => {
+      if (iconDirty) return;
+      selectIcon(kindSel.value === "folder" ? "folder" : "");
+    });
+    // v0.0.46 (item 4): submit-time sync — the belt to the change
+    // listener's braces. Figa's v0.0.45 eye-check still landed
+    // folder icons on URL creates in his browser even though the
+    // change handler tests green in headless Chromium: any path
+    // where the select's value moves without a delivered
+    // `change` event (assistive tech, autofill, a swallowed
+    // event) submitted the server-rendered folder default. So at
+    // submit time, when the user has NOT manually picked an icon
+    // in this modal session, the icon field is re-derived from
+    // the Type select's CURRENT value — the submitted icon can
+    // no longer disagree with the submitted kind. A manual pick
+    // (iconDirty / icon_manual=1) still wins. v0.0.49: this now
+    // covers edit forms too (they carry the stamp as well).
+    if (kindSel) {
+      kindSel.closest("form")?.addEventListener("submit", () => {
+        if (iconDirty) return;
+        selectIcon(kindSel.value === "folder" ? "folder" : "");
+      });
+    }
+  }
+
   renderPreview();
+}
+
+// ------------------------------------------------------------------
+// v0.0.45 (item 6): the per-browser Button Board quick toggle.
+// ------------------------------------------------------------------
+/** The toggle is a PERSONAL, per-browser preference
+ *  (localStorage `ad4_bb_local`: "1" shown / "0" hidden). It
+ *  NEVER reads or writes the Manage Pages & sections settings,
+ *  and Manage changes never overwrite it: the homepage section's
+ *  effective visibility for this browser is the local override
+ *  when the user has ever clicked the toggle, and the Manage
+ *  default for their audience (stamped on the section and the
+ *  buttons as data-bb-manage-default) until then.
+ *  v0.0.63 (item 5): the ButtonBoard is special — the
+ *  Manage boxes set only the DEFAULT, and the server now
+ *  renders the section on the homepage ALWAYS, so this
+ *  toggle reveals it for anyone who clicks, logged in or
+ *  not, whatever Manage says. (Visitors get the
+ *  secrets-stripped board; the stripping is server-side
+ *  in prepare_bb.) The old "hidden by the administrator"
+ *  toast is gone. */
+const BB_LOCAL_KEY = "ad4_bb_local";
+
+function bbLocalOverride(): boolean | null {
+  try {
+    const v = localStorage.getItem(BB_LOCAL_KEY);
+    return v === "1" ? true : v === "0" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+function bbEffectiveShown(section: HTMLElement | null): boolean {
+  const local = bbLocalOverride();
+  if (local !== null) return local;
+  if (section) return section.dataset.bbManageDefault !== "0";
+  const btn = document.querySelector<HTMLElement>('[data-action="toggle-bb-local"]');
+  return btn ? btn.dataset.bbManageDefault !== "0" : true;
+}
+
+function syncBbToggle() {
+  const section = document.getElementById("panel-buttonboard");
+  const shown = bbEffectiveShown(section);
+  if (section) section.hidden = !shown;
+  document.querySelectorAll<HTMLElement>('[data-action="toggle-bb-local"]').forEach((b) => {
+    b.setAttribute("aria-pressed", String(shown));
+  });
+}
+
+function toggleBbLocal() {
+  const section = document.getElementById("panel-buttonboard");
+  // v0.0.63 (item 5): no refusal branch any more — on the
+  // homepage the section is always in the page (pages.rs
+  // renders it even when Manage hides the board by
+  // default), so the click always reveals/hides it. Off
+  // the homepage the section is absent because it only
+  // exists there; the preference still flips for the next
+  // visit home.
+  const next = !bbEffectiveShown(section);
+  try {
+    localStorage.setItem(BB_LOCAL_KEY, next ? "1" : "0");
+  } catch {
+    /* private mode etc. — the flip still applies to this page. */
+  }
+  syncBbToggle();
+}
+
+function initBbLocalToggle() {
+  syncBbToggle();
+  // Nav refreshes re-render the toggle buttons with the
+  // server-stamped Manage default; re-apply the local state.
+  document.addEventListener("ad4:changed", () => syncBbToggle());
 }
 
 // ------------------------------------------------------------------
@@ -3884,6 +6988,19 @@ document.addEventListener("click", (e) => {
       toggleLoginModal();
       break;
     }
+    case "open-help": {
+      // v0.0.45 (item 5): the floating visitor-help button
+      // (anonymous homepage only — the server renders it nowhere
+      // else, so no state check is needed here).
+      openDialog("help-modal");
+      break;
+    }
+    case "toggle-bb-local": {
+      // v0.0.45 (item 6): the per-browser Button Board toggle —
+      // flips localStorage only (see initBbLocalToggle).
+      toggleBbLocal();
+      break;
+    }
     case "close-user-menu": {
       // v0.0.16: the ✕ in the account panel (a <details>, not a
       // dialog) — close the menu it belongs to.
@@ -3897,14 +7014,28 @@ document.addEventListener("click", (e) => {
       void requestClose(actionEl.closest("dialog") as HTMLDialogElement);
       break;
     }
+    case "history-back": {
+      // v0.0.52 (item 6): the frame view's Back button — a
+      // real history back (the user came from a navbar /
+      // ButtonBoard click), falling back to home when the
+      // frame view was opened directly (no history entry).
+      if (window.history.length > 1) window.history.back();
+      else window.location.href = "/";
+      break;
+    }
     case "close-login": {
       // The login modal's Cancel button.
       void requestClose(dialog("login-modal"));
       break;
     }
     case "close-modal": {
-      // The tree editor / bookmark form Cancel button (targets #modal).
-      void requestClose(dialog("modal"));
+      // The tree editor / bookmark form Cancel button. Every
+      // remaining emitter lives in content loaded into
+      // #modal (v0.0.52 audit), but resolve the CLOSEST
+      // dialog first so this action can never again close a
+      // dialog behind the one the button sits in (the
+      // v0.0.51 Tag Editor ✕ bug).
+      void requestClose(actionEl.closest("dialog") as HTMLDialogElement | null ?? dialog("modal"));
       break;
     }
     case "close-widget": {
@@ -3975,18 +7106,18 @@ interface ShortcutRow { id: string; key: string; action: string; label: string; 
  *  dispatched; a stored row with a blank label gets the action's
  *  label here. */
 const SHORTCUT_ACTION_LABELS: Record<string, string> = {
-  "focus-search": "Focus search",
-  "open-help": "Keyboard shortcuts — this table on the Manage page, for editors and admins, or the /help page for everyone else. On CopyPasta, “?” opens CopyPasta help instead.",
-  "toggle-theme": "Toggle dark / light (the theme picker on Manage has all 10 themes)",
-  "open-login": "When logged out: open / close the login dialog. When logged in: open the account menu with Log out focused. As the first character in the (empty) search box it does the same instead of typing a backslash. On a Japanese Mac keyboard the same key produces ¥, which works exactly like backslash.",
-  "toggle-nav": "Toggle the navigation position (top / left)",
-  "go-home": "Go to the home page",
-  "go-copypasta": "Go to CopyPasta",
-  "go-remoteshell": "Go to RemoteShell",
-  "go-board": "Go to the Message Board",
-  "go-kanban": "Go to Kanban",
-  "go-widgets": "Go to Widgets",
-  "go-links": "Go to Links",
+  "focus-search": t("ui.shortcut_focus_search"),
+  "open-help": t("ui.shortcut_open_help"),
+  "toggle-theme": t("ui.shortcut_toggle_theme"),
+  "open-login": t("ui.shortcut_open_login"),
+  "toggle-nav": t("ui.shortcut_toggle_nav"),
+  "go-home": t("ui.shortcut_go_home"),
+  "go-copypasta": t("ui.shortcut_go_copypasta"),
+  "go-remoteshell": t("ui.shortcut_go_remoteshell"),
+  "go-board": t("ui.shortcut_go_board"),
+  "go-kanban": t("ui.shortcut_go_kanban"),
+  "go-widgets": t("ui.shortcut_go_widgets"),
+  "go-links": t("ui.shortcut_go_links"),
 };
 const SHORTCUT_ACTIONS = new Set(Object.keys(SHORTCUT_ACTION_LABELS));
 
@@ -4260,7 +7391,24 @@ document.addEventListener("keydown", (e) => {
     // closes the topmost <dialog> itself. Just make sure we don't
     // also run a shortcut, and close the composer if open.
     if (isFlyoutOpen() && !anyDialogOpen()) {
+      // v0.0.53 (item 2): Esc also returns focus to the
+      // closed flyout's row, so keyboard travel resumes
+      // where the menu was entered.
+      const open = openFlyouts();
+      const top = open[open.length - 1];
       closeTopFlyout();
+      const home = top ? flyoutHomes.get(top) : undefined;
+      const target = home?.querySelector<HTMLElement>(":scope > .tree-row > .tree-toggle")
+        ?? home?.querySelector<HTMLElement>(":scope > .tree-row a[href], :scope > .tree-row button");
+      target?.focus();
+      return;
+    }
+    // v0.0.53 (item 2): with no flyout open, Esc closes the
+    // row's action cluster and returns focus to the row.
+    if (openCluster && !anyDialogOpen()) {
+      const row = clusterHome.get(openCluster);
+      closeSidenavCluster();
+      if (row) rowFocusablesOf(row)[0]?.focus();
       return;
     }
     const c = $("#composer");
@@ -4394,8 +7542,10 @@ document.addEventListener("keydown", (e) => {
 //   free. When the form is ALREADY open, `n` just focuses its
 //   Title instead of re-clicking — re-clicking would reload the
 //   form and throw away half-typed code.
-//   Search — a filter box under the panel head (its own row, so
-//   the New-widget buttons never move): typing filters the rows
+//   Search — a filter box in the panel head's actions span
+//   (v0.0.53: the Message Board header pattern — controls in
+//   the top bar; it used to be its own row under the head):
+//   typing filters the rows
 //   in place by title + JS preview + owner, non-matching rows
 //   hide, the count reads "N of M widgets". Enter scrolls to the
 //   first match, highlights it, and opens its workbench (the
@@ -4425,30 +7575,23 @@ function applyWidgetsSearch(): void {
   if (count) {
     count.textContent =
       words.length === 0
-        ? `${rows.length} widget${rows.length === 1 ? "" : "s"}`
+        ? t(rows.length === 1 ? "ui.widgets_count_one" : "ui.widgets_count_many", { count: String(rows.length) })
         : shown === 0
-          ? `No widgets match “${q}”`
-          : `${shown} of ${rows.length} widget${rows.length === 1 ? "" : "s"}`;
+          ? t("ui.widgets_no_match", { q })
+          : t(rows.length === 1 ? "ui.widgets_shown_one" : "ui.widgets_shown_many", { shown: String(shown), total: String(rows.length) });
   }
 }
 
 function initWidgetsPage(): void {
   if (window.location.pathname !== "/widgets") return;
-  const head = document.querySelector("#panel-widgets .panel-head") as HTMLElement | null;
-  if (head && !document.getElementById("ad4-widget-search")) {
-    const wrap = document.createElement("div");
-    wrap.className = "ad4-page-search";
-    const input = document.createElement("input");
-    input.id = "ad4-widget-search";
-    input.type = "search";
-    input.placeholder = "Filter widgets…";
-    input.setAttribute("aria-label", "Filter widgets by title, code or owner");
-    input.autocomplete = "off";
-    const count = document.createElement("span");
-    count.id = "ad4-widget-search-count";
-    count.className = "ad4-search-count muted";
-    wrap.append(input, count);
-    head.after(wrap);
+  // v0.0.53 (item 1): the filter box is server-rendered in
+  // the panel head's actions span now (the Message Board
+  // header pattern — controls in the top bar, description
+  // after); this only wires it. The old code built the box
+  // here and inserted it as its own row below the head.
+  const input = document.getElementById("ad4-widget-search") as HTMLInputElement | null;
+  if (input && !input.dataset.wired) {
+    input.dataset.wired = "1";
     // v0.0.36 §9 — the filter text sticks per browser: restore the
     // saved query (if any) and re-apply it, so a refresh keeps the
     // list filtered the way the user left it. Esc still clears it
@@ -4548,7 +7691,15 @@ initWidgetsPage();
  *  mutations, so their saves never trigger a sidebar refresh. */
 function isNodeMutationRequest(elt: HTMLElement | null, detail: unknown): boolean {
   const cfg = (detail as { requestConfig?: { path?: string; verb?: string } } | null)?.requestConfig;
-  const path = cfg?.path ?? "";
+  // v0.0.38: compare against the path WITHOUT its query string.
+  // The node forms for the Administrative and cloned trees post to
+  // "/admin/nodes?tree=admin" / "?tree=clone:…", and both checks
+  // below used to fail on the "?" — so a navbar "+" add in those
+  // trees never refreshed the nav and the new item only appeared
+  // after F5 (the Bookmarks form posts to the bare "/admin/nodes",
+  // which is why only it worked). Found from Figa's v0.0.37
+  // screenshot report.
+  const path = (cfg?.path ?? "").split("?")[0];
   const verb = (cfg?.verb ?? "").toUpperCase();
   // htmx's own request record: any non-GET to /admin/nodes* is a
   // node mutation. GETs are the edit/move forms opening in #modal.
@@ -4556,8 +7707,22 @@ function isNodeMutationRequest(elt: HTMLElement | null, detail: unknown): boolea
   // Fallback for an htmx detail without requestConfig: the element
   // that issued the request names its own hx-post (the node forms
   // and the tree buttons in admin.rs all carry hx-post + #tree).
-  const post = elt?.getAttribute("hx-post") ?? "";
+  const post = (elt?.getAttribute("hx-post") ?? "").split("?")[0];
   return post === "/admin/nodes" || post.startsWith("/admin/nodes/");
+}
+
+/** v0.0.40: the My Bookmarks twin of isNodeMutationRequest —
+ *  any non-GET htmx request to /bookmarks* (node create / edit /
+ *  clone / pin / drag are fetch-or-form posts under that root;
+ *  the list rename/clone forms are plain posts that navigate, so
+ *  they never reach this handler). */
+function isBookmarkMutationRequest(elt: HTMLElement | null, detail: unknown): boolean {
+  const cfg = (detail as { requestConfig?: { path?: string; verb?: string } } | null)?.requestConfig;
+  const path = (cfg?.path ?? "").split("?")[0];
+  const verb = (cfg?.verb ?? "").toUpperCase();
+  if (verb && verb !== "GET" && (path === "/bookmarks" || path.startsWith("/bookmarks/"))) return true;
+  const post = (elt?.getAttribute("hx-post") ?? "").split("?")[0];
+  return post === "/bookmarks" || post.startsWith("/bookmarks/");
 }
 
 // v0.0.7 §6b — USER ADD / EDIT / CLONE FLASH: the user modal forms
@@ -4645,10 +7810,11 @@ function revealTreeNode(id: string): void {
  *  node save would otherwise leave it stale until a hard refresh.
  *  Bookmark mutations do not need it — their own swap targets
  *  (#user-bookmarks) already show the change. */
-async function refreshTopNav(): Promise<void> {
+async function refreshTopNav(reveal?: NavReveal): Promise<void> {
   const nav = document.querySelector(".topnav") as HTMLElement | null;
   if (!nav) return;
   closeAllFlyouts();
+  closeTopnavStrip();
   let res: Response;
   try {
     res = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
@@ -4657,16 +7823,218 @@ async function refreshTopNav(): Promise<void> {
   }
   if (!res.ok) return;
   const doc = new DOMParser().parseFromString(await res.text(), "text/html");
-  const fresh = doc.querySelector(".topnav");
+  // v0.0.46 (item 9): the fetched page is rendered in the
+  // SERVER's nav mode, not the browser's local one. When the
+  // server serves LEFT mode, its top bar rides inside
+  // <template id="topbar-template"> — and a template's content is
+  // invisible to querySelector on the document, so the fresh
+  // `.topnav` read as null and this refresh silently no-opped
+  // for every user who had switched to top mode locally: top-mode
+  // CRUD never showed until F5 (Figa's report). Fall back to the
+  // template's copy — its innerHTML is the same markup.
+  const fresh =
+    doc.querySelector(".topnav") ??
+    (doc.querySelector("#topbar-template") as HTMLTemplateElement | null)?.content.querySelector(".topnav") ??
+    null;
   if (!fresh) return;
   nav.innerHTML = fresh.innerHTML;
   processHtmx(nav);
+  // v0.0.40: best-effort reveal in the top bar too (the sidebar
+  // reveal below is the primary one — the topnav's dropdowns are
+  // transient, so this only opens/flashes when it can).
+  // v0.0.46 (item 9): with the refresh above actually landing in
+  // top mode, the reveal is no longer best-effort — it opens the
+  // trigger's dropdown and flashes the row, the topbar twin of
+  // the sidebar reveal; sections flash their trigger row.
+  if (reveal?.nodeId) revealNavNode(nav, reveal.nodeId);
+  else if (reveal?.sectionId) revealTopnavSection(nav, reveal.sectionId);
+  // v0.0.53 (item 2): re-anchor the hover unit after the
+  // swap (see refreshSidebarNav).
+  reevaluateUnitFromPointer();
 }
 
-async function refreshSidebarNav(): Promise<void> {
+/** v0.0.46 (item 9): flash a topbar tree trigger's row for a
+ *  section-level change (clone / rename landing in top mode) —
+ *  the topbar twin of revealNavSection (its sections are
+ *  `.topnav-root[data-nav-section]` divs, not <details>). */
+function revealTopnavSection(root: ParentNode, sectionId: string): boolean {
+  const sec = root.querySelector(`.topnav-root[data-nav-section="${CSS.escape(sectionId)}"]`) as HTMLElement | null;
+  if (!sec) return false;
+  const row = sec.querySelector(":scope > .tree-row") as HTMLElement | null;
+  if (!row) return false;
+  row.scrollIntoView({ block: "nearest", inline: "center" });
+  flashNavRow(row);
+  return true;
+}
+
+// ------------------------------------------------------------------
+// v0.0.40 — nav reveal + state preservation (Figa's ask).
+//
+// After any navbar CRUD the re-render must (a) keep the user's
+// place — nav scroll position, open tree sections, open flyout
+// chain — and (b) SHOW them the change: scroll the changed item
+// to the centre of the nav viewport and flash it for ~3 s. The
+// changed item's identity arrives as `NavReveal`:
+//   nodeId    — a node/list item id (from the X-EU-Node-Id
+//               response header, or the drag's own id);
+//   sectionId — a tree/list section (data-tree-id) for
+//               tree-level actions that land via redirect
+//               (the `hl=section:<id>` URL param, see
+//               initNavHighlightFromUrl).
+// Deletes pass NO reveal: the item is gone, so the refresh just
+// preserves scroll + open state (documented choice).
+// ------------------------------------------------------------------
+interface NavReveal {
+  nodeId?: string;
+  sectionId?: string;
+}
+
+/** The ~3 s fade highlight (app.css `.nav-changed`). */
+function flashNavRow(el: HTMLElement): void {
+  el.classList.remove("nav-changed");
+  void el.offsetWidth; // restart the animation if re-flashed
+  el.classList.add("nav-changed");
+  window.setTimeout(() => el.classList.remove("nav-changed"), 3400);
+}
+
+/** Open the flyout chain around `li`, scroll its row to the
+ *  centre of its scroll container(s) and flash it. Works for a
+ *  row at any depth: the section <details> opens, every ancestor
+ *  flyout opens PINNED (outermost first, via the same openFlyout
+ *  the caret clicks use), then scrollIntoView centres the row —
+ *  inside a flyout panel that scrolls the panel; at root level
+ *  it scrolls the sidebar. Returns false when the row is not in
+ *  this root (e.g. a top-mode-only id while refreshing the
+ *  sidebar). */
+function revealNavNode(root: ParentNode, nodeId: string): boolean {
+  const li = root.querySelector(`li.tree-node[data-id="${CSS.escape(nodeId)}"]`) as HTMLElement | null;
+  if (!li) return false;
+  const section = li.closest("details[data-tree-id]") as HTMLDetailsElement | null;
+  if (section) section.open = true;
+  // Ancestor flyouts, outermost first. In the freshly rendered
+  // markup a flyout is a child of its home <li>, so the chain is
+  // plain DOM ancestry (no flyout has been moved to <body> yet).
+  const homes: HTMLElement[] = [];
+  let cur: HTMLElement | null = li;
+  while (cur) {
+    const fly = cur.closest(".tree-flyout") as HTMLElement | null;
+    if (!fly) break;
+    // v0.0.46 (item 9): the home is the flyout's parent .tree-node
+    // — an <li> in the sidebar, but a <div class="topnav-root">
+    // for a topbar dropdown. The old `li.tree-node` selector
+    // missed the topbar root, so a top-mode reveal never opened
+    // the dropdown and flashed a hidden row.
+    const home = fly.parentElement?.closest(".tree-node") as HTMLElement | null;
+    if (!home || home === cur) break;
+    homes.unshift(home);
+    cur = home;
+  }
+  for (const home of homes) {
+    const row = home.querySelector(":scope > .tree-row") as HTMLElement | null;
+    if (row) openFlyout(home, row, { pinned: true });
+  }
+  const row = li.querySelector(":scope > .tree-row") as HTMLElement | null;
+  if (!row) return false;
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  flashNavRow(row);
+  return true;
+}
+
+/** Reveal a whole tree/list SECTION (clone/rename landing):
+ *  scroll its header to the centre and flash it. The section is
+ *  NOT force-opened — a fresh clone renders closed on purpose
+ *  (v0.0.39), and landing closed-but-highlighted is the point. */
+function revealNavSection(root: ParentNode, sectionId: string): boolean {
+  const details = root.querySelector(`details[data-tree-id="${CSS.escape(sectionId)}"]`) as HTMLElement | null;
+  if (!details) return false;
+  const head = details.querySelector(":scope > summary") as HTMLElement | null;
+  if (!head) return false;
+  head.scrollIntoView({ block: "center", behavior: "smooth" });
+  flashNavRow(head);
+  return true;
+}
+
+/** v0.0.40: tell the page a CRUD mutation just landed, so
+ *  interested fragments can refresh themselves (today: the
+ *  Manage → History tables on /admin/history, below).
+ *  Event-driven only, never polled. */
+function notifyAd4Changed(): void {
+  document.dispatchEvent(new CustomEvent("ad4:changed"));
+}
+
+/** v0.0.40: History page live refresh — when a mutation lands
+ *  while the user sits on /admin/history (a navbar + add, a
+ *  modal clone, a drag…), re-fetch the tables fragment and swap
+ *  it in, so the new entry (with its plain-language description)
+ *  is just THERE, and its Restore button works at once (the
+ *  restore forms are plain forms; their confirm + submit flow
+ *  is the document-delegated submit listener, which a swapped-in
+ *  form picks up for free). A refresh already in flight is not
+ *  doubled up; one more event during it queues one more pass. */
+function initHistoryLiveRefresh(): void {
+  const live = document.getElementById("history-tables");
+  if (!live) return;
+  let running = false;
+  let queued = false;
+  const refresh = async (): Promise<void> => {
+    if (running) {
+      queued = true;
+      return;
+    }
+    running = true;
+    try {
+      const res = await fetch("/admin/history/fragment", { headers: { "X-Requested-With": "fetch" } });
+      if (res.ok) {
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        const fresh = doc.getElementById("history-tables");
+        const current = document.getElementById("history-tables");
+        if (fresh && current) {
+          current.replaceWith(fresh);
+          // The newest change is the top row — flash it so the
+          // eye lands on what just appeared.
+          const firstRow = fresh.querySelector("table.history tr:nth-child(2)");
+          if (firstRow) flashNavRow(firstRow as HTMLElement);
+        }
+      }
+    } catch {
+      /* a failed refresh leaves the page as-is; the next change retries */
+    } finally {
+      running = false;
+      if (queued) {
+        queued = false;
+        void refresh();
+      }
+    }
+  };
+  document.addEventListener("ad4:changed", () => void refresh());
+}
+
+async function refreshSidebarNav(reveal?: NavReveal): Promise<void> {
   const nav = document.querySelector(".side-nav") as HTMLElement | null;
   if (!nav) return;
+  // v0.0.40: snapshot the FULL reading state before the swap —
+  // the nav scroll position and the open flyout chain (as the
+  // home rows' node ids, outermost first) join the v0.0.38
+  // section snapshot. A reveal (below) supersedes the restore:
+  // the user is taken TO the change instead of back to where
+  // they were.
+  const scrollBefore = nav.scrollTop;
+  const flyoutChain: string[] = [];
+  openFlyouts().forEach((f) => {
+    const home = flyoutHomes.get(f);
+    if (home?.dataset.id) flyoutChain.push(home.dataset.id);
+  });
   closeAllFlyouts();
+  // v0.0.38: snapshot which tree sections are open BEFORE the
+  // swap — the fresh markup carries the server's defaults (the
+  // Administrative tree renders closed), so without this a "+"
+  // add into an open tree made the section snap shut and the new
+  // item looked like it never appeared (part of Figa's v0.0.37
+  // "needed F5" report).
+  const openBefore = new Map<string, boolean>();
+  nav.querySelectorAll<HTMLElement>("details[data-tree-id]").forEach((d) => {
+    openBefore.set(d.dataset.treeId ?? "", (d as HTMLDetailsElement).open);
+  });
   let res: Response;
   try {
     res = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
@@ -4678,7 +8046,93 @@ async function refreshSidebarNav(): Promise<void> {
   const fresh = doc.querySelector(".side-nav");
   if (!fresh) return;
   nav.innerHTML = fresh.innerHTML;
+  nav.querySelectorAll<HTMLElement>("details[data-tree-id]").forEach((d) => {
+    const was = openBefore.get(d.dataset.treeId ?? "");
+    if (was !== undefined) (d as HTMLDetailsElement).open = was;
+  });
   processHtmx(nav);
+  // Re-bind the open-state memory listeners on the fresh
+  // <details> (see initSidebarMemory) and persist the restored
+  // set, so the next full load restores the same state.
+  (window as unknown as { EUBindSidebarDetails?: (root: ParentNode) => void }).EUBindSidebarDetails?.(nav);
+  // v0.0.40: reveal the change, or put the user back where they
+  // were (flyout chain first — reopening panels can move the
+  // scroll — then the recorded scrollTop).
+  let revealed = false;
+  if (reveal?.nodeId) revealed = revealNavNode(nav, reveal.nodeId);
+  if (!revealed && reveal?.sectionId) revealed = revealNavSection(nav, reveal.sectionId);
+  if (!revealed) {
+    for (const id of flyoutChain) {
+      const home = nav.querySelector(`li.tree-node[data-id="${CSS.escape(id)}"]`) as HTMLElement | null;
+      const row = home?.querySelector(":scope > .tree-row") as HTMLElement | null;
+      if (home && row && flyoutOf(home)) openFlyout(home, row, { pinned: true });
+    }
+    nav.scrollTop = scrollBefore;
+  }
+  // v0.0.53 (item 2): the swap replaced the nav DOM under
+  // a possibly stationary pointer — re-anchor the hover
+  // unit on whatever row is under it now.
+  reevaluateUnitFromPointer();
+}
+
+/** v0.0.41 (Task 3): refresh BOTH navs after a mutation, with
+ *  the ACTIVE nav refreshed LAST. Both refreshers close every
+ *  open flyout before their swap (an orphaned panel would point
+ *  at a removed row), and a reveal opens its flyout chain in the
+ *  nav it targets — flyouts are document-global, so whichever
+ *  refresh runs SECOND would close the chain the first one just
+ *  revealed (and flash a row in the hidden nav instead). Running
+ *  them concurrently (the old `void` pair) made the winner a
+ *  fetch race; running sidebar-then-topnav unconditionally (the
+ *  old refreshAfterModalChange) always let the topnav's close
+ *  kill a sidebar reveal whenever a .topnav element was in the
+ *  DOM. Ordering by the live mode makes the visible nav's
+ *  reveal the final state in both modes. */
+async function refreshBothNavs(reveal?: NavReveal): Promise<void> {
+  if (document.body.classList.contains("nav-top")) {
+    await refreshSidebarNav(reveal);
+    await refreshTopNav(reveal);
+  } else {
+    await refreshTopNav(reveal);
+    await refreshSidebarNav(reveal);
+  }
+}
+
+/** v0.0.40: tree/list clone + rename land via a full-page
+ *  redirect carrying `hl=section:<data-tree-id>` (trash.rs
+ *  `with_hl`). On load: strip the param (textually, like the
+ *  undo params — no re-serialising) and reveal that section in
+ *  the sidebar once the shell is up. */
+/** v0.0.44 (Fix 3): set by initNavHighlightFromUrl when this load
+ *  carries a reveal target — the sidebar-scroll restore in
+ *  initSidebarMemory then SKIPS its restore for this load, so
+ *  the reveal (which must center the changed item) wins. */
+let navHighlightPending = false;
+
+function initNavHighlightFromUrl(): void {
+  const raw = (window.location.search ?? "").replace(/^\?/, "");
+  if (!raw) return;
+  const parts = raw.split("&");
+  const hl = parts.find((p) => p.startsWith("hl="));
+  if (!hl) return;
+  const value = decodeURIComponent(hl.slice(3));
+  if (value.startsWith("section:")) navHighlightPending = true;
+  const rest = parts.filter((p) => !p.startsWith("hl=")).join("&");
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  if (!value.startsWith("section:")) return;
+  const sectionId = value.slice("section:".length);
+  // The sidebar memory may restore sections a beat later; a
+  // short delay lets the reveal win the final scroll position.
+  window.setTimeout(() => {
+    const nav = document.querySelector(".side-nav");
+    if (nav) revealNavSection(nav, sectionId);
+    // v0.0.46 (item 9): in top mode the visible twin gets its
+    // flash too (the sidebar above is display:none there).
+    if (document.body.classList.contains("nav-top")) {
+      const top = document.querySelector(".topnav");
+      if (top) revealTopnavSection(top, sectionId);
+    }
+  }, 350);
 }
 
 // v0.0.29 item 8 — the home page's ButtonBoard panel is the same
@@ -4693,9 +8147,15 @@ async function refreshSidebarNav(): Promise<void> {
 // (initPanelDrag), and the tiles carry no htmx of their own — the
 // processHtmx call is still made, so any future hx-* in the panel
 // stays live, matching refreshTree / refreshSidebarNav above.
-async function refreshHomeButtonBoard(): Promise<void> {
-  const panel = document.querySelector("#panel-buttonboard") as HTMLElement | null;
-  if (!panel) return;
+/** v0.0.44 (Fix 6): after a navbar visibility-eye save from the
+ *  homepage, the panels themselves may appear/disappear (the
+ *  homepage checkbox) — re-fetch the page and swap the whole
+ *  `.panels` container, the refreshHomeButtonBoard pattern one
+ *  level up. Panel drag is delegated on `document`, so the swap
+ *  keeps it working. No-op off the homepage. */
+async function refreshHomePanels(): Promise<void> {
+  const wrap = document.querySelector("div.panels") as HTMLElement | null;
+  if (!wrap) return;
   let res: Response;
   try {
     res = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
@@ -4704,10 +8164,56 @@ async function refreshHomeButtonBoard(): Promise<void> {
   }
   if (!res.ok) return;
   const doc = new DOMParser().parseFromString(await res.text(), "text/html");
-  const fresh = doc.querySelector("#panel-buttonboard");
+  const fresh = doc.querySelector("div.panels");
   if (!fresh) return;
-  panel.innerHTML = fresh.innerHTML;
-  processHtmx(panel);
+  wrap.innerHTML = fresh.innerHTML;
+  processHtmx(wrap);
+}
+
+/** v0.0.63 (item 4): flash a ButtonBoard tile the way the
+ *  navbar row flashes — blue (.nav-changed) after a move /
+ *  edit / clone, so the eye can follow the same item in
+ *  both places. Tiles carry data-bb-tile="<node id>" in
+ *  the grids and in the folder modal. */
+function flashBbTile(nodeId: string | null | undefined): void {
+  if (!nodeId) return;
+  document
+    .querySelectorAll<HTMLElement>(`[data-bb-tile="${CSS.escape(nodeId)}"]`)
+    .forEach((tile) => flashNavRow(tile));
+}
+
+async function refreshHomeButtonBoard(flashNodeId?: string | null): Promise<void> {
+  const panel = document.querySelector("#panel-buttonboard") as HTMLElement | null;
+  if (!panel) return;
+  // v0.0.63 (item 4): the board's own refresh swaps the
+  // whole .bb-sections set + the folder-modal data and
+  // re-renders an open folder level. The old code here
+  // replaced the panel's innerHTML — modal, script and
+  // all — which detached the inline script's modal/data
+  // references, so folder tiles could go stale or dead
+  // after the first refresh. Delegate to it when present
+  // (it is, wherever the panel is); the fallback swaps
+  // only the sections wrapper, never the modal.
+  const eu = (window as unknown as { EURefreshButtonBoard?: () => Promise<void> })
+    .EURefreshButtonBoard;
+  if (eu) {
+    await eu();
+  } else {
+    let res: Response;
+    try {
+      res = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
+    } catch {
+      return;
+    }
+    if (!res.ok) return;
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    const fresh = doc.querySelector("#panel-buttonboard .bb-sections");
+    const live = panel.querySelector(".bb-sections");
+    if (!fresh || !live) return;
+    live.innerHTML = fresh.innerHTML;
+    processHtmx(live as HTMLElement);
+  }
+  flashBbTile(flashNodeId);
 }
 
 // v0.0.30 §2 — refresh the "Recent widget activity" list after a
@@ -4797,16 +8303,31 @@ async function refreshHomeLinks(): Promise<void> {
 // the change could affect; each refresh no-ops when its target is
 // not on this page (home has no #tree, the Manage page has no
 // #board-list, and so on).
-async function refreshAfterModalChange(): Promise<void> {
-  await refreshSidebarNav();
-  await refreshTopNav();
+async function refreshAfterModalChange(reveal?: NavReveal): Promise<void> {
+  // v0.0.40: a clone passes its new node's id so the sidebar
+  // scrolls to it and flashes it; a delete passes nothing (the
+  // item is gone — the refresh just preserves scroll + state).
+  // v0.0.41: via refreshBothNavs — the ACTIVE nav refreshes
+  // last, so its reveal is not closed by the other nav's
+  // closeAllFlyouts (see refreshBothNavs).
+  await refreshBothNavs(reveal);
+  notifyAd4Changed();
   await refreshTree();
   // v0.0.29 item 8: a clone / delete from the edit modal changes
   // the board too (a cloned tile appears, a deleted row must go) —
   // the same stale-board gap as a save, so the board and the home
   // panel refresh here as well. Both no-op off their pages.
-  await (window as unknown as { EURefreshButtonBoard?: () => Promise<void> }).EURefreshButtonBoard?.();
-  await refreshHomeButtonBoard();
+  // v0.0.63 (item 4): one refresh for both surfaces —
+  // refreshHomeButtonBoard delegates to the board's own
+  // EURefreshButtonBoard when present (home panel AND
+  // /buttonboard page share it) and flashes the changed
+  // tile blue, matching the navbar reveal.
+  if (document.querySelector("#panel-buttonboard")) {
+    await refreshHomeButtonBoard(reveal?.nodeId);
+  } else {
+    await (window as unknown as { EURefreshButtonBoard?: () => Promise<void> }).EURefreshButtonBoard?.();
+    flashBbTile(reveal?.nodeId);
+  }
   // v0.0.30 §3: the same gap, two more places. A cloned / deleted
   // link kept its old name in the home Links panel (the save path
   // refreshes it now — see the afterRequest handler — but this
@@ -4843,7 +8364,18 @@ async function refreshAfterModalChange(): Promise<void> {
   const kb = document.getElementById("kanban-board");
   if (kb) {
     try {
-      const res = await fetch("/kanban/board", { headers: { "X-Requested-With": "fetch" } });
+      // v0.0.51 (item 1): carry the board on screen in the
+      // refresh fetch. A bare "/kanban/board" makes the server
+      // fall back to the FIRST board, so cloning a card on any
+      // other board swapped Main Board's content in while the
+      // subnav (outside #kanban-board) kept highlighting the
+      // board the user was on — content and highlight desynced,
+      // and kanban.ts then read Main's id as current. The
+      // rendered board's data-board-id is the same source
+      // kanban.ts trusts (currentBoardId), so read it before
+      // the swap.
+      const bid = kb.querySelector<HTMLElement>(".kanban-board")?.dataset.boardId;
+      const res = await fetch(bid ? `/kanban/board?board=${encodeURIComponent(bid)}` : "/kanban/board", { headers: { "X-Requested-With": "fetch" } });
       if (res.ok) {
         const scroll = kb.scrollLeft;
         kb.innerHTML = await res.text();
@@ -4882,10 +8414,10 @@ document.addEventListener("click", async (e) => {
       const titleInput = document.querySelector(
         '#composer input[name="title"]',
       ) as HTMLInputElement | null;
-      const name = titleInput?.value?.trim() || "this post";
+      const name = titleInput?.value?.trim() || t("ui.this_post");
       const askProt = window.Ad4ConfirmDelete;
       if (typeof askProt !== "function") {
-        toast("The confirm dialog is not available yet — please try again in a moment.");
+        toast(t("ui.confirm_unavailable"));
         return;
       }
       let okProt = false;
@@ -4894,8 +8426,8 @@ document.addEventListener("click", async (e) => {
           "post",
           name,
           true,
-          "Delete this item?",
-          "This cannot be undone. Any unsaved changes in this form will be lost.",
+          t("ui.delete_item_title"),
+          t("ui.delete_item_msg"),
         );
       } catch {
         return;
@@ -4903,13 +8435,102 @@ document.addEventListener("click", async (e) => {
       if (!okProt) return;
     } else {
       const ok = await confirmDialog(
-        "Delete this item?",
-        "This cannot be undone. Any unsaved changes in this form will be lost.",
+        t("ui.delete_item_title"),
+        t("ui.delete_item_msg"),
       );
       if (!ok) return;
     }
   }
+  if (!isDelete && btn.classList.contains("nav-clone")) {
+    // v0.0.42: a NAVBAR row clone asks FIRST (Figa's rule:
+    // navbar clone operations always confirm). The .nav-clone
+    // buttons are exactly the navbar rows' clone buttons — site
+    // trees (layout.rs clone_new) and My Bookmarks rows
+    // (bookmarks.rs) — while the edit modal's own Clone button
+    // is a plain .btn inside a modal the user already opened on
+    // purpose and keeps its one-click behaviour. A folder's
+    // message names the whole subtree, with its item count.
+    // v0.0.54 (item 2): an action-row button lives inside the
+    // flyout, and the open flyout is moved to <body> — so
+    // closest("li.tree-node") is null for it, and the confirm
+    // used to fall back to "this item" with no subtree count
+    // (a leaf cluster button never hit this: the cluster is
+    // re-appended to its home row before the click handler
+    // reads it). Resolve through the flyout's home node
+    // instead (flyoutHomes maps each open flyout to the node
+    // it belongs to).
+    const row =
+      btn.closest<HTMLElement>("li.tree-node") ??
+      (() => {
+        const fly = containingFlyout(btn);
+        return fly ? flyoutHomes.get(fly) ?? null : null;
+      })();
+    const title =
+      row?.dataset.nodeTitle ||
+      row?.querySelector(".tree-label")?.textContent?.trim() ||
+      t("ui.this_item");
+    const isFolder = !!row?.classList.contains("has-sub");
+    const count = isFolder && row ? row.querySelectorAll("li.tree-node").length : 0;
+    const ok = await confirmDialog(
+      t("ui.clone_title", { title }),
+      isFolder
+        ? t("ui.clone_folder_msg", { count: count ? t(count === 1 ? "ui.clone_count_one" : "ui.clone_count_many", { count: String(count) }) : "" })
+        : t("ui.clone_msg"),
+      t("ui.clone"),
+    );
+    if (!ok) return;
+  }
   btn.setAttribute("disabled", "");
+  // v0.0.41 (Task 4): a NAVBAR delete flashes its row RED for
+  // ~600 ms before the row disappears, so the eye sees WHAT is
+  // being deleted. Only the two navbar node shapes are matched:
+  // site trees post to /admin/nodes/{id}/delete… and My
+  // Bookmarks deletes are DELETE /bookmarks/{id}?list=… — users
+  // (/admin/users/…), kanban cards and board posts are NOT
+  // navbar rows and are deliberately skipped. The class goes on
+  // the nav's li.tree-node[data-id] AND the same id's row in the
+  // Manage page's #tree (li[data-id]) when present. No matching
+  // row → no delay, the delete proceeds at once.
+  let flashRows: HTMLElement[] = [];
+  if (isDelete) {
+    const navDeleteId =
+      /^\/admin\/nodes\/([^/]+)\/delete(?:\?.*)?$/.exec(url)?.[1]
+      ?? (method === "DELETE" ? /^\/bookmarks\/([^/]+)(?:\?.*)?$/.exec(url)?.[1] : undefined);
+    if (navDeleteId) {
+      flashRows = Array.from(document.querySelectorAll<HTMLElement>(
+        `li.tree-node[data-id="${CSS.escape(navDeleteId)}"], #tree li[data-id="${CSS.escape(navDeleteId)}"]`,
+      ));
+      // v0.0.63 (item 4): the same item's ButtonBoard tile
+      // (home panel / board page / open folder modal)
+      // flashes red with the navbar row, then the refresh
+      // after the delete removes it — no F5.
+      const bbTiles = Array.from(document.querySelectorAll<HTMLElement>(
+        `[data-bb-tile="${CSS.escape(navDeleteId)}"]`,
+      ));
+      bbTiles.forEach((tile) => tile.classList.add("nav-deleting"));
+      flashRows.push(...bbTiles);
+      if (flashRows.length) {
+        // v0.0.49 (item 6): pin the chain of any flash row that
+        // lives in an open flyout for the whole flash window —
+        // the belt to the launcher pin's braces (this handler is
+        // also reached by deletes whose edit modal was opened
+        // from search or the Manage tree, where no flyout pin
+        // happened). A pinned chain is immune to the hover-close
+        // countdown, so the row below stays VISIBLE while it
+        // flashes; the refresh after the fetch closes/refreshes
+        // the flyout as usual once the row is gone.
+        flashRows.forEach((li) => {
+          const panel = containingFlyout(li);
+          if (panel && panel.classList.contains("open")) pinFlyoutChain(panel, li);
+        });
+        flashRows.forEach((li) => {
+          li.classList.add("nav-deleting");
+          (li.querySelector(":scope > .tree-row, :scope > .row") as HTMLElement | null)?.classList.add("nav-deleting");
+        });
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+  }
   try {
     // v0.0.30 §3 — the bare POST used to 415. The node clone
     // endpoint takes `Form<CloneForm>` (admin.rs `clone` — the
@@ -4936,7 +8557,12 @@ document.addEventListener("click", async (e) => {
           })
         : await fetch(url, { method });
     if (!res.ok) {
-      toast(`Failed (${res.status}) — nothing was changed.`);
+      // A failed delete never happened: un-flash the rows.
+      flashRows.forEach((li) => {
+        li.classList.remove("nav-deleting");
+        li.querySelectorAll(".nav-deleting").forEach((el) => el.classList.remove("nav-deleting"));
+      });
+      toast(t("ui.failed_status", { status: String(res.status) }));
       return;
     }
     // v0.0.30 §undo-delete: this handler is shared by every
@@ -4948,22 +8574,43 @@ document.addEventListener("click", async (e) => {
     // segment for a user delete, which has no title field) — the
     // header label wins whenever it is there, which is always for
     // a delete the server could stash.
+    // v0.0.41: the fallback label reads the modal's title field
+    // ONLY while the modal is actually open. The v0.0.41 row
+    // clone buttons invoke this handler with NO modal open, and
+    // #modal-body keeps the LAST form's markup after a close —
+    // reading it unconditionally would label a row clone/delete
+    // with a stale, unrelated item's title. (The server's undo
+    // header label wins over this fallback in undoFromResponse
+    // anyway; this keeps the fallback honest too.)
+    // closeDialog(dialog("modal")) below is likewise safe with
+    // no modal open: closeDialog no-ops on a closed/absent dialog.
+    const modalTitle = dialog("modal")?.open
+      ? (document.querySelector('#modal-body input[name="title"]') as HTMLInputElement | null)?.value?.trim() ?? ""
+      : "";
     if (isDelete) {
-      const titleInput = document.querySelector(
-        '#modal-body input[name="title"]',
-      ) as HTMLInputElement | null;
       const fallback =
-        titleInput?.value?.trim()
+        modalTitle
         || decodeURIComponent(url.split("/").filter(Boolean).pop() ?? "")
-        || "Deleted item";
-      if (!undoFromResponse(res, fallback)) toast("Deleted ✓");
+        || t("ui.deleted_item");
+      if (!undoFromResponse(res, fallback)) toast(t("ui.deleted_ok"));
     } else {
-      toast("Cloned ✓");
+      // v0.0.40: clones are stashed server-side too (kanban card
+      // clone joined in this release; tree-node / bookmark clones
+      // already were) — surface the Undo toast instead of the
+      // plain "Cloned ✓" whenever the response carries a token.
+      const fallback =
+        modalTitle
+        || decodeURIComponent(url.split("/").filter(Boolean).pop() ?? "")
+        || t("ui.cloned_item");
+      if (!undoFromResponse(res, fallback)) toast(t("ui.cloned_ok"));
     }
     closeDialog(dialog("modal"));
-    await refreshAfterModalChange();
+    // v0.0.40: a clone reveals its new row in the nav (the clone
+    // endpoints send X-EU-Node-Id); a delete reveals nothing.
+    const revealId = !isDelete ? res.headers.get("x-eu-node-id") : null;
+    await refreshAfterModalChange(revealId ? { nodeId: revealId } : undefined);
   } catch {
-    toast("Network error — please try again.");
+    toast(t("ui.network_error"));
   } finally {
     btn.removeAttribute("disabled");
   }
@@ -5095,8 +8742,8 @@ document.addEventListener("htmx:afterRequest", (e: Event) => {
     try {
       const token = xhr.getResponseHeader("x-ad4-undo-token");
       if (token) {
-        const label = decodeUndoLabel(xhr.getResponseHeader("x-ad4-undo-label")) || "Deleted item";
-        showUndoToast(token, label);
+        const label = decodeUndoLabel(xhr.getResponseHeader("x-ad4-undo-label")) || t("ui.deleted_item");
+        showUndoToast(token, label, undefined, undoOptsForAction(xhr.getResponseHeader("x-ad4-undo-action"), label));
       }
     } catch {
       /* a header read that throws must never break the swap */
@@ -5113,39 +8760,78 @@ document.addEventListener("htmx:afterRequest", (e: Event) => {
   }
   // A form submitted from inside the #modal editor (the ✎ edit form):
   // the server DID save (its handlers return the updated tree).
-  if (form.closest("#modal")) {
+  // v0.0.57 (item 1): only a FORM submission closes the modal.
+  // The user edit modal's Clone button is an hx-get BUTTON inside
+  // #modal — its request loads the clone form into #modal-body, and
+  // the old unguarded check closed the modal (and toasted "Saved
+  // ✓") before the clone form ever landed, so user clone was
+  // unreachable from the UI at all. A button that loads another
+  // form into the modal must not count as a save. (The tree rename
+  // modal's Delete button is also a button, but its handler answers
+  // HX-Redirect, so the page navigates and the modal closes that
+  // way regardless.)
+  if (form.tagName === "FORM" && form.closest("#modal")) {
     const dlg = dialog("modal");
     if (dlg) closeDialog(dlg);
-    toast("Saved ✓");
+    toast(t("ui.saved_ok"));
     // Node save/add (v3.5 §1): the form swaps nothing itself
     // (hx-swap="none" — its old hx-target="#tree" aborted the whole
     // request on pages without #tree), so refresh both the sidebar
     // nav and the tree list, each only if it is on this page.
     // The old location.reload() here threw the user back to the top
-    // and lost scroll / composer state for nothing. User and bookmark
-    // modal forms are not node mutations, so they never refresh the
-    // sidebar (their own swap targets already show the change).
+    // and lost scroll / composer state for nothing. User modal
+    // forms are not node mutations, so they never refresh the
+    // sidebar (their own swap targets already show the change);
+    // bookmark modal forms refresh it for the reveal only
+    // (v0.0.40, the branch below).
     if (nodeMutation) {
-      void refreshSidebarNav();
-      void refreshTopNav();
-    void refreshTopNav();
       // v3.13 §2: the server answers a create / edit / clone with
       // the node's id in the X-EU-Node-Id header. After the tree
       // refresh lands, expand to that node and flash its row.
       const nodeId = d.xhr?.getResponseHeader("X-EU-Node-Id") || null;
+      // v0.0.40: the NAV refreshes get the same id — the sidebar
+      // now scrolls to the changed row, opens its folder chain
+      // and flashes it (revealNavNode), instead of just restoring
+      // state and leaving the user to hunt for the change.
+      const reveal: NavReveal | undefined = nodeId ? { nodeId } : undefined;
+      // v0.0.41: serialized, active nav last (refreshBothNavs) —
+      // the old concurrent pair made the reveal a fetch race.
+      void refreshBothNavs(reveal);
       if (nodeId) {
         void refreshTree().then(() => revealTreeNode(nodeId));
       } else {
         void refreshTree();
       }
+      notifyAd4Changed();
+    } else if (isBookmarkMutationRequest(form, d)) {
+      // v0.0.40: My Bookmarks saves get the same nav reveal (the
+      // bookmark handlers send X-EU-Node-Id too, as of this
+      // release). The form's own swap already updated its
+      // section; the sidebar refresh adds the scroll + flash.
+      const nodeId = d.xhr?.getResponseHeader("X-EU-Node-Id") || null;
+      void refreshSidebarNav(nodeId ? { nodeId } : undefined);
+      notifyAd4Changed();
     }
   } else if (nodeMutation) {
     // Node buttons on /admin/tree itself (up / down / clone /
     // delete — admin.rs `act()`): they swap #tree, but the sidebar
     // needs the same refresh, since add/delete/clone/reorder change
     // what it shows too.
-    void refreshSidebarNav();
-    void refreshTopNav();
+    const nodeId = d.xhr?.getResponseHeader("X-EU-Node-Id") || null;
+    void refreshBothNavs(nodeId ? { nodeId } : undefined);
+    notifyAd4Changed();
+  }
+  // v0.0.44 (Fix 6): the navbar visibility-eye form
+  // (data-refresh-navs) — the generic #modal branch above closed
+  // the modal and toasted; the undo toast came from the response
+  // headers. What remains is the REFRESH: both navs re-render
+  // with the new visibility (grayed / hidden rows), Manage
+  // followers hear ad4:changed, and on the homepage the panels
+  // swap too (the homepage checkbox may add/remove a section).
+  if ((form as HTMLElement).dataset?.refreshNavs) {
+    void refreshBothNavs();
+    notifyAd4Changed();
+    void refreshHomePanels();
   }
   if (nodeMutation) {
     // v0.0.15: the home search index is embedded at page load, so
@@ -5162,8 +8848,15 @@ document.addEventListener("htmx:afterRequest", (e: Event) => {
     // script) re-fetches the page and re-renders both; no-op on
     // pages without a board. The home panel's tiles are the same
     // server HTML, so they refresh here too.
-    (window as unknown as { EURefreshButtonBoard?: () => void }).EURefreshButtonBoard?.();
-    void refreshHomeButtonBoard();
+    // v0.0.63 (item 4): refresh + blue-flash the tile.
+    const bbNodeId = d.xhr?.getResponseHeader("X-EU-Node-Id") || null;
+    if (document.querySelector("#panel-buttonboard")) {
+      void refreshHomeButtonBoard(bbNodeId);
+    } else {
+      void (window as unknown as { EURefreshButtonBoard?: () => Promise<void> })
+        .EURefreshButtonBoard?.()
+        .then(() => flashBbTile(bbNodeId));
+    }
     // v0.0.30 §3: the home Links panel is the same server HTML as
     // the ButtonBoard tiles — a renamed link kept its old name in
     // the panel until F5. Same refresh, same no-op off home.
@@ -5190,7 +8883,7 @@ document.addEventListener("htmx:responseError", (e: Event) => {
     const msg = (d.xhr.responseText || "").trim();
     if (msg) toast(msg.length > 200 ? msg.slice(0, 200) + "…" : msg);
   } else if (d.xhr.status >= 500) {
-    toast("Something went wrong — please try again.");
+    toast(t("ui.something_wrong"));
   }
 });
 
@@ -5206,6 +8899,20 @@ document.addEventListener("htmx:configRequest", (e: Event) => {
   const d = (e as CustomEvent).detail;
   const form = d.elt as HTMLElement | null;
   if (!form || !form.matches("form.composer")) return;
+  // v0.0.56 (item 9): the widget form is `form.stack.composer`
+  // too (widgets/mod.rs `form_markup`) — and the guard below
+  // used to run on it as well. A widget made of JavaScript
+  // only has an EMPTY `html` field, so the guard read that as
+  // an empty post body, cancelled the request and toasted
+  // "Write something in the post first" — the widget was never
+  // created, so its "Mark as new!" badge never showed (Lock's
+  // report: a JS-only widget, marked new, no badge on
+  // /widgets). The guard belongs to the BOARD composer only:
+  // that is the one form carrying the Tiptap island
+  // (`.editor[data-editor]`), whose hidden `html` input the
+  // editor keeps in sync. A form without the island is not a
+  // post, whatever its class list says, and passes through.
+  if (!form.querySelector(".editor[data-editor]")) return;
   const html = String(d.parameters?.html ?? "");
   const text = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
   const hasImg = /<img[\s>]/.test(html);
@@ -5217,7 +8924,7 @@ document.addEventListener("htmx:configRequest", (e: Event) => {
     const area = editor.querySelector(".tt-content") as HTMLElement | null;
     (area ?? editor).focus();
   }
-  toast("Write something in the post first — the body cannot be empty.");
+  toast(t("ui.post_body_empty"));
 });
 // Clear the red outline the moment the user starts typing again.
 document.addEventListener("input", (e) => {
@@ -5225,6 +8932,374 @@ document.addEventListener("input", (e) => {
   const editor = t.closest?.(".editor[data-editor]") as HTMLElement | null;
   editor?.classList.remove("editor-error");
 });
+
+// v0.0.50 (item 2) — Type=URL requires a URL in the node editor.
+// Figa's repro: folder01 → + → Type: URL, forgot the URL, OK →
+// the item was added AS A FOLDER (a Link node with no URL is a
+// folder in this model, so the empty-URL save silently became
+// one). The fix is layered, like the composer check above:
+//   * the URL row follows the Type select — hidden + disabled
+//     for a Folder (folders never carry URLs), aria-required
+//     for a URL item (the server renders the initial state; the
+//     change listener below keeps it in step);
+//   * this configRequest hook refuses the submit BEFORE the
+//     request leaves when Type=URL and the URL box is empty:
+//     the inline error by the field unhides, the field takes
+//     focus, and the modal stays open with everything intact;
+//   * the server re-checks (NodeForm::validate /
+//     MyNodeForm::validate → 400), so no path can store a
+//     URL item without a URL again.
+// Both editors (admin node form, My Bookmarks form) carry
+// data-node-form; these delegated handlers cover both, including
+// modal content swapped in by htmx.
+function clearNodeUrlError(form: HTMLFormElement): void {
+  const err = form.querySelector<HTMLElement>("[data-url-error]");
+  if (err) err.hidden = true;
+  form.querySelector('input[name="url"]')?.removeAttribute("aria-invalid");
+}
+function syncNodeFormUrlRow(form: HTMLFormElement): void {
+  const kindSel = form.querySelector<HTMLSelectElement>('select[name="kind"]');
+  const urlInput = form.querySelector<HTMLInputElement>('input[name="url"]');
+  if (!kindSel || !urlInput) return;
+  const folder = kindSel.value === "folder";
+  form.querySelectorAll<HTMLElement>("[data-url-row]").forEach((r) => {
+    r.hidden = folder;
+  });
+  // v0.0.52 (item 6): the "Open in iframe" row follows the
+  // Type too — visible only for a URL item (a folder, divider
+  // or JS item never carries the flag; the server invariant
+  // clears it regardless). The checkbox is disabled while
+  // hidden so a stale tick cannot submit.
+  const link = kindSel.value === "link";
+  form.querySelectorAll<HTMLElement>("[data-iframe-row]").forEach((r) => {
+    r.hidden = !link;
+    const box = r.querySelector<HTMLInputElement>('input[name="open_in_iframe"]');
+    if (box) box.disabled = !link;
+  });
+  // A disabled input is not submitted at all — a Folder save
+  // cannot smuggle the URL the user typed before switching Type
+  // (the server clears folder URLs anyway; this stops the form
+  // from inviting the mistake).
+  urlInput.disabled = folder;
+  urlInput.setAttribute("aria-required", kindSel.value === "link" ? "true" : "false");
+  if (folder) clearNodeUrlError(form);
+}
+document.addEventListener("change", (e) => {
+  const sel = e.target as HTMLElement;
+  if (!(sel instanceof HTMLSelectElement) || sel.name !== "kind") return;
+  const form = sel.closest<HTMLFormElement>("form[data-node-form]");
+  if (form) syncNodeFormUrlRow(form);
+});
+document.addEventListener("htmx:afterSwap", () => {
+  document
+    .querySelectorAll<HTMLFormElement>("form[data-node-form]")
+    .forEach(syncNodeFormUrlRow);
+});
+document.addEventListener("input", (e) => {
+  const inp = e.target as HTMLElement;
+  if (!(inp instanceof HTMLInputElement)) return;
+  const form = inp.closest<HTMLFormElement>("form[data-node-form]");
+  if (!form) return;
+  // Any typing in the form re-syncs the URL row (see the
+  // no-event belt below) — typing the title after a no-event
+  // Type switch enables the URL field before the user reaches
+  // it.
+  syncNodeFormUrlRow(form);
+  if (inp.name === "url" && inp.value.trim()) clearNodeUrlError(form);
+});
+// The no-event belt (the v0.0.46 icon-sync lesson, applied to
+// the URL row): the Type select's value can move without a
+// delivered `change` event (assistive tech, autofill, a
+// swallowed event), which would leave the URL row hidden +
+// disabled under a Type=URL select — the user could not even
+// click into the field. Re-syncing on focusin + input means
+// the first field the user touches after such a switch puts
+// the row right, and the configRequest hook below re-syncs
+// once more at submit time.
+document.addEventListener("focusin", (e) => {
+  const el = e.target as HTMLElement;
+  const form = el.closest<HTMLFormElement>("form[data-node-form]");
+  if (form) syncNodeFormUrlRow(form);
+});
+document.addEventListener("htmx:configRequest", (e: Event) => {
+  const d = (e as CustomEvent).detail;
+  const form = d.elt as HTMLFormElement | null;
+  if (!form || !form.matches("form[data-node-form]")) return;
+  const kindSel = form.querySelector<HTMLSelectElement>('select[name="kind"]');
+  const urlInput = form.querySelector<HTMLInputElement>('input[name="url"]');
+  if (!kindSel || !urlInput) return;
+  // Submit-time sync: re-derive the row state from the Type
+  // select's CURRENT value (a no-event switch leaves it stale),
+  // and make sure a URL item's URL actually rides the request
+  // even if htmx gathered parameters while the field was still
+  // disabled.
+  syncNodeFormUrlRow(form);
+  if (kindSel.value === "link" && d.parameters) d.parameters.url = urlInput.value;
+  if (kindSel.value !== "link" || urlInput.value.trim()) return;
+  e.preventDefault();
+  const err = form.querySelector<HTMLElement>("[data-url-error]");
+  if (err) err.hidden = false;
+  urlInput.setAttribute("aria-invalid", "true");
+  urlInput.focus();
+});
+
+// v0.0.72 (item 1) — DIVIDERnn hidden divider names. Choosing
+// Type=Divider in an ADD form prefills the Title with the
+// tree/list's next free hidden name (the server stamps it as
+// data-next-divider; model::next_divider_title), shown grey
+// (.divider-placeholder) because it renders as a plain line
+// with no label. The prefill is selected, so typing replaces
+// it with a section label in one keystroke; saving it as-is
+// makes the plain line. The rules that keep this from
+// fighting the user:
+//   * only a CREATE form auto-fills, and only while the title
+//     is empty or still the auto-filled name — a title the
+//     user typed first is kept (it becomes the label);
+//   * switching the Type away from Divider clears an
+//     untouched auto-filled name, so a folder/URL never
+//     inherits "DIVIDER07" by accident; a typed label stays;
+//   * on an EDIT form nothing is auto-filled (converting a
+//     folder to a divider keeps its name as the label), but
+//     an existing DIVIDERnn title shows grey again, and
+//     focusing a grey title selects it all for type-over.
+// The pattern is the server's (model::is_divider_placeholder):
+// DIVIDER + digits, case-insensitive — deliberately typing
+// DIVIDER07 also hides the label, by design.
+const DIVIDER_PLACEHOLDER_RE = /^DIVIDER\d+$/i;
+function isDividerPlaceholder(title: string): boolean {
+  return DIVIDER_PLACEHOLDER_RE.test(title.trim());
+}
+function syncNodeFormDivider(form: HTMLFormElement): void {
+  const kindSel = form.querySelector<HTMLSelectElement>('select[name="kind"]');
+  const title = form.querySelector<HTMLInputElement>('input[name="title"]');
+  if (!kindSel || !title) return;
+  const hint = form.querySelector<HTMLElement>("[data-divider-hint]");
+  if (hint) hint.hidden = kindSel.value !== "divider";
+  title.classList.toggle(
+    "divider-placeholder",
+    kindSel.value === "divider" && isDividerPlaceholder(title.value),
+  );
+}
+document.addEventListener("change", (e) => {
+  const sel = e.target as HTMLElement;
+  if (!(sel instanceof HTMLSelectElement) || sel.name !== "kind") return;
+  const form = sel.closest<HTMLFormElement>("form[data-node-form]");
+  if (!form) return;
+  const title = form.querySelector<HTMLInputElement>('input[name="title"]');
+  if (title && !form.dataset.editKind) {
+    // A create form (no data-edit-kind stamp).
+    const auto = form.dataset.autoDividerTitle ?? "";
+    if (sel.value === "divider" && (title.value.trim() === "" || title.value === auto)) {
+      const next = form.dataset.nextDivider ?? "DIVIDER01";
+      title.value = next;
+      form.dataset.autoDividerTitle = next;
+      // Focus + select the grey name: typing now replaces it
+      // with a label; Tab/Enter/Save keeps the plain line.
+      title.focus();
+      title.select();
+    } else if (sel.value !== "divider" && auto && title.value === auto) {
+      title.value = "";
+      delete form.dataset.autoDividerTitle;
+    }
+  }
+  syncNodeFormDivider(form);
+  // The duplicate-title check exempts dividers (v0.0.71) —
+  // the auto-filled name must not flash red either.
+  if (title) dupCheckInput(title);
+});
+document.addEventListener("input", (e) => {
+  const inp = e.target as HTMLElement;
+  if (!(inp instanceof HTMLInputElement)) return;
+  if (inp.name === "title") {
+    const form = inp.closest<HTMLFormElement>("form[data-node-form]");
+    if (form) syncNodeFormDivider(form);
+    // The clone modal's copy-name field (admin.rs clone_form)
+    // greys the same way while it holds a DIVIDERnn name.
+    if (inp.hasAttribute("data-divider-title")) {
+      inp.classList.toggle("divider-placeholder", isDividerPlaceholder(inp.value));
+    }
+  }
+});
+document.addEventListener("focusin", (e) => {
+  const inp = e.target as HTMLElement;
+  if (
+    inp instanceof HTMLInputElement &&
+    inp.name === "title" &&
+    inp.classList.contains("divider-placeholder")
+  ) {
+    // A grey hidden name selects whole on focus, so the
+    // first keystroke replaces it with a label. (Selecting
+    // on every focus is safe here precisely because the
+    // value is a machine name, not half-typed user text —
+    // once the user types a label the class, and this
+    // behaviour, are gone.)
+    inp.select();
+  }
+});
+document.addEventListener("htmx:afterSwap", () => {
+  document
+    .querySelectorAll<HTMLFormElement>("form[data-node-form]")
+    .forEach(syncNodeFormDivider);
+});
+
+// v0.0.72 (item 2) — warn before Save changes an item's Type.
+// Editing an existing item (the server stamps data-edit-kind
+// + data-child-count on the edit form; a create carries
+// neither and never warns) and switching the Type select
+// makes Save ask the shared confirm modal first, naming the
+// item, the from -> to change, and the REAL impact of that
+// conversion — the bullets below are built from what the
+// save actually does (NodeForm::apply / MyNodeForm::apply +
+// Node::apply_kind_icon_invariant, audited for v0.0.72):
+//   * children are always kept stored (site trees always
+//     did; My Bookmarks Folder -> URL used to drop them and
+//     was aligned in this version) — reachable from the
+//     submenu, except hidden while the item is a divider;
+//   * a URL is removed by every non-URL type; "Open in
+//     iframe" is switched off with it;
+//   * an untouched icon picker resets to the new type's
+//     default (folder icon / no icon); a picked icon wins;
+//   * tags/keywords/comments/secret/checkboxes, the
+//     launch-widget id and the HTML/CSS/JS code are kept
+//     as shown/stored — widget and code simply go inactive
+//     under a divider/JS (or non-JS) type.
+// Cancel returns to the edit modal with every edit intact
+// (the confirm stacks above it; nothing was submitted).
+// Confirm re-submits the same form once, flagged so this
+// gate lets it through. This is a UI gate only: the server
+// accepts the same POST it always did, so API clients and
+// hand-posted forms are unaffected (no confirm flag is
+// required server-side — the Undo toast + history are the
+// safety net there, as before).
+function kindName(kind: string): string {
+  return t(`ui.kind_name_${kind}`);
+}
+function kindChangeMessage(form: HTMLFormElement, from: string, to: string): string {
+  const title =
+    form.querySelector<HTMLInputElement>('input[name="title"]')?.value.trim() ?? "";
+  const field = (name: string) =>
+    form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)?.value.trim() ?? "";
+  const children = Number(form.dataset.childCount ?? "0") || 0;
+  const bullets: string[] = [];
+  if (to === "folder") bullets.push(t("ui.kind_change_to_folder"));
+  if (to === "link") bullets.push(t("ui.kind_change_to_link"));
+  if (to === "divider") {
+    bullets.push(
+      isDividerPlaceholder(title)
+        ? t("ui.kind_change_to_divider_plain", { title })
+        : t("ui.kind_change_to_divider_label", { title }),
+    );
+  }
+  if (to === "js") bullets.push(t("ui.kind_change_to_js"));
+  if (from === "divider" && to !== "divider") {
+    bullets.push(t("ui.kind_change_from_divider"));
+  }
+  if (children > 0) {
+    bullets.push(
+      t(
+        to === "divider"
+          ? "ui.kind_change_children_hidden"
+          : "ui.kind_change_children_flyout",
+        { n: String(children) },
+      ),
+    );
+  }
+  const url = field("url");
+  if (to !== "link" && url) {
+    bullets.push(t("ui.kind_change_url_removed", { url }));
+  }
+  const iframe = form.querySelector<HTMLInputElement>('input[name="open_in_iframe"]');
+  if (to !== "link" && iframe?.checked) {
+    bullets.push(t("ui.kind_change_iframe_off"));
+  }
+  // Icon defaulting only bites when the picker was untouched
+  // (icon_manual=0) and the new type is folder/URL — a
+  // divider/JS save never defaults the icon.
+  if (field("icon_manual") === "0" && (to === "folder" || to === "link")) {
+    bullets.push(t(to === "folder" ? "ui.kind_change_icon_folder" : "ui.kind_change_icon_none"));
+  }
+  const widgetId = field("widget_id") || form.dataset.widgetId || "";
+  if (widgetId && (to === "divider" || to === "js")) {
+    bullets.push(t("ui.kind_change_widget_inactive", { id: widgetId, to: kindName(to) }));
+  }
+  const hasCode =
+    form.dataset.hasJsCode === "1" || !!(field("html") || field("css") || field("js"));
+  if (hasCode && to !== "js") {
+    bullets.push(t("ui.kind_change_js_inactive", { to: kindName(to) }));
+  }
+  if (to === "js" && !hasCode) {
+    bullets.push(t("ui.kind_change_js_empty"));
+  }
+  bullets.push(t("ui.kind_change_kept"));
+  bullets.push(t("ui.kind_change_undo"));
+  const intro = t("ui.kind_change_intro", {
+    title,
+    from: kindName(from),
+    to: kindName(to),
+  });
+  return [intro, ...bullets.map((b) => `• ${b}`)].join("\n");
+}
+document.addEventListener(
+  "submit",
+  (e) => {
+    const form = e.target as HTMLFormElement | null;
+    if (!form || form.tagName !== "FORM" || !form.matches("form[data-node-form]")) return;
+    const from = form.dataset.editKind;
+    if (!from) return; // a create — never warns
+    const kindSel = form.querySelector<HTMLSelectElement>('select[name="kind"]');
+    if (!kindSel) return;
+    const to = kindSel.value;
+    if (to === from) return; // type unchanged — no warning
+    if (
+      form.dataset.kindChangeConfirmed === to &&
+      Date.now() - Number(form.dataset.kindChangeConfirmedAt ?? "0") < 10000
+    ) {
+      // The confirmed re-submit: let it through exactly once.
+      // The timestamp keeps a stale flag (the re-submit was
+      // blocked by the duplicate check, say) from silently
+      // waiving the warning on a later, separate save.
+      delete form.dataset.kindChangeConfirmed;
+      delete form.dataset.kindChangeConfirmedAt;
+      return;
+    }
+    // A URL item with no URL is refused by the inline check
+    // (htmx:configRequest above) — let that speak first
+    // instead of warning about a save that cannot happen.
+    const urlInput = form.querySelector<HTMLInputElement>('input[name="url"]');
+    if (to === "link" && urlInput && !urlInput.value.trim()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void (async () => {
+      const ask = window.EUConfirm;
+      if (typeof ask !== "function") {
+        toast(t("ui.confirm_unavailable"));
+        return;
+      }
+      let ok = false;
+      try {
+        ok = await ask(
+          t("ui.kind_change_title", { from: kindName(from), to: kindName(to) }),
+          kindChangeMessage(form, from, to),
+          t("ui.kind_change_confirm"),
+          t("ui.kind_change_cancel"),
+        );
+      } catch {
+        return;
+      }
+      if (!ok) {
+        // Back to the edit modal, edits intact; focus the
+        // Type select so the choice that prompted this is
+        // the thing under the user's hands.
+        kindSel.focus();
+        return;
+      }
+      form.dataset.kindChangeConfirmed = to;
+      form.dataset.kindChangeConfirmedAt = String(Date.now());
+      form.requestSubmit();
+    })();
+  },
+  true,
+);
 
 // The restore/reset forms are plain POST forms (they redirect back), so
 // the shared confirm modal is asked from here instead of an inline
@@ -5236,26 +9311,55 @@ document.addEventListener("input", (e) => {
 //   form[data-ask-backup]          — restore from an uploaded zip (§9)
 //   form[data-ask-reset-seed]      — reset to #example seeded defaults (v0.0.29 item 6)
 //   form[data-ask-reset-empty]     — empty the three trees (v0.0.29 item 6)
+//   form[data-ask-reset-erase]     — erase only the seeded #example items (v0.0.37)
+//   The three reset forms ask TWICE (v0.0.37 double modal).
 document.addEventListener("submit", (e) => {
   const form = e.target as HTMLFormElement;
+  // v0.0.73: tree import-over asks first, naming the tree that
+  // will be replaced (the modal form carries its name in
+  // data-ask-import-tree). Import-as-new replaces nothing, so it
+  // submits straight away.
+  if (form.matches("form[data-ask-import-tree]")) {
+    const mode = form.querySelector<HTMLInputElement>('input[name="mode"]:checked');
+    if (mode?.value !== "over") return;
+    e.preventDefault();
+    void (async () => {
+      const ask = window.EUConfirm;
+      if (typeof ask !== "function") {
+        toast(t("ui.confirm_unavailable"));
+        return;
+      }
+      const name = form.dataset.askImportTree ?? "";
+      let ok = false;
+      try {
+        ok = await ask(t("ui.import_tree_title"), t("ui.import_tree_msg", { name }));
+      } catch {
+        return;
+      }
+      if (ok) form.submit();
+    })();
+    return;
+  }
   const msg: [string, string] | null =
     form.matches("form[data-ask-restore]")
-      ? ["Restore this snapshot?", "Restore this snapshot? The current tree is snapshotted first, so a restore can be undone."]
+      ? [t("ui.restore_snapshot_title"), t("ui.restore_snapshot_msg")]
       : form.matches("form[data-ask-system-restore]")
-        ? ["Restore this backup?", "Restore this backup? This replaces all data. The current state is snapshotted first, so a restore can be undone."]
+        ? [t("ui.restore_backup_title"), t("ui.restore_backup_msg")]
         : form.matches("form[data-ask-backup]")
-          ? ["Restore this backup?", "Restore this backup? This replaces all data. The current state is snapshotted first, so a restore can be undone."]
+          ? [t("ui.restore_backup_title"), t("ui.restore_backup_msg")]
           : form.matches("form[data-ask-reset-seed]")
-            ? ["Reset to seeded defaults?", "Reset to the #example seeded defaults? This replaces the Bookmarks tree, the Administrative tree, My Bookmarks, the message-board posts, the widgets and the tags with the content a fresh install ships. Your users, site settings, apps, cleaner config, widget history and everything else stay as they are. A backup of the current state is taken first, so the reset can be undone from History."]
-            : form.matches("form[data-ask-reset-empty]")
-              ? ["Empty all three trees?", "Empty the Bookmarks tree, the Administrative tree and My Bookmarks (every user's bookmarks)? This deletes every link in all three trees. Users, settings, apps, cleaner config, widget history and everything else are untouched. A backup of the current state is taken first, so the reset can be undone from History."]
+            ? [t("ui.reset_seed_title"), t("ui.reset_seed_msg")]
+            : form.matches("form[data-ask-reset-erase]")
+              ? [t("ui.reset_erase_title"), t("ui.reset_erase_msg")]
+              : form.matches("form[data-ask-reset-empty]")
+              ? [t("ui.reset_empty_title"), t("ui.reset_empty_msg")]
               : null;
   if (!msg) return;
   e.preventDefault();
   void (async () => {
     const ask = window.EUConfirm;
     if (typeof ask !== "function") {
-      toast("The confirm dialog is not available yet — please try again in a moment.");
+      toast(t("ui.confirm_unavailable"));
       return;
     }
     let ok = false;
@@ -5264,7 +9368,22 @@ document.addEventListener("submit", (e) => {
     } catch {
       return;
     }
-    if (ok) form.submit();
+    if (!ok) return;
+    // v0.0.37: the three Manage resets ask TWICE (double modal) —
+    // the second confirm names the point of no return.
+    const isReset =
+      form.matches("form[data-ask-reset-seed]") ||
+      form.matches("form[data-ask-reset-erase]") ||
+      form.matches("form[data-ask-reset-empty]");
+    if (isReset) {
+      try {
+        ok = await ask(t("ui.absolutely_sure"), t("ui.second_confirmation", { msg: msg[1] }), t("ui.yes_do_it"));
+      } catch {
+        return;
+      }
+      if (!ok) return;
+    }
+    form.submit();
   })();
 });
 
@@ -5417,9 +9536,15 @@ document.addEventListener("input", (e) => {
 // Theme picker (Manage page, v0.0.2 — the top-bar picker moved
 // here): apply in place via fetch instead of submitting the form
 // (the form itself is the no-JS fallback — see admin.rs).
+// v0.0.57 (item 5): the Manage page's picker is owned by
+// manage.ts (confirm modal + floating Save bar) — applying it
+// here would change the theme before the user has confirmed
+// anything, so a picker inside #theme-form is skipped. Any other
+// #theme-picker (none exists today) keeps the live behaviour.
 document.addEventListener("change", (e) => {
   const picker = (e.target as HTMLElement).closest("#theme-picker") as HTMLSelectElement | null;
   if (!picker) return;
+  if (picker.closest("#theme-form")) return;
   setTheme(picker.value);
 });
 
@@ -5718,9 +9843,9 @@ function ensureSidebarToggle() {
   btn.className = "icon-btn side-toggle";
   btn.id = "nav-toggle";
   btn.type = "button";
-  btn.setAttribute("title", "Switch to top bar");
-  btn.setAttribute("aria-label", "Switch to top bar");
-  btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/static/icons.svg#layout-dashboard"/></svg><span class="side-label">Toggle navbar</span>';
+  btn.setAttribute("title", t("ui.switch_to_top_bar"));
+  btn.setAttribute("aria-label", t("ui.switch_to_top_bar"));
+  btn.innerHTML = `<svg class="ic" aria-hidden="true"><use href="/static/icons.svg#layout-dashboard"/></svg><span class="side-label">${t("ui.toggle_navbar")}</span>`;
   head.insertBefore(btn, head.querySelector(".side-collapse"));
 }
 
@@ -6095,7 +10220,7 @@ function applyNavPosition(pos: NavPosition, save = true) {
   }
   // v0.0.4 §4: the toggle names the mode it switches TO.
   const btn = $("#nav-toggle");
-  const label = pos === "top" ? "Switch to left sidebar" : "Switch to top bar";
+  const label = pos === "top" ? t("ui.switch_to_left_sidebar") : t("ui.switch_to_top_bar");
   btn?.setAttribute("title", label);
   btn?.setAttribute("aria-label", label);
   // Keep the Manage radio cards (when present) in sync with the
@@ -6162,6 +10287,19 @@ document.addEventListener("change", (e) => {
   fetch(form.action, { method: "POST", body: params })
     .then((r) => {
       if (!r.ok) throw new Error(`save failed (${r.status})`);
+      // v0.0.40: the site save is undoable — the followed
+      // redirect's final URL carries the token; surface the Undo
+      // toast (the save itself stays otherwise silent, per
+      // v0.0.6 §12 — the toast IS the undo affordance, not a
+      // success announcement).
+      try {
+        const followed = new URL(r.url, window.location.href).searchParams;
+        const token = followed.get("undo");
+        if (token) {
+          const label = decodeURIComponent(followed.get("undo_label") ?? "") || t("ui.site_settings");
+          showUndoToast(token, label, undefined, undoOptsForAction(followed.get("undo_action"), label));
+        }
+      } catch { /* the flash below still confirms the save */ }
       // v0.0.6 §12: the radio-card nav switch is SILENT too — no
       // "Navigation: Top / Left" toast on success. A failed save
       // still reports itself (below), because the browser and the
@@ -6176,7 +10314,7 @@ document.addEventListener("change", (e) => {
         key: "section:manage-site",
       });
     })
-    .catch(() => toast("Navigation switched in this browser, but the server setting did not save — try again."));
+    .catch(() => toast(t("ui.nav_switch_save_failed")));
 });
 
 /** Drag the sidebar's right edge to choose a width. */
@@ -6200,7 +10338,11 @@ function initSidebarResizer() {
   });
   handle.addEventListener("pointermove", (ev) => {
     if (!handle.hasPointerCapture(ev.pointerId)) return;
-    const width = Math.max(180, Math.min(440, Math.round(startWidth + ev.clientX - startX)));
+    // v0.0.44 (Overhaul A): startWidth (a rect) and the pointer
+    // delta are VISUAL px; --sidebar-width is a LAYOUT px value
+    // (and the stored width keeps layout semantics, so a width
+    // saved before the scale shipped means the same).
+    const width = Math.max(180, Math.min(440, Math.round(toLayoutPx(startWidth + ev.clientX - startX))));
     document.body.style.setProperty("--sidebar-width", `${width}px`);
     localStorage.setItem("eu_sidebar_width", String(width));
   });
@@ -6249,8 +10391,8 @@ if (loggedIn()) document.body.classList.add("can-drag");
 // A flyout is positioned against its row at open time, so it must
 // close (not drift) when the sidebar scrolls under it or the
 // viewport changes size (v3.3 §1).
-$(".side-nav")?.addEventListener("scroll", () => closeAllFlyouts(), { passive: true });
-window.addEventListener("resize", () => closeAllFlyouts());
+$(".side-nav")?.addEventListener("scroll", () => { closeAllFlyouts(); reevaluateUnitFromPointer(); }, { passive: true });
+window.addEventListener("resize", () => { closeAllFlyouts(); reevaluateUnitFromPointer(); });
 
 // Tag every dialog title on load (the #modal one is tagged on swap).
 DIALOG_IDS.forEach((id) => {
@@ -6259,6 +10401,7 @@ DIALOG_IDS.forEach((id) => {
 });
 
 initPanelDrag();
+initBbLocalToggle();
 initBoardDrag();
 // v0.0.36 §9 — restore an anonymous visitor's saved board view
 // (single-line / per-page / sort) from localStorage; logged-in
@@ -6274,14 +10417,655 @@ initExpandableSearch();
 // width — see placeSearchWrap).
 placeSearchWrap(navPositionFromBody());
 initTopNavFit();
+// v0.0.76 (item 2): a login that started with a pinned-open
+// folder restores that folder here and does NOT autofocus
+// search — the one exception to the rule below, and only
+// when the restore actually landed. The hero input's native
+// `autofocus` already fired during parse, so blur it: focus
+// belongs nowhere in particular, the folder is the point.
+initLoginPinRestore();
+const loginPinRestored = consumeLoginPinnedFlyout();
+if (loginPinRestored) {
+  document.body.dataset.loginPinRestored = "1";
+  const q = searchInput();
+  if (q && document.activeElement === q) q.blur();
+}
 // v0.0.12 §1: LAST step of init — focus the home search (see
 // autofocusHomeSearch). Nothing after this moves #search-wrap.
-autofocusHomeSearch();
+if (!loginPinRestored) autofocusHomeSearch();
 // v0.0.29 §3: AFTER the search focus — a denied-app landing
 // (`?denied=…`) toasts and, for anonymous viewers, opens the
 // login modal, which must win the focus (see handleDeniedRedirect).
 handleDeniedRedirect();
+handleErrorRedirect();
 initPendingUndos();
+initNavHighlightFromUrl();
+initHistoryLiveRefresh();
+
+// ------------------------------------------------------------------
+// v0.0.37: navbar tree drag-and-drop. Rows rendered by layout.rs
+// `menu_item` carry data-nav-tree / data-node-title /
+// data-node-parent. Only editors see the pencil/plus, and only
+// they can drag (the row is made draggable on mousedown, like the
+// board/kanban patterns, so text selection and clicks still
+// work). Blue insertion lines (app.css .nav-drop-before/after)
+// show the landing slot; the middle of a folder row means INTO
+// the folder (.nav-drop-into). On drop, EUConfirm asks first —
+// only a confirmed drop POSTs to the existing
+// POST /admin/nodes/{id}/drag endpoint (with a `before` anchor
+// sibling id, because the navbar shows only in_navbar rows and a
+// raw index would count a different list). After a confirmed
+// move, the Undo toast carries the confirm step (undoOptsForAction
+// "drag"). My Bookmarks rows DO carry data-nav-tree ("my:<list>")
+// and drag within their own list via /bookmarks/{id}/drag
+// (v0.0.40 routing fix in the drop handler below — before this
+// they were sent to the site-tree endpoint and always failed).
+// ------------------------------------------------------------------
+(function initNavDrag() {
+  type NavDrag = { id: string; tree: string; title: string; el: HTMLElement };
+  let drag: NavDrag | null = null;
+  let dropEl: HTMLElement | null = null;
+  let armed: HTMLElement | null = null;
+
+  const rowOf = (e: Event): HTMLElement | null => {
+    const t = e.target as HTMLElement;
+    const li = t.closest?.(".tree-node[data-nav-tree]") as HTMLElement | null;
+    return li;
+  };
+  const treeQ = (tree: string): string =>
+    tree === "admin" ? "?tree=admin" : tree === "bookmarks" ? "" : `?tree=clone:${tree}`;
+  const targetName = (tree: string): string =>
+    tree === "admin" ? "Administrative" : tree === "bookmarks" ? "Bookmarks" : tree;
+
+  // v0.0.38 ROOT-CAUSE FIX (Figa's report: navbar drag never
+  // started in left mode): the v0.0.37 arming refused to arm when
+  // the mousedown landed on a `button, a, input, select,
+  // textarea` — but a nav row's ENTIRE clickable surface is an
+  // <a> (links) or a <button class="menu-btn"> (folders/widgets),
+  // so in practice the row only armed from the few pixels of row
+  // padding and dragstart never fired for real users. Now the row
+  // arms from anywhere EXCEPT the row's action controls (pencil,
+  // plus, submenu toggle) and form fields: a genuine drag then
+  // starts from the link/button (the browser suppresses the click
+  // after a real drag, so navigation/flyout behaviour is
+  // unchanged for plain clicks), and mouseup disarms again so
+  // text selection and clicks stay normal — the same
+  // arm-on-mousedown / disarm-on-mouseup pattern the board uses.
+  document.addEventListener("mousedown", (e) => {
+    // v0.0.44 (Fix 5): never arm for visitors who can't edit —
+    // the drag must not even start (no server round-trip, no
+    // "not allowed" toast). The gate is the server-stamped
+    // data-can-edit, the same truth the hover buttons render by.
+    if (!canEditNav()) return;
+    const li = rowOf(e);
+    if (!li) return;
+    // v0.0.67 (item 3): autosort is effective for this tree —
+    // the rows show sorted, so a drag would write a manual
+    // order from a display nobody chose. Don't arm; turn
+    // autosort off (tree pencil / Manage) to drag again. The
+    // manual order underneath is untouched either way.
+    if (li.dataset.autosort === "1") return;
+    const t = e.target as HTMLElement;
+    if (t.closest(".nav-edit, .nav-clone, .nav-add, .tree-toggle, input, select, textarea")) {
+      li.draggable = false;
+      if (armed === li) armed = null;
+      return;
+    }
+    li.draggable = true;
+    armed = li;
+  });
+  document.addEventListener("mouseup", () => {
+    // A press that did not become a drag disarms the row again
+    // (a real drag keeps `draggable` until dragend, below).
+    if (!drag && armed) {
+      armed.draggable = false;
+      armed = null;
+    }
+  });
+  document.addEventListener("dragstart", (e) => {
+    const li = rowOf(e);
+    if (!li || !li.draggable) return;
+    drag = {
+      id: li.dataset.id ?? "",
+      tree: li.dataset.navTree ?? "bookmarks",
+      title: li.dataset.nodeTitle ?? "this item",
+      el: li,
+    };
+    li.classList.add("nav-dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      try { e.dataTransfer.setData("text/plain", drag.id); } catch { /* older engines */ }
+    }
+  });
+  const clearMarks = () => {
+    document.querySelectorAll(".nav-drop-before,.nav-drop-after,.nav-drop-into").forEach((el) =>
+      el.classList.remove("nav-drop-before", "nav-drop-after", "nav-drop-into"),
+    );
+    dropEl = null;
+  };
+  // v0.0.50 candidate (nav-drag dead sliver): resolve the row
+  // GEOMETRICALLY when the event target is not itself a row —
+  // the list padding under a <details> summary, the summary
+  // itself, or a flyout gap. Chrome delivers no dragover in
+  // the first few px under a summary (v0.0.38), and the old
+  // handler early-returned on a null row, leaving the PREVIOUS
+  // section's blue line painted while the pointer was already
+  // over the next section's first row: indicator and commit
+  // disagreed (the drop recomputed correctly). The gap belongs
+  // to the row below it — the shared drag story's rule 2,
+  // which this drag was the one exception to. Rows are scoped
+  // to the container the pointer is in, so a nested flyout's
+  // rows never answer for the section behind it.
+  const rowNear = (e: DragEvent): HTMLElement | null => {
+    const direct = rowOf(e);
+    if (direct) return direct;
+    const t = e.target as HTMLElement;
+    const container = t.closest?.("details.side-bookmarks, .tree-flyout") as HTMLElement | null;
+    if (!container) return null;
+    const own = ([...container.querySelectorAll(".tree-node[data-nav-tree]")] as HTMLElement[]).filter(
+      (r) => r.closest("details.side-bookmarks, .tree-flyout") === container && r.getBoundingClientRect().height > 0,
+    );
+    for (const r of own) {
+      if (r.getBoundingClientRect().bottom > e.clientY) return r;
+    }
+    return own[own.length - 1] ?? null;
+  };
+  // Paint the landing line from dragenter AND dragover (the
+  // board's pattern): dragover alone fires only 1-3 times per
+  // element crossing in headless Chrome, so a fast approach
+  // into the dead sliver could dwell with a stale line. A
+  // pointer over no row clears the line instead of leaving
+  // the previous section's mark behind.
+  const paintDrop = (e: DragEvent) => {
+    if (!drag) return;
+    const li = rowNear(e);
+    if (!li || li === drag.el) {
+      clearMarks();
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    clearMarks();
+    const r = li.getBoundingClientRect();
+    const y = (e.clientY - r.top) / Math.max(r.height, 1);
+    const isFolder = li.classList.contains("has-sub");
+    if (isFolder && y > 0.3 && y < 0.7) li.classList.add("nav-drop-into");
+    else if (y < 0.5) li.classList.add("nav-drop-before");
+    else li.classList.add("nav-drop-after");
+    dropEl = li;
+  };
+  document.addEventListener("dragenter", (e) => {
+    if (drag) e.preventDefault();
+    paintDrop(e);
+  });
+  document.addEventListener("dragover", paintDrop);
+  document.addEventListener("dragend", () => {
+    drag?.el.classList.remove("nav-dragging");
+    drag?.el.removeAttribute("draggable");
+    drag = null;
+    if (armed) {
+      armed.draggable = false;
+      armed = null;
+    }
+    clearMarks();
+  });
+  document.addEventListener("drop", async (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    const src = drag;
+    // The drop event's own position is ground truth; the
+    // dragover tracker (dropEl) is only a fallback. v0.0.38:
+    // dragover sampling can MISS the final row (Chrome delivers
+    // no dragover in the first few px under a <details>
+    // summary, measured in the navbar-drag-browser suite),
+    // which used to make a cross-section drop act on the last
+    // row of the PREVIOUS section instead. rowNear resolves
+    // that dead sliver geometrically (the row below the
+    // pointer), so the commit and the painted line agree.
+    const li = rowNear(e) ?? dropEl;
+    drag = null;
+    src.el.classList.remove("nav-dragging");
+    clearMarks();
+    if (!li || li === src.el) return;
+    // The drop mode is recomputed from the drop event's own
+    // coordinates (same math as dragover) — never read from a
+    // dataset value a dragover may not have written for this row.
+    const r = li.getBoundingClientRect();
+    const y = (e.clientY - r.top) / Math.max(r.height, 1);
+    const mode = li.classList.contains("has-sub") && y > 0.3 && y < 0.7 ? "into" : y < 0.5 ? "before" : "after";
+    let parent: string | null = null;
+    let before: string | null = null;
+    let after = false;
+    let destLabel = "";
+    const liTitle = li.dataset.nodeTitle ?? t("ui.this_item");
+    if (mode === "into") {
+      parent = li.dataset.id ?? null;
+      destLabel = t("ui.nav_move_inside", { title: liTitle });
+    } else {
+      parent = (li.dataset.nodeParent ?? "") || null;
+      before = li.dataset.id ?? null;
+      after = mode === "after";
+      destLabel = t(after ? "ui.nav_move_after" : "ui.nav_move_before", { title: liTitle });
+    }
+    const dstTree = li.dataset.navTree ?? src.tree;
+    if (dstTree !== src.tree) destLabel += t("ui.nav_move_in_tree", { tree: targetName(dstTree) });
+    // v0.0.40: My Bookmarks rows carry data-nav-tree="my:<list>"
+    // and their drag endpoint is /bookmarks/{id}/drag — but this
+    // handler used to send them to the SITE-tree endpoint with
+    // ?tree=clone:my:…, which names a tree that does not exist,
+    // so a My Bookmarks navbar drag always failed. Route them
+    // properly: same-list moves only (per-user data never crosses
+    // into the site trees, and vice versa).
+    const srcIsMy = src.tree.startsWith("my:");
+    const dstIsMy = dstTree.startsWith("my:");
+    if (srcIsMy !== dstIsMy || (srcIsMy && dstTree !== src.tree)) {
+      toast(t("ui.my_bookmarks_move_error"), "error");
+      return;
+    }
+    const ask = window.EUConfirm;
+    if (typeof ask !== "function") {
+      toast(t("ui.confirm_unavailable"));
+      return;
+    }
+    let ok = false;
+    try {
+      ok = await ask(t("ui.move_item_title"), t("ui.move_item_msg", { title: src.title, dest: destLabel }), t("ui.move"));
+    } catch {
+      return;
+    }
+    if (!ok) return;
+    try {
+      const res = srcIsMy
+        ? await fetch(`/bookmarks/${encodeURIComponent(src.id)}/drag?list=${encodeURIComponent(src.tree.slice(3))}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              parent: parent ?? undefined,
+              before: before ?? undefined,
+              after,
+            }),
+          })
+        : await fetch(`/admin/nodes/${encodeURIComponent(src.id)}/drag${treeQ(src.tree)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              target: dstTree === src.tree ? undefined : dstTree === "bookmarks" || dstTree === "admin" ? dstTree : `clone:${dstTree}`,
+              parent: parent ?? undefined,
+              before: before ?? undefined,
+              after,
+              clone: e.altKey,
+            }),
+          });
+      if (!res.ok) {
+        toast((await res.text()).trim() || t("ui.move_refused"), "error");
+        return;
+      }
+      const data = (await res.json()) as { undo_token?: string; undo_label?: string; undo_action?: string };
+      if (data.undo_token) {
+        const label = data.undo_label || src.title;
+        showUndoToast(data.undo_token, label, undefined, undoOptsForAction(data.undo_action ?? "drag", label));
+      } else {
+        toast(t("ui.moved_ok", { title: src.title }), "success");
+      }
+      // v0.0.40: was location.reload() — a full reload threw
+      // away the nav scroll + open state and never showed the
+      // user where the item landed. Refresh the nav in place
+      // and reveal the moved row instead (the undo toast is
+      // recorded in sessionStorage either way, and Undo itself
+      // still reloads after restoring).
+      await refreshBothNavs({ nodeId: src.id });
+      // v0.0.63 (item 4): the home ButtonBoard panel (and
+      // the board page) show the same trees — refresh them
+      // and blue-flash the moved tile, like the navbar row.
+      // This drop handler was the one mutation path that
+      // never refreshed the board, so a navbar move left
+      // the panel stale until F5.
+      if (document.querySelector("#panel-buttonboard")) {
+        await refreshHomeButtonBoard(src.id);
+      } else {
+        await (window as unknown as { EURefreshButtonBoard?: () => Promise<void> })
+          .EURefreshButtonBoard?.();
+        flashBbTile(src.id);
+      }
+      notifyAd4Changed();
+    } catch {
+      toast(t("ui.move_failed_conn"), "error");
+    }
+  });
+  // (v0.0.38: the drop handler recomputes its mode from the drop
+  // event itself; the old dataset-recording dragover listener is
+  // gone — it was the stale-read half of the boundary bug above.)
+})();
+
+// ------------------------------------------------------------------
+// v0.0.42: drag to reorder whole TREE sections and WEBAPP links
+// in the navbar — the section-level sibling of initNavDrag.
+// Same mechanics (arm on mousedown, blue insertion line,
+// EUConfirm on drop, undo toast after), different units:
+//   * trees — details.side-bookmarks[data-nav-section] in the
+//     sidebar, .topnav-root[data-nav-section] in the topnav,
+//     dragged from their HEADER (summary / trigger row), never
+//     from their rows (those drags are initNavDrag's). The drop
+//     POSTs the full registry id order to /admin/trees/reorder;
+//     the server rewrites the §11 registry Vec order — the same
+//     order both navs and the Manage tree editor render from.
+//   * apps — a[data-nav-app] in either nav (the attribute is
+//     rendered for admins only). The drop POSTs the full
+//     app_order to /admin/apps/reorder, which applies it through
+//     the same helper the Manage "Pages & sections" save uses.
+// My Bookmarks sections carry no data-nav-section: per-user
+// lists keep their fixed place after the site trees.
+// ------------------------------------------------------------------
+(function initNavSectionDrag() {
+  type Unit = {
+    kind: "tree" | "app";
+    id: string;
+    name: string;
+    el: HTMLElement;
+    horizontal: boolean;
+  };
+  let drag: Unit | null = null;
+  let dropEl: HTMLElement | null = null;
+  let armed: HTMLElement | null = null;
+
+  const TREE_SEL = "details.side-bookmarks[data-nav-section], .topnav-root[data-nav-section]";
+  const APP_SEL = "a.side-link[data-nav-app], a.topnav-app[data-nav-app]";
+
+  const unitOf = (el: HTMLElement): Unit | null => {
+    const t = el.closest<HTMLElement>(TREE_SEL);
+    if (t) {
+      const name =
+        t.querySelector(".side-label, .tree-label")?.textContent?.trim() || "tree";
+      return {
+        kind: "tree",
+        id: t.dataset.navSection ?? "",
+        name,
+        el: t,
+        horizontal: t.classList.contains("topnav-root"),
+      };
+    }
+    const a = el.closest<HTMLElement>(APP_SEL);
+    if (a) {
+      const name =
+        a.querySelector(".side-label, .topnav-app-label")?.textContent?.trim() ||
+        a.title ||
+        "app";
+      return {
+        kind: "app",
+        id: a.dataset.navApp ?? "",
+        name,
+        el: a,
+        horizontal: a.classList.contains("topnav-app"),
+      };
+    }
+    return null;
+  };
+
+  /** The unit a press on `e.target` may drag, or null. A tree
+   *  drags only from its header and only when the header shows
+   *  an edit affordance (pencil for admins, + for editors) —
+   *  viewers who cannot reorder get no drag, matching the
+   *  server gate. Action controls never arm. */
+  const handleOf = (e: Event): Unit | null => {
+    const t = e.target as HTMLElement;
+    const u = unitOf(t);
+    if (!u) return null;
+    if (u.kind === "tree") {
+      const head = u.el.querySelector(":scope > summary, :scope > .tree-row");
+      if (!head || !head.contains(t)) return null;
+      if (
+        t.closest(
+          ".nav-edit, .nav-clone, .nav-add, .tree-toggle, input, select, textarea",
+        )
+      )
+        return null;
+      if (!u.el.querySelector(".nav-edit, .nav-add")) {
+        // v0.0.44: in TOP mode the trigger's buttons may be
+        // portaled to <body> in the open action strip (Fix 1) —
+        // a strip HOMED in this unit still proves the affordance.
+        const home = openStrip ? stripHome.get(openStrip) : undefined;
+        if (!(home && u.el.contains(home))) return null;
+      }
+    }
+    return u;
+  };
+
+  /** Units of the same kind in the same nav container as `u`,
+   *  in their CURRENT on-screen order. The sidebar and the
+   *  topnav are separate containers: a drag never crosses navs. */
+  const siblingsOf = (u: Unit): HTMLElement[] => {
+    const sel = u.kind === "tree" ? TREE_SEL : APP_SEL;
+    const container =
+      u.kind === "tree"
+        ? u.el.closest(".side-nav, nav.topnav")
+        : u.el.closest("nav.side-apps, nav.topnav-apps");
+    if (!container) return [u.el];
+    return Array.from(container.querySelectorAll<HTMLElement>(sel)).filter(
+      (el) => unitOf(el)?.kind === u.kind,
+    );
+  };
+
+  document.addEventListener("mousedown", (e) => {
+    // v0.0.44 (Fix 5): same arming gate as the row drag (the
+    // tree-header affordance check in handleOf already implies
+    // it; this makes the invariant explicit for app units too).
+    if (!canEditNav()) return;
+    const u = handleOf(e);
+    if (!u) return;
+    u.el.draggable = true;
+    armed = u.el;
+  });
+  document.addEventListener("mouseup", () => {
+    if (!drag && armed) {
+      armed.draggable = false;
+      armed = null;
+    }
+  });
+  document.addEventListener("dragstart", (e) => {
+    const t = e.target as HTMLElement;
+    const u = unitOf(t);
+    if (!u || !u.el.draggable) return;
+    // A ROW drag (initNavDrag) may be in flight instead — rows
+    // are li.tree-node; section units never are.
+    if (t.closest("li.tree-node") && !u.el.contains(t.closest("li.tree-node"))) return;
+    drag = u;
+    u.el.classList.add("nav-dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      try {
+        e.dataTransfer.setData("text/plain", u.id);
+      } catch {
+        /* older engines */
+      }
+    }
+  });
+  const clearMarks = () => {
+    document
+      .querySelectorAll(".nav-drop-before,.nav-drop-after")
+      .forEach((el) => el.classList.remove("nav-drop-before", "nav-drop-after"));
+    dropEl = null;
+  };
+  document.addEventListener("dragenter", (e) => {
+    if (drag) e.preventDefault();
+  });
+  document.addEventListener("dragover", (e) => {
+    if (!drag) return;
+    const u = unitOf(e.target as HTMLElement);
+    if (!u || u.el === drag.el || u.kind !== drag.kind) return;
+    if (!siblingsOf(drag).includes(u.el)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    clearMarks();
+    const r = u.el.getBoundingClientRect();
+    const frac = drag.horizontal
+      ? (e.clientX - r.left) / Math.max(r.width, 1)
+      : (e.clientY - r.top) / Math.max(r.height, 1);
+    u.el.classList.add(frac < 0.5 ? "nav-drop-before" : "nav-drop-after");
+    dropEl = u.el;
+  });
+  document.addEventListener("dragend", () => {
+    drag?.el.classList.remove("nav-dragging");
+    drag?.el.removeAttribute("draggable");
+    drag = null;
+    if (armed) {
+      armed.draggable = false;
+      armed = null;
+    }
+    clearMarks();
+  });
+  document.addEventListener("drop", async (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    const src = drag;
+    const target = unitOf(e.target as HTMLElement) ?? (dropEl ? unitOf(dropEl) : null);
+    drag = null;
+    src.el.classList.remove("nav-dragging");
+    const after =
+      target?.el.classList.contains("nav-drop-after") ?? false;
+    clearMarks();
+    if (!target || target.el === src.el || target.kind !== src.kind) return;
+    const sibs = siblingsOf(src);
+    if (!sibs.includes(target.el)) return;
+    // The new full order: current ids, src removed, re-inserted
+    // on the marked side of the target.
+    const ids = sibs.map((el) =>
+      src.kind === "tree" ? el.dataset.navSection ?? "" : el.dataset.navApp ?? "",
+    );
+    const from = ids.indexOf(src.id);
+    ids.splice(from, 1);
+    let to = ids.indexOf(target.id);
+    if (after) to += 1;
+    ids.splice(to, 0, src.id);
+    const before = sibs.map((el) =>
+      src.kind === "tree" ? el.dataset.navSection ?? "" : el.dataset.navApp ?? "",
+    );
+    if (ids.join(",") === before.join(",")) return;
+    const ask = window.EUConfirm;
+    if (typeof ask !== "function") {
+      toast(t("ui.confirm_unavailable"));
+      return;
+    }
+    const what = src.kind === "tree" ? t("ui.section_tree") : t("ui.section_app");
+    let ok = false;
+    try {
+      ok = await ask(
+        t("ui.move_section_title", { what }),
+        t("ui.move_section_msg", { name: src.name, where: t(after ? "ui.where_word_after" : "ui.where_word_before"), target: target.name }),
+        t("ui.move"),
+      );
+    } catch {
+      return;
+    }
+    if (!ok) return;
+    try {
+      const res = await fetch(
+        src.kind === "tree" ? "/admin/trees/reorder" : "/admin/apps/reorder",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams(
+            src.kind === "tree"
+              ? { order: ids.join(",") }
+              : { app_order: ids.join(",") },
+          ),
+        },
+      );
+      if (!res.ok) {
+        toast((await res.text()).trim() || t("ui.move_refused"), "error");
+        await refreshBothNavs();
+        return;
+      }
+      const data = (await res.json()) as {
+        undo_token?: string;
+        undo_label?: string;
+        undo_action?: string;
+      };
+      if (data.undo_token) {
+        const label = data.undo_label || src.name;
+        showUndoToast(
+          data.undo_token,
+          label,
+          undefined,
+          undoOptsForAction(data.undo_action ?? "drag", label),
+        );
+      } else {
+        toast(t("ui.moved_ok", { title: src.name }), "success");
+      }
+      await refreshBothNavs();
+      notifyAd4Changed();
+    } catch {
+      toast(t("ui.move_failed_conn"), "error");
+    }
+  });
+})();
+
+// ------------------------------------------------------------------
+// v0.0.42: Open all / Close all for the sidebar's top-level tree
+// sections (#nav-expand-all, rendered in the side-head in left
+// mode only; app.css hides it in the collapsed rail). v0.0.43:
+// the button shares the Toggle navbar row (left of it) and can
+// degrade to icon-only — behaviour here is unchanged. Flips the
+// tree <details> (Bookmarks, Administrative, clones, My
+// Bookmarks + the user's extra lists) together; nested folders
+// inside the trees keep their own state. The label is
+// state-aware and follows manual toggles too (the capture-phase
+// `toggle` listener below; details toggle events do not bubble,
+// but they DO capture). The sidebar memory (initSidebarMemory)
+// persists the resulting open set, and the v0.0.40 refresh
+// snapshot restores it across nav re-renders, so an Open-all
+// state survives CRUD refreshes.
+//
+// v0.0.77 (Lock): the FIRST click now CLOSES. The old rule was
+// "open all unless everything is already open", so on a fresh
+// load (Bookmarks open, Administrative/My Bookmarks closed)
+// the first click opened everything and minimizing took two
+// clicks. The rule is now based on whether ANYTHING is open:
+//   anything open  -> label "Close all", click closes all
+//   nothing open   -> label "Open all",  click opens all
+// That covers the fresh-load default, a stored partially-open
+// sidebar, and the DEFAULT_SITE_BOARD exclusive start (one
+// tree open) alike: one click minimizes, the next opens all.
+// ------------------------------------------------------------------
+(function initNavExpandAll() {
+  const btn = document.getElementById("nav-expand-all") as HTMLButtonElement | null;
+  if (!btn) return;
+  const label = btn.querySelector(".side-label");
+  const sections = (): HTMLDetailsElement[] =>
+    Array.from(
+      document.querySelectorAll<HTMLDetailsElement>(".side-nav details.side-bookmarks"),
+    );
+  const sync = () => {
+    const all = sections();
+    if (!all.length) return;
+    // v0.0.77: anything open means the next click closes all.
+    const anyOpen = all.some((d) => d.open);
+    if (label) label.textContent = anyOpen ? t("ui.close_all") : t("ui.open_all");
+    btn.setAttribute("aria-label", anyOpen ? t("ui.close_all_trees") : t("ui.open_all_trees"));
+    // v0.0.43: the button's chevrons are state-aware (app.css
+    // rotates them up while the next click closes) — that is
+    // what carries the state when the label is hidden in the
+    // icon-only narrow-sidebar form.
+    btn.classList.toggle("all-open", anyOpen);
+  };
+  btn.addEventListener("click", () => {
+    const all = sections();
+    const target = !all.some((d) => d.open);
+    all.forEach((d) => {
+      d.open = target;
+      // Fire the same persistence the manual toggle path uses:
+      // the sidebar memory listens for `toggle` on these details
+      // (EUBindSidebarDetails binds a non-bubbling listener per
+      // element), and setting .open does NOT fire it — dispatch
+      // one so the choice is remembered like a manual toggle.
+      d.dispatchEvent(new Event("toggle"));
+    });
+    sync();
+  });
+  document.addEventListener("toggle", sync, true);
+  sync();
+})();
+
+
 let searchResizeTimer = 0;
 window.addEventListener("resize", () => {
   window.clearTimeout(searchResizeTimer);
@@ -6315,7 +11099,7 @@ function mountEditors(root: ParentNode = document) {
     if ((el as HTMLElement).dataset.mounted) return;
     (el as HTMLElement).dataset.mounted = "1";
     loadEditor().then((m) => m.mount(el as HTMLElement)).catch(() => {
-      el.textContent = "Editor failed to load — you can still type in the box below.";
+      el.textContent = t("ui.editor_load_failed");
     });
   });
 }
@@ -6338,10 +11122,17 @@ export {};
   if (!scroller) return;
   const SCROLL_KEY = "eu_sidebar_scroll";
   const OPEN_KEY = "eu_sidebar_open";
-  try {
-    const y = Number(localStorage.getItem(SCROLL_KEY) || "0");
-    if (y > 0) scroller.scrollTop = y;
-  } catch { /* ignore */ }
+  // v0.0.44 (Fix 3): the scroll restore used to run HERE, before
+  // the open-set restore below — but the open states decide the
+  // content HEIGHT, so a scrollTop applied against the
+  // server-rendered heights was clamped by the browser the
+  // moment a <details> below it closed (the Administrative
+  // close-by-default enforcement does exactly that), and the
+  // sidebar landed back at the top on every navigation (Figa's
+  // report). The restore now runs AFTER the open states are
+  // final (end of this IIFE), and the writer flushes on pagehide
+  // so a fast scroll→click can't lose the last position to the
+  // 80 ms debounce.
   try {
     // v0.0.27 §17b — EXACT restore, not open-only. The old code
     // only ever SET open = true, so a tree the user had collapsed
@@ -6352,14 +11143,33 @@ export {};
     // when there is none (first visit) the server defaults stand.
     // The toggle listener below already persists the full open
     // set on every toggle, so this only changes the read side.
+    // v0.0.55 (item 6): the stored value is VALIDATED now — a
+    // hand-edited or older-version value that is not an array
+    // of strings (a number, a string, an object, null) used to
+    // throw inside this try (`.includes` on a non-array) and
+    // skip the admin rule below, so Administrative stayed open.
+    // A bad value now reads as "no stored value": the
+    // server-rendered state stands and the toggle listener
+    // overwrites the bad value on the next toggle.
     const raw = localStorage.getItem(OPEN_KEY);
-    if (raw !== null) {
-      const open = JSON.parse(raw) as string[];
+    let storedOpen: string[] | null = null;
+    try {
+      const parsed: unknown = raw === null ? null : JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) storedOpen = parsed;
+    } catch { /* ignore — a corrupt value reads as "no stored value" */ }
+    // v0.0.55 (item 5): capture the SERVER-rendered state
+    // before the stored restore overwrites it — the server
+    // renders each tree open from its `expand_by_default`
+    // setting (layout.rs), and the admin rule below must not
+    // fight a setting the admin deliberately turned on.
+    const adminDet = document.querySelector('.sidebar details[data-tree-id="admin"], .side-nav details[data-tree-id="admin"]') as HTMLDetailsElement | null;
+    const serverOpenAdmin = adminDet?.open ?? false;
+    if (storedOpen !== null) {
       document.querySelectorAll(".sidebar details, .side-nav details").forEach((d) => {
         const det = d as HTMLDetailsElement;
         const id = det.getAttribute("data-tree-id") || det.id;
         const label = (det.querySelector("summary")?.textContent || "").trim();
-        det.open = (id !== "" && open.includes(id)) || open.includes(label);
+        det.open = (id !== "" && storedOpen.includes(id)) || storedOpen.includes(label);
       });
     }
     // v0.0.34 §7 — the Administrative tree starts CLOSED. The
@@ -6378,35 +11188,139 @@ export {};
     // The close fires a toggle event, which persists the closed
     // state — the next load then restores it closed even without
     // this block.
+    // v0.0.55 (item 5): the rule now also stands down when the
+    // server rendered Administrative OPEN — that means the admin
+    // ticked "Expanded by default" for it in Manage > Trees,
+    // and a stale stored set must not overrule a deliberate
+    // setting.
     let adminExplicit = false;
     try {
       adminExplicit = localStorage.getItem("eu_sidebar_admin_choice") === "1";
     } catch { /* ignore */ }
-    if (!adminExplicit) {
-      document.querySelectorAll(".sidebar details, .side-nav details").forEach((d) => {
-        const det = d as HTMLDetailsElement;
-        if ((det.getAttribute("data-tree-id") || det.id) === "admin") det.open = false;
-      });
+    if (!adminExplicit && !serverOpenAdmin && adminDet) {
+      adminDet.open = false;
+    }
+    // v0.0.69 (item 2), exclusive since v0.0.70:
+    // DEFAULT_SITE_BOARD — the server marks this
+    // deployment's default tree with data-default-site-board
+    // and renders ONLY it open, but the stored open set
+    // above (a browser that visited before the variable was
+    // set, before it named this tree, or under v0.0.69's
+    // additive model) would immediately restore the old
+    // open/closed mix over it. So: the first time THIS
+    // browser sees a given effective default under the
+    // v0.0.70 exclusive model, apply the exclusive start
+    // state once — close every tree section (site trees,
+    // My Bookmarks and its cloned lists), open only the
+    // named tree, and persist that as the stored open set.
+    // After that the user's own toggles govern exactly as
+    // for every other tree (opening Bookmarks, collapsing
+    // the default — all stick across reloads; this block
+    // never fights the user on every load). Changing the
+    // variable to a different tree applies that tree's
+    // exclusive state once, the same way. The stored value
+    // carries a model marker ("v070:<id>") so a browser
+    // that stored v0.0.69's bare "<id>" re-applies once
+    // under the exclusive model instead of keeping the
+    // additive mix. No marker in the page (variable
+    // unset/unmatched, or the named tree hidden from the
+    // navbar / logged-in-only for this viewer) = nothing
+    // here runs and behaviour is unchanged.
+    const dsbDet = document.querySelector('.sidebar details[data-default-site-board="1"], .side-nav details[data-default-site-board="1"]') as HTMLDetailsElement | null;
+    if (dsbDet) {
+      const dsbId = dsbDet.getAttribute("data-tree-id") || "";
+      const applied = `v070:${dsbId}`;
+      let seen: string | null = null;
+      try { seen = localStorage.getItem("ad4_default_site_board_seen"); } catch { /* ignore */ }
+      if (dsbId && seen !== applied) {
+        document.querySelectorAll(".sidebar details[data-tree-id], .side-nav details[data-tree-id]").forEach((d) => {
+          (d as HTMLDetailsElement).open = d === dsbDet;
+        });
+        // Persist the applied set in the same shape
+        // persistOpen writes (id + label per open section)
+        // — the toggle listeners are not bound yet at this
+        // point in the IIFE, so the programmatic closes
+        // above would otherwise never reach storage and
+        // the next load would restore the old mix.
+        const open: string[] = [];
+        document.querySelectorAll(".sidebar details, .side-nav details").forEach((x) => {
+          const det = x as HTMLDetailsElement;
+          if (!det.open) return;
+          const id = det.getAttribute("data-tree-id") || det.id;
+          if (id) open.push(id);
+          const label = (det.querySelector("summary")?.textContent || "").trim();
+          if (label) open.push(label);
+        });
+        try {
+          localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+          localStorage.setItem("ad4_default_site_board_seen", applied);
+        } catch { /* ignore */ }
+      }
     }
   } catch { /* ignore */ }
+  const writeScroll = () => {
+    // v0.0.28: while the DESKTOP rail is collapsed, the clamp
+    // has shrunk scrollTop toward 0 — do not let this writer
+    // overwrite the expanded scroll saved at collapse time with
+    // the clamped value (the toggle handler's capture would be
+    // useless on a reload-then-un-collapse otherwise). Mobile
+    // is exempt: the collapse class changes nothing there (the
+    // 64px rail is permanent), so its scroll is real and still
+    // persists.
+    if (document.body.classList.contains("sidebar-collapsed")
+      && window.matchMedia("(min-width: 861px)").matches) return;
+    try { localStorage.setItem(SCROLL_KEY, String(scroller.scrollTop)); } catch { /* ignore */ }
+  };
   let t: number | undefined;
   scroller.addEventListener("scroll", () => {
     window.clearTimeout(t);
-    t = window.setTimeout(() => {
-      // v0.0.28: while the DESKTOP rail is collapsed, the clamp
-      // has shrunk scrollTop toward 0 — do not let this writer
-      // overwrite the expanded scroll saved at collapse time with
-      // the clamped value (the toggle handler's capture would be
-      // useless on a reload-then-un-collapse otherwise). Mobile
-      // is exempt: the collapse class changes nothing there (the
-      // 64px rail is permanent), so its scroll is real and still
-      // persists.
-      if (document.body.classList.contains("sidebar-collapsed")
-        && window.matchMedia("(min-width: 861px)").matches) return;
-      try { localStorage.setItem(SCROLL_KEY, String(scroller.scrollTop)); } catch { /* ignore */ }
-    }, 80);
+    t = window.setTimeout(writeScroll, 80);
   }, { passive: true });
-  document.querySelectorAll(".sidebar details, .side-nav details").forEach((d) => {
+  // v0.0.44: flush on pagehide (the debounce above can lose the
+  // final position when the user scrolls and clicks within
+  // 80 ms — precisely Figa's scroll-down-then-click-CopyPasta
+  // repro), and do the same for the topbar's horizontal scroll.
+  const topnavEl = document.querySelector("nav.topnav") as HTMLElement | null;
+  const TOPSCROLL_KEY = "eu_topnav_scroll";
+  if (topnavEl) {
+    let tt: number | undefined;
+    topnavEl.addEventListener("scroll", () => {
+      window.clearTimeout(tt);
+      tt = window.setTimeout(() => {
+        try { localStorage.setItem(TOPSCROLL_KEY, String(topnavEl.scrollLeft)); } catch { /* ignore */ }
+      }, 80);
+    }, { passive: true });
+  }
+  window.addEventListener("pagehide", () => {
+    window.clearTimeout(t);
+    writeScroll();
+    if (topnavEl) {
+      try { localStorage.setItem(TOPSCROLL_KEY, String(topnavEl.scrollLeft)); } catch { /* ignore */ }
+    }
+  });
+  // v0.0.38: the per-details binding lives in a named function
+  // (guarded by a WeakSet against double-binding) and is exposed
+  // as window.EUBindSidebarDetails, because refreshSidebarNav
+  // REPLACES the .side-nav markup after a node mutation — the
+  // fresh <details> elements arrive with no listeners and with
+  // the server's default open states, so the refresh re-binds
+  // them and re-applies the open set the user actually had.
+  const boundDetails = new WeakSet<Element>();
+  const persistOpen = () => {
+    const open: string[] = [];
+    document.querySelectorAll(".sidebar details, .side-nav details").forEach((x) => {
+      const det = x as HTMLDetailsElement;
+      if (!det.open) return;
+      const id = det.getAttribute("data-tree-id") || det.id;
+      if (id) open.push(id);
+      const label = (det.querySelector("summary")?.textContent || "").trim();
+      if (label) open.push(label);
+    });
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify(open)); } catch { /* ignore */ }
+  };
+  const bindOne = (d: Element) => {
+    if (boundDetails.has(d)) return;
+    boundDetails.add(d);
     // v0.0.34 §7: a CLICK on the Administrative tree's summary
     // is the user choosing its state — record it, so the
     // closed-by-default rule above stops overriding them. (A
@@ -6419,20 +11333,350 @@ export {};
         } catch { /* ignore */ }
       });
     }
-    d.addEventListener("toggle", () => {
-      const open: string[] = [];
-      document.querySelectorAll(".sidebar details, .side-nav details").forEach((x) => {
-        const det = x as HTMLDetailsElement;
-        if (!det.open) return;
-        const id = det.getAttribute("data-tree-id") || det.id;
-        if (id) open.push(id);
-        const label = (det.querySelector("summary")?.textContent || "").trim();
-        if (label) open.push(label);
-      });
-      try { localStorage.setItem(OPEN_KEY, JSON.stringify(open)); } catch { /* ignore */ }
-    });
-  });
+    d.addEventListener("toggle", persistOpen);
+  };
+  document.querySelectorAll(".sidebar details, .side-nav details").forEach(bindOne);
+  (window as unknown as { EUBindSidebarDetails?: (root: ParentNode) => void }).EUBindSidebarDetails = (root) => {
+    root.querySelectorAll("details").forEach(bindOne);
+    persistOpen();
+  };
+  // v0.0.44 (Fix 3): NOW restore the scroll positions — the open
+  // states above are final, so the content height matches the
+  // state the saved offsets were captured in. A pending
+  // highlight/reveal (navHighlightPending, from a ?hl= landing)
+  // WINS over restoration and skips it for this load. The
+  // requestAnimationFrame re-apply covers layout settling a
+  // frame after the <details> states land.
+  if (!navHighlightPending) {
+    try {
+      const y = Number(localStorage.getItem(SCROLL_KEY) || "0");
+      if (y > 0) {
+        scroller.scrollTop = y;
+        requestAnimationFrame(() => { scroller.scrollTop = y; });
+      }
+      if (topnavEl) {
+        const x = Number(localStorage.getItem(TOPSCROLL_KEY) || "0");
+        if (x > 0) topnavEl.scrollLeft = x;
+      }
+    } catch { /* ignore */ }
+  }
 })();
 
 
 
+
+
+
+
+// ------------------------------------------------------------------
+// v0.0.58 (item 1) — autologout after 60 minutes, on ALL tabs.
+//
+//  The choice, stated plainly (see notes/changelogs/CHANGELOG-v0.0.58.md):
+//   * 60 minutes means time since LOGIN, absolute — NOT since last
+//     activity. Activity does NOT reset the timer. That is the
+//     safer reading for a shared homelab homepage: an unattended
+//     logged-in tab always stops being logged in within the hour,
+//     however busy it was. It is also the only reading the server
+//     can enforce: `Sessions` (auth.rs) stores an absolute expiry
+//     per token and never extends it, and SESSION_TTL is now 60
+//     minutes to match, so a tab with stale or disabled JS still
+//     loses its session on the next request after the hour.
+//   * The login moment is one shared localStorage timestamp,
+//     `eu_session_started_at`, written on the first logged-in page
+//     load after a login (the login POST redirects straight onto a
+//     logged-in page, so "first seen logged in" is the login, to
+//     within a page load). Every tab reads the SAME timestamp, so
+//     every tab reaches the deadline together; the tab that gets
+//     there first also writes `eu_autologout_at`, and the other
+//     tabs hear it through the `storage` event and log out at once
+//     instead of waiting for their own (possibly throttled)
+//     timer. A fresh login writes a fresh timestamp, so logging
+//     back in after an autologout starts a new 60 minutes.
+//   * Warning: at 55 minutes a toast says how long is left and to
+//     save work. At 60 minutes the tab POSTs /logout and returns
+//     to `/`; the next load toasts "You were logged out after 60
+//     minutes." from a sessionStorage flag.
+//   * Unsaved work: a tab with a dirty Manage form (or a dirty
+//     open dialog) does NOT silently discard it — the shared
+//     confirm modal asks first ("Log out now" / "Stay on this
+//     page"). Staying snoozes the logout 10 minutes so the work
+//     can be copied; the server session is already over by then,
+//     so a save will ask to log in again. RemoteShell needs no
+//     special case here: its own beforeunload guard saves the
+//     draft and prompts on the way out, so the logout navigation
+//     still offers to keep the draft.
+//   * What this does NOT cover: domain / SSO auto-login has no
+//     server session — the trusted header re-authenticates every
+//     request — so the server TTL cannot log it out. The client
+//     timer still fires (POST /logout + return to `/`), but the
+//     next request re-authenticates through the header, so a
+//     domain machine comes straight back in. Password sessions
+//     log out completely.
+//   * Test seam (harness only): `window.__AD4_AUTOLOGOUT =
+//     { totalMs, warnMs, checkMs }` set before app.js loads
+//     replaces the 60/55-minute values and the 15 s check
+//     interval. It is never set by the app itself.
+// ------------------------------------------------------------------
+(() => {
+  const START_KEY = "eu_session_started_at";
+  const SIGNAL_KEY = "eu_autologout_at";
+  const SNOOZE_KEY = "eu_autologout_snooze_until";
+  const WARNED_KEY = "eu_autologout_warned";
+  const NOTICE_KEY = "eu_autologout_notice";
+  const SNOOZE_MS = 10 * 60 * 1000;
+  const testOverride = (window as unknown as { __AD4_AUTOLOGOUT?: { totalMs?: number; warnMs?: number; checkMs?: number } }).__AD4_AUTOLOGOUT;
+  const TOTAL_MS = typeof testOverride?.totalMs === "number" && testOverride.totalMs > 0 ? testOverride.totalMs : 60 * 60 * 1000;
+  const WARN_MS = typeof testOverride?.warnMs === "number" && testOverride.warnMs >= 0 && testOverride.warnMs < TOTAL_MS ? testOverride.warnMs : 55 * 60 * 1000;
+  const CHECK_MS = typeof testOverride?.checkMs === "number" && testOverride.checkMs > 0 ? testOverride.checkMs : 15_000;
+  let loggingOut = false;
+  let expirePending = false;
+  const lsGet = (k: string): string | null => {
+    try { return localStorage.getItem(k); } catch { return null; }
+  };
+  const lsSet = (k: string, v: string): void => {
+    try { localStorage.setItem(k, v); } catch { /* private mode: the timer still works per-tab */ }
+  };
+  const lsDel = (k: string): void => {
+    try { localStorage.removeItem(k); } catch { /* ignore */ }
+  };
+  const ssGet = (k: string): string | null => {
+    try { return sessionStorage.getItem(k); } catch { return null; }
+  };
+  const ssSet = (k: string, v: string): void => {
+    try { sessionStorage.setItem(k, v); } catch { /* ignore */ }
+  };
+  const ssDel = (k: string): void => {
+    try { sessionStorage.removeItem(k); } catch { /* ignore */ }
+  };
+  const numOrNull = (raw: string | null): number | null => {
+    if (raw === null) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  /** Is there unsaved work on this page that a logout would lose?
+   *  A dirty Manage form (the floating Save bar's marker), or any
+   *  open dialog the dirty guard has flagged. */
+  function hasUnsavedWork(): boolean {
+    if (document.querySelector(".manage-form-dirty")) return true;
+    for (const dlg of Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]"))) {
+      if (isDirty(dlg)) return true;
+    }
+    return false;
+  }
+  /** POST /logout, tell the other tabs, and return to `/`. The
+   *  redirect is the logout even if the POST is slow: the server
+   *  session is already at its absolute expiry, so the next
+   *  request is anonymous either way. */
+  function doLogout(broadcast: boolean): void {
+    if (loggingOut) return;
+    loggingOut = true;
+    if (broadcast) lsSet(SIGNAL_KEY, String(Date.now()));
+    ssSet(NOTICE_KEY, "1");
+    lsDel(START_KEY);
+    lsDel(SNOOZE_KEY);
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      location.href = "/";
+    };
+    void fetch("/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}).finally(go);
+    window.setTimeout(go, 3000);
+  }
+  async function expire(): Promise<void> {
+    // One expiry prompt at a time: the 15 s tick must not open a
+    // second confirm while the first is still waiting for an answer
+    // (the second call would pre-close the first as "Stay").
+    if (expirePending || loggingOut) return;
+    expirePending = true;
+    try {
+      if (hasUnsavedWork()) {
+        const ask = window.EUConfirm;
+        let go = true;
+        if (typeof ask === "function") {
+          try {
+            go = await ask(
+              t("ui.autologout_title"),
+              t("ui.autologout_dirty_msg"),
+              t("ui.autologout_now"),
+              t("ui.autologout_stay"),
+            );
+          } catch {
+            go = true;
+          }
+        }
+        if (!go) {
+          // Stay: 10 more minutes to copy the work, then ask again.
+          lsSet(SNOOZE_KEY, String(Date.now() + SNOOZE_MS));
+          ssDel(WARNED_KEY);
+          return;
+        }
+      }
+      doLogout(true);
+    } finally {
+      expirePending = false;
+    }
+  }
+  function tick(): void {
+    if (!loggedIn()) return;
+    const now = Date.now();
+    const snooze = numOrNull(lsGet(SNOOZE_KEY));
+    if (snooze !== null && now < snooze) return;
+    let start = numOrNull(lsGet(START_KEY));
+    if (start === null) {
+      // First logged-in load since a login (or a stale key from an
+      // older build): this load IS the login moment, near enough.
+      lsSet(START_KEY, String(now));
+      return;
+    }
+    const elapsed = now - start;
+    if (elapsed >= TOTAL_MS) {
+      void expire();
+      return;
+    }
+    if (elapsed >= WARN_MS && ssGet(WARNED_KEY) !== "1") {
+      ssSet(WARNED_KEY, "1");
+      const mins = Math.max(1, Math.ceil((TOTAL_MS - elapsed) / 60000));
+      toast(t("ui.autologout_warn", { mins: String(mins) }));
+    }
+  }
+  // A sibling tab logged out: log this one out too, at once.
+  window.addEventListener("storage", (e) => {
+    if (e.key === SIGNAL_KEY && e.newValue && loggedIn()) doLogout(false);
+  });
+  // The logout notice from the tab that just logged out — checked
+  // before the logged-in gate below, because the load after a
+  // logout IS anonymous.
+  if (ssGet(NOTICE_KEY) === "1") {
+    ssDel(NOTICE_KEY);
+    toast(t("ui.autologout_done"));
+  }
+  // Not logged in: no session, no start timestamp to keep.
+  if (!loggedIn()) {
+    lsDel(START_KEY);
+    return;
+  }
+  tick();
+  window.setInterval(tick, CHECK_MS);
+})();
+
+// ------------------------------------------------------------------
+// v0.0.65 — multi-instance sync toast. The shell stamps
+// data-sync="1" on <html> ONLY when sync is enabled on this copy
+// AND the viewer is logged in (layout.rs), so anonymous visitors
+// never open the stream and a single-instance install runs none
+// of this. Events arrive over SSE from /api/sync/events (the
+// CopyPasta hub pattern, events.rs): "data-changed" when a synced
+// version was applied under this page, "conflict" when versions
+// diverged and an admin must choose in the Sync page.
+//
+// data-changed shows a persistent toast: press F5, or the page
+// reloads itself after the countdown (30 s by default, the
+// Manage setting rides in the event). "Stay on this page"
+// cancels the countdown. Unsaved work is NEVER yanked: a dirty
+// Manage form (.manage-form-dirty, the floating Save bar's
+// marker) or an open dirty dialog turns the toast into a
+// no-countdown "reload when you are ready" — the same
+// hasUnsavedWork rule the autologout above uses.
+(() => {
+  if (document.documentElement.dataset.sync !== "1") return;
+  if (!loggedIn()) return;
+  if (typeof EventSource === "undefined") return;
+
+  function hasUnsavedWork(): boolean {
+    if (document.querySelector(".manage-form-dirty")) return true;
+    for (const dlg of Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]"))) {
+      if (isDirty(dlg)) return true;
+    }
+    return false;
+  }
+
+  let current: HTMLElement | null = null;
+  let timer: number | undefined;
+
+  function dismiss() {
+    if (timer !== undefined) window.clearInterval(timer);
+    timer = undefined;
+    current?.remove();
+    current = null;
+  }
+
+  function showSyncToast(kind: "changed" | "conflict", origin: string, reloadSecs: number) {
+    dismiss();
+    const box = document.getElementById("toasts") ?? document.body;
+    const el = document.createElement("div");
+    el.className = "toast sync show";
+    el.setAttribute("role", "alert");
+    const msg = document.createElement("span");
+    msg.className = "sync-msg";
+    const reloadBtn = document.createElement("button");
+    reloadBtn.type = "button";
+    reloadBtn.className = "sync-reload";
+    reloadBtn.textContent = t("ui.sync_reload_now");
+    reloadBtn.addEventListener("click", () => window.location.reload());
+    const stayBtn = document.createElement("button");
+    stayBtn.type = "button";
+    stayBtn.className = "sync-stay";
+    stayBtn.textContent = t("ui.sync_stay");
+    stayBtn.addEventListener("click", dismiss);
+    el.append(msg, reloadBtn, stayBtn);
+    box.appendChild(el);
+    raiseToasts();
+    current = el;
+
+    if (kind === "conflict") {
+      msg.textContent = t("ui.sync_conflict");
+      return;
+    }
+    if (hasUnsavedWork()) {
+      // Never yank unsaved work: no countdown, the user
+      // reloads when ready (their save will sync onwards;
+      // if it forks from the version that just landed, sync
+      // surfaces a conflict instead of overwriting — see
+      // notes/SYNC.md).
+      msg.textContent = t("ui.sync_changed_dirty", { origin });
+      return;
+    }
+    let left = Math.max(1, Math.floor(reloadSecs) || 30);
+    const render = () => {
+      msg.textContent = t("ui.sync_changed", { origin, secs: String(left) });
+    };
+    render();
+    timer = window.setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        dismiss();
+        window.location.reload();
+        return;
+      }
+      // Work became unsaved during the countdown: stop the
+      // clock rather than yank it at zero.
+      if (hasUnsavedWork()) {
+        if (timer !== undefined) window.clearInterval(timer);
+        timer = undefined;
+        msg.textContent = t("ui.sync_changed_dirty", { origin });
+        return;
+      }
+      render();
+    }, 1000);
+  }
+
+  const es = new EventSource("/api/sync/events");
+  es.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data) as { type?: string; origin?: string; reload_secs?: number };
+      if (data.type === "data-changed") {
+        showSyncToast("changed", data.origin || t("ui.sync_another_copy"), data.reload_secs ?? 30);
+      } else if (data.type === "conflict") {
+        showSyncToast("conflict", "", 0);
+      }
+    } catch {
+      // A malformed event is ignored; the next check re-sends
+      // state through the page itself on reload.
+    }
+  };
+  // EventSource reconnects on its own; errors stay silent
+  // (the CopyPasta stream's rule).
+  es.onerror = () => {};
+  window.addEventListener("pagehide", () => es.close());
+})();

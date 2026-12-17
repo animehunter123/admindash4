@@ -1,0 +1,1312 @@
+
+{
+  "track": "typescript/intermediate",
+  "lang": "typescript",
+  "title": "TypeScript — Intermediate",
+  "blurb": "Generics, utility and mapped types, narrowing, and DOM and fetch typing as used in a real htmx + TypeScript frontend. Hint-only builds that make the compiler do the heavy lifting.",
+  "exercises": [
+    {
+      "n": 1,
+      "slug": "constrained-identity-badge",
+      "title": "The Badge That Only Takes Names",
+      "concept": "Generic constraints with <T extends { name: string }>.",
+      "task": "Build identityBadge<T>(item: T) for admindash4 tree nodes: it returns the item unchanged but proves at compile time that anything without a string name is rejected by the bouncer.",
+      "starter": "type TreeNode = { id: string; name: string; url?: string };\n// TODO: write identityBadge with a constraint\nconst node = { id: 'n1', name: 'Docs', url: '/docs' };",
+      "hints": [
+        "Put the constraint after T with extends, not in the parameter list.",
+        "Return type is T itself, so extra fields like url survive the call.",
+        "Try passing { id: 'x' } and read the error — it should name the missing property."
+      ]
+    },
+    {
+      "n": 2,
+      "slug": "two-parameter-key-value",
+      "title": "Two Knobs, One Machine",
+      "concept": "Functions with multiple independent type parameters <K, V>.",
+      "task": "Write makeEntry<K, V>(key: K, value: V) for a settings store, then create a string-to-number entry and a number-to-boolean entry and show both keep their exact types without any annotation at the call site.",
+      "starter": "// TODO: makeEntry<K, V>(key, value) returning { key, value }\nconst a = makeEntry('pageSize', 20);\nconst b = makeEntry(1, true);",
+      "hints": [
+        "Declare both parameters in the angle brackets, comma-separated.",
+        "Let inference fill K and V from the arguments; do not default them to string.",
+        "Check the returned object's property types by hovering in your editor."
+      ]
+    },
+    {
+      "n": 3,
+      "slug": "callback-inference-menu",
+      "title": "The Menu That Reads Your Mind",
+      "concept": "Type inference flowing from a generic argument into its callback parameter.",
+      "task": "Write forEachNode<T>(nodes: T[], fn: (node: T) => void) and use it over link nodes so the callback parameter is typed automatically — no annotation, no any, just telepathy.",
+      "starter": "const nodes = [{ title: 'Home', depth: 0 }, { title: 'Admin', depth: 1 }];\n// TODO: forEachNode, then log node.title with an unannotated callback",
+      "hints": [
+        "The callback's parameter type should be T, the same T as the array element.",
+        "If you annotate the callback yourself, you have defeated the exercise — delete it.",
+        "Inference works left to right: the array argument fixes T first."
+      ]
+    },
+    {
+      "n": 4,
+      "slug": "keyof-safe-getter",
+      "title": "Picking Locks With keyof",
+      "concept": "keyof constraints: getProp<T, K extends keyof T>(obj: T, key: K): T[K].",
+      "task": "Build a getProp helper for site config so getProp(cfg, 'theme') returns the theme type, while getProp(cfg, 'them') (typo included) is a compile error the compiler catches before your users do.",
+      "starter": "const cfg = { theme: 'dark', pageSize: 20, autosort: true };\n// TODO: getProp(obj, key) with K extends keyof typeof obj",
+      "hints": [
+        "The return type is an indexed access: T[K].",
+        "keyof typeof cfg is the union of its literal key names.",
+        "The constraint belongs on K, not on T."
+      ]
+    },
+    {
+      "n": 5,
+      "slug": "generic-filter-sieve",
+      "title": "The Very Picky Sieve",
+      "concept": "Generic array functions preserving element type through filter-style APIs.",
+      "task": "Write pickDefined<T>(items: (T | undefined)[]): T[] for cleaning up a bookmarks list with holes in it, so the result is a tight array of real items with no undefined left to haunt later code.",
+      "starter": "const maybe: (string | undefined)[] = ['docs', undefined, 'admin'];\n// TODO: pickDefined<T>(items) -> T[]",
+      "hints": [
+        "The input element type and output element type differ by exactly one union member.",
+        "A plain .filter with a boolean callback will not narrow the type by itself.",
+        "Consider what predicate signature tells the compiler the undefineds are gone."
+      ]
+    },
+    {
+      "n": 6,
+      "slug": "generic-stack-toasts",
+      "title": "A Stack of Toasts",
+      "concept": "Generic classes with a type parameter shared by all methods.",
+      "task": "Create class Stack<T> with push, pop, and peek, then use one stack for toast messages (strings) and another for undo snapshots (objects) — same class, two flavours, zero casts.",
+      "starter": "class Stack<T> {\n  // TODO: private items, push, pop(): T | undefined, peek()\n}\nconst toasts = new Stack<string>();",
+      "hints": [
+        "The type parameter goes on the class declaration, once.",
+        "pop on an empty stack must return undefined — include it in the return type honestly.",
+        "Private storage is T[]; nothing inside the class should mention string."
+      ]
+    },
+    {
+      "n": 7,
+      "slug": "generic-queue-panels",
+      "title": "First Panel In, First Panel Out",
+      "concept": "Generic classes modelling FIFO behaviour with typed dequeue.",
+      "task": "Build class Queue<T> for pending panel loads: enqueue, dequeue, and size. Instantiate it for numbers in one test and for panel-id objects in another, and let the types follow you around.",
+      "starter": "// TODO: class Queue<T> with enqueue(item: T), dequeue(): T | undefined\nconst q = new Queue<{ panelId: string }>();",
+      "hints": [
+        "Reuse the Stack pattern but remove from the front conceptually.",
+        "dequeue's return type must admit undefined for the empty case.",
+        "Keep the internal array private so callers cannot jump the queue."
+      ]
+    },
+    {
+      "n": 8,
+      "slug": "record-builder-settings",
+      "title": "Building Records Key by Key",
+      "concept": "Constructing a Record<K, V> incrementally with a generic builder function.",
+      "task": "Write buildRecord<K extends string, V>(entries: [K, V][]): Record<K, V> and use it to assemble a map of section ids to visibility booleans for the Manage page.",
+      "starter": "const pairs = [['board', true], ['links', false]] as const;\n// TODO: buildRecord(entries) -> Record<K, V>",
+      "hints": [
+        "Start from an empty object and cast it once, carefully, at the start.",
+        "Object.fromEntries exists, but check what its return type loses.",
+        "The tuple type [K, V][] is what keeps keys and values linked."
+      ]
+    },
+    {
+      "n": 9,
+      "slug": "generic-factory-new-constraint",
+      "title": "The Factory Needs a Key",
+      "concept": "Constraining a type parameter to constructable types with new () => T.",
+      "task": "Write createInstance<T>(ctor: new () => T): T and use it to manufacture a SearchBox class and a Toast class, so the factory returns the exact class type instead of a vague Object in a trench coat.",
+      "starter": "class SearchBox { query = ''; }\nclass Toast { message = ''; }\n// TODO: createInstance(ctor)",
+      "hints": [
+        "A constructor signature looks like a function type whose name is new.",
+        "The parameter type is the constructor, not an instance: typeof SearchBox.",
+        "No arguments version first: new () => T keeps it simple."
+      ]
+    },
+    {
+      "n": 10,
+      "slug": "generic-merge-config",
+      "title": "Merging Two Lunchboxes",
+      "concept": "Intersection types from two generic parameters: A & B.",
+      "task": "Write merge<A, B>(a: A, b: B): A & B for layering default prefs under user prefs, and show that the result exposes properties from both sides with their original types intact.",
+      "starter": "const defaults = { theme: 'system', pageSize: 20 };\nconst user = { theme: 'dark' };\n// TODO: merge(a, b) -> A & B using spread",
+      "hints": [
+        "Spread gives you the runtime merge; the intersection gives you the type.",
+        "Do not type the result as A or B alone — you would lose half the lunchbox.",
+        "Later properties win at runtime; note what that means for overlapping keys."
+      ]
+    },
+    {
+      "n": 11,
+      "slug": "generic-pluck-column",
+      "title": "Plucking One Column",
+      "concept": "Combining keyof, indexed access, and map over a generic array.",
+      "task": "Write pluck<T, K extends keyof T>(rows: T[], key: K): T[K][] and use it to pull every title out of board posts and every count out of a stats table — one helper, many columns.",
+      "starter": "const posts = [{ title: 'Hi', pinned: true }, { title: 'Yo', pinned: false }];\n// TODO: pluck(rows, key)",
+      "hints": [
+        "This is getProp's bigger sibling: same constraint, plus .map.",
+        "The return is an array of the indexed access type, T[K][].",
+        "Call it with 'pinned' too and confirm the element type changes to boolean."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "generic-groupby-folder",
+      "title": "Sorting the Junk Drawer",
+      "concept": "Generic grouping into Record<string, T[]> keyed by a derived string.",
+      "task": "Write groupBy<T>(items: T[], keyFn: (item: T) => string): Record<string, T[]> and use it to bucket tree nodes by their parent folder name, keeping every bucket's element type exact.",
+      "starter": "type Item = { name: string; folder: string };\nconst items: Item[] = [];\n// TODO: groupBy(items, i => i.folder)",
+      "hints": [
+        "Accumulate into a Record you build up; initialise missing buckets to [].",
+        "The key function returns string even though T is generic — that asymmetry is fine.",
+        "Push the item, not the key, into the bucket."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "generic-result-type",
+      "title": "Success, Failure, No Shrugging",
+      "concept": "A reusable generic Result<T, E> discriminated union.",
+      "task": "Define Result<T, E> as ok/err variants and write parsePageSize(input: string): Result<number, string> for a settings form, then consume it with a check that forces you to handle the failure case.",
+      "starter": "type Result<T, E> = // TODO: { ok: true; value: T } | { ok: false; error: E }\n// TODO: parsePageSize(input: string)",
+      "hints": [
+        "The boolean literal ok field is what discriminates the union.",
+        "Return the err variant for NaN instead of throwing.",
+        "After checking .ok, TypeScript narrows to exactly one variant."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "typed-event-emitter",
+      "title": "A Loudspeaker With a Guest List",
+      "concept": "Generic event maps: Emitter<Events> with keyof-typed emit and on.",
+      "task": "Build class Emitter<Events> where on<K extends keyof Events>(event: K, fn: (payload: Events[K]) => void) and emit agree on payloads, then declare events for save (a node) and delete (an id) and watch wrong payloads get rejected.",
+      "starter": "type AppEvents = { save: { id: string }; delete: string };\n// TODO: class Emitter<Events> with on/emit",
+      "hints": [
+        "Index Events by K for the payload type: Events[K].",
+        "Store handlers in a Map or a Record keyed by event name.",
+        "emit should require the payload argument — no optional cheating."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "generic-async-cache",
+      "title": "The Cache That Forgets Politely",
+      "concept": "Generic async caching with Promise<T> stored per string key.",
+      "task": "Write class AsyncCache<T> with get(key, loader: () => Promise<T>): Promise<T> for search-index payloads, so a second get for the same key reuses the in-flight promise instead of refetching like a goldfish.",
+      "starter": "// TODO: class AsyncCache<T> backed by Map<string, Promise<T>>\nconst cache = new AsyncCache<{ total: number }>();",
+      "hints": [
+        "Store the promise itself, not the resolved value, to dedupe concurrent calls.",
+        "The loader's return type must match the class's T.",
+        "Decide what happens on rejection — at minimum, do not cache a rejected promise forever."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "required-deep-clean-config",
+      "title": "No More Optional Excuses",
+      "concept": "The Required<T> utility type removing optionality.",
+      "task": "Take a Partial-style DraftPrefs where everything is optional, define CompletePrefs = Required<DraftPrefs>, and write a function that only accepts complete prefs for saving — drafts need not apply.",
+      "starter": "type DraftPrefs = { theme?: string; pageSize?: number; autosort?: boolean };\n// TODO: CompletePrefs and savePrefs(p: CompletePrefs)",
+      "hints": [
+        "Required is a built-in mapped utility — you apply it, you do not write it.",
+        "Required is shallow: nested objects keep their own optionality.",
+        "Try passing a draft missing pageSize and enjoy the error."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "readonly-frozen-tree",
+      "title": "Look, Do Not Touch",
+      "concept": "The Readonly<T> utility type and readonly properties.",
+      "task": "Define FrozenNode = Readonly<TreeNode> and write renderNode(n: FrozenNode) for a read-only preview, then attempt a mutation inside a scratch line and confirm the compiler plays bouncer.",
+      "starter": "type TreeNode = { id: string; title: string; children: TreeNode[] };\n// TODO: FrozenNode, renderNode, one forbidden mutation to delete after",
+      "hints": [
+        "Readonly is shallow too: children is readonly as a property, but the array itself needs its own treatment.",
+        "ReadonlyArray<TreeNode> or readonly TreeNode[] handles the array side.",
+        "The mutation error is the deliverable — read its wording carefully."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "omit-secret-fields",
+      "title": "The Bouncer Omits the Password",
+      "concept": "The Omit<T, K> utility type for subtracting properties.",
+      "task": "Given a full User record with a passwordHash, define PublicUser = Omit<User, 'passwordHash'> and write toPublicUser(u: User): PublicUser for an account panel that must never leak the hash.",
+      "starter": "type User = { id: string; name: string; role: string; passwordHash: string };\n// TODO: PublicUser and toPublicUser",
+      "hints": [
+        "Omit takes the keys to remove as a union of string literals.",
+        "Build the result explicitly or destructure-and-rest; check what rest's inferred type is.",
+        "Omit is not distributive over unions — note that for later, it matters in bigger codebases."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "exclude-admin-actions",
+      "title": "Excluding the Nuclear Button",
+      "concept": "The Exclude<T, U> utility type removing union members.",
+      "task": "From type Action = 'view' | 'edit' | 'delete' | 'reset-all', define SafeAction = Exclude<Action, 'reset-all'> and write a dispatcher that can only ever receive safe actions from anonymous visitors.",
+      "starter": "type Action = 'view' | 'edit' | 'delete' | 'reset-all';\n// TODO: SafeAction and dispatchSafe(a: SafeAction)",
+      "hints": [
+        "Exclude works on union members, not object properties — that is Omit's job.",
+        "You can exclude several members with a union as the second argument.",
+        "Assigning 'reset-all' to a SafeAction variable should fail loudly."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "extract-shared-events",
+      "title": "Extracting the Common Ground",
+      "concept": "The Extract<T, U> utility type keeping only matching union members.",
+      "task": "Two panels emit overlapping event unions; use Extract to compute the shared events both understand, and type a bridge function that forwards only those — the diplomatic channel between panels.",
+      "starter": "type BoardEvents = 'pin' | 'move' | 'delete' | 'export';\ntype WidgetEvents = 'move' | 'delete' | 'clone';\n// TODO: SharedEvents via Extract, and forward(e: SharedEvents)",
+      "hints": [
+        "Extract is Exclude's mirror: it keeps what matches the second argument.",
+        "Extract<BoardEvents, WidgetEvents> reads naturally in this direction.",
+        "The result should be exactly 'move' | 'delete' — verify by assigning each candidate."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "nonnullable-search-results",
+      "title": "No Ghosts in the Results",
+      "concept": "The NonNullable<T> utility type stripping null and undefined.",
+      "task": "A search lookup returns (Node | null | undefined)[]; define FoundNode = NonNullable<LookupResult> and write a collector whose array type proves every ghost entry has been exorcised.",
+      "starter": "type LookupResult = { id: string } | null | undefined;\n// TODO: FoundNode and collect(results: LookupResult[]): FoundNode[]",
+      "hints": [
+        "NonNullable removes both null and undefined in one move.",
+        "Runtime still needs a check — the type describes the after, not the how.",
+        "Compare with Exclude<LookupResult, null> and spot what is left behind."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "returntype-of-seed",
+      "title": "What Did That Function Give Back?",
+      "concept": "The ReturnType<F> utility type deriving a type from a function.",
+      "task": "Given a seedData() function building default admindash4 data, define SeedData = ReturnType<typeof seedData> and type a backup-restore function with it, so if the seed shape changes your types follow automatically.",
+      "starter": "function seedData() { return { tree: [] as string[], version: 12 }; }\n// TODO: SeedData and restore(data: SeedData)",
+      "hints": [
+        "typeof on a function value gives its function type; ReturnType unwraps the result.",
+        "You never wrote the shape twice — that is the entire point.",
+        "ReturnType of a non-function type is never; try it and see."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "parameters-of-handler",
+      "title": "Borrowing Someone Else's Parameters",
+      "concept": "The Parameters<F> utility type extracting a function's parameter tuple.",
+      "task": "A library handler onSave(id: string, opts: { silent: boolean }) exists; use Parameters to build a wrapper that queues calls with exactly the same arguments, tuple and all, without redeclaring them.",
+      "starter": "declare function onSave(id: string, opts: { silent: boolean }): void;\ntype SaveArgs = // TODO: Parameters<typeof onSave>\n// TODO: queueCall(...args: SaveArgs)",
+      "hints": [
+        "Parameters returns a tuple type, so spread it into the wrapper's parameter list.",
+        "Index the tuple with [0] and [1] to see the individual types.",
+        "If onSave gains a parameter later, your wrapper updates for free."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "awaited-fetch-payload",
+      "title": "Unwrapping the Promise Onion",
+      "concept": "The Awaited<T> utility type recursively unwrapping promises.",
+      "task": "Define the payload type of a nested fetch helper whose return is Promise<Promise<SearchIndex>> using Awaited, and type a consumer that receives the plain SearchIndex — no Promise wrappers left like onion skins.",
+      "starter": "type SearchIndex = { entries: string[] };\ndeclare function loadIndex(): Promise<Promise<SearchIndex>>;\n// TODO: IndexPayload via Awaited<ReturnType<typeof loadIndex>>",
+      "hints": [
+        "Awaited unwraps recursively, unlike a single Promise<T> pattern match.",
+        "Combine Awaited with ReturnType — utilities compose.",
+        "Awaited on a non-promise type returns the type itself."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "instancetype-plugin",
+      "title": "Instances Without New-ing It Yourself",
+      "concept": "The InstanceType<C> utility type deriving an instance from a constructor type.",
+      "task": "Given a registry mapping names to panel classes, use InstanceType to type a function that takes a constructor and returns its instance, then register a KanbanPanel and get a properly typed panel back.",
+      "starter": "class KanbanPanel { columns: string[] = []; }\n// TODO: instantiate<C extends new () => unknown>(ctor: C): InstanceType<C>",
+      "hints": [
+        "InstanceType pairs naturally with a generic constructor parameter.",
+        "typeof KanbanPanel is the constructor type; the class name alone is the instance type.",
+        "Compare with writing the return type as T from a plain <T> — what extra step does InstanceType save?"
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "thisparametertype-method",
+      "title": "Whose this Is It Anyway?",
+      "concept": "The ThisParameterType<F> utility type extracting an explicit this type.",
+      "task": "A standalone function renderBadge(this: HTMLElement, label: string) borrows an element as this; use ThisParameterType to type a binder that supplies the right element type, so binding it to a div works and binding it to a string is nonsense the compiler rejects.",
+      "starter": "declare function renderBadge(this: HTMLElement, label: string): void;\n// TODO: BadgeThis via ThisParameterType<typeof renderBadge>",
+      "hints": [
+        "The this parameter is declared first but is not a real argument at call sites.",
+        "ThisParameterType extracts exactly that declared this type.",
+        "Pair it mentally with OmitThisParameter, its sibling utility."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "pick-partial-edit-form",
+      "title": "The Edit Form Diet Plan",
+      "concept": "Composing Pick and Partial to build precise form-state types.",
+      "task": "From a full Node type, define NodeEditForm = Partial<Pick<Node, 'title' | 'url' | 'tags'>> for the edit modal, so the form can hold any subset of exactly the editable fields — id and children are not invited.",
+      "starter": "type Node = { id: string; title: string; url: string; tags: string[]; children: Node[] };\n// TODO: NodeEditForm via Pick then Partial",
+      "hints": [
+        "Order matters: Pick first to select, Partial second to relax.",
+        "Partial<Pick<...>> reads inside-out — evaluate the inner type first.",
+        "Assigning { id: 'x' } to the form type should fail; assigning {} should pass."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "record-of-handlers",
+      "title": "One Handler Per Verb",
+      "concept": "Record<K, V> with a literal-union key forcing completeness.",
+      "task": "Define Handlers = Record<'pin' | 'clone' | 'delete', (id: string) => void> for board actions and implement the full object — leave one verb out and watch the compiler file a missing-persons report.",
+      "starter": "// TODO: type Verb = 'pin' | 'clone' | 'delete'\n// TODO: const handlers: Record<Verb, (id: string) => void> = { ... }",
+      "hints": [
+        "Record with a finite union key requires every key present — that is its superpower.",
+        "A string key would let anything in; the union is what enforces the guest list.",
+        "Try Record<Verb, ...> versus a hand-written object type and compare the missing-key error."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "mapped-boolean-flags",
+      "title": "Every Feature Gets a Flag",
+      "concept": "Mapped types: { [K in keyof T]: boolean }.",
+      "task": "Write Flags<T> = { [K in keyof T]: boolean } and derive FeatureFlags from the site's feature object, so every feature automatically gains a boolean toggle type when someone adds a new feature key.",
+      "starter": "type Features = { kanban: object; widgets: object; board: object };\n// TODO: Flags<T> mapped type and FeatureFlags",
+      "hints": [
+        "The syntax loops over keys: [K in keyof T].",
+        "The value type ignores T[K] entirely here — that is allowed and useful.",
+        "Add a new key to Features and confirm FeatureFlags grows without edits."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "mapped-remove-readonly",
+      "title": "Thawing the Frozen Config",
+      "concept": "The -readonly modifier in mapped types removing readonly.",
+      "task": "Write Mutable<T> = { -readonly [K in keyof T]: T[K] } and use it to turn a frozen server config into an editable copy type for the Manage form, because even ice melts in an edit modal.",
+      "starter": "type Frozen = { readonly host: string; readonly port: number };\n// TODO: Mutable<T> with -readonly",
+      "hints": [
+        "The minus goes before readonly, inside the brackets.",
+        "This is exactly how the built-in utilities are implemented under the hood.",
+        "Without the minus, a homomorphic mapped type preserves readonly."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "mapped-remove-optional",
+      "title": "Optional? Not Anymore",
+      "concept": "The -? modifier in mapped types removing optionality.",
+      "task": "Write Definite<T> = { [K in keyof T]-?: T[K] } yourself (the engine behind Required), apply it to draft search options, and explain via a failing assignment why a missing scope no longer slips through.",
+      "starter": "type DraftOpts = { q?: string; scope?: string; limit?: number };\n// TODO: Definite<T> using -?",
+      "hints": [
+        "The -? sits after the closing bracket of the key expression.",
+        "Removing ? also removes undefined from the value union — check with a hover.",
+        "Compare your Definite with Required<DraftOpts>: they should agree."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "mapped-key-remap-prefix",
+      "title": "Renaming Keys With as",
+      "concept": "Key remapping in mapped types using the as clause.",
+      "task": "Write Prefixed<T> that renames every key of a prefs object to data-prefixed names like data-theme for writing dataset attributes, using template literal types in an as clause — a renaming ceremony for keys.",
+      "starter": "type Prefs = { theme: string; autosort: boolean };\n// TODO: type Prefixed<T> = { [K in keyof T as `data-${string & K}`]: T[K] }",
+      "hints": [
+        "The as clause goes after the in expression, before the colon.",
+        "string & K narrows a key to its string form for the template literal.",
+        "Hover the result: keys should read 'data-theme' and 'data-autosort'."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "mapped-getters",
+      "title": "Getters for Everything",
+      "concept": "Mapped types generating get<Key> method signatures with remapped keys.",
+      "task": "Write Getters<T> that turns { title: string; count: number } into { getTitle(): string; getCount(): number } for a read-only view model, capitalising each key in the remapped method name.",
+      "starter": "type Model = { title: string; count: number };\n// TODO: Getters<T> with `get${Capitalize<string & K>}`",
+      "hints": [
+        "Capitalize is a built-in intrinsic string manipulation type.",
+        "The value side is a function type returning T[K].",
+        "Remapping works on method names exactly as on property names."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "mapped-event-handlers",
+      "title": "onSave, onDelete, onEverything",
+      "concept": "Mapped types building handler props from an event payload map.",
+      "task": "Given type Events = { save: Node; delete: string }, write HandlersFor<Events> producing optional onSave/onDelete props whose parameters are the payload types — the props object every modal wishes it had.",
+      "starter": "type Node = { id: string };\ntype Events = { save: Node; delete: string };\n// TODO: HandlersFor<E> = { [K in keyof E as `on${Capitalize<string & K>}`]?: (payload: E[K]) => void }",
+      "hints": [
+        "Make the handlers optional with ? — parents may not care about every event.",
+        "The payload is an indexed access E[K], different per key.",
+        "This is the type-level twin of the generic Emitter from earlier."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "mapped-nullable-form",
+      "title": "Everything Can Be Empty (Briefly)",
+      "concept": "Mapped types transforming value types: { [K in keyof T]: T[K] | null }.",
+      "task": "Write Nullable<T> and apply it to a link form's initial state, where every field starts null while the user stares at the blank modal deciding what to type.",
+      "starter": "type LinkForm = { title: string; url: string; tags: string[] };\n// TODO: Nullable<T> and const blank: Nullable<LinkForm>",
+      "hints": [
+        "The transformation lives on the value side of the colon: T[K] | null.",
+        "tags becomes string[] | null, not (string | null)[] — notice the difference.",
+        "Initialise every field to null and let the type confirm you missed none."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "mapped-to-readonly-props",
+      "title": "Writing Your Own Readonly",
+      "concept": "Implementing Readonly from scratch as a homomorphic mapped type.",
+      "task": "Define MyReadonly<T> = { readonly [K in keyof T]: T[K] }, apply it to a session object, and prove equivalence with the built-in by assigning each to the other — rolling your own to see how the factory does it.",
+      "starter": "type Session = { user: string; role: string };\n// TODO: MyReadonly<T>; const a: MyReadonly<Session>; const b: Readonly<Session> = a;",
+      "hints": [
+        "Homomorphic means mapping over keyof T directly, which preserves modifiers by default.",
+        "Adding readonly explicitly is what makes your version freeze things.",
+        "If mutual assignment compiles both ways, the types are structurally identical."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "conditional-is-array",
+      "title": "Is It an Array? Ask the Type",
+      "concept": "Conditional types: T extends unknown[] ? true : false.",
+      "task": "Write IsArray<T> as a conditional type and test it on a tags list (true), a single tag (false), and a search-index payload, because sometimes the type itself needs to answer a yes/no question.",
+      "starter": "// TODO: type IsArray<T> = T extends unknown[] ? true : false\ntype A = IsArray<string[]>;\ntype B = IsArray<string>;",
+      "hints": [
+        "The condition checks T against a pattern with extends.",
+        "The branches are types, not values — true and false here are literal types.",
+        "Try IsArray<string[] | number> later and notice distribution peeking in."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "infer-element-type",
+      "title": "Fishing the Element Out",
+      "concept": "The infer keyword inside conditional types extracting array element types.",
+      "task": "Write ElementOf<T> = T extends (infer U)[] ? U : never and use it to get the node type out of a Node[] tree-children type without importing or redeclaring anything.",
+      "starter": "type Children = { id: string; title: string }[];\n// TODO: ElementOf<T> with infer, and type OneNode = ElementOf<Children>",
+      "hints": [
+        "infer declares a new type variable inside the pattern being matched.",
+        "The false branch never is conventional for 'does not apply'.",
+        "This is how Awaited and ReturnType-style tricks are built by hand."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "infer-function-return",
+      "title": "DIY ReturnType",
+      "concept": "Using infer in a function-type pattern to extract a return type.",
+      "task": "Write MyReturn<F> = F extends (...args: any[]) => infer R ? R : never, apply it to a buildIndex function, and check it agrees with the built-in ReturnType — apprenticeship by reimplementation.",
+      "starter": "declare function buildIndex(): { total: number; entries: string[] };\n// TODO: MyReturn<F> and type Index = MyReturn<typeof buildIndex>",
+      "hints": [
+        "The pattern is a function type with any[] rest parameters.",
+        "infer R sits exactly where the return type lives in the pattern.",
+        "Feed it a non-function and confirm you get never, not an error."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "conditional-flatten",
+      "title": "Flattening the Nested Toolbox",
+      "concept": "Conditional types with infer flattening one level of nesting.",
+      "task": "Write Flatten<T> that turns string[][] into string[] and leaves string[] alone, for normalising tag lists that arrive sometimes nested from an over-enthusiastic import script.",
+      "starter": "// TODO: Flatten<T> = T extends (infer U)[][] ? U[] : T\ntype A = Flatten<string[][]>;\ntype B = Flatten<string[]>;",
+      "hints": [
+        "Match against a doubly-nested array pattern first.",
+        "The true branch rebuilds a single-level array of the inferred element.",
+        "Check B carefully: it should fall through to T unchanged."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "distributive-conditional-toarray",
+      "title": "One Type Walks In, Many Walk Out",
+      "concept": "Distributive conditional types over union type parameters.",
+      "task": "Write ToArray<T> = T extends unknown ? T[] : never and apply it to 'pin' | 'clone' to get ('pin'[] | 'clone'[]) — then wrap T in a tuple to stop distribution and compare the two results side by side.",
+      "starter": "// TODO: ToArray<T> distributive, and ToArrayWrapped<T> using [T] extends [unknown]\ntype A = ToArray<'pin' | 'clone'>;",
+      "hints": [
+        "A naked type parameter on the left of extends distributes over unions.",
+        "Wrapping both sides in [ ] tuples is the standard distribution off-switch.",
+        "Neither result is wrong — they answer different questions."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "conditional-prop-type",
+      "title": "The Prop Type Detective",
+      "concept": "Conditional types selecting a property type by key with fallback.",
+      "task": "Write PropOr<T, K, Fallback> that yields T[K] when K is a key of T and Fallback otherwise, for a template helper that must survive being asked for columns a table does not have.",
+      "starter": "// TODO: PropOr<T, K, F> = K extends keyof T ? T[K] : F\ntype A = PropOr<{ title: string }, 'title', 'n/a'>;\ntype B = PropOr<{ title: string }, 'missing', 'n/a'>;",
+      "hints": [
+        "The condition is about K this time, not about T's shape.",
+        "Three type parameters is fine — conditional types do not charge by the parameter.",
+        "B should be exactly the fallback literal type."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "discriminated-shape-area",
+      "title": "Shapes That Confess Their Kind",
+      "concept": "Discriminated unions with a literal kind discriminant and switch narrowing.",
+      "task": "Model Shape as circle/square variants discriminated by kind, and write area(s: Shape) with a switch that accesses radius only for circles and side only for squares — no casts, the kind tag does the talking.",
+      "starter": "type Shape = { kind: 'circle'; radius: number } | { kind: 'square'; side: number };\n// TODO: area(s: Shape): number",
+      "hints": [
+        "Each variant's kind must be a literal type, not plain string.",
+        "Inside a case, the parameter narrows to that variant automatically.",
+        "Math.PI is your friend; the compiler is your other friend."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "discriminated-api-result",
+      "title": "Loading, Loaded, or Loudly Broken",
+      "concept": "Discriminated unions modelling async UI states.",
+      "task": "Model PanelState as idle/loading/success/error variants and write renderPanel(state) that returns a message per state, accessing data only in success and message only in error — the state machine the board page deserves.",
+      "starter": "type PanelState =\n  | { status: 'idle' } | { status: 'loading' }\n  | { status: 'success'; data: string[] } | { status: 'error'; message: string };\n// TODO: renderPanel(state: PanelState): string",
+      "hints": [
+        "status is the discriminant; each variant carries only its own payload.",
+        "Accessing state.data outside the success branch should be an error — verify it is.",
+        "A switch on state.status narrows each case block."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "exhaustive-never-check",
+      "title": "The never Tripwire",
+      "concept": "Exhaustiveness checking with a never-typed default branch.",
+      "task": "Add an assertNever(x: never): never helper and use it in the default branch of your PanelState switch, then add a new 'refreshing' variant and watch every unhandled switch in the file light up like a Christmas tree.",
+      "starter": "function assertNever(x: never): never { throw new Error('unreachable'); }\n// TODO: handle(state) with switch + default: return assertNever(state)",
+      "hints": [
+        "In a truly exhaustive switch, the default branch's value has type never.",
+        "Passing a non-never value to assertNever is a compile error — that is the tripwire.",
+        "assertNever must be declared to return never so callers treat it as diverging."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "discriminated-tree-node",
+      "title": "Folders, Links, and Nothing Else",
+      "concept": "Discriminated unions for recursive tree node kinds.",
+      "task": "Rebuild the admindash4 tree as Node = Folder | Link where Folder has children and Link has url, then write countLinks(n: Node): number recursively — folders contribute their children's counts, links contribute one.",
+      "starter": "type Folder = { type: 'folder'; name: string; children: Node[] };\ntype Link = { type: 'link'; name: string; url: string };\ntype Node = Folder | Link;\n// TODO: countLinks",
+      "hints": [
+        "The recursive reference goes through the union name Node.",
+        "Narrow on n.type before touching children or url.",
+        "Reduce or a plain loop both work; the narrowing is the lesson."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "discriminated-drag-state",
+      "title": "Drag States, Honestly Labelled",
+      "concept": "Discriminated unions modelling drag-and-drop interaction states.",
+      "task": "Model DragState as not-dragging, dragging (with nodeId and source tree), or dropping (with targetId), and write dragLabel(state) describing each — because a boolean isDragging plus three loose variables is how bugs breed.",
+      "starter": "type DragState =\n  | { phase: 'idle' }\n  | { phase: 'dragging'; nodeId: string; from: 'bookmarks' | 'admin' }\n  | { phase: 'over'; targetId: string };\n// TODO: dragLabel(state: DragState): string with exhaustive check",
+      "hints": [
+        "Each phase carries exactly the data valid in that phase — that is the whole design.",
+        "Reuse your assertNever tripwire in the default branch.",
+        "The 'from' field is itself a small literal union; keep it that way."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "discriminated-toast-action",
+      "title": "Toasts With Undo, Typed",
+      "concept": "Discriminated unions for action payloads with variant-specific fields.",
+      "task": "Model ToastAction as plain (message only), undoable (message plus operation id), and confirm (message plus confirm label), then write showToast(a: ToastAction) that reads operation id only where it exists.",
+      "starter": "type ToastAction =\n  | { kind: 'plain'; message: string }\n  | { kind: 'undoable'; message: string; opId: string }\n  | { kind: 'confirm'; message: string; confirmLabel: string };\n// TODO: showToast",
+      "hints": [
+        "Discriminate on kind before touching opId or confirmLabel.",
+        "An if-chain narrows just as well as a switch here.",
+        "Try reading opId in the plain branch and enjoy the refusal."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "route-union-pages",
+      "title": "Every Page, Named and Numbered",
+      "concept": "Discriminated unions for routes with per-route parameters.",
+      "task": "Model Route as home (no params), board (page number), and node (node id), then write routeToUrl(r: Route): string building '/', '/board?page=2', and '/nodes/abc' — invalid route shapes should be unrepresentable.",
+      "starter": "type Route =\n  | { page: 'home' } | { page: 'board'; pageNum: number } | { page: 'node'; id: string };\n// TODO: routeToUrl(r: Route): string",
+      "hints": [
+        "The discriminant is page; params ride along per variant.",
+        "Template literals build the URLs cleanly per branch.",
+        "A Route with pageNum on home cannot be constructed — point at where the type forbids it."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "type-guard-is-folder",
+      "title": "The Bouncer Checks IDs",
+      "concept": "User-defined type guards with the is return-type predicate.",
+      "task": "Write isFolder(n: Node): n is Folder for the tree union and use it inside a filter over mixed nodes so the result is Folder[] with children accessible, no assertion in sight.",
+      "starter": "type Folder = { type: 'folder'; name: string; children: Node[] };\ntype Link = { type: 'link'; name: string; url: string };\ntype Node = Folder | Link;\n// TODO: isFolder guard, then nodes.filter(isFolder)",
+      "hints": [
+        "The return type is a predicate: parameterName is Folder.",
+        "Inside the guard, a plain boolean check on the discriminant does the runtime work.",
+        "filter with a guard predicate narrows the resulting array's element type."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "assertion-function-requires",
+      "title": "Assert First, Ask Never",
+      "concept": "Assertion functions with asserts signatures.",
+      "task": "Write assertDefined<T>(value: T | undefined, label: string): asserts value is T for config lookups, call it on a possibly-undefined search input, and show the code after the call treats the value as defined without any if.",
+      "starter": "// TODO: assertDefined(value, label): asserts value is T — throw if undefined\nconst maybeQ: string | undefined = undefined;\n// call it, then use maybeQ as a string",
+      "hints": [
+        "The return type uses the asserts keyword, not a normal annotation.",
+        "The function must throw on the bad path — an assertion that returns normally on failure lies.",
+        "After the call, hover the variable: undefined should be gone from its type."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "guard-unknown-json",
+      "title": "Trust No JSON",
+      "concept": "Type guards validating unknown data at a boundary.",
+      "task": "Write isSearchEntry(x: unknown): x is SearchEntry checking an unknown parsed-JSON value field by field, because the search index file was written by a past you who cannot be trusted.",
+      "starter": "type SearchEntry = { title: string; url: string; tags: string[] };\n// TODO: isSearchEntry(x: unknown) checking typeof and Array.isArray",
+      "hints": [
+        "Start with typeof x === 'object' and x !== null before touching properties.",
+        "Cast to Record<string, unknown> internally to inspect fields safely.",
+        "tags needs Array.isArray plus an every-element string check for full honesty."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "in-operator-narrowing",
+      "title": "The in Crowd",
+      "concept": "Narrowing with the in operator on union types lacking a discriminant.",
+      "task": "Given Cat { meow() } and Dog { bark() } with no tag field, write makeNoise(pet) using 'meow' in pet to narrow — the union has no name tag, so membership is the only clue at the scene.",
+      "starter": "type Cat = { meow(): void }; type Dog = { bark(): void };\n// TODO: makeNoise(pet: Cat | Dog) using the in operator",
+      "hints": [
+        "The in operator narrows unions by property presence.",
+        "Quoted property name on the left: 'meow' in pet.",
+        "This works when variants have unique methods or fields, tag or no tag."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "instanceof-guard-errors",
+      "title": "Catching Errors by Species",
+      "concept": "Narrowing with instanceof for class-based unions.",
+      "task": "Write describeError(e: unknown): string for a fetch catch block that distinguishes TypeError (network), RangeError, and everything else using instanceof, returning a friendly label per species.",
+      "starter": "// TODO: describeError(e: unknown): string\n// TypeError -> 'network', RangeError -> 'range', else 'unknown'",
+      "hints": [
+        "catch variables are unknown under strict mode — narrowing is mandatory, not decorative.",
+        "instanceof checks run in order; put specific classes before the fallback.",
+        "Reading e.message before narrowing should fail — confirm it does."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "array-filter-guard-strings",
+      "title": "Fishing Strings From Soup",
+      "concept": "Inline type-guard predicates narrowing mixed arrays via filter.",
+      "task": "From a (string | number | null)[] of raw tag input, produce a clean string[] using filter with an explicit (x): x is string predicate — then notice why the version without the predicate keeps the union type.",
+      "starter": "const raw: (string | number | null)[] = ['rust', 42, null, 'axum'];\n// TODO: const tags: string[] = raw.filter(...)",
+      "hints": [
+        "The predicate's return type must be x is string, not boolean.",
+        "typeof x === 'string' is the runtime test inside.",
+        "Assign the result to an explicitly string[] variable to prove the narrowing happened."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "dom-query-generic-wrapper",
+      "title": "querySelector, But It Knows",
+      "concept": "Generic DOM wrappers returning element-specific types.",
+      "task": "Write $<E extends Element>(selector: string, root?: ParentNode): E | null wrapping querySelector, then fetch a search input as HTMLInputElement and read .value without a cast at the call site.",
+      "starter": "// TODO: function $<E extends Element>(sel: string): E | null\nconst input = $<HTMLInputElement>('#search');",
+      "hints": [
+        "The honest return includes null — querySelector makes no promises.",
+        "The generic parameter is supplied explicitly at the call site here.",
+        "Compare with document.querySelector<HTMLInputElement>, the built-in generic overload."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "dom-element-specific-types",
+      "title": "Every Element Has a Surname",
+      "concept": "Element-specific DOM interfaces: HTMLInputElement, HTMLButtonElement, HTMLFormElement.",
+      "task": "Write wireSearch(input: HTMLInputElement, button: HTMLButtonElement, form: HTMLFormElement) reading input.value, toggling button.disabled, and calling form.requestSubmit() — each property existing only because the surname is right.",
+      "starter": "// TODO: wireSearch(input, button, form) with element-specific types\n// read .value, set .disabled, call requestSubmit()",
+      "hints": [
+        "Plain HTMLElement has no value or disabled — that absence is the lesson.",
+        "getElementById returns HTMLElement | null; narrow or cast to the specific type once.",
+        "requestSubmit differs from submit(): it fires the submit event and validation."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "event-map-listener",
+      "title": "Listening With the Right Ears",
+      "concept": "HTMLElementEventMap giving per-event listener payload types.",
+      "task": "Add 'keydown' and 'input' listeners to an input where the first handler reads event.key and the second reads event.currentTarget.value, both typed by the event map with zero annotations on the event parameter.",
+      "starter": "declare const box: HTMLInputElement;\n// TODO: box.addEventListener('keydown', e => ...) and ('input', e => ...)",
+      "hints": [
+        "The literal event-name string selects the event type from the map automatically.",
+        "currentTarget is typed to the element inside the listener; target is the looser one.",
+        "Annotating e yourself would override the map — resist."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "dataset-typed-access",
+      "title": "data-* Attributes, Typed-ish",
+      "concept": "DOMStringMap and dataset access patterns with narrowing.",
+      "task": "Write readNodeId(el: HTMLElement): string that reads el.dataset.nodeId, treats undefined as a bug worth throwing over, and returns a plain string — the dataset is a stringly-typed neighbourhood, so check at the door.",
+      "starter": "// TODO: readNodeId(el: HTMLElement): string — throw if dataset.nodeId missing\n// dataset keys are camelCase versions of data-* attributes",
+      "hints": [
+        "dataset.nodeId corresponds to data-node-id in the HTML.",
+        "Every dataset value is string | undefined — never number, however numeric it looks.",
+        "Parse numbers explicitly with Number() at the boundary if you need them."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "form-elements-collection",
+      "title": "The Form's Named Guests",
+      "concept": "HTMLFormControlsCollection and named form element access.",
+      "task": "Write readLoginForm(form: HTMLFormElement) pulling the username field out of form.elements, narrowing it to HTMLInputElement before reading value — the collection hands you Elements, and Elements keep secrets.",
+      "starter": "// TODO: readLoginForm(form): string\n// const field = form.elements.namedItem('username')",
+      "hints": [
+        "namedItem returns Element | RadioNodeList | null — two narrowings await you.",
+        "An instanceof HTMLInputElement check narrows cleanly.",
+        "RadioNodeList is the surprise guest: same-named radio groups collapse into it."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "drag-datatransfer-typing",
+      "title": "Dragging Typed Baggage",
+      "concept": "DragEvent and DataTransfer typing: setData/getData/effectAllowed.",
+      "task": "Write onDragStart(e: DragEvent, nodeId: string) storing the id under 'application/x-ad4-node', and onDrop(e: DragEvent): string reading it back — the clipboard's stricter cousin, with MIME types for luggage tags.",
+      "starter": "// TODO: onDragStart(e: DragEvent, nodeId: string)\n// TODO: onDrop(e: DragEvent): string — e.dataTransfer may be null",
+      "hints": [
+        "dataTransfer is DataTransfer | null on DragEvent — narrow before use.",
+        "getData during dragover returns '' by design; the payload is only readable on drop.",
+        "effectAllowed and dropEffect must agree or the browser silently refuses the drop."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "custom-event-typed",
+      "title": "Custom Events With Payloads",
+      "concept": "CustomEvent<T> and augmenting the event map for typed dispatch.",
+      "task": "Create and dispatch new CustomEvent<{ nodeId: string }>('ad4:undo', { detail }) from a toast button, and write a listener whose event.detail.nodeId is typed — shouting across the DOM, but with enunciation.",
+      "starter": "// TODO: dispatch CustomEvent<{ nodeId: string }>('ad4:undo', { detail: { nodeId: 'n1' } })\n// TODO: addEventListener('ad4:undo', ...) — what type is e here, honestly?",
+      "hints": [
+        "CustomEvent<T> types detail as T.",
+        "A plain addEventListener with a string name gives you Event — the detail typing needs a cast or a map augmentation.",
+        "bubbles: true if ancestors should hear it; composed matters across shadow DOM."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "generic-fetch-json",
+      "title": "fetchJson, the Typed Butler",
+      "concept": "Generic fetch wrappers: async function fetchJson<T>(url: string): Promise<T>.",
+      "task": "Write fetchJson<T>(url) that fetches, checks response.ok, and returns await response.json() as T, then load the search index as fetchJson<SearchIndex>('/api/search-index') — the butler brings exactly the type you ordered (trust, but verify elsewhere).",
+      "starter": "type SearchIndex = { entries: { title: string; url: string }[] };\n// TODO: async fetchJson<T>(url: string): Promise<T>",
+      "hints": [
+        "response.json() returns Promise<any> — the cast to T happens once, inside your wrapper.",
+        "Throw on !response.ok with the status in the message; callers cannot use a 404 body as data.",
+        "The generic is chosen by the caller, so the wrapper itself validates nothing about shape."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "fetch-abort-signal",
+      "title": "Pulling the Plug Politely",
+      "concept": "AbortController and AbortSignal typing for cancellable fetches.",
+      "task": "Write searchWithCancel(q: string, signal: AbortSignal): Promise<string[]> passing the signal into fetch, and a small driver that aborts the previous search when a new keystroke arrives — yesterday's query need not finish its sentence.",
+      "starter": "// TODO: searchWithCancel(q, signal) using fetch(url, { signal })\nconst ctrl = new AbortController();\n// ctrl.abort() cancels; ctrl.signal is the AbortSignal",
+      "hints": [
+        "fetch's init object accepts signal directly — no wrapper type needed.",
+        "An aborted fetch rejects with a DOMException named 'AbortError'; check err.name.",
+        "Type the driver state as AbortController | undefined and abort defensively."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "fetch-error-typed",
+      "title": "Errors With a Status Code",
+      "concept": "Custom error classes and narrowing fetch failures by type.",
+      "task": "Define class HttpError extends Error carrying a status number, throw it from fetchJson on !ok, and write a handler that narrows unknown errors to HttpError to show 'Server said 500' versus a generic failure message.",
+      "starter": "class HttpError extends Error { /* TODO: constructor(status: number, message: string) */ }\n// TODO: handleError(e: unknown): string using instanceof",
+      "hints": [
+        "Set this.name and call super(message) so stack and message behave.",
+        "instanceof works on your own classes exactly as on built-ins.",
+        "Object.setPrototypeOf matters when targeting older ES versions — check your tsconfig target."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "formdata-typed-extraction",
+      "title": "FormData, Decanted",
+      "concept": "Extracting typed values from FormData's string | File union.",
+      "task": "Write parseNodeForm(data: FormData): { title: string; pageSize: number } reading entries, rejecting File values where text belongs, and converting the page size — FormData hands you everything as strings and wishes you luck.",
+      "starter": "// TODO: parseNodeForm(data: FormData)\n// data.get('title') returns FormDataEntryValue | null",
+      "hints": [
+        "FormDataEntryValue is string | File — the File check is not optional.",
+        "null means the field was absent; decide per field whether that is an error or a default.",
+        "Number('') is 0, not NaN — validate the raw string before converting."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "urlsearchparams-builder",
+      "title": "Query Strings Without Tears",
+      "concept": "URLSearchParams construction and typed parameter objects.",
+      "task": "Write boardUrl(opts: { q?: string; page?: number; pinned?: boolean }): string building '/panels/board?...' via URLSearchParams, skipping undefined options — no manual ampersand juggling at the carnival today.",
+      "starter": "// TODO: boardUrl(opts) — set only defined fields\n// return path + (params ? '?' + params : '')",
+      "hints": [
+        "URLSearchParams encodes values for you; hand-concatenation double-encodes or not at all.",
+        "Numbers and booleans need String() before set — params are strings all the way down.",
+        "An empty params object should return the bare path, not a trailing '?'."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "window-global-dts-undo",
+      "title": "Declaring the Undo Wizard",
+      "concept": "Declaration files (.d.ts) and declare global augmenting Window.",
+      "task": "In a globals.d.ts, declare interface Window { Ad4Undo: { undo(): void; canUndo(): boolean } } so app code can call window.Ad4Undo.undo() typed, matching the global the undo toast script actually installs at runtime.",
+      "starter": "// globals.d.ts\n// TODO: declare global { interface Window { Ad4Undo: { undo(): void; canUndo(): boolean } } }\n// app.ts: window.Ad4Undo.undo();",
+      "hints": [
+        "The .d.ts file must be a module (or use declare global inside one) for the augmentation to apply.",
+        "Interface merging is what lets you add to Window without redeclaring it.",
+        "The declaration promises; the runtime script must keep the promise — name things identically."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "module-augmentation-htmx",
+      "title": "Teaching an Old Library New Props",
+      "concept": "Module augmentation via declare module extending a library's types.",
+      "task": "Pretend a tiny htmx-like library exports interface HtmxConfig with two fields; write a declare module augmentation adding an ad4DefaultSwap field, then set it in config code — redecorating a library you do not own, politely, from outside.",
+      "starter": "// lib.d.ts (given): declare module 'mini-htmx' { interface HtmxConfig { swap: string } }\n// TODO: your augmentation file adding ad4DefaultSwap?: string",
+      "hints": [
+        "The augmentation file must import or export something to count as a module.",
+        "Augmented interfaces merge with the original — same name, same module string.",
+        "You can add optional fields freely; changing existing field types will fight the original."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "ambient-module-assets",
+      "title": "Importing Files That Are Not Code",
+      "concept": "Ambient module declarations with wildcards for asset imports.",
+      "task": "Write declarations so import logoUrl from './logo.svg' and import styles from './board.css' compile with sensible types (string URL for the asset), the way bundlers treat files TypeScript has never heard of.",
+      "starter": "// assets.d.ts\n// TODO: declare module '*.svg' { const url: string; export default url; }\n// TODO: same idea for '*.css' — what should its type be?",
+      "hints": [
+        "Wildcard module patterns use a single * in the module name string.",
+        "The declared default export type is what importers receive.",
+        "CSS imports for side effects can declare an empty module with no exports."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "strict-null-search-input",
+      "title": "The Input That Might Not Exist",
+      "concept": "Strict null checks: narrowing HTMLElement | null from getElementById.",
+      "task": "Write focusSearch() that gets the search box by id, returns false if absent, and otherwise focuses and selects it — under strictNullChecks the null case is a door you must open before walking through.",
+      "starter": "// TODO: focusSearch(): boolean\n// const el = document.getElementById('search') — type is HTMLElement | null",
+      "hints": [
+        "An early return on null narrows the rest of the function — control-flow analysis at work.",
+        "After narrowing to HTMLElement, you still need HTMLInputElement for .select() — one more step.",
+        "A non-null assertion would compile too; write the honest version first, then compare."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "optional-chaining-vs-guard",
+      "title": "Chains, Guards, and Honesty",
+      "concept": "Optional chaining (?.) and nullish coalescing (??) with precise result types.",
+      "task": "Write firstTagTitle(node: Node | null): string returning the first child's title or 'untitled' using ?. and ??, then rewrite it with an explicit guard and compare which type each version proves to a picky reviewer (you).",
+      "starter": "type Node = { title: string; children?: Node[] };\n// TODO: firstTagTitle(node: Node | null): string, twice (chain version, guard version)",
+      "hints": [
+        "?. short-circuits the whole chain to undefined, not just one hop.",
+        "?? only falls back on null/undefined — an empty string title survives it, unlike ||.",
+        "Indexing children?.[0] combines optional chaining with element access."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "definite-assignment-init",
+      "title": "Trust Me, It Is Assigned (Proven)",
+      "concept": "Definite assignment and narrowing via initialisation functions.",
+      "task": "Model a lazily-created search index: a module-level let index: SearchIndex | undefined, an ensureIndex() that builds it if missing, and a lookup() that uses the ensured value without sprinkling assertions through every call site.",
+      "starter": "type SearchIndex = { entries: string[] };\nlet index: SearchIndex | undefined;\n// TODO: ensureIndex(): SearchIndex and lookup(q: string): string[]",
+      "hints": [
+        "Returning the built value beats mutating and hoping callers notice.",
+        "The check lives in exactly one function; callers receive the narrowed type.",
+        "Compare with the definite-assignment assertion let x!: T — and why the function version ages better."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "satisfies-config-table",
+      "title": "satisfies: Checked, Not Widened",
+      "concept": "The satisfies operator validating a literal against a type without widening it.",
+      "task": "Define a routes object literal checked with satisfies Record<string, string | string[]> so a typo'd value type fails, yet the literal's exact keys and value kinds stay narrow enough for later keyof tricks — validation without the widening hangover.",
+      "starter": "const routes = {\n  home: '/',\n  board: ['/panels/board', '/board'],\n// TODO: close the literal with satisfies ...\n};",
+      "hints": [
+        "satisfies checks assignability but keeps the inferred literal type.",
+        "Contrast with annotating const routes: Record<...> — hover both and compare key types.",
+        "A value of 42 in the object should fail the satisfies check."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "satisfies-panel-registry",
+      "title": "A Registry That Keeps Its Shape",
+      "concept": "Using satisfies with a config type to preserve literal inference for lookups.",
+      "task": "Build a panel registry literal satisfying PanelRegistry (each entry has a title and a load function), then write a lookup whose return type still knows each panel's exact title literal — the best of annotation and inference at one table.",
+      "starter": "type PanelDef = { title: string; load: () => void };\ntype PanelRegistry = Record<string, PanelDef>;\n// TODO: const panels = { board: {...}, kanban: {...} } satisfies PanelRegistry",
+      "hints": [
+        "After satisfies, typeof panels keeps literal keys 'board' | 'kanban'.",
+        "Missing load in one entry should fail; extra unknown keys in an entry should too.",
+        "Indexing panels with a variable key widens again — note where precision ends."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "const-assertion-directions",
+      "title": "Directions, set in Stone",
+      "concept": "as const assertions producing readonly literal tuple and object types.",
+      "task": "Declare const TREES = ['bookmarks', 'admin'] as const, derive type TreeName from it, and write isTreeName(s: string) narrowing to it — one frozen list powering both the runtime check and the type.",
+      "starter": "// TODO: const TREES = [...] as const; type TreeName = typeof TREES[number];\n// TODO: isTreeName(s: string): s is TreeName",
+      "hints": [
+        "as const makes the array readonly and its elements literal types.",
+        "typeof TREES[number] indexes the tuple by all positions at once.",
+        "Inside the guard, TREES.includes needs a cast or a typed parameter — investigate why."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "branded-node-id",
+      "title": "IDs With a Brand On Them",
+      "concept": "Branded (nominal) types via intersection with a unique symbol brand.",
+      "task": "Create type NodeId = string & { readonly __brand: 'NodeId' } with a toNodeId(s: string) constructor, then type deleteNode(id: NodeId) so passing a raw user-id string — same runtime type, wrong paperwork — fails to compile.",
+      "starter": "// TODO: type NodeId = string & { readonly __brand: 'NodeId' }\n// TODO: toNodeId(s: string): NodeId and deleteNode(id: NodeId)",
+      "hints": [
+        "The brand is a phantom property: it exists only in the type system.",
+        "The constructor performs the one sanctioned cast, ideally after a format check.",
+        "A plain string is not assignable to the branded type; the branded type is assignable to string."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "branded-url-and-path",
+      "title": "URLs Shall Not Pass as Paths",
+      "concept": "Multiple branded string types preventing cross-assignment.",
+      "task": "Brand both Url and FilePath as strings, write openUrl(u: Url) and readFile(p: FilePath), and show the compiler stopping you from feeding a downloaded file path to the browser opener at 2 a.m.",
+      "starter": "// TODO: Url and FilePath branded types + constructors\n// TODO: openUrl(u: Url), readFile(p: FilePath)",
+      "hints": [
+        "Give each brand a distinct literal tag so the brands cannot merge.",
+        "Constructors are validation gates: check '://' for URLs, reject it for paths, or similar.",
+        "Two different brands over the same base type are mutually unassignable — verify both directions."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "branded-milliseconds",
+      "title": "Milliseconds, Not Seconds, Officer",
+      "concept": "Branded number types for units.",
+      "task": "Brand Milliseconds and Seconds as numbers, write delay(ms: Milliseconds) and toMs(s: Seconds): Milliseconds, then feel the compiler prevent the classic factor-of-1000 nap that lasts 1000 times too long.",
+      "starter": "// TODO: type Milliseconds = number & { readonly __unit: 'ms' }, Seconds likewise\n// TODO: toMs(s: Seconds): Milliseconds, delay(ms: Milliseconds)",
+      "hints": [
+        "The conversion function is the only place the factor 1000 should appear.",
+        "Arithmetic on branded numbers returns plain number — plan where re-branding happens.",
+        "A raw 5000 passed to delay should fail; toMs(5) passed should succeed."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "fluent-query-builder",
+      "title": "The Builder That Chains Itself",
+      "concept": "Fluent interfaces returning this for chainable typed builders.",
+      "task": "Build class SearchQueryBuilder with where(clause), limit(n), and build() each returning this (or the builder type), so a search panel can chain .where(...).limit(...).build() in one breath.",
+      "starter": "class SearchQueryBuilder {\n  // TODO: private clauses: string[]; where(c: string): this; limit(n: number): this; build(): string\n}",
+      "hints": [
+        "Returning this preserves subclass types; returning the class name does not.",
+        "build() is the terminal operation returning the plain string.",
+        "Private state accumulates across the chain — where pushes, limit stores."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "generic-builder-state",
+      "title": "A Builder That Remembers What You Set",
+      "concept": "Generic builders accumulating state in the type via intersection on each step.",
+      "task": "Write a tiny typed builder where .title('x') returns Builder<{ title: string }> and .build() only compiles once both title and url steps have run — the type keeps the checklist so runtime you cannot forget the URL.",
+      "starter": "// TODO: class NodeBuilder<S extends object> with title/url returning NodeBuilder<S & {...}>\n// TODO: build(this: NodeBuilder<{ title: string; url: string }>)",
+      "hints": [
+        "Each setter returns a builder whose state type is S intersected with the new field.",
+        "The this parameter on build restricts which states may call it.",
+        "Start from NodeBuilder<{}> — the empty checklist."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "fluent-toast-builder",
+      "title": "Toast, Assembled to Order",
+      "concept": "Fluent builder with optional steps and a terminal build returning a discriminated type.",
+      "task": "Build ToastBuilder with message(), undoable(opId), and confirm(label) steps where build() returns the matching ToastAction variant from the earlier exercise — order in the kitchen determines what leaves the kitchen.",
+      "starter": "type ToastAction =\n  | { kind: 'plain'; message: string }\n  | { kind: 'undoable'; message: string; opId: string };\n// TODO: class ToastBuilder chaining to build(): ToastAction",
+      "hints": [
+        "Track internally which optional steps were called; build picks the variant.",
+        "Keep the fluent methods returning this for the simple version.",
+        "Stretch goal: type the steps so undoable and confirm cannot both be set."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "typed-undo-manager-project",
+      "title": "Mini-Project: The Typed Undo Manager",
+      "concept": "Mini-project combining generics, discriminated unions, and a stack.",
+      "task": "Build UndoManager<Op> where operations are a discriminated union (add/remove/move with their payloads), with push, undo(): Op | undefined, and canUndo — the type-safe core of the undo toast, small enough to finish, real enough to ship.",
+      "starter": "type Op =\n  | { kind: 'add'; nodeId: string } | { kind: 'remove'; nodeId: string }\n  | { kind: 'move'; nodeId: string; toIndex: number };\n// TODO: class UndoManager with push/undo/canUndo",
+      "hints": [
+        "Reuse your generic Stack internally or a plain Op[] — the union typing is the star.",
+        "undo returns the operation so the caller can invert it; undefined when empty.",
+        "Describe each Op variant's inverse in a comment — inversion logic is design, not typing."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "typed-tree-drag-model-project",
+      "title": "Mini-Project: Drag Model for Two Trees",
+      "concept": "Mini-project modelling drag between two trees with branded ids and state unions.",
+      "task": "Build the pure model for cross-tree drag: TreeName from the const list, NodeId branded, a DragState union, and canDrop(state, targetTree): boolean encoding 'admin tree requires dragging within a session' — no DOM, just decisions the DOM code will obey.",
+      "starter": "// Given: TREES as const, NodeId branded, DragState union from earlier exercises\n// TODO: startDrag(id, from), canDrop(state, target), drop(state, target): DragState",
+      "hints": [
+        "Pure functions over the state union beat a class here — each returns a new state.",
+        "canDrop narrows the dragging variant before reading its fields.",
+        "Same-tree drops and cross-tree drops can share code if the model says so explicitly."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "typed-search-index-project",
+      "title": "Mini-Project: A Search Index That Scores",
+      "concept": "Mini-project with generics, Records, and narrowing over indexed entries.",
+      "task": "Build SearchIndex<T extends { title: string; tags: string[] }> with add(entry), and search(q): T[] scoring title matches above tag matches, so the same index serves bookmarks and board posts — the admindash4 search, distilled to its typed essence.",
+      "starter": "// TODO: class SearchIndex<T extends { title: string; tags: string[] }>\n// add(entry: T): void; search(q: string): T[] sorted by score desc",
+      "hints": [
+        "Store entries in a plain array; scoring is a map-plus-sort, not a database.",
+        "Keep scores in a parallel structure or a [entry, score] tuple so T stays clean.",
+        "Lowercase both query and fields once — case bugs love this exercise."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "typed-pubsub-project",
+      "title": "Mini-Project: Pub/Sub Post Office",
+      "concept": "Mini-project generalising the typed Emitter with unsubscribe handles.",
+      "task": "Extend the event emitter idea into PubSub<Events> where subscribe returns an unsubscribe function, publishing to zero subscribers is fine, and unsubscribing twice does not explode — a post office that respects cancellations.",
+      "starter": "type Events = { save: { id: string }; delete: string };\n// TODO: class PubSub<E> { subscribe<K extends keyof E>(k: K, fn: (p: E[K]) => void): () => void }",
+      "hints": [
+        "Store handlers in a Set per event so removal is identity-based.",
+        "The returned closure captures exactly the handler to remove.",
+        "Publish iterates a snapshot if handlers may unsubscribe during delivery."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "typed-store-project",
+      "title": "Mini-Project: A Tiny Typed Store",
+      "concept": "Mini-project: generic state container with keyof-typed set and subscribe.",
+      "task": "Build Store<S> holding site prefs with get<K extends keyof S>(key): S[K], set<K>(key, value: S[K]), and onChange listeners — Redux's pocket-sized cousin who only does one app and does it typed.",
+      "starter": "type Prefs = { theme: string; pageSize: number; autosort: boolean };\n// TODO: class Store<S> with get/set/subscribe",
+      "hints": [
+        "set's value type must be S[K] for the same K as the key — one generic method, two linked slots.",
+        "Notify listeners after set with the changed key and value.",
+        "Initial state is passed to the constructor as a complete S."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "typed-router-project",
+      "title": "Mini-Project: Routes Without Typos",
+      "concept": "Mini-project using const assertions, template literal types, and narrowing.",
+      "task": "From a routes table checked with satisfies, build navigate(path) that only accepts the table's literal paths, plus parseRoute(path: string) narrowing an arbitrary string to a known route or null — the front door only opens for addresses on the list.",
+      "starter": "const routes = { home: '/', board: '/panels/board', kanban: '/kanban' } satisfies Record<string, string>;\ntype Path = typeof routes[keyof typeof routes];\n// TODO: navigate(p: Path), parseRoute(s: string): Path | null",
+      "hints": [
+        "Path is a union of the table's literal values thanks to inference surviving satisfies.",
+        "parseRoute compares against Object.values with a guard predicate.",
+        "navigate taking a plain string would defeat the exercise — check its signature twice."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "typed-modal-manager-project",
+      "title": "Mini-Project: One Modal at a Time",
+      "concept": "Mini-project: discriminated union state machine for modal management.",
+      "task": "Build ModalManager whose state is closed | editing(nodeId) | confirming(message, onYesLabel), with open/close methods and a current() accessor — because two modals stacked is a cry for help, and the type should say so.",
+      "starter": "type ModalState =\n  | { kind: 'closed' }\n  | { kind: 'editing'; nodeId: string }\n  | { kind: 'confirming'; message: string };\n// TODO: class ModalManager { openEdit(id), openConfirm(msg), close(), current() }",
+      "hints": [
+        "A single private state field of the union type enforces one-at-a-time structurally.",
+        "current() returns the union; callers must narrow — that friction is intentional.",
+        "Add an exhaustive describe(state) using your never tripwire."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "typed-keyboard-shortcuts-project",
+      "title": "Mini-Project: Shortcut Registry",
+      "concept": "Mini-project: Record over a literal key union with KeyboardEvent narrowing.",
+      "task": "Build a shortcut registry typed as Record<Combo, () => void> for combos like 'ctrl+k' and 'backslash', plus comboOf(e: KeyboardEvent): string building the combo from modifiers — every shortcut registered or the compiler complains about the missing one.",
+      "starter": "type Combo = 'ctrl+k' | 'ctrl+s' | 'backslash';\n// TODO: const shortcuts: Record<Combo, () => void> and comboOf(e: KeyboardEvent): string",
+      "hints": [
+        "e.key for '\\' is a single backslash character — escape it correctly in the literal.",
+        "Modifier order must be canonical (ctrl before shift) or the same combo spells two ways.",
+        "Record's completeness check is doing your QA on the registry object."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "typed-localstorage-project",
+      "title": "Mini-Project: localStorage, But Typed",
+      "concept": "Mini-project: generic storage wrapper with a schema map and JSON guards.",
+      "task": "Build TypedStorage<Schema> where get<K extends keyof Schema>(key): Schema[K] | null parses JSON and set stringifies, with a schema for theme (string) and pageSize (number) — the stringly swamp of localStorage behind one typed bridge.",
+      "starter": "type Schema = { theme: string; pageSize: number };\n// TODO: class TypedStorage<S> { get<K extends keyof S>(k: K): S[K] | null; set<K>(k: K, v: S[K]): void }",
+      "hints": [
+        "JSON.parse returns any — the cast to S[K] happens once, inside get.",
+        "Corrupt JSON should yield null, not a crash: try/catch at the boundary.",
+        "Keys not in the schema are compile errors, which is the entire product."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "typed-validation-project",
+      "title": "Mini-Project: Validators That Narrow",
+      "concept": "Mini-project combining type guards into a validation pipeline returning Result.",
+      "task": "Build validateNode(x: unknown): Result<Node, string[]> collecting every problem (missing title, bad url, tags not strings) instead of failing on the first, using small guards per field — a bouncer who hands you the full list of dress-code violations.",
+      "starter": "type Node = { title: string; url: string; tags: string[] };\ntype Result<T, E> = { ok: true; value: T } | { ok: false; error: E };\n// TODO: validateNode(x: unknown): Result<Node, string[]>",
+      "hints": [
+        "Accumulate messages in a string[]; only build the Node when it stays empty.",
+        "Per-field helper guards keep each check testable and the main function readable.",
+        "Reuse the unknown-JSON guard habits: object check first, fields second."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "typed-table-sorter-project",
+      "title": "Mini-Project: Sort by Any Column",
+      "concept": "Mini-project: generic sorting keyed by keyof with comparable value narrowing.",
+      "task": "Write sortBy<T, K extends keyof T>(rows: T[], key: K, dir: 'asc' | 'desc'): T[] handling string and number columns, then sort board posts by title and by count with the same function — one sorter to rule the Manage tables.",
+      "starter": "// TODO: sortBy(rows, key, dir) — copy the array, compare T[K] values\nconst posts = [{ title: 'B', count: 3 }, { title: 'A', count: 10 }];",
+      "hints": [
+        "Copy before sorting: Array.prototype.sort mutates, and callers rarely expect that gift.",
+        "Compare with < and > after confirming both values share a comparable kind.",
+        "Values that are neither string nor number need a policy — String() fallback or skip; pick one and type it."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "typed-command-palette-project",
+      "title": "Mini-Project: Command Palette Core",
+      "concept": "Mini-project: generic command registry with fuzzy-ish filtering and typed contexts.",
+      "task": "Build Command<C> = { id: string; title: string; run: (ctx: C) => void } and a Palette<C> with register and find(q): Command<C>[] ranking title-prefix matches first, parameterised by the app context the commands act on.",
+      "starter": "// TODO: type Command<C> = { id: string; title: string; run(ctx: C): void }\n// TODO: class Palette<C> { register(cmd: Command<C>): void; find(q: string): Command<C>[] }",
+      "hints": [
+        "The context type C flows from Palette into every command's run — one generic, everywhere.",
+        "find returns commands, not results: running is the caller's ceremony.",
+        "Prefix matches outrank substring matches; keep the scoring embarrassingly simple."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "typed-panel-loader-project",
+      "title": "Mini-Project: Panel Loader With Abort",
+      "concept": "Mini-project combining fetchJson, AbortSignal, and async state unions.",
+      "task": "Build loadPanel<T>(url, signal): Promise<PanelState<T>> where PanelState is a success/error union (aborts become an 'aborted' variant, not an exception), so htmx-swapped panels can report their fate without try/catch confetti.",
+      "starter": "type PanelState<T> = { status: 'success'; data: T } | { status: 'error'; message: string } | { status: 'aborted' };\n// TODO: async loadPanel<T>(url: string, signal: AbortSignal): Promise<PanelState<T>>",
+      "hints": [
+        "Catch inside the loader and translate: AbortError name check becomes the aborted variant.",
+        "Reuse fetchJson<T> and HttpError from earlier exercises — composition is the curriculum now.",
+        "The return type is a Promise of a union, never a bare T: honesty about failure, typed."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "typed-form-state-project",
+      "title": "Mini-Project: Form State With Dirty Tracking",
+      "concept": "Mini-project: mapped types for touched/dirty maps over a form's fields.",
+      "task": "Build FormState<T> holding values: T, touched: { [K in keyof T]: boolean }, and errors: Partial<Record<keyof T, string>>, with setField<K>(key, value: T[K]) marking touched — every field's bookkeeping derived from T, never retyped by hand.",
+      "starter": "type NodeForm = { title: string; url: string; tags: string[] };\n// TODO: class FormState<T> { values; touched; setField; isValid() }",
+      "hints": [
+        "Initialise touched by mapping over the initial values' keys at runtime.",
+        "errors as Partial<Record<...>> means absent key equals no error — pick that convention and keep it.",
+        "setField's K links key and value types exactly as in the Store exercise."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "typed-tree-walker-project",
+      "title": "Mini-Project: Walking the Tree, Typed",
+      "concept": "Mini-project: recursive generics over a discriminated tree union with visitors.",
+      "task": "Build walk(node, visitor: { folder?(f): void; link?(l): void }) traversing the Folder|Link tree depth-first, plus a findFirst(node, pred): Node | undefined built on it — the traversal every tree feature secretly wants to be.",
+      "starter": "type Folder = { type: 'folder'; name: string; children: Node[] };\ntype Link = { type: 'link'; name: string; url: string };\ntype Node = Folder | Link;\n// TODO: walk(node: Node, v: { folder?: (f: Folder) => void; link?: (l: Link) => void })",
+      "hints": [
+        "Narrow on node.type, call the matching optional visitor with ?., then recurse for folders.",
+        "findFirst can reuse walk with a captured variable and a found-flag.",
+        "Depth-first order should match the visual order of the navbar tree."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "declaration-merge-global-store",
+      "title": "Declaring a Global Store Into Existence",
+      "concept": "Declaration merging across .d.ts files for a global app namespace.",
+      "task": "Split a global Ad4 namespace across two .d.ts files — one declaring Ad4.undo, another Ad4.search — relying on declaration merging so app code sees one unified Ad4, the way big codebases grow globals one honest slice at a time.",
+      "starter": "// a.d.ts: declare global { namespace Ad4 { interface UndoApi { undo(): void } const undo: UndoApi } }\n// b.d.ts: TODO add search to the same namespace\n// app.ts: Ad4.undo.undo();",
+      "hints": [
+        "Namespaces with the same name in the same global scope merge automatically.",
+        "Each file must remain a module or a proper ambient context — consistency matters.",
+        "If merging fails, check for a stray export turning one file into a module with its own scope."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "conditional-mapped-capstone-types",
+      "title": "Capstone Types: Async Props Only",
+      "concept": "Combining conditional and mapped types to filter keys by value type.",
+      "task": "Write AsyncKeys<T> extracting keys whose values are functions returning promises, and AsyncProps<T> picking just those props — then apply both to a panel API mixing sync getters and async loaders, separating the sprinters from the marathon runners.",
+      "starter": "type PanelApi = { title: string; refresh(): Promise<void>; count(): number; reload(): Promise<string[]> };\n// TODO: AsyncKeys<T> = { [K in keyof T]: T[K] extends (...a: any[]) => Promise<unknown> ? K : never }[keyof T]",
+      "hints": [
+        "Map each key to itself or never, then index by keyof T to collect the survivors.",
+        "Pick<T, AsyncKeys<T>> composes the second type from the first.",
+        "count(): number must be excluded — its return is not a Promise."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-dashboard-plugin-system",
+      "title": "Capstone: A Typed Plugin System",
+      "concept": "Capstone combining generics, event maps, branded ids, satisfies, and declaration merging.",
+      "task": "Design a mini plugin system for the dashboard: Plugin<C> with a branded PluginId, a setup(ctx: C) hook, registration checked with satisfies, and a typed event bus plugins use to announce saves — every technique from this track in one small, coherent machine.",
+      "starter": "// TODO: type PluginId (branded), type Plugin<C> { id: PluginId; title: string; setup(ctx: C): void }\n// TODO: class PluginHost<C> { register(p: Plugin<C>): void; startAll(ctx: C): void }\n// Reuse PubSub or Emitter for plugin events",
+      "hints": [
+        "Keep C as the app context (store, router, bus) so plugins share one typed world.",
+        "Registration order is startup order — a plain array preserves it.",
+        "Write one example plugin (a save-announcer) to prove the types end to end, and let a deliberate type error confirm the guardrails hold."
+      ]
+    }
+  ],
+  "path": "typescript/intermediate"
+}
+
+

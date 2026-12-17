@@ -1,11 +1,17 @@
+
+
 // v0.0.29 — ¥ (U+00A5, yen) IS backslash on a Japanese Mac keyboard:
 // the physical backslash key produces ¥, so `e.key` is "¥", not "\\".
 // ¥ must behave EXACTLY like backslash everywhere backslash has a
 // meaning: the global open-login shortcut (incl. from a field at
-// caret 0 and while a dialog is open), the search box first
-// character, and a stored "¥" shortcut key normalises to "\\".
-// A ¥ mid-text — in a post body, a note field, or the search box
-// with text already there — must still type literally.
+// caret 0 and while a dialog is open), the search box, and a
+// stored "¥" shortcut key normalises to "\\".
+// A ¥ mid-text in a post body or a note field must still type
+// literally. In the SEARCH BOX, v0.0.52 changed the rule: `\` / ¥
+// toggles at ANY point while typing (mid-query included) and
+// never enters the query — section 6 below pins the new rule
+// (the pre-v0.0.52 first-character-only checks were re-derived,
+// not weakened: mid-text now toggles + preventDefaults).
 //
 // Same stub style as v015-backslash.test.mjs / shortcuts.test.mjs:
 // dist/app.js + dist/search.js load with stubbed globals, the REAL
@@ -122,6 +128,10 @@ globalThis.document = {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     getAttribute() { return null; },
     setAttribute() {},
+    // v0.0.53 (item 2): the hover unit listens for mouseleave
+    // on <html> to close menus when the pointer leaves the
+    // window — the stub just needs the method to exist.
+    addEventListener() {},
   },
   head: { appendChild() {} },
   activeElement: null,
@@ -148,7 +158,11 @@ globalThis.document = {
 };
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 globalThis.sessionStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
-globalThis.fetch = () => Promise.reject(new Error("offline"));
+// v0.0.64: the login form is fetched on first open
+// (GET /login/fragment) — serve it here; anything else is offline.
+globalThis.fetch = (url) => String(url).includes("/login/fragment")
+  ? Promise.resolve({ ok: true, text: async () => '<form method="post" action="/login"></form>' })
+  : Promise.reject(new Error("offline"));
 globalThis.location = { pathname: "/", assign(u) { navigations.push(u); }, reload() {} };
 globalThis.history = { replaceState() {} };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -294,7 +308,7 @@ check("¥ logged in opens the account menu", userMenu.open === true);
 check("¥ logged in focuses Log out", logoutFocused === true);
 resetLogin();
 
-// ---------- 6. ¥ as the search box first character ----------
+// ---------- 6. ¥ in the search box (v0.0.52: any point) ----------
 resetLogin();
 ev = await pressSearch("¥", { value: "", selStart: 0, selEnd: 0 });
 check("¥ as the first char in the empty search box opens the login modal", loginDlg.open === true);
@@ -311,10 +325,20 @@ ev = await pressSearch("¥", { value: "proxmox", selStart: 0, selEnd: 7 });
 check("¥ over a fully-selected restored query still toggles", loginDlg.open === true);
 check("¥ over a selection does not change the query text", searchInput.value === "proxmox");
 
+// v0.0.52: mid-query in the search box toggles too (this pair
+// replaces the pre-v0.0.52 "mid-text types literally" checks —
+// the rule changed, so the checks were re-derived from it).
 resetLogin();
 ev = await pressSearch("¥", { value: "ab", selStart: 2, selEnd: 2 });
-check("¥ mid-text in the search box does NOT toggle", loginDlg.open === false);
-check("¥ mid-text in the search box is NOT preventDefaulted (it types)", ev.prevented === false);
+check("¥ mid-text in the search box toggles (v0.0.52)", loginDlg.open === true);
+check("¥ mid-text in the search box is preventDefaulted + stopped (never enters the query)", ev.prevented === true && ev.stopped === true);
+check("¥ mid-text in the search box does not change the query text", searchInput.value === "ab");
+
+resetLogin();
+ev = await pressSearch("\\", { value: "prox", selStart: 4, selEnd: 4 });
+check("\\ mid-text in the search box toggles (v0.0.52)", loginDlg.open === true);
+check("\\ mid-text in the search box is preventDefaulted + stopped", ev.prevented === true && ev.stopped === true);
+check("\\ mid-text in the search box does not change the query text", searchInput.value === "prox");
 
 // ---------- 7. the stored-key side: ¥ normalises to backslash ----------
 const hooks = globalThis.__ad4Shortcuts;
@@ -330,3 +354,7 @@ if (hooks) {
 
 console.log(failures === 0 ? "yen-key: all passed" : `${failures} failure(s)`);
 process.exit(failures ? 1 : 0);
+
+
+
+

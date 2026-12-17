@@ -1,0 +1,987 @@
+
+{
+  "track": "axum/advanced",
+  "lang": "rust",
+  "title": "Axum",
+  "blurb": "Axum beyond the basics: nested routing, precise extractors, middleware, sessions, uploads, SSE, and testing, ending in bookmark and kanban APIs. Hint-only, in the spirit of admindash4.",
+  "exercises": [
+    {
+      "n": 26,
+      "slug": "nested-api-v1-v2",
+      "title": "Two Versions Walk Into a Nest",
+      "concept": "Router::nest can mount two sibling sub-routers so /api/v1 and /api/v2 evolve independently.",
+      "task": "Build v1_routes() returning {name: String} as plain text and v2_routes() returning it as Json, then nest both under /api/v1 and /api/v2 on one app so the same handler name never collides.",
+      "starter": "fn v1_routes() -> Router { todo!() }\nfn v2_routes() -> Router { todo!() }\n// TODO: nest both under /api",
+      "hints": [
+        "nest() takes the prefix and a whole Router, not a handler.",
+        "Handlers inside a nest write their paths relative to the prefix.",
+        "Give each version its own routes function so they can drift apart later."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "fallback-404-handler",
+      "title": "The Polite Bouncer at the Fallback Door",
+      "concept": "Router::fallback registers the handler used when no route matches, replacing Axum's bare default 404.",
+      "task": "Add a fallback that returns status 404 plus a small HTML page saying the page wandered off, and prove a known route still wins over the fallback.",
+      "starter": "async fn not_found() -> impl IntoResponse { todo!() }\n// TODO: Router::new().route(\"/\", get(home)).fallback(not_found)",
+      "hints": [
+        "fallback is a method on Router, chained after route().",
+        "Return a (StatusCode, Html(...)) tuple so the status is not 200.",
+        "Test both an unknown path and / so you know matching routes take priority."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "fallback-405-method-not-allowed",
+      "title": "Wrong Verb, Right Answer",
+      "concept": "MethodRouter::fallback runs when a path matches but the HTTP method does not, letting you customise the 405 response.",
+      "task": "Create a path that only accepts GET, attach a method fallback that answers 405 with a JSON hint naming the allowed verb, and test it with a DELETE request.",
+      "starter": "use axum::routing::get;\n// TODO: get(show).fallback(method_fallback)\nasync fn method_fallback() -> impl IntoResponse { todo!() }",
+      "hints": [
+        "This fallback lives on the method router returned by get(), not on Router.",
+        "StatusCode::METHOD_NOT_ALLOWED is the status you want.",
+        "A handler returning Json still needs the explicit 405 status tuple."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "wildcard-catchall-route",
+      "title": "The Wildcard Net",
+      "concept": "A {*rest} wildcard segment captures the remainder of a path, slashes included, as one String.",
+      "task": "Serve a fake file browser: GET /files/{*rest} echoes the full captured tail, so /files/a/b/c.txt reports a/b/c.txt instead of just the last segment.",
+      "starter": "async fn serve(Path(rest): Path<String>) -> String { todo!() }\n// TODO: route \"/files/{*rest}\"",
+      "hints": [
+        "The wildcard syntax is {*name} and it must be the final segment.",
+        "Compare it mentally with {name}, which stops at the next slash.",
+        "An empty tail may need its own route; note what /files alone does."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "trailing-slash-two-routes",
+      "title": "To Slash or Not to Slash",
+      "concept": "Axum treats /board and /board/ as different paths unless you register both or redirect one to the other.",
+      "task": "Make GET /board and GET /board/ both reach the board page: register the canonical route and have the other return a permanent Redirect to it, then test both paths.",
+      "starter": "async fn board() -> &'static str { todo!() }\n// TODO: one route serves, one route redirects",
+      "hints": [
+        "Redirect::permanent exists alongside Redirect::to; check the status each sends.",
+        "You can register two route() calls with different handler functions.",
+        "Decide which spelling is canonical before writing the redirect target."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "nested-router-own-state",
+      "title": "Nested Router, Own Diary",
+      "concept": "A nested router can carry its own state type via with_state, independent of the outer router's state.",
+      "task": "Give an inner /diary router its own Arc<Mutex<Vec<String>>> state while the outer app has a String title state, and show a diary handler reading only the inner state.",
+      "starter": "type Diary = Arc<Mutex<Vec<String>>>;\nfn diary_routes() -> Router { todo!() }\n// TODO: with_state on the inner router, nest it",
+      "hints": [
+        "with_state is called on the sub-router before nest() sees it.",
+        "Once a router has concrete state it nests into Router<()> parents cleanly.",
+        "Handlers declare State<Diary> exactly as with top-level state."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "merge-duplicate-route-panic",
+      "title": "Two Chefs, One Route",
+      "concept": "Router::merge panics at startup if two merged routers claim the same path and method — a fail-fast duplicate check.",
+      "task": "Write a test that builds two routers both claiming GET /dup, merges them inside std::panic::catch_unwind, and asserts the panic happens; then fix the clash by renaming one route and assert the merge succeeds.",
+      "starter": "#[test]\nfn duplicate_merge_panics() {\n    // TODO: catch_unwind around the merge\n}",
+      "hints": [
+        "catch_unwind needs the closure to be UnwindSafe; AssertUnwindSafe may help.",
+        "The panic fires when merge runs, not when a request arrives.",
+        "Keep the broken and fixed merges as two separate assertions."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "layer-scoped-to-nest",
+      "title": "A Layer That Only Guards One Wing",
+      "concept": "Calling layer() on a sub-router before nesting scopes that middleware to just that branch of the app.",
+      "task": "Put a header-check middleware layer only on an /admin sub-router, nest it beside a public router, and test that /admin rejects headerless requests while /public ignores the header entirely.",
+      "starter": "fn admin_routes() -> Router {\n    Router::new().route(\"/\", get(admin_home))\n    // TODO: .layer(...) here, before nest\n}",
+      "hints": [
+        "Order matters: layer the sub-router first, then nest the layered result.",
+        "Reuse a simple middleware::from_fn check from your earlier work.",
+        "Your test needs three requests: admin without header, admin with, public without."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "state-fromref-substate",
+      "title": "Borrowing a Slice of State",
+      "concept": "FromRef lets a handler extract a sub-state (one field) from the app's larger state struct automatically.",
+      "task": "Define AppState { db: Db, title: String } with Db cloneable, derive or implement FromRef<AppState> for Db, and write a handler that takes State<Db> while another takes State<AppState>.",
+      "starter": "#[derive(Clone)]\nstruct AppState { db: Db, title: String }\n// TODO: impl FromRef<AppState> for Db (or derive it)\nasync fn handler(State(db): State<Db>) { todo!() }",
+      "hints": [
+        "axum::extract::FromRef is the trait; there is a derive macro behind the macros feature.",
+        "The sub-state must be Clone because extraction clones it out.",
+        "The router is still built once with the full AppState."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "path-tuple-multiple-segments",
+      "title": "Two Names in One Path",
+      "concept": "Path<(A, B)> extracts several dynamic segments positionally as a tuple in declaration order.",
+      "task": "Build GET /users/{user}/boards/{board} that extracts Path<(String, u64)> and replies naming both, then test that swapping the values in the URL swaps them in the reply.",
+      "starter": "async fn show(Path((user, board)): Path<(String, u64)>) -> String { todo!() }\n// TODO: route with two {segments}",
+      "hints": [
+        "Tuple order follows the order segments appear in the path string.",
+        "A non-numeric board segment should produce a rejection, not a panic.",
+        "Destructure inside the pattern, not with .0/.1, to keep it readable."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "path-uuid-rejection",
+      "title": "The UUID Bouncer",
+      "concept": "Path<Uuid> parses the segment with FromStr; an unparseable value becomes a 400 rejection before your handler runs.",
+      "task": "Make GET /widgets/{id} take Path<Uuid>, return the widget id as JSON, and write oneshot tests for a real UUID (200) and for the string banana (400).",
+      "starter": "use uuid::Uuid;\nasync fn show(Path(id): Path<Uuid>) -> Json<Uuid> { todo!() }\n// TODO: two oneshot tests",
+      "hints": [
+        "Add uuid with the v4 feature to generate a valid id in the test.",
+        "The handler body never sees the bad value — the extractor rejects first.",
+        "Assert on status codes; the rejection body text is Axum's, not yours."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "query-defaults-and-option",
+      "title": "Query Params With Safety Nets",
+      "concept": "serde defaults (#[serde(default)] and default functions) plus Option<T> let Query<T> accept missing parameters gracefully.",
+      "task": "Define ListParams { page: u32 defaulting to 1, q: Option<String>, page_size: u32 defaulting via a function to 20 } and a handler echoing all three, tested with an empty query string and a full one.",
+      "starter": "#[derive(Deserialize)]\nstruct ListParams {\n    #[serde(default = \"default_page\")]\n    page: u32,\n    // TODO: q and page_size\n}",
+      "hints": [
+        "serde's default = \"fn_name\" calls a zero-argument function you write.",
+        "Option<T> fields are None when absent without needing a default attribute.",
+        "Query rejection on a bad number (page=abc) is a separate case worth one test."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "query-repeated-params-vec",
+      "title": "One Param, Many Values",
+      "concept": "Repeated query keys (?tag=a&tag=b) need special handling: serde_urlencoded collects them into a Vec only in supported extractor setups.",
+      "task": "Build GET /filter that returns every tag value from ?tag=rust&tag=web as a JSON array; if plain Query<Vec<...>> fights you, accept the raw Query as a HashMap-based struct or parse from Uri and document which route you took in a comment.",
+      "starter": "#[derive(Deserialize)]\nstruct TagParams { /* TODO: how will tags arrive? */ }\nasync fn filter(Query(p): Query<TagParams>) -> Json<Vec<String>> { todo!() }",
+      "hints": [
+        "Try a Vec<String> field first and read the actual rejection error carefully.",
+        "serde_urlencoded's treatment of repeated keys is the crux — test, don't assume.",
+        "A fallback is splitting a single comma-joined tag param; supporting both is a nice stretch."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "form-checkbox-bool-trick",
+      "title": "The Checkbox That Lies by Omission",
+      "concept": "Unchecked HTML checkboxes submit nothing at all, so Form structs model them with Option or a default-false bool strategy.",
+      "task": "Build a settings form handler with fields title: String and pinned: bool that works whether or not the pinned checkbox was ticked, using a hidden-field or Option-based pattern, and test both submissions.",
+      "starter": "#[derive(Deserialize)]\nstruct SettingsForm { title: String /* TODO: pinned representation */ }\nasync fn save(Form(f): Form<SettingsForm>) { todo!() }",
+      "hints": [
+        "A bare bool field rejects when the key is missing — reproduce that first.",
+        "Option<String> with a known checkbox value (\"on\"/\"true\") is one classic shape.",
+        "admindash4 uses a presence-marker hidden input for this; either pattern is acceptable if tested."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "json-rejection-custom-message",
+      "title": "Sorry, That JSON Was Gibberish",
+      "concept": "JsonRejection classifies why a Json body failed (missing content type, syntax error, wrong shape) and can be matched to craft friendlier errors.",
+      "task": "Write a handler taking Result<Json<Payload>, JsonRejection> that returns 201 on success and, on failure, a JSON error naming the rejection kind with the right status from the rejection itself.",
+      "starter": "use axum::extract::rejection::JsonRejection;\nasync fn create(payload: Result<Json<Payload>, JsonRejection>) -> impl IntoResponse { todo!() }",
+      "hints": [
+        "Extractors that can fail may be taken as Result<_, Rejection> so the handler decides.",
+        "JsonRejection has status() and body_text() helpers worth reading in the docs.",
+        "Match on the variant if you want a custom message per failure kind."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "typed-user-agent-header",
+      "title": "Who Goes There, Browser?",
+      "concept": "HeaderMap as a handler argument exposes raw request headers; typed header wrappers parse known headers into values.",
+      "task": "Write GET /whoami that reads the user-agent header and returns it as JSON, answering \"unknown\" (still 200) when the header is absent, with tests for both cases.",
+      "starter": "async fn whoami(headers: HeaderMap) -> Json<String> { todo!() }\n// TODO: header name constant, to_str conversion",
+      "hints": [
+        "header::USER_AGENT is the typed name constant in http::header.",
+        "Header values are bytes-ish: get() then to_str() can fail on non-ASCII.",
+        "Decide deliberately between HeaderMap and Option<TypedHeader<...>> style."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "matched-path-and-original-uri",
+      "title": "The Route That Matched",
+      "concept": "MatchedPath gives the route pattern (e.g. /nodes/{id}) while OriginalUri preserves the full original request URI inside nested routers.",
+      "task": "Add a handler under a nest that returns both its MatchedPath pattern and the OriginalUri, proving the pattern hides concrete ids while the URI keeps them.",
+      "starter": "use axum::extract::{MatchedPath, OriginalUri};\nasync fn probe(matched: MatchedPath, uri: OriginalUri) -> String { todo!() }",
+      "hints": [
+        "These are both extractors — just add them as handler parameters.",
+        "Inside a nest, plain Uri is rewritten to the remainder; OriginalUri is not.",
+        "This pair is what real request-logging middleware reaches for."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "body-size-limit-bytes",
+      "title": "No, You May Not Upload the Internet",
+      "concept": "DefaultBodyLimit and the Bytes extractor bound request body size; oversized bodies are rejected before allocation runs away.",
+      "task": "Create POST /echo-len accepting Bytes and returning its length, cap that one route at 16 bytes with DefaultBodyLimit, and test an 8-byte body (200) against a 64-byte body (413).",
+      "starter": "use axum::extract::DefaultBodyLimit;\n// TODO: route(...).layer(DefaultBodyLimit::max(16))\nasync fn echo_len(body: Bytes) -> String { todo!() }",
+      "hints": [
+        "DefaultBodyLimit is applied as a layer on a single route or router.",
+        "Bytes implements FromRequest and consumes the body, so it goes last.",
+        "413 Payload Too Large is the status to assert in the big-body test."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "extension-request-id-echo",
+      "title": "Passing Notes via Extensions",
+      "concept": "Request extensions carry per-request data inserted by middleware; handlers read them with the Extension<T> extractor.",
+      "task": "Skip the middleware for now: write a handler taking Extension<RequestId> (a String newtype) plus a tiny from_fn middleware that inserts a fixed id, and have the handler echo it in a response header.",
+      "starter": "#[derive(Clone)]\nstruct RequestId(String);\nasync fn handler(Extension(id): Extension<RequestId>) -> impl IntoResponse { todo!() }",
+      "hints": [
+        "Middleware inserts with request.extensions_mut().insert(...).",
+        "A missing extension is a 500 rejection — your middleware guarantees presence.",
+        "Extension values must be Clone + Send + Sync, hence the newtype wrapper."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "extractor-order-body-last",
+      "title": "Last One In Eats the Body",
+      "concept": "Only one extractor may consume the request body, and it must be the last parameter; other extractors read parts only.",
+      "task": "Write a handler taking State, Path, headers, and a Json body in a legal order, then deliberately write the illegal version in a comment explaining the compile error you got when you tried Json first.",
+      "starter": "// Legal order: parts first, body last.\nasync fn handler(State(s): State<AppState>, Path(id): Path<u64>, body: Json<Payload>) { todo!() }",
+      "hints": [
+        "Json, Form, Bytes and String are body consumers; Path/Query/State are not.",
+        "The compiler error mentions FromRequest vs FromRequestParts — read it fully.",
+        "Your comment explaining the error is part of the deliverable, not decoration."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "into-response-armour-enum",
+      "title": "One Enum, Many Costumes",
+      "concept": "An enum implementing IntoResponse by delegating to each variant is the standard way to return different response kinds from one handler.",
+      "task": "Define enum PageOrJson { Page(Html<String>), Data(Json<Node>) } with a hand-written IntoResponse, and a handler that picks the variant from a ?format= query parameter.",
+      "starter": "enum PageOrJson { Page(Html<String>), Data(Json<Node>) }\n// TODO: impl IntoResponse by matching and delegating",
+      "hints": [
+        "Inside into_response, call the variant's own into_response().",
+        "The return type of into_response is axum::response::Response.",
+        "Test format=html and format=json and check the content-type header differs."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "streaming-body-response",
+      "title": "The Never-Ending Reply",
+      "concept": "Body::from_stream turns a Stream of byte chunks into a response body sent incrementally.",
+      "task": "Build GET /countdown that streams the numbers 5 down to 1 as separate text chunks with a tiny delay between them, using a futures stream and Body::from_stream.",
+      "starter": "use axum::body::Body;\nasync fn countdown() -> Body {\n    // TODO: stream of Ok::<_, Infallible>(format!(...)) chunks\n    todo!()\n}",
+      "hints": [
+        "futures::stream::iter plus async delays, or tokio_stream, both work.",
+        "Each chunk item must be a Result<Bytes-or-string, Error>.",
+        "In tests, collect the body and assert the full text arrives in order."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "file-download-content-disposition",
+      "title": "Download This Report, Human",
+      "concept": "A Content-Disposition: attachment header turns a normal response into a browser download with a chosen filename.",
+      "task": "Serve GET /report.csv that generates CSV text in memory and returns it with content-type text/csv and an attachment disposition naming it monthly-report.csv.",
+      "starter": "async fn report() -> impl IntoResponse {\n    let csv = \"id,title\\n1,Hello\\n\";\n    // TODO: headers for csv + attachment filename\n    todo!()\n}",
+      "hints": [
+        "Build the header value as format!(\"attachment; filename=\\\"...\\\"\").",
+        "Return a (StatusCode, headers, body) tuple or a Response builder.",
+        "Assert both headers in a oneshot test, not just the body text."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "response-builder-cache-headers",
+      "title": "Cache Me If You Can",
+      "concept": "Response::builder assembles status, headers and body step by step for responses tuples express awkwardly.",
+      "task": "Write a handler returning a builder-made response: status 200, cache-control: no-store, an x-app-version header with a constant version, and a JSON body — then unwrap safely instead of panicking where you can.",
+      "starter": "const VERSION: &str = \"0.1.0\";\nasync fn versioned() -> Response {\n    // TODO: Response::builder()...body(Body::from(...))\n    todo!()\n}",
+      "hints": [
+        "builder().header(k, v) chains; body() finishes and returns a Result.",
+        "Map the builder error into a 500 response rather than unwrap in real code.",
+        "Compare in a comment when you would pick the tuple form instead."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "manual-content-negotiation",
+      "title": "HTML or JSON? Read the Accept Header",
+      "concept": "Content negotiation inspects the Accept header to choose a representation when no framework helper is doing it for you.",
+      "task": "Write GET /node/{id} that returns Json when Accept mentions application/json and an Html detail page otherwise, reading the header manually, with one test per branch.",
+      "starter": "async fn show(headers: HeaderMap, Path(id): Path<u64>) -> Response { todo!() }\n// TODO: branch on headers.get(header::ACCEPT)",
+      "hints": [
+        "Convert the header value to a string and use contains(\"application/json\").",
+        "Return Response (not impl IntoResponse sugar) so both branches share one type.",
+        "Missing Accept should fall back to HTML — browsers send messy Accept values."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "into-response-domain-error-page",
+      "title": "A Domain Type Learns HTTP Manners",
+      "concept": "Implementing IntoResponse for your own struct centralises how that type is rendered everywhere it is returned.",
+      "task": "Define struct FlashPage { title: String, message: String } implementing IntoResponse as an HTML page with the message in a banner div, then return it from two different handlers with different messages.",
+      "starter": "struct FlashPage { title: String, message: String }\n// TODO: impl IntoResponse rendering an HTML string",
+      "hints": [
+        "Escape or trust the message deliberately — note your choice in a comment.",
+        "Html(format!(...)) inside into_response does the heavy lifting.",
+        "Both handlers returning FlashPage directly proves the centralisation worked."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "redirect-status-codes-compared",
+      "title": "Moved, Briefly or Forever",
+      "concept": "Redirect::to sends 303 See Other, Redirect::temporary sends 307, and Redirect::permanent sends 308 — method preservation differs.",
+      "task": "Build three tiny routes /go-303, /go-307 and /go-308 each redirecting to /target, and a test asserting each exact status code and Location header.",
+      "starter": "async fn target() -> &'static str { \"you made it\" }\n// TODO: three redirect handlers, three statuses",
+      "hints": [
+        "Redirect::to, ::temporary and ::permanent are the three constructors.",
+        "303 converts a POST follow-up to GET; 307/308 preserve the method.",
+        "Assert the location header value, not only the status."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "app-error-status-table",
+      "title": "Every Error Gets a Status",
+      "concept": "A mature AppError maps each variant to a deliberate (StatusCode, message) pair in one match inside IntoResponse.",
+      "task": "Extend an AppError with NotFound, Forbidden, Conflict and Internal variants, give each a distinct status and public-safe message, and test all four through real failing handlers.",
+      "starter": "enum AppError { NotFound, Forbidden, Conflict(String), Internal }\n// TODO: impl IntoResponse with one match",
+      "hints": [
+        "Internal's public message should hide details: log the cause, say 'internal error'.",
+        "Conflict (409) suits duplicate-name creates — use it in a POST handler.",
+        "Four small handlers, one per variant, keep the tests honest."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "from-io-and-serde-errors",
+      "title": "The ? Assembly Line",
+      "concept": "From impls for io::Error and serde_json::Error let ? convert foreign errors into AppError automatically inside handlers.",
+      "task": "Add From<std::io::Error> and From<serde_json::Error> to AppError, then write a handler that reads and parses a JSON file with two bare ? operators and no manual mapping.",
+      "starter": "impl From<std::io::Error> for AppError { fn from(e: std::io::Error) -> Self { todo!() } }\n// TODO: From<serde_json::Error>, then a handler with two ?",
+      "hints": [
+        "Decide which variant each foreign error becomes before writing the impls.",
+        "A missing file and a malformed file should probably map differently — io ErrorKind helps.",
+        "Test against a temp file you create in the test itself."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "validation-error-422-json",
+      "title": "Your Title Is Too Short, Politely in JSON",
+      "concept": "Validation failures deserve 422 Unprocessable Content with a structured JSON body listing field problems, distinct from a 400 syntax error.",
+      "task": "Build POST /nodes that checks title length and URL scheme manually, returning 422 with Json({\"errors\": [...]}) listing every problem found, or 201 with the created node when clean.",
+      "starter": "async fn create(Json(n): Json<NewNode>) -> Result<(StatusCode, Json<Node>), AppError> { todo!() }\n// TODO: collect all validation problems, not just the first",
+      "hints": [
+        "Collect problems into a Vec<String> and only bail if it is non-empty.",
+        "AppError::Validation(Vec<String>) carrying the list keeps the shape reusable.",
+        "A body with two problems must report both — write that test."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "rejection-vs-domain-error",
+      "title": "Two Kinds of No",
+      "concept": "Extractor rejections (framework-level, pre-handler) and AppError (domain-level, in-handler) are separate error channels with different shapes.",
+      "task": "In one small app, produce both: a Json rejection from a malformed body and an AppError::NotFound from a valid request for a missing id, and write a comment plus tests pinning the different status/body of each.",
+      "starter": "// Routes: POST /nodes (Json body), GET /nodes/{id}\n// TODO: one test per error channel",
+      "hints": [
+        "The rejection fires before your code; the domain error only from inside it.",
+        "Malformed JSON is 400 from the extractor, unrelated to your AppError mapping.",
+        "Pinning both in tests documents the API contract for future you."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "consistent-error-envelope",
+      "title": "All Errors Wear the Same Uniform",
+      "concept": "Wrapping every error response in one JSON envelope {error: {code, message}} gives API clients a single shape to parse.",
+      "task": "Make AppError's IntoResponse always emit that envelope (code as a stable string like \"not_found\"), including for the Internal variant, and assert the envelope keys in tests for two variants.",
+      "starter": "impl IntoResponse for AppError {\n    fn into_response(self) -> Response {\n        // TODO: (status, Json(json!({\"error\": {...}})))\n        todo!()\n    }\n}",
+      "hints": [
+        "serde_json::json! builds the envelope without a dedicated struct.",
+        "Keep a code string per variant separate from the human message.",
+        "The status still varies per variant even though the body shape does not."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "catch-panic-layer",
+      "title": "Nobody Panics in Production (Visibly)",
+      "concept": "tower-http's CatchPanicLayer converts a handler panic into a 500 response instead of dropping the connection.",
+      "task": "Add a deliberately panicking test-only handler, wrap the router in CatchPanicLayer, and test that the request returns 500 while a neighbouring route still answers normally afterwards.",
+      "starter": "use tower_http::catch_panic::CatchPanicLayer;\nasync fn boom() -> &'static str { panic!(\"kaboom\") }\n// TODO: layer the app, test 500 + recovery",
+      "hints": [
+        "CatchPanicLayer::new() is the layer; the panic payload can customise the response.",
+        "The test process survives because the layer catches per-request.",
+        "Keep the panicking handler clearly named so nobody ships it by accident."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "thiserror-transparent-variants",
+      "title": "Errors That Explain Themselves",
+      "concept": "thiserror's #[error(transparent)] and #[from] attributes generate Display and From impls, shrinking hand-written error boilerplate.",
+      "task": "Rewrite a hand-rolled AppError using thiserror: derive Error, give each variant an #[error(\"...\")] message, mark the io variant #[from], and confirm a handler still compiles using bare ? on an io call.",
+      "starter": "use thiserror::Error;\n#[derive(Error, Debug)]\nenum AppError {\n    // TODO: variants with #[error(...)] and one #[from]\n}",
+      "hints": [
+        "#[from] on a variant generates the From impl you wrote by hand before.",
+        "IntoResponse is still yours to write — thiserror only covers Error/Display.",
+        "Compare line counts before and after in a comment; feel the win."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "from-fn-with-state",
+      "title": "Middleware That Knows the Config",
+      "concept": "middleware::from_fn_with_state gives a middleware function access to application state, unlike plain from_fn.",
+      "task": "Write middleware that reads an API token from state and rejects requests whose x-api-key header differs, returning 401, and apply it to a /api sub-router only.",
+      "starter": "async fn require_key(State(expected): State<String>, req: Request, next: Next) -> Response { todo!() }\n// TODO: from_fn_with_state(expected_token, require_key)",
+      "hints": [
+        "The State extractor works in middleware fns when using the _with_state variant.",
+        "Compare headers as strings; a missing header is also a rejection.",
+        "Apply the layer to the sub-router so public routes stay open."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "route-layer-vs-router-layer",
+      "title": "Guard the Room, Not the Building",
+      "concept": "route_layer applies middleware only to routes already registered on that router, while layer also wraps fallbacks and future routes — order changes meaning.",
+      "task": "Build a router where a login check guards two existing admin routes via route_layer, then add a third route after the route_layer call and test whether it is guarded — writing a comment on what you observed.",
+      "starter": "let app = Router::new()\n    .route(\"/a\", get(a)).route(\"/b\", get(b))\n    // TODO: .route_layer(login_layer) then .route(\"/c\", get(c))",
+      "hints": [
+        "route_layer's docs warn it only covers routes registered before it.",
+        "Your /c experiment is the real lesson — run it, don't guess.",
+        "layer() after all routes is the blunt alternative; note the trade-off."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "request-id-middleware",
+      "title": "Every Request Gets a Name Tag",
+      "concept": "Middleware can generate a value, insert it into request extensions, and also stamp it on the outgoing response.",
+      "task": "Write from_fn middleware that makes a RequestId from an atomic counter (req-1, req-2, ...), inserts it as an extension, runs next, and sets an x-request-id response header from the same value.",
+      "starter": "static COUNTER: AtomicU64 = AtomicU64::new(1);\nasync fn tag(mut req: Request, next: Next) -> Response { todo!() }",
+      "hints": [
+        "fetch_add gives each request a unique number without a Mutex.",
+        "Clone the id string before next.run consumes the request.",
+        "Two sequential oneshot calls should show req-1 then req-2."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "timing-header-middleware",
+      "title": "How Long Was I Waiting?",
+      "concept": "Timing middleware records Instant::now() before next.run and computes elapsed time to annotate the response.",
+      "task": "Write middleware adding an x-response-time-ms header measured around next.run, apply it app-wide, and test the header exists and parses as a number (not its exact value).",
+      "starter": "async fn timing(req: Request, next: Next) -> Response {\n    let start = Instant::now();\n    // TODO: run, measure, insert header\n    todo!()\n}",
+      "hints": [
+        "Response headers are mutated via response.headers_mut().insert(...).",
+        "HeaderValue::from_str on the formatted milliseconds bridges String to header.",
+        "Assert presence and parseability — timing values are flaky by nature."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "cors-preflight-specific-origin",
+      "title": "Asking Permission Cross-Origin",
+      "concept": "CorsLayer answers OPTIONS preflight requests and stamps allow-origin headers; permissive and single-origin configs behave very differently.",
+      "task": "Configure CorsLayer for exactly one origin (http://localhost:5173) allowing GET and POST, and test that a normal GET response carries that allow-origin while a different origin does not get it.",
+      "starter": "use tower_http::cors::CorsLayer;\n// TODO: CorsLayer::new().allow_origin([...]).allow_methods([...])",
+      "hints": [
+        "allow_origin takes HeaderValue or a parsed origin, not a bare &str in recent versions.",
+        "A preflight is an OPTIONS request with Origin and Access-Control-Request-Method headers.",
+        "CorsLayer::permissive() exists — write a comment on why you did not use it."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "layer-ordering-timeout-trace",
+      "title": "Onion Layers, Correct Order",
+      "concept": "Layer execution order is reverse to registration intuition: the last layer added is the outermost wrapper around the router.",
+      "task": "Stack TraceLayer, a 2-second TimeoutLayer and CompressionLayer on one app, add a slow handler sleeping 3 seconds, and test it times out while a fast handler answers compressed-or-plain 200 — with a comment stating the actual wrap order.",
+      "starter": "// TODO: Router::new()...layer(TimeoutLayer).layer(TraceLayer)...\nasync fn slow() -> &'static str { tokio::time::sleep(Duration::from_secs(3)).await; \"late\" }",
+      "hints": [
+        "TimeoutLayer lives in tower_http::timeout in recent tower-http versions.",
+        "ServiceBuilder::layer composes several layers in a stated order if chaining confuses.",
+        "The timeout test should use oneshot so no real server waits around."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "simple-rate-limit-middleware",
+      "title": "Easy There, Speedy",
+      "concept": "A naive rate limiter is middleware plus shared state: count requests per key in state and reject past a limit with 429.",
+      "task": "Write middleware backed by Arc<Mutex<HashMap<String, u32>>> counting requests per path, rejecting the 6th request to the same path with 429 Too Many Requests, resetting never (note that flaw in a comment).",
+      "starter": "type Hits = Arc<Mutex<HashMap<String, u32>>>;\nasync fn rate_limit(State(hits): State<Hits>, req: Request, next: Next) -> Response { todo!() }",
+      "hints": [
+        "from_fn_with_state is how this middleware reaches the counter map.",
+        "Keep the lock scope tiny: increment, decide, drop the guard, then run next.",
+        "Test by firing 6 oneshot requests and asserting the last status."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "admin-only-route-layer",
+      "title": "Admin Pants Required",
+      "concept": "A role-checking layer on a merged admin router turns a whole feature area admin-only without repeating checks per handler.",
+      "task": "Merge board_admin_routes() and user_admin_routes() into one admin router, guard the merged result with a layer demanding an x-role: admin header, and test a non-admin is rejected from both areas.",
+      "starter": "fn admin_routes() -> Router {\n    Router::new().merge(board_admin()).merge(user_admin())\n    // TODO: one layer guards the merged whole\n}",
+      "hints": [
+        "Layer after merge guards everything merged so far in one place.",
+        "Handlers themselves stay role-agnostic — the layer owns the rule.",
+        "Also test that x-role: admin passes both areas, proving one guard, two features."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "redacting-log-middleware",
+      "title": "Log the Visit, Not the Secrets",
+      "concept": "Hand-written logging middleware controls exactly what is recorded — method and path yes, query strings with tokens no.",
+      "task": "Write middleware that prints method plus path only (never the query string), runs the request, then prints the response status; test /login?token=secret and assert via code inspection that the token can never reach the log line.",
+      "starter": "async fn log_line(req: Request, next: Next) -> Response {\n    // TODO: use req.method() and req.uri().path() — not the full Uri\n    todo!()\n}",
+      "hints": [
+        "uri().path() excludes the query; uri() itself would include it.",
+        "Print after next.run too so the status code is available.",
+        "Structure the log line in a small helper fn so it is unit-testable."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "rwlock-vs-mutex-choice",
+      "title": "Many Readers, One Writer",
+      "concept": "tokio's RwLock allows many concurrent readers or one writer, suiting read-heavy stores better than a plain Mutex.",
+      "task": "Move a bookmark store behind Arc<RwLock<Vec<Node>>>, write a search handler taking a read lock and a create handler taking a write lock, and add a comment naming a workload where Mutex would still win.",
+      "starter": "type Store = Arc<RwLock<Vec<Node>>>;\nasync fn search(State(s): State<Store>) { /* TODO: read() */ }\nasync fn create(State(s): State<Store>) { /* TODO: write() */ }",
+      "hints": [
+        "read().await and write().await are the two guard acquisitions.",
+        "Never hold the write guard across another .await that could deadlock readers.",
+        "std vs tokio RwLock: in async handlers the tokio one avoids blocking threads."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "arc-clone-cheap-state-proof",
+      "title": "Cloning Is Cheap, Honest",
+      "concept": "State extraction clones the Arc, not the data behind it — all clones point at one shared store.",
+      "task": "Write a test that builds state, clones it into two routers (or handler calls), mutates through one clone, and asserts the change is visible through the other, with a comment explaining Arc semantics.",
+      "starter": "#[tokio::test]\nasync fn clones_share_one_store() {\n    // TODO: mutate via clone A, read via clone B\n}",
+      "hints": [
+        "Arc::strong_count can prove how many owners exist at a moment.",
+        "If the data were cloned instead, the second read would miss the change.",
+        "This is why State<T> requires Clone but stays cheap in practice."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "never-hold-lock-across-await",
+      "title": "Don't Sleep Holding the Keys",
+      "concept": "Holding a MutexGuard across an .await blocks every other task needing that lock and can deadlock; copy what you need, drop the guard, then await.",
+      "task": "Refactor a handler that currently locks a store, awaits a fake async lookup while holding the guard, into one that clones the needed record out, drops the guard, then awaits — keeping behaviour identical and tests green.",
+      "starter": "async fn handler(State(s): State<Store>) {\n    // BAD sketch in a comment; GOOD version as the real code:\n    // lock, clone the record, drop scope, then await lookup\n    todo!()\n}",
+      "hints": [
+        "An explicit { ... } scope or drop(guard) ends the borrow early.",
+        "Clone the record out of the lock — records are small, contention is not.",
+        "If the compiler fights you about Send, that is this lesson knocking."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "actor-state-with-mpsc",
+      "title": "One Owner, No Locks",
+      "concept": "An actor task owning the store, reached via mpsc messages with oneshot replies, replaces shared locks with message passing.",
+      "task": "Spawn a task owning a Vec<Node> that answers Add and List commands sent over an mpsc channel (each carrying a oneshot sender for the reply), expose the sender as app state, and wire two handlers to it.",
+      "starter": "enum Cmd { Add(Node, oneshot::Sender<u64>), List(oneshot::Sender<Vec<Node>>) }\n// TODO: spawn loop, State<Sender<Cmd>> handlers",
+      "hints": [
+        "tokio::sync::{mpsc, oneshot} are the two channel types you need.",
+        "Handlers await the oneshot receiver to get the actor's answer.",
+        "No Mutex anywhere is the point — if one appears, redesign."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "atomic-visit-counter",
+      "title": "Counting Without a Lock",
+      "concept": "AtomicUsize in shared state counts events lock-free with fetch_add and Ordering choices.",
+      "task": "Add a visit counter as Arc<AtomicUsize> in state, increment it in a home handler, expose GET /stats returning the count as JSON, and test three home visits make stats report 3.",
+      "starter": "#[derive(Clone)]\nstruct AppState { visits: Arc<AtomicUsize> /* TODO: plus anything else */ }\nasync fn stats(State(s): State<AppState>) -> Json<usize> { todo!() }",
+      "hints": [
+        "fetch_add(1, Ordering::Relaxed) returns the previous value.",
+        "Relaxed is fine for a lone counter; SeqCst is the conservative default.",
+        "load() in the stats handler reads without incrementing."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "session-cookie-handmade",
+      "title": "A Session in a Cookie Jar",
+      "concept": "A handmade session is a random token in a cookie mapped server-side to a user id in state — no framework required.",
+      "task": "Build POST /login that mints a token, stores token->username in a state HashMap, sets it as a session cookie, and GET /me that reads the cookie back and greets the user or returns 401.",
+      "starter": "type Sessions = Arc<Mutex<HashMap<String, String>>>;\nasync fn login(State(s): State<Sessions>) -> impl IntoResponse { todo!() }\nasync fn me(headers: HeaderMap, State(s): State<Sessions>) { todo!() }",
+      "hints": [
+        "Parse the Cookie header by splitting on ';' and '=' — crude but instructive.",
+        "Token uniqueness can come from a counter plus username for this exercise.",
+        "Set-Cookie is just a response header with a formatted string here."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "session-expiry-timestamp",
+      "title": "Sessions Grow Old",
+      "concept": "Storing an expiry Instant beside each session lets lookups reject stale tokens and lazily clean them up.",
+      "task": "Extend the handmade session store so each entry carries an expiry 60 seconds out, /me rejects expired tokens with 401 and removes them, and a test with a backdated entry proves expiry works without waiting a minute.",
+      "starter": "struct Session { user: String, expires: Instant }\ntype Sessions = Arc<Mutex<HashMap<String, Session>>>;\n// TODO: check expires on lookup, remove when stale",
+      "hints": [
+        "Let tests insert an already-expired Session directly into the map.",
+        "Instant::now() comparisons avoid all clock/timezone pain.",
+        "Removal on failed lookup is lazy cleanup — note the trade-off in a comment."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "cookie-attributes-hardening",
+      "title": "HttpOnly, SameSite, and Other Seatbelts",
+      "concept": "Cookie attributes (HttpOnly, SameSite, Path, Max-Age, Secure) control where a cookie travels and who can read it.",
+      "task": "Write a session_cookie(token) helper formatting a Set-Cookie value with HttpOnly, SameSite=Lax, Path=/ and Max-Age=3600, unit-test the exact string, and use it in the login handler.",
+      "starter": "fn session_cookie(token: &str) -> String {\n    format!(\"session={token}; /* TODO: attributes */\")\n}",
+      "hints": [
+        "Attributes are '; '-separated after the name=value pair.",
+        "HttpOnly hides the cookie from JavaScript — say why sessions want that.",
+        "A pure string helper is trivially testable without any HTTP at all."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "csrf-token-form-check",
+      "title": "Prove the Form Came From Us",
+      "concept": "A CSRF token ties a form submission to a page you rendered: embed a per-session token in a hidden field and compare it on POST.",
+      "task": "Render a delete form containing a hidden csrf field derived from the session token, and make the POST handler reject with 403 when the submitted token does not match the expected one.",
+      "starter": "#[derive(Deserialize)]\nstruct DeleteForm { csrf: String /* TODO */ }\nasync fn delete_post(headers: HeaderMap, Form(f): Form<DeleteForm>) -> impl IntoResponse { todo!() }",
+      "hints": [
+        "Deriving the token from the session id (e.g. a simple hash) avoids extra storage.",
+        "Derive expectations from the cookie, not from another form field.",
+        "Test three cases: matching token, wrong token, missing cookie."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "logout-expires-cookie",
+      "title": "Leaving? Clear Your Cookie",
+      "concept": "Logout must do both halves: delete the server-side session and instruct the browser to drop the cookie via Max-Age=0.",
+      "task": "Build POST /logout that removes the caller's token from the session map and returns a redirect home with a Set-Cookie expiring the session cookie immediately, tested both server- and header-side.",
+      "starter": "async fn logout(headers: HeaderMap, State(s): State<Sessions>) -> impl IntoResponse { todo!() }\n// TODO: remove token, expired Set-Cookie, Redirect::to(\"/\")",
+      "hints": [
+        "An empty value plus Max-Age=0 is the standard expiry incantation.",
+        "Extract the token from the Cookie header with a shared helper.",
+        "After logout, /me with the old cookie must be 401 — that is the real test."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "multipart-multiple-files",
+      "title": "Many Files, One Form",
+      "concept": "Multipart::next_field iterates fields one by one; file fields expose file_name() and bytes() while text fields give text().",
+      "task": "Build POST /upload accepting a multipart form with any mix of fields, returning JSON listing each file field's name and byte size while ignoring text fields gracefully.",
+      "starter": "async fn upload(mut mp: Multipart) -> Result<Json<Vec<FileInfo>>, AppError> {\n    // TODO: while let Some(field) = mp.next_field().await...\n    todo!()\n}",
+      "hints": [
+        "field.name(), field.file_name() and field.bytes() are the key methods.",
+        "Multipart errors need a From or map into your AppError to use ?.",
+        "Crafting a multipart body in a test by hand is fiddly — a small helper pays off."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "upload-allowlist-and-size",
+      "title": "Bouncer for File Types",
+      "concept": "Upload validation checks the extension (or content type) against an allow-list and enforces a per-file byte cap before saving anything.",
+      "task": "Extend an upload handler to accept only .png/.jpg/.txt files under 10 KB, returning 415 for a bad type and 413 for an oversize file, with the checks happening before any bytes are kept.",
+      "starter": "const ALLOWED: [&str; 3] = [\"png\", \"jpg\", \"txt\"];\nconst MAX: usize = 10 * 1024;\n// TODO: check file_name extension, then bytes length",
+      "hints": [
+        "Extension extraction: rsplit('.') on the file name, lowercased.",
+        "Trusting extensions is naive — add a comment naming content-type sniffing as the grown-up step.",
+        "StatusCode::UNSUPPORTED_MEDIA_TYPE is 415's constant name."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "safe-filename-sanitising",
+      "title": "Filenames That Try to Escape",
+      "concept": "User-supplied filenames may contain ../, slashes and absolute paths; sanitising to a bare file name prevents directory traversal on save.",
+      "task": "Write sanitise_filename(name) -> Option<String> that strips any directory components and rejects empty or dot-only results, unit-test it against ../../etc/passwd, a/b.txt and .., then use it in an upload handler.",
+      "starter": "fn sanitise_filename(name: &str) -> Option<String> { todo!() }\n// Tests: traversal, nested path, plain name, \"..\"",
+      "hints": [
+        "std::path::Path::file_name does most of the stripping for you.",
+        "Reject after stripping: an input of only ../ leaves nothing usable.",
+        "This pure function deserves more tests than the handler around it."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "sse-clock-ticks",
+      "title": "Server-Sent Heartbeats",
+      "concept": "Sse wraps a stream of Event values; each Event::default().data(...) becomes one text/event-stream message.",
+      "task": "Build GET /ticks streaming a tick event every second for five ticks (data: the tick number) with keep-alive enabled, using async-stream or a futures unfold.",
+      "starter": "use axum::response::sse::{Event, Sse};\nasync fn ticks() -> Sse<impl Stream<Item = Result<Event, Infallible>>> { todo!() }",
+      "hints": [
+        "tokio::time::interval drives the pacing inside the stream.",
+        "Sse::new(stream).keep_alive(KeepAlive::default()) is the wrapper shape.",
+        "In tests, read the body with a timeout — an endless stream hangs naive asserts."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "sse-broadcast-to-clients",
+      "title": "One Announcement, Every Tab",
+      "concept": "tokio::sync::broadcast fans one published event out to many SSE subscribers, each with its own receiver.",
+      "task": "Keep a broadcast::Sender<String> in state; POST /announce publishes a message, GET /listen subscribes and streams each message as an SSE event, and a comment explains what lagged receivers see.",
+      "starter": "#[derive(Clone)]\nstruct AppState { tx: broadcast::Sender<String> }\nasync fn listen(State(s): State<AppState>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> { todo!() }",
+      "hints": [
+        "tx.subscribe() per connection, then BroadcastStream wraps the receiver.",
+        "Broadcast channels are bounded — slow clients can hit Lagged errors.",
+        "Test by announcing after subscribing; ordering is the tricky part."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "sse-named-json-events",
+      "title": "Events With Names and Payloads",
+      "concept": "SSE events can carry a name (event:) and a JSON data payload, letting one stream multiplex several message kinds.",
+      "task": "Stream a short sequence alternating named events node-created and node-deleted whose data is JSON for a tiny Node struct, then verify the raw body text contains both event names and payloads.",
+      "starter": "fn node_event(kind: &str, n: &Node) -> Event {\n    // TODO: Event::default().event(kind).json_data(n) — or .data(...)\n    todo!()\n}",
+      "hints": [
+        "Event has .event(name) and .json_data(value) builder methods in recent Axum.",
+        "Serialising manually with serde_json::to_string + .data() also works.",
+        "Assert on the raw text/event-stream text; the wire format is the lesson."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "oneshot-form-post-redirect",
+      "title": "Testing the Post-and-Redirect Waltz",
+      "concept": "Oneshot tests can POST a urlencoded form body and assert the redirect status and Location header of the response.",
+      "task": "Write oneshot tests for a POST /nodes form endpoint: build the request with the right content-type and body, assert 303 (or your chosen redirect status), the Location, and that a follow-up GET shows the new node.",
+      "starter": "#[tokio::test]\nasync fn form_post_redirects_and_saves() {\n    let app = app(test_state());\n    // TODO: Request::builder().header(CONTENT_TYPE, \"application/x-www-form-urlencoded\")\n}",
+      "hints": [
+        "The body string is title=Hello&url=https%3A%2F%2Fexample.com — encoding matters.",
+        "Body::from(...) plus .body(...) on the request builder sends it.",
+        "Two oneshot calls on clones of the same app share its state."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "oneshot-cookie-roundtrip",
+      "title": "Cookies in the Test Kitchen",
+      "concept": "Tests can read Set-Cookie from a login response and replay it as a Cookie header, exercising a whole session flow without a browser.",
+      "task": "Write one test that logs in via oneshot, captures the session cookie from the response headers, calls /me with it for a 200 greeting, and calls /me without it expecting 401.",
+      "starter": "#[tokio::test]\nasync fn session_roundtrip() {\n    // TODO: login -> headers().get(SET_COOKIE) -> reuse as COOKIE\n}",
+      "hints": [
+        "The Set-Cookie value includes attributes; a Cookie header wants just name=value (though replaying all usually works).",
+        "Keep the cookie in a String variable between the three requests.",
+        "This single test guards login, session storage and the guard at once."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "testing-middleware-both-branches",
+      "title": "Testing the Gate, Open and Shut",
+      "concept": "Middleware deserves direct oneshot tests for both its pass-through and rejection branches, including the exact rejection status.",
+      "task": "For an API-key middleware app, write tests: no header gives 401 and the handler is not reached, correct header gives 200, wrong header gives 401 — and prove handler-not-reached by having the handler bump a counter in state.",
+      "starter": "#[tokio::test]\nasync fn gate_rejects_and_passes() {\n    // TODO: three oneshot calls, counter assertion at the end\n}",
+      "hints": [
+        "A counter in state distinguishes 'rejected by middleware' from 'handler errored'.",
+        "Wrong and missing headers should behave identically — pin that.",
+        "Build the app once per test with fresh state to keep counts predictable."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "test-body-helper-functions",
+      "title": "A Tidy Little Test Toolkit",
+      "concept": "Small helpers (body_string, body_json, get, post_json) remove oneshot boilerplate so each test reads as intent, not plumbing.",
+      "task": "Write a #[cfg(test)] helpers module with async fns to collect a response body as String and as serde_json::Value, plus a get(app, path) shortcut, then refactor two earlier tests to use them.",
+      "starter": "#[cfg(test)]\nmod helpers {\n    // TODO: pub async fn body_string(res: Response) -> String\n    // TODO: pub async fn body_json(res: Response) -> serde_json::Value\n}",
+      "hints": [
+        "axum::body::to_bytes(body, usize::MAX) collects the body.",
+        "Helpers taking Router by value and cloning inside keep call sites short.",
+        "Refactoring passing tests without changing assertions proves the helpers faithful."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "oneshot-vs-service-call",
+      "title": "Oneshot and Its Cousin",
+      "concept": "tower::ServiceExt::oneshot consumes the router clone per call; Service::call with ready-ness is the lower-level alternative used for repeated calls on one instance.",
+      "task": "Write a test that sends three requests through one router value using oneshot on clones, then a second test using a Mutex-wrapped service call pattern, and comment on when the second is worth its extra ceremony.",
+      "starter": "#[tokio::test]\nasync fn three_requests_one_app() {\n    let app = app(test_state());\n    // TODO: app.clone().oneshot(...) three times\n}",
+      "hints": [
+        "oneshot takes self by value — that is why the clone appears.",
+        "For call(), the ServiceExt ready step (poll_ready) hides inside oneshot for you.",
+        "State shared across the three calls is what makes the test meaningful."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "graceful-shutdown-ctrl-c",
+      "title": "Shutting Down Like a Gentleman",
+      "concept": "axum::serve(...).with_graceful_shutdown(signal) stops accepting new connections on a signal and lets in-flight requests finish.",
+      "task": "Wire a main() that serves with graceful shutdown driven by tokio::signal::ctrl_c, factor the signal future into its own async fn, and add a comment tracing what happens to an in-flight request when Ctrl+C lands.",
+      "starter": "async fn shutdown_signal() {\n    tokio::signal::ctrl_c().await.expect(\"ctrl_c handler\");\n}\n// TODO: axum::serve(listener, app()).with_graceful_shutdown(shutdown_signal())",
+      "hints": [
+        "with_graceful_shutdown takes a future, not a closure returning bool.",
+        "app() must be a MakeService-compatible value — Router works directly.",
+        "You cannot easily oneshot-test real signals; a manual run is the verification here."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "shutdown-broadcast-inflight",
+      "title": "Last Call for In-Flight Requests",
+      "concept": "A tokio::sync::watch or Notify signal shared via state lets handlers learn shutdown began and wrap up deliberately.",
+      "task": "Add a watch::Receiver<bool> to state; a long-poll handler selects between a 30-second sleep and the watch flipping true, returning early with a 'shutting down' message; test the early return by flipping the sender.",
+      "starter": "#[derive(Clone)]\nstruct AppState { shutdown: watch::Receiver<bool> }\nasync fn long_poll(State(s): State<AppState>) -> String {\n    // TODO: tokio::select! { sleep vs s.shutdown.changed() }\n    todo!()\n}",
+      "hints": [
+        "tokio::select! races futures; the watch branch fires when the value changes.",
+        "changed().await marks the value seen — borrow the receiver mutably via a clone dance or &mut local.",
+        "Testing with the sender in hand avoids any real OS signals."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "htmx-request-header-branch",
+      "title": "Full Page or Just the Good Bit?",
+      "concept": "HTMX sends an HX-Request: true header; branching on it lets one URL serve a full page to browsers and a fragment to HTMX swaps.",
+      "task": "Build GET /board that returns a complete HTML page normally but only the board-list fragment when HX-Request is true, with tests asserting the fragment lacks <html> and the page contains it.",
+      "starter": "async fn board(headers: HeaderMap) -> Html<String> { todo!() }\n// TODO: headers.get(\"hx-request\") branch",
+      "hints": [
+        "Header presence, not its exact value, is the usual check.",
+        "Build the fragment as a variable reused inside the full page to avoid duplication.",
+        "This dual-use handler is exactly how admindash-style apps stay simple."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "htmx-response-headers",
+      "title": "Whispering Back to HTMX",
+      "concept": "HX-Trigger, HX-Redirect and HX-Retarget response headers let a handler steer HTMX behaviour after a swap.",
+      "task": "Make POST /nodes save a node and answer with an HX-Trigger header naming a nodes-changed event plus the new row fragment, and a second handler that answers HX-Redirect to /login when the session is gone.",
+      "starter": "async fn create() -> impl IntoResponse {\n    // TODO: (headers with HX-Trigger, Html(row_fragment))\n    todo!()\n}",
+      "hints": [
+        "These headers are plain strings in a HeaderMap you attach to the response.",
+        "HX-Redirect replaces the swap entirely with a client-side navigation.",
+        "Assert header values in oneshot tests — HTMX itself is not under test."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "htmx-row-fragment-endpoint",
+      "title": "One Row, Fresh Off the Server",
+      "concept": "Fragment endpoints return exactly the HTML a swap target needs — here, one <tr> or card for a just-edited item, reusing the same render fn as the full list.",
+      "task": "Write render_node_row(&Node) -> String used both by GET /nodes (full list page) and POST /nodes/{id}/rename, which returns only the renamed row's fragment for an outerHTML swap.",
+      "starter": "fn render_node_row(n: &Node) -> String { todo!() }\nasync fn rename(Path(id): Path<u64>, Form(f): Form<RenameForm>) -> Html<String> { todo!() }",
+      "hints": [
+        "One render fn, two callers — duplication here is the bug this prevents.",
+        "The fragment should carry the node's id in an attribute so HTMX targets it.",
+        "Escape the title when interpolating; note the escaping choice in a comment."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "htmx-live-search-fragment",
+      "title": "Search As You Type, Server Style",
+      "concept": "A search-fragment endpoint takes the same Query params as a JSON search but renders result rows as HTML for hx-get swaps.",
+      "task": "Build GET /search/results?q=... that filters state nodes by title substring and returns a <ul> fragment (or a 'no matches' row), reusing the filter logic from a JSON /api/search handler via a shared function.",
+      "starter": "fn filter_nodes(nodes: &[Node], q: &str) -> Vec<&Node> { todo!() }\nasync fn results(Query(p): Query<SearchParams>) -> Html<String> { todo!() }",
+      "hints": [
+        "Extract the filter into a plain fn both handlers call — no HTTP types inside it.",
+        "Empty q should return the 'type something' hint row, not everything.",
+        "Case-insensitive contains is the expected match rule; state it in a test."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "json-file-load-at-startup",
+      "title": "Waking Up With Yesterday's Data",
+      "concept": "Loading state from a JSON file at startup means: read if present, deserialise, and fall back to a seeded default when the file is missing or corrupt.",
+      "task": "Write load_store(path) -> Store that returns parsed data when the file exists, a default seed when it does not, and seed-plus-a-warning (via eprintln) when parsing fails — never a panic — with tests for all three cases using temp files.",
+      "starter": "fn load_store(path: &Path) -> Store {\n    // TODO: match on read_to_string, then on serde_json::from_str\n    todo!()\n}",
+      "hints": [
+        "Two nested fallible steps (read, parse) want two separate fallbacks.",
+        "std::env::temp_dir plus a unique file name keeps tests hermetic.",
+        "Corrupt-but-present falling back silently would eat user data — the warning matters."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "json-file-save-on-mutation",
+      "title": "Every Change Hits the Disk",
+      "concept": "Write-through persistence serialises the whole store to its JSON file after each successful mutation, inside the handler while state is locked.",
+      "task": "Add save_store(path, &Store) and call it from create/delete handlers after mutating, returning AppError (not a half-saved success) when the write fails; test that a restart-shaped reload sees the change.",
+      "starter": "fn save_store(path: &Path, store: &Store) -> Result<(), AppError> { todo!() }\nasync fn create(State(s): State<AppState>, Json(n): Json<NewNode>) -> Result<..., AppError> { todo!() }",
+      "hints": [
+        "Serialise with to_string_pretty so the file stays human-diffable.",
+        "Order matters: mutate in memory, then save, then respond.",
+        "Reloading from the same path in the test is the honest persistence proof."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "json-atomic-write-and-backup",
+      "title": "Write, Rename, Breathe Easy",
+      "concept": "Atomic saves write to a temp file then rename over the target, so a crash mid-write never leaves a truncated store; a .bak copy adds a second chance.",
+      "task": "Upgrade save_store to: copy the current file to path.bak, write the new JSON to path.tmp, then rename .tmp over the real path; test that after two saves the .bak holds the first version.",
+      "starter": "fn save_store_atomic(path: &Path, store: &Store) -> Result<(), AppError> {\n    // TODO: fs::copy to .bak, fs::write to .tmp, fs::rename\n    todo!()\n}",
+      "hints": [
+        "Path::with_extension(\"bak\") and (\"tmp\") build the sibling paths.",
+        "rename within one filesystem is atomic; across filesystems it is not — same dir avoids that.",
+        "If the very first save has no existing file, the .bak step must be optional."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "mini-project-bookmark-api",
+      "title": "Mini-Project: The Bookmark Vault API",
+      "concept": "A complete JSON CRUD API combines State, Json, Path, AppError and oneshot tests in one small, honest service.",
+      "task": "Build a bookmark API over Arc<RwLock<Vec<Bookmark>>>: POST creates with validation (201), GET lists with optional ?q= filter, GET /{id} or 404, PATCH updates title/tags, DELETE removes (204), all errors in one envelope, with at least six oneshot tests.",
+      "starter": "#[derive(Serialize, Deserialize, Clone)]\nstruct Bookmark { id: u64, title: String, url: String, tags: Vec<String> }\n// TODO: routes + handlers + tests",
+      "hints": [
+        "Plan the route table on paper first: method, path, status codes.",
+        "PATCH wants a Partial-style input struct with Option fields.",
+        "Reuse your AppError envelope and test helpers from earlier exercises."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "mini-project-kanban-api-capstone",
+      "title": "Capstone: Mini Kanban API",
+      "concept": "A kanban API adds ordering and moves to CRUD: cards live in columns, and a move changes column and position atomically under one lock.",
+      "task": "Build boards with columns and cards in shared state: create board/column/card endpoints, GET returning the nested board JSON, POST /cards/{id}/move taking {to_column, to_index} and applying it in one write lock, an HTMX fragment endpoint rendering one column, JSON-file persistence on mutation, and tests for the move's edge cases (same column, last position, missing card).",
+      "starter": "#[derive(Serialize, Deserialize, Clone)]\nstruct Board { id: u64, title: String, columns: Vec<Column> }\n#[derive(Serialize, Deserialize, Clone)]\nstruct Column { id: u64, title: String, cards: Vec<Card> }\n// TODO: the whole capstone — routes, move logic, fragment, persistence, tests",
+      "hints": [
+        "The move is: remove the card, then insert at the clamped index — in that order, under one lock.",
+        "Clamp to_index to the target column's length instead of erroring on oversized values.",
+        "Write the move tests first; they are the specification of the whole project."
+      ]
+    }
+  ],
+  "path": "axum/advanced"
+}
+
+

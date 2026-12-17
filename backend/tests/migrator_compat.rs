@@ -1,3 +1,5 @@
+
+
 //! v0.0.30 — migrator backwards-compatibility, tested against the
 //! REAL built binary (`cargo build --bins`), not just the in-process
 //! `run_migrate` unit tests in `src/bin/admindash4-migrate.rs`.
@@ -211,3 +213,7 @@ fn binary_help_states_the_guarantee() {
     assert!(stdout.contains("Backwards compatible from v0.0.30 on"), "stdout:\n{stdout}");
     assert!(stdout.contains("never dropped") || stdout.contains("Never dropped"), "stdout:\n{stdout}");
 }
+
+
+
+

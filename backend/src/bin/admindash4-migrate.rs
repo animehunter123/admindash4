@@ -1,3 +1,5 @@
+
+
 //! admindash4-migrate — v0.0.29 item 4: the standalone schema migrator.
 //!
 //! Takes an old `admindash4.json` and migrates it upwards to the
@@ -183,7 +185,7 @@ fn backup_path(input: &Path) -> PathBuf {
 /// two migrators (or a migrator racing the server) can never share
 /// — and corrupt — one temp file. Ends in `.tmp` so
 /// `backup::data_files` keeps skipping a leftover after a crash.
-/// Same shape as `store.rs::tmp_path`.
+/// Same shape as `store.rs::write_atomic`.
 fn tmp_path(dir: &Path, name: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
     let n = N.fetch_add(1, Ordering::SeqCst);
@@ -203,10 +205,27 @@ fn write_atomic(dest: &Path, text: &str) -> Result<()> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "admindash4.json".to_string());
     let tmp = tmp_path(dir, &name);
-    fs::write(&tmp, text).with_context(|| format!("writing temp file {}", tmp.display()))?;
+    // v0.0.64 (item 6 audit): fsync the temp file before the
+    // rename and the directory after it (Unix), matching
+    // store::write_atomic — temp+rename alone does not survive
+    // a power loss.
+    {
+        use std::io::Write;
+        let mut f = fs::File::create(&tmp).with_context(|| format!("writing temp file {}", tmp.display()))?;
+        f.write_all(text.as_bytes()).with_context(|| format!("writing temp file {}", tmp.display()))?;
+        f.sync_all().with_context(|| format!("syncing temp file {}", tmp.display()))?;
+    }
     if fs::rename(&tmp, dest).is_err() {
-        fs::write(dest, text).with_context(|| format!("writing {}", dest.display()))?;
+        use std::io::Write;
+        let mut f = fs::File::create(dest).with_context(|| format!("writing {}", dest.display()))?;
+        f.write_all(text.as_bytes()).with_context(|| format!("writing {}", dest.display()))?;
+        f.sync_all().with_context(|| format!("syncing {}", dest.display()))?;
         let _ = fs::remove_file(&tmp);
+    } else {
+        #[cfg(unix)]
+        if let Ok(d) = fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
     }
     // Re-parse what landed on disk, so a bad write is caught here,
     // not by the running server (same rule as the import script).
@@ -581,3 +600,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 }
+
+
+
+

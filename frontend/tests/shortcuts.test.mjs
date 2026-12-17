@@ -1,3 +1,5 @@
+
+
 // Headless test for the editable global shortcuts (v0.0.4).
 //
 // No jsdom, no browser: the built dist/app.js is loaded in Node
@@ -118,6 +120,10 @@ globalThis.document = {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     getAttribute() { return null; },
     setAttribute() {},
+    // v0.0.53 (item 2): the hover unit listens for mouseleave
+    // on <html> to close menus when the pointer leaves the
+    // window — the stub just needs the method to exist.
+    addEventListener() {},
   },
   head: { appendChild() {} },
   addEventListener(type, fn) {
@@ -250,6 +256,10 @@ document.body.dataset.page = "";
 
 console.log(failures === 0 ? "all shortcut dispatch tests passed" : `${failures} failure(s)`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

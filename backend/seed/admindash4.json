@@ -1,3 +1,4 @@
+
 {
   "schema_version": 11,
   "site": {
@@ -76,6 +77,8 @@
             "id": "pbs00001",
             "title": "Proxmox Backup Server",
             "url": "https://pbs.lab.local:8007",
+            "comments": "testcomment01",
+            "secret": "secretusername01/secretpassword01",
             "keywords": [
               "pbs",
               "backup"
@@ -361,68 +364,74 @@
     ]
   },
   "kanban": {
-    "columns": [
+    "boards": [
       {
-        "cards": [
+        "id": "main",
+        "title": "Main Board",
+        "columns": [
           {
-            "assignee": "",
-            "due": null,
-            "id": "kb-welcome",
-            "tags": [
-              "kanban",
-              "example"
+            "cards": [
+              {
+                "assignee": "",
+                "due": null,
+                "id": "kb-welcome",
+                "tags": [
+                  "kanban",
+                  "example"
+                ],
+                "title": "Welcome to the Kanban board",
+                "contents": "Drag this card to another column, or click it to edit it."
+              },
+              {
+                "assignee": "",
+                "due": null,
+                "id": "kb-docs",
+                "tags": [
+                  "docs",
+                  "example"
+                ],
+                "title": "Read the dashboard notes",
+                "contents": "REHAUL-NOTES.md explains the new layout, themes and shortcuts."
+              }
             ],
-            "title": "Welcome to the Kanban board",
-            "contents": "Drag this card to another column, or click it to edit it."
+            "id": "todo",
+            "title": "To do"
           },
           {
-            "assignee": "",
-            "due": null,
-            "id": "kb-docs",
-            "tags": [
-              "docs",
-              "example"
+            "cards": [
+              {
+                "assignee": "",
+                "due": null,
+                "id": "kb-theme",
+                "tags": [
+                  "themes",
+                  "example"
+                ],
+                "title": "Try a theme",
+                "contents": "Pick one of the eight themes from the top bar."
+              }
             ],
-            "title": "Read the dashboard notes",
-            "contents": "REHAUL-NOTES.md explains the new layout, themes and shortcuts."
-          }
-        ],
-        "id": "todo",
-        "title": "To do"
-      },
-      {
-        "cards": [
+            "id": "doing",
+            "title": "Doing"
+          },
           {
-            "assignee": "",
-            "due": null,
-            "id": "kb-theme",
-            "tags": [
-              "themes",
-              "example"
+            "cards": [
+              {
+                "assignee": "",
+                "due": null,
+                "id": "kb-board",
+                "tags": [
+                  "board",
+                  "example"
+                ],
+                "title": "Message board redesign",
+                "contents": "Single-line board with pin, clone, edit, protect and delete."
+              }
             ],
-            "title": "Try a theme",
-            "contents": "Pick one of the eight themes from the top bar."
+            "id": "done",
+            "title": "Done"
           }
-        ],
-        "id": "doing",
-        "title": "Doing"
-      },
-      {
-        "cards": [
-          {
-            "assignee": "",
-            "due": null,
-            "id": "kb-board",
-            "tags": [
-              "board",
-              "example"
-            ],
-            "title": "Message board redesign",
-            "contents": "Single-line board with pin, clone, edit, protect and delete."
-          }
-        ],
-        "id": "done",
-        "title": "Done"
+        ]
       }
     ]
   },
@@ -434,17 +443,32 @@
       {
         "username": "admin",
         "password": "admin",
-        "role": "admin"
+        "role": "admin",
+        "group": "admin"
+      },
+      {
+        "username": "admin2",
+        "password": "admin2",
+        "role": "admin",
+        "group": "admin"
       },
       {
         "username": "editor",
         "password": "editor",
-        "role": "editor"
+        "role": "editor",
+        "group": "power"
       },
       {
         "username": "sas",
         "password": "operator",
-        "role": "user"
+        "role": "editor",
+        "group": "power"
+      },
+      {
+        "username": "none",
+        "password": "none",
+        "role": "user",
+        "group": "none"
       }
     ]
   },
@@ -568,6 +592,7 @@
     "items": []
   },
   "remoteshell": {
+    "timeout_sec": 15,
     "groups": [
       {
         "name": "Example Linux",
@@ -851,3 +876,5 @@
     ]
   }
 }
+
+

@@ -1,0 +1,20 @@
+
+{
+  "error.generic": {
+    "en": "Something went wrong.",
+    "ja": "問題が発生しました。"
+  },
+  "error.back_home": {
+    "en": "← Back to home",
+    "ja": "← ホームに戻る"
+  },
+  "error.back_prev": {
+    "en": "Back to the previous page",
+    "ja": "前のページに戻る"
+  },
+  "error.title": {
+    "en": "Error",
+    "ja": "エラー"
+  }
+}
+

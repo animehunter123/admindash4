@@ -1,0 +1,1312 @@
+
+{
+  "blurb": "A from-zero Axum course: your first router and handler, extractors, forms, JSON, shared state, in-memory CRUD, and small middleware, ending with three mini-project servers you build yourself.",
+  "exercises": [
+    {
+      "concept": "A web server is a program that listens on a socket, accepts HTTP requests, and hands each one to your code for a response.",
+      "hints": [
+        "The loop never ends on its own — a server runs until you stop it.",
+        "Your handler only ever sees one request at a time; the listening and accepting happen around it.",
+        "Think of it like a restaurant host: someone seats guests (not you), you just cook the dish they ordered."
+      ],
+      "n": 1,
+      "slug": "what-is-a-server",
+      "starter": "fn main() {\n    // TODO: print the four steps a server repeats forever\n    // TODO: mark which steps Axum/Tokio handle vs your handler\n}",
+      "task": "Before writing any Axum, sketch the journey of one request in code-shaped comments: write a tiny Rust program that prints, in order, the four things a server does forever (listen, accept, read a request, write a response). Then add a comment naming which of those steps Axum and Tokio will do for you and which step is your handler's job.",
+      "title": "The Bouncer at the Door"
+    },
+    {
+      "concept": "Router::new().route(path, get(handler)) maps a URL path and HTTP method to an async handler function.",
+      "hints": [
+        "A handler is just an async fn whose return value implements IntoResponse — a &str already does.",
+        "route() takes the path as a string and get(handler) as the method router.",
+        "You are not serving it yet; constructing the Router value is the whole exercise."
+      ],
+      "n": 2,
+      "slug": "first-route-and-handler",
+      "starter": "use axum::{routing::get, Router};\n\nasync fn hello() -> &'static str {\n    // TODO: return your greeting\n}\n\n// TODO: build the Router with one route",
+      "task": "Build an app with one route: GET / answers with the text \"hello from my first handler\". The handler must be a separate async function, not a closure, so you can see how Axum treats plain functions as handlers.",
+      "title": "Hello, Router"
+    },
+    {
+      "concept": "#[tokio::main] turns main into an async runtime, TcpListener::bind reserves an address, and axum::serve(listener, app) runs the server forever.",
+      "hints": [
+        "bind() and serve() are both async and both return Results — expect() with a friendly message is fine here.",
+        "The listener is created first and moved into axum::serve along with the app.",
+        "If the port is taken, the bind fails loudly; that error message is your friend, not a bug in your code."
+      ],
+      "n": 3,
+      "slug": "running-with-tokio",
+      "starter": "// Cargo.toml needs: axum = \"0.8\", tokio = { version = \"1\", features = [\"full\"] }\n#[tokio::main]\nasync fn main() {\n    // TODO: build the app, bind 127.0.0.1:3000, serve it\n}",
+      "task": "Take the router from the previous exercise and actually run it: bind a Tokio TCP listener on 127.0.0.1:3000 and serve your app. Visit it with curl or a browser and confirm your greeting comes back — your server is officially alive and taking requests it will probably regret.",
+      "title": "Start Your Engines"
+    },
+    {
+      "concept": "One Router can hold many routes; each path dispatches to its own handler.",
+      "hints": [
+        "Chain .route() calls on the same Router builder.",
+        "The path strings must start with a slash.",
+        "Handlers do not need to know about each other; the Router is the only matchmaker."
+      ],
+      "n": 4,
+      "slug": "two-routes-two-pages",
+      "starter": "use axum::{routing::get, Router};\n\nasync fn home() -> &'static str { todo!() }\nasync fn light() -> &'static str { todo!() }\n\n// TODO: one Router, two routes",
+      "task": "Grow your server into a tiny two-page site for a fictional lighthouse: GET / returns a welcome line and GET /light returns whether the lamp is on. Two routes, two handlers, two different texts.",
+      "title": "A Tale of Two Routes"
+    },
+    {
+      "concept": "Handlers can return String as well as &'static str; both become a text/plain response body.",
+      "hints": [
+        "SystemTime::now().duration_since(UNIX_EPOCH) gives you seconds to index with.",
+        "Modulo the array length keeps the index in bounds.",
+        "Returning String instead of &str changes nothing on the wire — the response looks identical."
+      ],
+      "n": 5,
+      "slug": "returning-plain-text",
+      "starter": "use std::time::{SystemTime, UNIX_EPOCH};\n\nasync fn fortune() -> String {\n    let fortunes = [\"A bug will fix itself. It will not.\", \"You will ship on a Friday. Bold.\"];\n    // TODO: pick one by clock second and return it as a String\n}",
+      "task": "Write a handler for GET /fortune that builds its answer at runtime: pick a fortune from a small array using the current second of the system clock, and return it as an owned String. Static text is fine for signs; fortunes should feel at least slightly fated.",
+      "title": "Just the Text, Thanks"
+    },
+    {
+      "concept": "axum::response::Html wraps a string so the response carries a text/html content type instead of text/plain.",
+      "hints": [
+        "Without the Html wrapper the browser shows raw tags, because the content type says plain text.",
+        "Html<T> works for both &'static str and String.",
+        "Check the result with curl -i and look for content-type: text/html."
+      ],
+      "n": 6,
+      "slug": "returning-html",
+      "starter": "use axum::response::Html;\n\nasync fn home() -> Html<&'static str> {\n    // TODO: wrap an HTML string in Html(...)\n}",
+      "task": "Serve a home page for a cat café at GET / that returns real HTML: an <h1> with the café name and a short <p> about today's special. The browser must render it as a page, not display the tags as text — the cats insist on presentation.",
+      "title": "Now With Angle Brackets"
+    },
+    {
+      "concept": "A request whose path matches no route gets Axum's built-in empty 404 response automatically.",
+      "hints": [
+        "curl -i shows headers plus body; curl -s -o /dev/null -w \"%{http_code}\" shows just the code.",
+        "The body is empty — nobody wrote a friendly message yet. That changes later in this course.",
+        "This default exists so a server never just hangs up on a lost visitor."
+      ],
+      "n": 7,
+      "slug": "the-mystery-404",
+      "starter": "// No new handler needed. In a comment, record:\n// status: ???\n// body: ???\n// Which line of YOUR code produced this response? (Trick question.)",
+      "task": "Run your two-route server and deliberately visit a path that does not exist, like /definitely-not-here. Use curl -i to capture the status line and headers of the response, and write down in a comment exactly what Axum sent back (status, body size) even though you wrote no code for that path.",
+      "title": "The Mystery of the Missing Page"
+    },
+    {
+      "concept": "A route dispatches on method as well as path: get() and post() handlers can share one path via method chaining.",
+      "hints": [
+        "get(a).post(b) chains method routers for a single .route() call.",
+        "A GET handler and a POST handler are separate functions even though the path matches.",
+        "curl sends GET by default; -X POST flips it so you can prove both work."
+      ],
+      "n": 8,
+      "slug": "same-path-different-methods",
+      "starter": "use axum::{routing::get, Router};\n\nasync fn show_form() -> &'static str { todo!() }\nasync fn sign() -> &'static str { todo!() }\n\n// TODO: one path, two methods",
+      "task": "Build a guestbook door at /guestbook: GET returns \"sign the guestbook!\" and POST returns \"thanks for signing!\". Register both methods on the same path and test each with curl (remember curl -X POST).",
+      "title": "Same Door, Different Knock"
+    },
+    {
+      "concept": "Axum matches paths exactly: /about and /about/ are different paths unless you register both.",
+      "hints": [
+        "The simplest fix is registering the same handler twice under two paths.",
+        "A handler can be reused in many routes because handlers are just functions.",
+        "Later tools (redirects) offer another answer; for now, exact matching is the lesson."
+      ],
+      "n": 9,
+      "slug": "trailing-slash-trap",
+      "starter": "use axum::{routing::get, Router};\n\nasync fn about() -> &'static str { \"The Potato Museum: est. 2024\" }\n\n// TODO: make /about and /about/ both work",
+      "task": "Register GET /about for a page about a very serious potato museum, then visit /about/ and watch it 404. Fix the site so both spellings show the page, and note in a comment which approach you chose and one downside of it.",
+      "title": "The Trailing Slash Trap"
+    },
+    {
+      "concept": "A /health endpoint is a conventional route that load balancers and monitors poll to check the server is alive.",
+      "hints": [
+        "Health handlers do no real work — if the handler runs at all, the server is up.",
+        "curl -s -w \"\\n%{http_code}\\n\" shows body and code together for easy eyeballing.",
+        "Keep it on its own route so monitors never have to parse your home page."
+      ],
+      "n": 10,
+      "slug": "health-check-endpoint",
+      "starter": "async fn health() -> &'static str {\n    // TODO: the two hardest-working letters in ops\n}\n\n// TODO: register /health next to your existing routes",
+      "task": "Add GET /health returning the text \"ok\" to any earlier server, then write a small shell loop (or repeated curls) that polls it five times and prints each status code. This humble two-letter reply is what keeps production systems honest at 3 a.m.",
+      "title": "Taking the Server's Pulse"
+    },
+    {
+      "concept": "Returning (StatusCode, body) as a tuple lets a handler choose the HTTP status alongside the response body.",
+      "hints": [
+        "StatusCode lives in axum::http (re-exported from the http crate).",
+        "Named constants like StatusCode::CREATED beat raw numbers for readability.",
+        "The tuple implements IntoResponse, so no extra wrapping is needed."
+      ],
+      "n": 11,
+      "slug": "status-code-basics",
+      "starter": "use axum::http::StatusCode;\n\nasync fn created() -> (StatusCode, &'static str) {\n    // TODO: 201 + body\n}",
+      "task": "Build a teapot-adjacent status playground: GET /created returns 201 with \"made a thing\", GET /teapot returns 418 with \"short and stout\", and GET / returns 200. One handler per route, each returning a tuple.",
+      "title": "Say It With a Status Code"
+    },
+    {
+      "concept": "axum::Json plus a serde::Serialize struct turns a Rust value into a JSON response with an application/json content type.",
+      "hints": [
+        "Json(value) wraps your struct; the handler's return type is Json<Ship>.",
+        "Field names become JSON keys exactly as written in Rust (snake_case).",
+        "If serialization could fail you would care; for plain data structs it simply works."
+      ],
+      "n": 12,
+      "slug": "json-response-struct",
+      "starter": "use axum::Json;\nuse serde::Serialize;\n\n#[derive(Serialize)]\nstruct Ship {\n    // TODO: name, crew, cargo fields\n}\n\n// TODO: handler returning Json<Ship>",
+      "task": "Define a Ship struct (name, crew, cargo) deriving Serialize, and serve one hard-coded ship as JSON at GET /api/ship. Curl it and admire your struct wearing JSON clothes. Add serde with the derive feature to Cargo.toml.",
+      "title": "JSON, Fresh Off the Struct"
+    },
+    {
+      "concept": "Json<Vec<T>> serializes a collection into a JSON array in one response.",
+      "hints": [
+        "Construct the Vec inside the handler; there is no database yet and that is fine.",
+        "u32 prices serialize as plain JSON numbers, no quotes.",
+        "String fields need owned values — build them with .to_string() or String::from."
+      ],
+      "n": 13,
+      "slug": "json-from-vec",
+      "starter": "#[derive(serde::Serialize)]\nstruct Dish { name: String, price: u32 }\n\nasync fn menu() -> axum::Json<Vec<Dish>> {\n    // TODO: build the vec, wrap it in Json\n}",
+      "task": "Serve GET /api/menu returning a JSON array of at least three Dish structs (name and price) for a restaurant run by extremely organised raccoons. The whole menu must come from one handler returning one Json value.",
+      "title": "A Whole Fleet of JSON"
+    },
+    {
+      "concept": "A handler can return (HeaderMap, body) or use AppendHeaders to attach custom response headers.",
+      "hints": [
+        "HeaderMap::insert takes a header name and a HeaderValue::from_static for literals.",
+        "Header names are case-insensitive on the wire; curl will show them lowercased.",
+        "The tuple order is (headers, body) — headers first."
+      ],
+      "n": 14,
+      "slug": "custom-response-headers",
+      "starter": "use axum::http::{HeaderMap, HeaderValue};\n\nasync fn snack() -> (HeaderMap, &'static str) {\n    // TODO: insert X-Snack-Location, return headers + body\n}",
+      "task": "Make GET /secret-snack return the text \"the biscuits are in the piano\" plus a custom header X-Snack-Location: piano. Verify with curl -i that your header actually rides along — a header nobody can see is just a diary entry.",
+      "title": "Headers Are Just Post-it Notes"
+    },
+    {
+      "concept": "A handler can return a bare StatusCode, producing a response with that status and an empty body.",
+      "hints": [
+        "StatusCode itself implements IntoResponse.",
+        "curl -i will show an empty body with content-length: 0 — that is success, not a bug.",
+        "410 Gone differs from 404: it means 'was here, deliberately removed'."
+      ],
+      "n": 15,
+      "slug": "status-only-responses",
+      "starter": "use axum::http::StatusCode;\n\nasync fn gone() -> StatusCode {\n    // TODO: return the status, nothing else\n}",
+      "task": "Add DELETE-style housekeeping to a toy server: a handler for GET /gone that returns only StatusCode::GONE, and one for GET /nope that returns only StatusCode::UNAUTHORIZED. No bodies allowed — these responses communicate purely by vibe and number.",
+      "title": "The Strong Silent Type"
+    },
+    {
+      "n": 16,
+      "slug": "created-and-no-content",
+      "title": "Born and Vanished",
+      "concept": "201 Created signals a successful creation; 204 No Content signals success with deliberately no response body.",
+      "task": "Simulate a dragon adoption agency without any storage: POST /dragons returns 201 with \"dragon reserved (not really)\", and a handler for DELETE /dragons returns 204 with no body. Curl both with -i and compare how the responses feel different despite both being successes.",
+      "starter": "use axum::http::StatusCode;\n\nasync fn reserve() -> (StatusCode, &'static str) { todo!() }\nasync fn release() -> StatusCode { todo!() }\n// TODO: register POST and DELETE on /dragons",
+      "hints": [
+        "DELETE can be registered with routing::delete on the same path as the POST route, in a separate .route call.",
+        "A 204 must not carry a body; returning just the StatusCode enforces that for you.",
+        "201 pairs naturally with a short confirmation string in the body."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "dynamic-string-and-format",
+      "title": "Mad Libs Response",
+      "concept": "Handlers can build responses dynamically with format! and return the resulting String.",
+      "task": "Write GET /welcome that returns a String built with format! combining a hard-coded visitor name and a hard-coded visit count into one sentence like \"Welcome back, Petra — visit number 7!\". The point is the string is assembled at request time, not stored anywhere.",
+      "starter": "async fn welcome() -> String {\n    let name = \"Petra\";\n    let visits = 7;\n    // TODO: format! the sentence and return it\n    todo!()\n}",
+      "hints": [
+        "format! returns a String, and String implements IntoResponse.",
+        "Inline captured identifiers in format strings ({name}) work on modern Rust.",
+        "No state yet — hard-coded values are the honest version of this exercise."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "into-response-custom-type",
+      "title": "Dress Up Your Own Type",
+      "concept": "Implementing IntoResponse for your own type lets handlers return it directly, converting it into a response in one place.",
+      "task": "Define a struct WeatherReport { summary: String } and implement IntoResponse for it so it renders as the text \"Forecast: <summary>\". Then a handler GET /weather simply returns a WeatherReport. All the response-shaping logic must live in the impl, not the handler.",
+      "starter": "use axum::response::{IntoResponse, Response};\n\nstruct WeatherReport { summary: String }\n\nimpl IntoResponse for WeatherReport {\n    fn into_response(self) -> Response { todo!() }\n}",
+      "hints": [
+        "Inside into_response you can return a plain String's into_response() — reuse, don't rebuild.",
+        "The impl consumes self, so move the summary out rather than cloning.",
+        "The handler's return type is just WeatherReport; no Json, no tuple."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "response-content-types",
+      "title": "Costume Changes",
+      "concept": "The same text bytes mean different things under different content types; the content-type header tells the client how to interpret the body.",
+      "task": "Serve the identical string \"<b>soup</b>\" from two routes: GET /as-html wraps it in Html so browsers render bold soup, GET /as-text returns it plainly so the tags show. Curl -i both and write a comment explaining what the client saw differently and which header caused it.",
+      "starter": "use axum::response::Html;\n\nasync fn as_html() -> Html<&'static str> { todo!() }\nasync fn as_text() -> &'static str { todo!() }",
+      "hints": [
+        "The body bytes are identical; only one header differs.",
+        "curl -i is the tool that makes the invisible visible here.",
+        "Plain &str responses default to text/plain; charset=utf-8."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "path-extractor-single",
+      "title": "Name in the URL",
+      "concept": "The Path<T> extractor pulls dynamic segments out of the URL pattern, where {name} in the route captures one segment.",
+      "task": "Build GET /greet/{name} so /greet/ferris answers \"Hello, ferris!\" and /greet/anyone-else answers with their name instead. One handler, infinite guests — the URL is the guest list.",
+      "starter": "use axum::extract::Path;\n\nasync fn greet(Path(name): Path<String>) -> String {\n    // TODO: build the greeting from name\n    todo!()\n}",
+      "hints": [
+        "The route pattern uses braces: /greet/{name}.",
+        "Destructure the extractor in the parameter: Path(name): Path<String>.",
+        "Extraction failure (wrong type) is automatic; for String it cannot really fail."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "path-extractor-typed",
+      "title": "Numbers or Bust",
+      "concept": "Path<u64> asks Axum to parse the segment as a number; a non-numeric segment is rejected with a 400 before your handler runs.",
+      "task": "Build GET /square/{n} where n is a u64, returning the square as text. Then deliberately visit /square/banana and capture the rejection response in a comment: note the status code and who wrote that error (not you).",
+      "starter": "use axum::extract::Path;\n\nasync fn square(Path(n): Path<u64>) -> String {\n    // TODO: n * n, formatted\n    todo!()\n}",
+      "hints": [
+        "The parse happens in the extractor, before your code — your handler can trust n completely.",
+        "Try a negative number too and see which rejection you get.",
+        "u64 multiplication overflows in debug for huge inputs; keep test values friendly."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "path-extractor-multiple",
+      "title": "Two Names, One URL",
+      "concept": "A Path tuple like Path<(String, String)> extracts several segments from one route pattern in order.",
+      "task": "Build GET /versus/{a}/{b} returning \"<a> vs <b>: who wins? You decide.\" Test /versus/pirates/ninjas. The two combatants arrive as one tuple — resist the urge to write two extractors; a route has only one Path.",
+      "starter": "use axum::extract::Path;\n\nasync fn versus(Path((a, b)): Path<(String, String)>) -> String {\n    todo!()\n}",
+      "hints": [
+        "Two Path parameters in one handler is an error; the tuple is the way.",
+        "Order in the tuple matches order in the pattern, left to right.",
+        "Each tuple element can have its own type, e.g. (String, u32)."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "path-struct-extractor",
+      "title": "Path With a Name Tag",
+      "concept": "Path<T> where T is a Deserialize struct maps named segments to named fields instead of anonymous tuple positions.",
+      "task": "Define a struct ShelfPath { library: String, shelf: u32 } deriving Deserialize, and build GET /libs/{library}/shelves/{shelf} returning a sentence using both fields by name. Same power as the tuple, but the code reads like the URL.",
+      "starter": "use axum::extract::Path;\nuse serde::Deserialize;\n\n#[derive(Deserialize)]\nstruct ShelfPath { library: String, shelf: u32 }\n\nasync fn shelf(Path(p): Path<ShelfPath>) -> String { todo!() }",
+      "hints": [
+        "Field names must match the {names} in the route pattern exactly.",
+        "A bad shelf number rejects automatically, same as the typed tuple.",
+        "This is the same serde Deserialize machinery you will reuse for Query and Form."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "query-extractor-basics",
+      "title": "Questions After the Question Mark",
+      "concept": "The Query<T> extractor parses the URL query string (?a=1&b=2) into a Deserialize struct.",
+      "task": "Build GET /search with a Query struct holding a required q: String field, returning \"You searched for: <q>\". Visit /search?q=moon+cheese and also bare /search, and record in a comment what the missing-field request produces.",
+      "starter": "use axum::extract::Query;\nuse serde::Deserialize;\n\n#[derive(Deserialize)]\nstruct Search { q: String }\n\nasync fn search(Query(s): Query<Search>) -> String { todo!() }",
+      "hints": [
+        "Missing required fields make the extractor reject with 400 before your handler runs.",
+        "Query params arrive URL-decoded; the + in the URL becomes a space for you.",
+        "Query and Path are different extractors even though both fill structs."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "query-optional-fields",
+      "title": "Maybe a Page Number",
+      "concept": "Option<T> fields in a Query struct make parameters optional; absent ones arrive as None instead of rejecting the request.",
+      "task": "Build GET /list with optional page: Option<u32> and optional filter: Option<String>. Return a sentence reporting what was actually provided, e.g. \"page 2, no filter\". All four combinations of present/absent must work — no 400s allowed in this café.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct ListParams { page: Option<u32>, filter: Option<String> }\n\nasync fn list(axum::extract::Query(p): axum::extract::Query<ListParams>) -> String { todo!() }",
+      "hints": [
+        "unwrap_or and match on Option turn absence into friendly defaults or wording.",
+        "A present-but-unparseable page (?page=abc) still rejects — optional is not the same as anything-goes.",
+        "Test all four combinations with curl before calling it done."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "query-default-values",
+      "title": "Defaults, Dear Watson",
+      "concept": "serde's #[serde(default)] and default functions give Query fields fallback values when parameters are omitted.",
+      "task": "Build GET /gallery with a limit field that defaults to 10 and a sort field that defaults to the string \"newest\" (via a default function), so /gallery, /gallery?limit=3, and /gallery?limit=3&sort=oldest all work and the response reports the effective values.",
+      "starter": "fn default_sort() -> String { \"newest\".to_string() }\n\n#[derive(serde::Deserialize)]\nstruct Gallery {\n    #[serde(default = \"default_limit\")] limit: u32,\n    // TODO: sort with default_sort\n}\nfn default_limit() -> u32 { 10 }",
+      "hints": [
+        "#[serde(default)] alone uses the type's Default impl; named functions let you pick 10 instead of 0.",
+        "Defaults apply per-field: providing limit must not disturb sort's default.",
+        "The response should print effective values so you can see the defaults fire."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "query-hashmap",
+      "title": "Catch-All Query Bag",
+      "concept": "Query<HashMap<String, String>> captures arbitrary query parameters without declaring fields in advance.",
+      "task": "Build GET /echo-params that accepts any query string at all and returns one line per parameter, sorted by key, like \"color = purple\". /echo-params?b=2&a=1&z=last must print a, b, z in that order — a bag, but a tidy one.",
+      "starter": "use std::collections::HashMap;\nuse axum::extract::Query;\n\nasync fn echo(Query(params): Query<HashMap<String, String>>) -> String {\n    // TODO: sort the keys, join lines\n    todo!()\n}",
+      "hints": [
+        "HashMap iteration order is random, so collect keys into a Vec and sort them.",
+        "Values are always Strings here — parsing numbers becomes your problem, which is the trade-off.",
+        "Joining lines with \"\\n\" and returning one String keeps it simple."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "reading-request-headers",
+      "title": "Reading the Envelope",
+      "concept": "The HeaderMap extractor gives a handler the request's headers; header names are looked up case-insensitively.",
+      "task": "Build GET /who-sent-this that reads the User-Agent header and returns \"Your browser says: <value>\", or \"Mysterious silent visitor\" when the header is absent. Test with curl (which sends its own User-Agent) and with curl -H to override it.",
+      "starter": "use axum::http::HeaderMap;\n\nasync fn who(headers: HeaderMap) -> String {\n    // TODO: headers.get(\"user-agent\"), handle both cases\n    todo!()\n}",
+      "hints": [
+        "HeaderMap::get returns Option<&HeaderValue>; convert with to_str() which can fail on weird bytes.",
+        "Header values are not plain &str — that conversion step is the whole lesson.",
+        "map/unwrap_or on the Option gives you the fallback sentence cleanly."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "uri-and-method-extractors",
+      "title": "Where Am I, What Am I Doing",
+      "concept": "The Uri and Method extractors hand a handler the full request URI and HTTP method without touching headers or body.",
+      "task": "Build a route registered for both GET and POST at /mirror that returns \"You sent a <METHOD> to <full uri>\" using the Uri and Method extractors. One handler serving two methods, reporting both facts like a very literal parrot.",
+      "starter": "use axum::http::{Method, Uri};\n\nasync fn mirror(method: Method, uri: Uri) -> String {\n    todo!()\n}\n// TODO: register with get(mirror).post(mirror) or on(...)",
+      "hints": [
+        "Method implements Display, so format! can print it directly.",
+        "Uri includes the query string if one was sent — try /mirror?x=1.",
+        "These extractors never fail; they are infallible observers."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "form-post-basics",
+      "title": "The Form Signs Back",
+      "concept": "The Form<T> extractor parses an application/x-www-form-urlencoded request body into a Deserialize struct.",
+      "task": "Serve a signup page at GET /signup containing an HTML form (name and quest fields) that POSTs to /signup, and a POST handler taking Form<Signup> that replies \"Welcome, <name>, seeker of <quest>!\". The form and its handler are a matched pair — build both.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Signup { name: String, quest: String }\n\nasync fn do_signup(axum::Form(form): axum::Form<Signup>) -> String { todo!() }\n// TODO: GET handler serving the <form method=\"post\"> HTML",
+      "hints": [
+        "Form field names in HTML (name=\"quest\") must match the struct fields.",
+        "A browser form POST is url-encoded by default — exactly what Form expects.",
+        "Test the POST with curl -d \"name=Ana&quest=grail\" as well as the browser."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "form-checkbox-and-numbers",
+      "title": "Checkboxes Lie by Omission",
+      "concept": "Unchecked HTML checkboxes send nothing at all, so form structs model them as Option<String> or bool-with-default rather than plain bool.",
+      "task": "Build a pizza order form (GET page + POST handler) with a size text field, an extra_cheese checkbox, and a quantity number input parsed as u32. The POST reply summarises the order, treating a missing checkbox as 'no extra cheese'. Order for the whole office; the struct must survive reality.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Order {\n    size: String,\n    quantity: u32,\n    extra_cheese: Option<String>, // present = \"on\" when ticked\n}\n// TODO: form page + POST handler",
+      "hints": [
+        "A ticked checkbox arrives as the string \"on\"; unticked arrives as a missing key.",
+        "extra_cheese.is_some() is your boolean.",
+        "quantity: u32 rejects a non-number automatically — try it and see."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "json-post-basics",
+      "title": "JSON In, JSON Out",
+      "concept": "Json<T> as a handler parameter deserializes the request's JSON body into a Deserialize struct; it must be the last extractor in the parameter list.",
+      "task": "Build POST /api/haiku-check accepting JSON like {\"title\": \"...\", \"lines\": 3} into a struct, replying with Json of a response struct {\"verdict\": \"...\"} saying whether lines == 5 makes it haiku-shaped (verdict text is yours). Test with curl -H 'content-type: application/json' -d '...'.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct HaikuIn { title: String, lines: u32 }\n#[derive(serde::Serialize)]\nstruct Verdict { verdict: String }\n\nasync fn check(axum::Json(input): axum::Json<HaikuIn>) -> axum::Json<Verdict> { todo!() }",
+      "hints": [
+        "Body-consuming extractors (Json, Form) go last and there can be only one.",
+        "Forget the content-type header and you get a 415 — curl will teach you faster than docs.",
+        "Malformed JSON yields a 400 rejection with Axum's message in the body."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "json-array-body",
+      "title": "A List Walks In",
+      "concept": "Json<Vec<T>> deserializes a JSON array body into a vector of structs in one extractor.",
+      "task": "Build POST /api/total accepting a JSON array of {\"item\": \"...\", \"price\": 12} objects and returning Json of {\"count\": n, \"total\": sum}. Send it an empty array too — a total of zero is still a total, philosophically and numerically.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Line { item: String, price: u32 }\n#[derive(serde::Serialize)]\nstruct Bill { count: usize, total: u32 }\n\nasync fn total(axum::Json(lines): axum::Json<Vec<Line>>) -> axum::Json<Bill> { todo!() }",
+      "hints": [
+        "The top-level JSON value is an array, so the Rust type is Vec<Line>, not a wrapper struct.",
+        "iter().map(|l| l.price).sum() does the arithmetic in one breath.",
+        "count is just lines.len() — no loop required."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "path-plus-json-combo",
+      "title": "Address and Contents",
+      "concept": "Extractors compose in one handler signature: infallible ones like Path first, the single body-consuming Json extractor last.",
+      "task": "Build PUT-style POST /api/shelves/{id}/stock taking a Path<u32> shelf id and a Json body {\"boxes\": 4}, replying \"Shelf 7 now reports 4 boxes.\" Try swapping the parameter order in a scratch copy and read the compile/runtime behaviour — order is a rule, not a suggestion.",
+      "starter": "async fn stock(\n    axum::extract::Path(id): axum::extract::Path<u32>,\n    axum::Json(body): axum::Json<StockBody>,\n) -> String { todo!() }\n#[derive(serde::Deserialize)]\nstruct StockBody { boxes: u32 }",
+      "hints": [
+        "Axum runs extractors left to right; the body can only be consumed once, so Json goes last.",
+        "Two body extractors (Json plus Form) in one handler can never work.",
+        "The reply needs both values — if one is unused, your format! is missing something."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "form-redirect-after-post",
+      "title": "Post, Then Bounce",
+      "concept": "Redirect::to returns a response that sends the browser to another URL; after a form POST it prevents duplicate submissions on refresh.",
+      "task": "Build the classic pattern: GET /note shows a tiny form, POST /note accepts the form and responds with a redirect to /thanks, and GET /thanks says \"Noted, with thanks.\" Follow it in a browser and refresh /thanks — notice nothing gets submitted twice, unlike your uncle's comments.",
+      "starter": "use axum::response::Redirect;\n\nasync fn save_note(axum::Form(_f): axum::Form<NoteForm>) -> Redirect {\n    // TODO: Redirect::to(...)\n    todo!()\n}\n#[derive(serde::Deserialize)]\nstruct NoteForm { text: String }",
+      "hints": [
+        "Redirect::to uses a 303 See Other by default in Axum — the right code for post-then-GET.",
+        "curl won't follow redirects unless you pass -L; watch the Location header with -i first.",
+        "The POST handler stores nothing; the redirect itself is the behaviour under study."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "redirect-kinds",
+      "title": "Temporary or Forever?",
+      "concept": "Redirect::permanent sends 308 and Redirect::temporary sends 307; clients may cache permanent redirects and preserve the method on both.",
+      "task": "Wire three redirects: GET /old-blog permanently redirects to /blog, GET /promo temporarily redirects to /deal-of-the-day, and GET /blog plus GET /deal-of-the-day return short texts. Curl -i each redirect and record the two status codes and Location headers in a comment explaining when you'd dare use the permanent one.",
+      "starter": "use axum::response::Redirect;\n\nasync fn old_blog() -> Redirect { todo!() }\nasync fn promo() -> Redirect { todo!() }",
+      "hints": [
+        "Browsers remember 308s aggressively — a mistaken permanent redirect is a long-term relationship.",
+        "307/308 preserve the request method; the older 301/302 historically did not.",
+        "Your redirect handlers never see a body; they only produce a Location."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "state-basics",
+      "title": "The Server Remembers One Thing",
+      "concept": "Router::with_state attaches shared state; the State<T> extractor hands each handler a clone of it.",
+      "task": "Give your server a motto: put a String like \"We serve soup, not ads.\" into state with .with_state(...), and a GET /motto handler taking State<String> that returns it. The handler must not contain the motto text itself — it has to ask the state, like everyone else.",
+      "starter": "use axum::extract::State;\n\nasync fn motto(State(text): State<String>) -> String { todo!() }\n\n// TODO: Router::new().route(\"/motto\", get(motto)).with_state(...)",
+      "hints": [
+        "The state type in State<T> must match the with_state value's type exactly.",
+        "String state is cloned per request — cheap enough for a motto, a hint about bigger data later.",
+        "Forgetting with_state is a compile error, not a runtime surprise. Enjoy that."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "state-struct-config",
+      "title": "A Config in a Coat Pocket",
+      "concept": "State is usually a struct bundling several config values, shared by all handlers instead of global constants.",
+      "task": "Define an AppConfig struct { bakery_name: String, max_orders: u32, open: bool } as state. GET / returns \"Welcome to <bakery_name>\", and GET /status returns whether it is open and how many orders it can take. Change the values in one place (main) and watch both handlers agree.",
+      "starter": "#[derive(Clone)]\nstruct AppConfig { bakery_name: String, max_orders: u32, open: bool }\n\nasync fn home(axum::extract::State(cfg): axum::extract::State<AppConfig>) -> String { todo!() }",
+      "hints": [
+        "State types must be Clone — derive it on your struct.",
+        "Destructure fields out of cfg or access cfg.field directly.",
+        "Handlers receive the state by value (a clone), so no lifetimes to fight."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "shared-counter-mutex",
+      "title": "The Click Counter",
+      "concept": "Arc<Mutex<T>> in state lets many handlers mutate one shared value safely across concurrent requests.",
+      "task": "Build a visitor counter: state holds Arc<Mutex<u64>> starting at 0, POST /visit increments it and returns the new count, GET /count returns the current count without changing it. Curl the POST five times and confirm GET agrees — the server finally remembers you, five times over.",
+      "starter": "use std::sync::{Arc, Mutex};\nuse axum::extract::State;\n\ntype Counter = Arc<Mutex<u64>>;\n\nasync fn visit(State(c): State<Counter>) -> String { todo!() }",
+      "hints": [
+        "Lock with c.lock().unwrap(), mutate through the guard, and let the guard drop at scope end.",
+        "Keep the lock short: increment, format, release.",
+        "Arc<Mutex<T>> is Clone + Send + Sync, which is exactly what Axum demands of state."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "atomic-counter",
+      "title": "Counting at Full Speed",
+      "concept": "AtomicUsize with fetch_add replaces a Mutex when the shared state is a single number, trading locks for atomic operations.",
+      "task": "Rebuild the visitor counter with Arc<AtomicUsize>: POST /visit uses fetch_add and returns the new total, GET /count uses load. Then write a comment on when a Mutex is still the right tool (hint: when the value is more than one lonely number).",
+      "starter": "use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};\n\ntype Counter = Arc<AtomicUsize>;\nasync fn visit(axum::extract::State(c): axum::extract::State<Counter>) -> String { todo!() }",
+      "hints": [
+        "fetch_add(1, Ordering::SeqCst) returns the OLD value — your reply probably wants old + 1.",
+        "Relaxed ordering is fine for a pure counter; SeqCst is the safe default while learning.",
+        "The state type is Arc<AtomicUsize>; there is no lock() call anywhere."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "rwlock-vec-state",
+      "title": "The Guest List",
+      "concept": "Arc<RwLock<Vec<T>>> state supports many concurrent readers and occasional writers, a natural fit for in-memory collections.",
+      "task": "Build a party guest list: state is Arc<RwLock<Vec<String>>> seeded with two names. GET /guests returns the names joined by commas; POST /guests/{name} adds a name and returns the new list size. Readers party together; writers wait their turn.",
+      "starter": "use std::sync::{Arc, RwLock};\ntype Guests = Arc<RwLock<Vec<String>>>;\n\nasync fn list(axum::extract::State(g): axum::extract::State<Guests>) -> String { todo!() }",
+      "hints": [
+        "Read with .read().unwrap() for GET, .write().unwrap() for POST — the names are the API.",
+        "Join with \", \" via slice::join after cloning or while holding the read guard.",
+        "Seeding happens where the state value is constructed in main, not in a handler."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "per-page-hit-counts",
+      "title": "Every Page Keeps Score",
+      "concept": "A HashMap inside shared state can track separate counters per key, combining Path extraction with mutable state.",
+      "task": "Build a hit tracker: state is Arc<Mutex<HashMap<String, u64>>>. GET /hit/{page} increments that page's counter and returns \"<page> has been hit N times.\" Different pages keep independent scores; /hit/home and /hit/about must not share a number.",
+      "starter": "use std::{collections::HashMap, sync::{Arc, Mutex}};\ntype Hits = Arc<Mutex<HashMap<String, u64>>>;\n\nasync fn hit(\n    axum::extract::State(h): axum::extract::State<Hits>,\n    axum::extract::Path(page): axum::extract::Path<String>,\n) -> String { todo!() }",
+      "hints": [
+        "The entry API — map.entry(page).or_insert(0) — then increment through the returned &mut.",
+        "Clone or move the page name carefully: entry() wants ownership, your format! wants it too.",
+        "State comes before Path in the signature; only body extractors have ordering rules, but convention helps."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "state-in-nested-router",
+      "title": "Passing State Downstairs",
+      "concept": "A nested router can receive its own state via its own with_state, independent of the outer router's state.",
+      "task": "Build an outer app whose GET / returns \"lobby\", and nest an inner router at /shop whose handlers use their own state: a shop-name String. GET /shop/name returns the shop name from the inner state. Two routers, two states, no stepping on each other.",
+      "starter": "let shop = axum::Router::new()\n    .route(\"/name\", axum::routing::get(shop_name))\n    .with_state(\"Pretzel Hut\".to_string());\n// TODO: nest shop at /shop into the outer app",
+      "hints": [
+        "Router::nest(\"/shop\", shop) mounts the inner router; its paths are relative to the prefix.",
+        "Each router's with_state applies to its own handlers only.",
+        "The outer router needs no state at all for its lobby handler."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "crud-create-and-list",
+      "title": "A To-Do List Is Born",
+      "concept": "In-memory CRUD starts with two operations: POST to push a new item into shared Vec state, GET to list what is there.",
+      "task": "Start a real little app — a to-do list in memory. State: Arc<RwLock<Vec<String>>>. POST /todos with Json {\"text\": \"...\"} adds an item and returns 201; GET /todos returns all items as a Json array of strings. Restarting the server wipes the list, and that is fine — goldfish memory, honest scope.",
+      "starter": "type Todos = std::sync::Arc<std::sync::RwLock<Vec<String>>>;\n#[derive(serde::Deserialize)]\nstruct NewTodo { text: String }\n\nasync fn add(axum::extract::State(t): axum::extract::State<Todos>, axum::Json(n): axum::Json<NewTodo>) -> axum::http::StatusCode { todo!() }",
+      "hints": [
+        "POST returns StatusCode::CREATED once the push succeeds.",
+        "The list handler returns Json of a cloned Vec<String> — clone under the read lock, respond after.",
+        "This state shape returns in the next several exercises; set it up cleanly."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "crud-get-one",
+      "title": "Pick One From the Pile",
+      "concept": "Fetching one item by index or id means returning Option-driven responses: the item, or a 404 when it is not there.",
+      "task": "Extend the to-do list: GET /todos/{index} with a usize path parameter returns the item at that position as Json, or a 404 with the text \"no such todo\" when the index is out of range. The handler's return type must express both outcomes — a plain Json cannot say 404.",
+      "starter": "async fn get_one(\n    axum::extract::State(t): axum::extract::State<Todos>,\n    axum::extract::Path(i): axum::extract::Path<usize>,\n) -> impl axum::response::IntoResponse { todo!() }\ntype Todos = std::sync::Arc<std::sync::RwLock<Vec<String>>>;",
+      "hints": [
+        "Vec::get(index) returns Option — your two outcomes are already modelled.",
+        "Match on the Option and return (StatusCode, ...) tuples of different shapes via into_response(), or use Result<Json<_>, (StatusCode, String)>.",
+        "Cloning the found String out of the lock keeps lifetimes painless."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "crud-update-put",
+      "title": "Rewrite the List Item",
+      "concept": "An update handler combines Path (which item), Json (new content) and mutable state, and must handle the missing-item case.",
+      "task": "Add POST /todos/{index}/replace taking Json {\"text\": \"...\"} that overwrites the item at that index, returning the updated item as Json — or 404 if the index is out of range. Replacing a non-existent todo must not silently grow the list; Vec semantics are not CRUD semantics.",
+      "starter": "async fn replace(\n    axum::extract::State(t): axum::extract::State<Todos>,\n    axum::extract::Path(i): axum::extract::Path<usize>,\n    axum::Json(n): axum::Json<NewTodo>,\n) -> impl axum::response::IntoResponse { todo!() }\ntype Todos = std::sync::Arc<std::sync::RwLock<Vec<String>>>;\n#[derive(serde::Deserialize)] struct NewTodo { text: String }",
+      "hints": [
+        "Check i < len before indexing, or use get_mut and match on it.",
+        "A write lock is required — you are mutating, not peeking.",
+        "Return the new text so the client can confirm what landed."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "crud-delete",
+      "title": "The Satisfying Delete",
+      "concept": "DELETE removes an item from state and typically answers 204 No Content, or 404 when there was nothing to remove.",
+      "task": "Add DELETE /todos/{index} that removes that item from the shared Vec, answering 204 on success and 404 when the index is invalid. After deleting, GET /todos must show the remaining items closing ranks — indices shift, and your comment should acknowledge that this is why real apps prefer stable ids.",
+      "starter": "async fn remove(\n    axum::extract::State(t): axum::extract::State<Todos>,\n    axum::extract::Path(i): axum::extract::Path<usize>,\n) -> axum::http::StatusCode { todo!() }\ntype Todos = std::sync::Arc<std::sync::RwLock<Vec<String>>>;",
+      "hints": [
+        "Vec::remove panics on a bad index — bounds-check first and return the 404 yourself.",
+        "routing::delete registers the handler; curl needs -X DELETE.",
+        "Returning just a StatusCode covers both outcomes with one type."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "crud-with-stable-ids",
+      "title": "IDs That Don't Move House",
+      "concept": "Storing items as structs with an id field (plus a next-id counter in state) gives items stable identities across deletions.",
+      "task": "Rebuild the to-do store properly: items are Todo { id: u64, text: String, done: bool } (Serialize + Deserialize pieces as needed) and state also holds a next_id counter. POST /todos assigns the id, GET /todos/{id} fetches by id rather than position. Delete a middle item (reuse your delete handler, adapted) and show the survivors keep their original ids.",
+      "starter": "#[derive(Clone, serde::Serialize)]\nstruct Todo { id: u64, text: String, done: bool }\nstruct Store { items: Vec<Todo>, next_id: u64 }\ntype Todos = std::sync::Arc<std::sync::RwLock<Store>>;",
+      "hints": [
+        "Find by id with iter().find(|t| t.id == id) instead of indexing.",
+        "Increment next_id at creation time, inside the same write lock as the push.",
+        "done starts false; nothing in this exercise flips it — that is next."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "crud-patch-toggle",
+      "title": "Flip the Done Switch",
+      "concept": "A PATCH-style endpoint modifies one field of an existing item, locating it by id and mutating through a write lock.",
+      "task": "Add POST /todos/{id}/toggle that flips the done flag of the todo with that id and returns the updated todo as Json, or 404 if the id is unknown. Toggling twice must restore the original state — the universe's undo button.",
+      "starter": "async fn toggle(\n    axum::extract::State(t): axum::extract::State<Todos>,\n    axum::extract::Path(id): axum::extract::Path<u64>,\n) -> impl axum::response::IntoResponse { todo!() }\ntype Todos = std::sync::Arc<std::sync::RwLock<Store>>;\nstruct Store { items: Vec<Todo>, next_id: u64 }",
+      "hints": [
+        "iter_mut().find(...) gives you a &mut Todo to flip in place.",
+        "Clone the updated todo before returning it as Json so the lock guard can drop.",
+        "The 404 path and the success path have different body types — into_response() unifies them."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "crud-filter-by-query",
+      "title": "Only the Unfinished",
+      "concept": "Query parameters can filter a list response: the handler reads all items, then selects a subset before serializing.",
+      "task": "Extend GET /todos with an optional Query parameter done: Option<bool>. No parameter returns everything; ?done=true returns only finished todos; ?done=false returns only open ones. The filter runs in the handler over a snapshot of the store — the store itself is never modified by a GET.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct TodoFilter { done: Option<bool> }\n\nasync fn list(\n    axum::extract::State(t): axum::extract::State<Todos>,\n    axum::extract::Query(f): axum::extract::Query<TodoFilter>,\n) -> axum::Json<Vec<Todo>> { todo!() }",
+      "hints": [
+        "Clone the items under a read lock, then filter the clone at leisure.",
+        "filter(|t| f.done.is_none() || f.done == Some(t.done)) expresses all three cases in one predicate.",
+        "GET handlers that mutate state are a code smell — this one must not."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "crud-search-text",
+      "title": "Find the Needle, Keep the Haystack",
+      "concept": "A substring search is a filter over item text, typically driven by a required or optional query parameter.",
+      "task": "Add GET /todos/search?q=... returning Json of todos whose text contains q, case-insensitively (\"Milk\" must find \"buy milk\"). An absent q returns the full list; an empty result returns an empty JSON array, not a 404 — finding nothing is a successful search.",
+      "starter": "async fn search(\n    axum::extract::State(t): axum::extract::State<Todos>,\n    axum::extract::Query(q): axum::extract::Query<SearchParams>,\n) -> axum::Json<Vec<Todo>> { todo!() }\n#[derive(serde::Deserialize)] struct SearchParams { q: Option<String> }",
+      "hints": [
+        "to_lowercase() on both haystack and needle makes the comparison fair.",
+        "str::contains is the whole matching engine at this scale.",
+        "Empty Vec serializes to [] — test it and enjoy the anticlimax."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "crud-count-and-clear",
+      "title": "How Many, and Begone",
+      "concept": "Aggregate endpoints read derived facts from state (like a count), and bulk-delete endpoints clear a collection in one mutation.",
+      "task": "Finish the to-do API with two endpoints: GET /todos/count returning Json {\"total\": n, \"done\": d, \"open\": o} computed from the store, and DELETE /todos clearing every item and returning how many were removed as text. Counting is a read; clearing is a write — use the right lock for each.",
+      "starter": "#[derive(serde::Serialize)]\nstruct Counts { total: usize, done: usize, open: usize }\n\nasync fn counts(axum::extract::State(t): axum::extract::State<Todos>) -> axum::Json<Counts> { todo!() }",
+      "hints": [
+        "done is a filtered count; open is total minus done — compute, don't store.",
+        "Vec::clear returns nothing, so capture len() before clearing to report removals.",
+        "Resetting next_id on clear is a design choice; pick one and note why in a comment."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "result-handler-errors",
+      "title": "Result Is the Answer",
+      "concept": "Handlers may return Result<T, E> where T and E both implement IntoResponse; Err selects the error response.",
+      "task": "Build GET /divide/{a}/{b} with i64 path parameters returning Result<String, (StatusCode, String)>: Ok carries the quotient as text, dividing by zero returns Err with 400 and \"cannot divide by zero — the void stares back\". Result is how a handler says 'two kinds of ending' in its type.",
+      "starter": "use axum::http::StatusCode;\n\nasync fn divide(\n    axum::extract::Path((a, b)): axum::extract::Path<(i64, i64)>,\n) -> Result<String, (StatusCode, String)> { todo!() }",
+      "hints": [
+        "Check b == 0 explicitly; integer division by zero panics, and panics make terrible error messages.",
+        "The Err tuple (StatusCode::BAD_REQUEST, message) is itself an IntoResponse.",
+        "Negative division is legal — only zero is the villain here."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "custom-error-type",
+      "title": "An Error With a Business Card",
+      "concept": "A custom error enum implementing IntoResponse centralises how an app turns failures into status codes and messages.",
+      "task": "Define enum AppError { NotFound, BadInput(String) } and implement IntoResponse for it, mapping NotFound to 404 \"not found\" and BadInput to 400 with its message. Then write GET /potions/{name} over a fixed two-potion list: known names return the potion, unknown names return Err(AppError::NotFound), and the name \"boom\" returns BadInput. Handlers return Result<_, AppError> and never mention status codes.",
+      "starter": "use axum::{http::StatusCode, response::{IntoResponse, Response}};\n\nenum AppError { NotFound, BadInput(String) }\n\nimpl IntoResponse for AppError {\n    fn into_response(self) -> Response { todo!() }\n}",
+      "hints": [
+        "Match on self inside into_response and return (status, message).into_response() for each arm.",
+        "The handler decides WHICH error; the impl decides what it looks like on the wire.",
+        "This separation is the pattern real Axum apps grow into — admire it briefly, then move on."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "validation-errors",
+      "title": "Bouncer for Bad Input",
+      "concept": "Manual validation in a handler turns domain rules (length, range) into 400 responses before any state changes.",
+      "task": "Build POST /api/usernames accepting Json {\"name\": \"...\"} and validating: 3–12 characters, letters and digits only. Valid names get 201 \"welcome, <name>\"; invalid ones get 400 with a message naming the broken rule. Check every rule and report the first failure — a form letter of rejection, but a specific one.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Username { name: String }\n\nasync fn register(axum::Json(u): axum::Json<Username>) -> impl axum::response::IntoResponse { todo!() }",
+      "hints": [
+        "chars().count() measures length in characters; .len() measures bytes — know which your rule means.",
+        "chars().all(|c| c.is_alphanumeric()) answers the second rule in one line.",
+        "Early returns keep validation readable: fail fast, succeed last."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "error-json-body",
+      "title": "Errors Deserve JSON Too",
+      "concept": "API errors are often JSON bodies like {\"error\": \"...\"} paired with a status, produced by returning (StatusCode, Json<...>).",
+      "task": "Build GET /api/treasure/{code} where only code 42 opens the vault: success returns Json {\"gold\": 1000}; any other code returns 403 with Json {\"error\": \"wrong code\"}. Both paths speak JSON — an API that replies to errors in plain text is muttering to itself.",
+      "starter": "#[derive(serde::Serialize)]\nstruct Gold { gold: u32 }\n#[derive(serde::Serialize)]\nstruct ApiError { error: String }\n// TODO: one handler, two JSON shapes, honest status codes",
+      "hints": [
+        "The two return shapes differ, so unify them with into_response() or an enum-free Result<Json<Gold>, (StatusCode, Json<ApiError>)>.",
+        "403 Forbidden fits 'I understand you, and no.'",
+        "Keep the error field name boring and stable: clients will parse it."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "static-file-include-str",
+      "title": "A File, Served Straight",
+      "concept": "include_str! embeds a file's contents into the binary at compile time; a handler can return them as a response body.",
+      "task": "Create a file motto.txt next to your source with a stirring motto, embed it with include_str!, and serve it at GET /motto.txt. Then edit the text file, rebuild, and observe: the served content only changes after recompiling — your binary is a time capsule, not a window.",
+      "starter": "const MOTTO: &str = include_str!(\"motto.txt\");\n\nasync fn motto() -> &'static str {\n    // TODO: hand back the constant\n    todo!()\n}",
+      "hints": [
+        "The path in include_str! is relative to the source file that contains the macro.",
+        "include_str! runs at compile time; a missing file is a compile error, not a 404.",
+        "Place motto.txt in the same folder as the .rs file for the simplest path."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "static-robots-txt",
+      "title": "Polite Notes for Robots",
+      "concept": "Serving fixed text at a well-known path with an explicit text/plain content type is the simplest form of static content.",
+      "task": "Serve GET /robots.txt returning a two-line robots file (\"User-agent: *\" and \"Disallow: /secret-snacks\") with a plain-text content type, using a (HeaderMap or content-type tuple) so the type is explicit rather than defaulted. Search engines will probably ignore your snack rules, but you will have been correct, which is its own reward.",
+      "starter": "async fn robots() -> impl axum::response::IntoResponse {\n    // TODO: body + explicit text/plain content type\n    todo!()\n}",
+      "hints": [
+        "Returning ([(CONTENT_TYPE, \"text/plain\")], body) attaches headers via a small array tuple.",
+        "axum::http::header::CONTENT_TYPE is the constant for the header name.",
+        "A &str body would default to text/plain anyway — the exercise is making it deliberate."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "download-header",
+      "title": "Take This File and Go",
+      "concept": "A Content-Disposition: attachment header tells browsers to download the body as a named file instead of displaying it.",
+      "task": "Build GET /export that returns a small CSV string (three rows of a reading list: title,pages) with headers making the browser download it as books.csv, including content-type text/csv. Curl -i to confirm both headers; the body is trivial, the headers are the entire trick.",
+      "starter": "use axum::http::header;\n\nasync fn export() -> impl axum::response::IntoResponse {\n    let csv = \"title,pages\\nDune,412\\n\";\n    // TODO: attach content-type and content-disposition\n    todo!()\n}",
+      "hints": [
+        "content-disposition value looks like: attachment; filename=\"books.csv\".",
+        "A tuple of (headers-array, body) keeps this to a few lines.",
+        "Escape the CSV newlines as \\n inside the Rust string literal."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "router-nesting",
+      "title": "A Mall Inside the Mall",
+      "concept": "Router::nest(prefix, sub_router) mounts a whole router under a path prefix; inner routes are written relative to it.",
+      "task": "Build an API sub-router with GET /status and GET /version written as bare paths, then nest it at /api so they answer at /api/status and /api/version. The outer router also serves GET / for the humans. Write the inner routes as if the prefix does not exist — because inside that router, it doesn't.",
+      "starter": "use axum::{routing::get, Router};\n\nfn api() -> Router {\n    // TODO: routes for /status and /version\n    todo!()\n}\n// TODO: outer router: / plus nest(\"/api\", api())",
+      "hints": [
+        "nest's first argument is the prefix; it must not end with a slash.",
+        "Handlers inside the nested router cannot tell they are nested — Uri still shows the full path.",
+        "Nesting is how real apps keep /api tidy while it grows teeth."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "router-merge",
+      "title": "Two Rivers, One Router",
+      "concept": "Router::merge combines two routers' routes into one, letting features live in separate functions or modules.",
+      "task": "Write two builder functions: pages() returning a router with GET / and GET /about, and api() returning one with GET /api/ping. Merge them into the served app. Then deliberately register the same path in both, rebuild, and read the panic message — merge refuses duplicate routes at startup, and that strictness is a feature worth meeting once.",
+      "starter": "fn pages() -> axum::Router { todo!() }\nfn api() -> axum::Router { todo!() }\n\n// TODO: Router::new().merge(pages()).merge(api())",
+      "hints": [
+        "Conflicting routes panic when the router is built, not when a request arrives.",
+        "Merge is the standard way main.rs stays small while features grow.",
+        "After observing the panic, remove the duplicate — the lesson, not the crash, is the deliverable."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "api-versioning-nest",
+      "title": "Version One, Version Two",
+      "concept": "Nesting the same feature router shape under /v1 and /v2 prefixes is the standard layout for versioned APIs.",
+      "task": "Build two tiny routers: v1 with GET /mood returning \"v1 mood: chill\", v2 with GET /mood returning \"v2 mood: chill, but structured\". Nest them at /v1 and /v2 so both moods are served side by side. Old clients keep their chill; new clients get the deluxe chill.",
+      "starter": "fn v1() -> axum::Router { todo!() }\nfn v2() -> axum::Router { todo!() }\n// TODO: nest both into one app",
+      "hints": [
+        "The two inner routers each define just /mood — the prefixes disambiguate them.",
+        "This is nest used twice, not a new concept — reuse is the point.",
+        "A shared handler returning different strings per version can be two tiny handlers instead; clarity wins."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "method-not-allowed",
+      "title": "Right Path, Wrong Verb",
+      "concept": "When a path exists but the method does not, Axum answers 405 Method Not Allowed by default.",
+      "task": "Register only GET /only-reading, then probe it with POST, PUT and DELETE via curl -i, recording each status. Now add a fallback specifically for wrong methods using method_not_allowed_fallback on the route so the 405 carries the friendly body \"that verb is not welcome here\". Same status, better manners.",
+      "starter": "use axum::{routing::get, Router, http::StatusCode};\n\nasync fn only_reading() -> &'static str { \"for your eyes only\" }\nasync fn no_verbs() -> (StatusCode, &'static str) { todo!() }\n// TODO: get(only_reading).method_not_allowed_fallback(no_verbs) — or the route-level equivalent in your Axum version",
+      "hints": [
+        "In Axum 0.8 the fallback attaches to the method router returned by get(...).",
+        "The status should stay 405 — friendly body, honest code.",
+        "If your version phrases the API differently, the concept to search docs for is 'method_not_allowed_fallback'."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "fallback-404-page",
+      "title": "A Nicer Dead End",
+      "concept": "Router::fallback registers a handler for every request that matches no route, replacing the default empty 404.",
+      "task": "Give your server a proper lost-and-found desk: a fallback handler returning 404 with a friendly HTML page saying the visitor is lost and linking home. Unmatched paths everywhere (including under nested prefixes) should land there. The default 404 from exercise 7 has officially been promoted.",
+      "starter": "use axum::{http::StatusCode, response::Html, Router};\n\nasync fn lost() -> (StatusCode, Html<&'static str>) { todo!() }\n\n// TODO: Router::new()...fallback(lost)",
+      "hints": [
+        "fallback takes a handler like any other; return the 404 status yourself — the fallback does not set it for you.",
+        "Forgetting the explicit StatusCode::NOT_FOUND is the classic bug: a friendly page served with 200.",
+        "The fallback catches all methods, so a POST to nowhere gets the page too."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "middleware-logging",
+      "title": "The Polite Bouncer's Notebook",
+      "concept": "middleware::from_fn wraps every request with a function that can inspect it, call next.run(request), and inspect the response.",
+      "task": "Write logging middleware that prints \"--> <METHOD> <PATH>\" before passing the request on and \"<-- <STATUS>\" after the response returns, then layer it over a small two-route app. Visit both routes plus a 404 and watch the server console narrate its own life.",
+      "starter": "use axum::{extract::Request, middleware::{self, Next}, response::Response};\n\nasync fn log(req: Request, next: Next) -> Response {\n    // TODO: print before, run next, print status, return response\n    todo!()\n}\n// TODO: .layer(middleware::from_fn(log))",
+      "hints": [
+        "next.run(req).await is the moment the real handler executes — your code brackets it.",
+        "The request's method and uri are readable before you hand it over; after run() you only have the response.",
+        "Middleware applies to the router it is layered on — layer at the top level to see everything."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "middleware-request-id",
+      "title": "Every Request Gets a Number",
+      "concept": "Middleware can mutate the response after next.run, e.g. inserting an x-request-id header built from a shared atomic counter.",
+      "task": "Write middleware that takes State<Arc<AtomicUsize>> (via from_fn_with_state) and stamps each response with an x-request-id header whose value is an increasing number. Curl the same route three times and watch the ids climb: 1, 2, 3 — every request a numbered ticket at the deli counter of your API.",
+      "starter": "use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};\nuse axum::{extract::{Request, State}, middleware::Next, response::Response};\n\nasync fn stamp(State(c): State<Arc<AtomicUsize>>, req: Request, next: Next) -> Response { todo!() }",
+      "hints": [
+        "from_fn_with_state(state, stamp) is the layer; plain from_fn cannot see your state.",
+        "Insert into response.headers_mut() after awaiting next.run.",
+        "HeaderValue::from(id_number) does not exist — format the number into a String first, then HeaderValue::from_str or from_static's dynamic cousin."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "middleware-timing",
+      "title": "How Long Was I Waiting?",
+      "concept": "Middleware can time the handler by recording an Instant before next.run and computing elapsed afterwards, then exposing it in a header.",
+      "task": "Write timing middleware that measures how long each request took and adds an x-response-time-ms header with the whole milliseconds. Add a deliberately slow route using tokio::time::sleep for 100ms and a fast route, and confirm the header tells the truth about both.",
+      "starter": "use std::time::Instant;\nuse axum::{extract::Request, middleware::Next, response::Response};\n\nasync fn timer(req: Request, next: Next) -> Response {\n    let start = Instant::now();\n    // TODO: run, measure, stamp header\n    todo!()\n}",
+      "hints": [
+        "start.elapsed().as_millis() gives the number after the response exists.",
+        "tokio::time::sleep is the async sleep; std::thread::sleep would block a runtime thread — feel the difference in a comment.",
+        "Headers must be inserted into the response after run() returns; there is no response before that."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "middleware-auth-gate",
+      "title": "The Velvet Rope",
+      "concept": "Middleware can short-circuit: inspect a header and return an error response without ever calling next.",
+      "task": "Write gate middleware that checks for an x-password header equal to \"swordfish\": correct requests pass through to a GET /club handler; wrong or missing ones get 401 \"members only\" and the handler never runs. Prove the short-circuit by making the club handler print to the console — silence means the rope held.",
+      "starter": "use axum::{extract::Request, http::StatusCode, middleware::Next, response::{IntoResponse, Response}};\n\nasync fn gate(req: Request, next: Next) -> Response {\n    // TODO: check req.headers() BEFORE deciding on next.run\n    todo!()\n}",
+      "hints": [
+        "Returning early with (StatusCode::UNAUTHORIZED, \"members only\").into_response() skips the handler entirely.",
+        "Apply the layer only to the club route's router (merge a gated sub-router) so the rest of the site stays public.",
+        "Header comparison: get the value, to_str it, compare with ==."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "middleware-add-header-all",
+      "title": "A Stamp on Every Letter",
+      "concept": "A single layer can guarantee a header on every response, including errors and fallbacks, because middleware wraps the whole router.",
+      "task": "Write middleware adding x-powered-by: axum-and-snacks to every response your app produces. Verify it appears on a normal route, on a handler that returns 404 deliberately, and on the fallback page — if the fallback misses the stamp, your layer is scoped too narrowly; fix the placement and note why.",
+      "starter": "async fn powered(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {\n    // TODO: run next, then insert the header unconditionally\n    todo!()\n}",
+      "hints": [
+        "Layer order matters: the layer must wrap the fallback too, which means applying it to the outermost router last.",
+        "Insert after run() regardless of status — no if on the status code.",
+        "curl -i on three different outcomes is your test suite here."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "graceful-shutdown",
+      "title": "Landing the Plane",
+      "concept": "axum::serve(...).with_graceful_shutdown(signal) stops accepting new connections and finishes in-flight ones when the signal future resolves.",
+      "task": "Wire graceful shutdown: serve your app with a shutdown signal future that completes on Ctrl-C via tokio::signal::ctrl_c(), and print \"shutting down politely\" when it fires. Start the server, curl it, press Ctrl-C, and observe the process exit cleanly instead of being cut off mid-sentence.",
+      "starter": "async fn shutdown_signal() {\n    // TODO: await tokio::signal::ctrl_c(), then print\n}\n// TODO: axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await",
+      "hints": [
+        "tokio::signal::ctrl_c() returns a future that resolves on SIGINT.",
+        "with_graceful_shutdown is a method on the serve future, chained before .await.",
+        "The print belongs after the ctrl_c await inside the signal function, so it fires exactly at shutdown."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "testing-handler-directly",
+      "title": "No Server Required",
+      "concept": "Handlers are plain async functions: a #[tokio::test] can call one directly and assert on the returned value without any HTTP.",
+      "task": "Take any earlier handler that returns a String (your /greet/{name} logic works well) and write a #[tokio::test] that calls it with a sample name and asserts the exact greeting. Also test a handler returning a status tuple by asserting the status field. The server never starts; the test runs in milliseconds and still means something.",
+      "starter": "#[tokio::test]\nasync fn greet_says_the_name() {\n    // TODO: call the handler, assert the result\n}",
+      "hints": [
+        "Path(\"x\".to_string()) constructs the extractor value by hand for the call.",
+        "tokio::test needs tokio's macros + rt features — the \"full\" feature you already have covers it.",
+        "Run it with cargo test and watch it pass without binding any port."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "testing-router-oneshot",
+      "title": "A Full Request, In a Test",
+      "concept": "tower::ServiceExt::oneshot sends a hand-built Request through the whole Router in a test, exercising routing and extractors without a network.",
+      "task": "Write a test that builds your router, fires a oneshot GET request at an existing route, and asserts the response status is 200 and the body text matches. Add a second test hitting an unknown path asserting 404. You will need tower with the util feature and http-body-util or axum's body reading helpers to turn the body into a string — discovering that incantation is part of the exercise.",
+      "starter": "use tower::ServiceExt;\nuse axum::{body::Body, http::{Request, StatusCode}};\n\n#[tokio::test]\nasync fn home_works() {\n    let app = build_app();\n    // TODO: oneshot a request, assert status + body\n}",
+      "hints": [
+        "Request::builder().uri(\"/\").body(Body::empty()) builds the test request.",
+        "Reading the body: axum::body::to_bytes(response.into_body(), usize::MAX).await turns it into bytes you can String::from_utf8.",
+        "The app must be a function returning the Router so tests and main share it — refactor main to call it."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "html-list-rendering",
+      "title": "From Vec to <ul>",
+      "concept": "Rendering a collection as HTML means mapping items to strings and joining them into one Html response — the manual ancestor of templating.",
+      "task": "Build GET /animals holding a hard-coded Vec of animal names in the handler, rendering them as an HTML unordered list inside an <h1>-topped page. Escape nothing, template nothing: format! and join do the whole job, and seeing the seams is the point.",
+      "starter": "async fn animals() -> axum::response::Html<String> {\n    let animals = vec![\"axolotl\", \"capybara\", \"quokka\"];\n    // TODO: map to <li> strings, join, wrap in a page\n    todo!()\n}",
+      "hints": [
+        "iter().map(|a| format!(\"<li>{a}</li>\")).collect::<String>() builds the list body in one expression.",
+        "Html<String> accepts the owned page you assembled.",
+        "User-supplied text would need escaping; hard-coded axolotls are safe."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "html-form-post-echo",
+      "title": "The Suggestion Box",
+      "concept": "A complete form round-trip pairs a GET page containing the form with a POST handler rendering the submitted values into a fresh HTML page.",
+      "task": "Build a suggestion box: GET /suggest serves a form (a suggestion text field and a name field), POST /suggest renders an HTML thank-you page quoting both values back. It stores nothing — each suggestion evaporates on delivery, which the suggestion box's lawyers consider a feature.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Suggestion { name: String, text: String }\n\nasync fn suggest_page() -> axum::response::Html<&'static str> { todo!() }\nasync fn suggest_post(axum::Form(s): axum::Form<Suggestion>) -> axum::response::Html<String> { todo!() }",
+      "hints": [
+        "The POST handler returns Html<String> because the page is built from runtime values.",
+        "Quote the submitted text inside the page with format! — the user should see their own words.",
+        "Both handlers share the /suggest path with different methods."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "two-forms-one-page",
+      "title": "Two Doors on One Wall",
+      "concept": "Multiple forms on one page simply POST to different routes; the page is static while each handler owns one action.",
+      "task": "Build a tiny control panel page at GET /panel with two forms: one POSTing a city name to /panel/weather, one POSTing a city name to /panel/time. Each POST handler replies with a hard-coded but city-aware sentence. One wall, two doors, no JavaScript harmed.",
+      "starter": "async fn panel() -> axum::response::Html<&'static str> { todo!() }\n#[derive(serde::Deserialize)]\nstruct CityForm { city: String }\n// TODO: weather + time POST handlers taking Form<CityForm>",
+      "hints": [
+        "The form's action attribute is what routes each submission — the browser does the dispatching.",
+        "Both handlers can share one form struct since the fields match.",
+        "GET /panel itself never changes; only the responses differ."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "query-driven-html",
+      "title": "A Page That Listens",
+      "concept": "Query parameters can drive rendered HTML, turning one route into a small family of pages selected by the URL.",
+      "task": "Build GET /card?name=...&color=... rendering a greeting-card page: the name in an <h1>, and the color used as the heading's inline style color. Missing parameters fall back to \"friend\" and \"black\" via Option fields. One route, infinite cards, zero of them appropriate for actual occasions.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Card { name: Option<String>, color: Option<String> }\n\nasync fn card(axum::extract::Query(c): axum::extract::Query<Card>) -> axum::response::Html<String> { todo!() }",
+      "hints": [
+        "unwrap_or_else on each Option supplies the friendly defaults.",
+        "Inline style=\"color: {color}\" inside the format! string is all the CSS this needs.",
+        "Try a nonsense color — browsers ignore invalid CSS values silently, a free lesson in client trust."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "json-or-html-negotiation",
+      "title": "One Route, Two Costumes",
+      "concept": "A handler can inspect the Accept header and choose between a Json and an Html representation of the same data.",
+      "task": "Build GET /api-or-page/profile holding one hard-coded profile (name, title). If the request's Accept header contains \"application/json\", return Json; otherwise return an Html profile page. Test both personalities with curl -H and a browser — same data, the client picks the outfit.",
+      "starter": "async fn profile(headers: axum::http::HeaderMap) -> impl axum::response::IntoResponse {\n    // TODO: read accept, branch, unify with into_response()\n    todo!()\n}",
+      "hints": [
+        "headers.get(\"accept\") then to_str and contains(\"application/json\") is the whole negotiation engine.",
+        "The two branches return different types; call .into_response() on each to unify.",
+        "Browsers send a long Accept list that does not start with application/json — contains() is the right test, not equality."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "pagination-basics",
+      "title": "Page Two of the Saga",
+      "concept": "Pagination is slicing a collection by offset and limit, both arriving as query parameters with sensible defaults.",
+      "task": "Serve GET /books over a hard-coded Vec of 25 book titles (generate them in code as \"Book 01\"..\"Book 25\") with page (default 1) and per_page (default 10) query parameters, returning Json of just that slice plus nothing else. Page 3 at default size must contain exactly 5 books; an out-of-range page returns an empty array, not an error.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Page { page: Option<usize>, per_page: Option<usize> }\n\nasync fn books(axum::extract::Query(p): axum::extract::Query<Page>) -> axum::Json<Vec<String>> { todo!() }",
+      "hints": [
+        "start = (page - 1) * per_page; then slice with skip(start).take(per_page) so out-of-range yields empty instead of panicking.",
+        "Indexing a Vec with a range can panic; iterators skip/take cannot.",
+        "Guard page 0: treat it as page 1 or clamp with .max(1) — pick one and comment it."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "sorting-by-query",
+      "title": "Alphabetical, Your Way",
+      "concept": "A query parameter can select a sort order applied to a cloned collection before responding, keeping stored order untouched.",
+      "task": "Build GET /scores over shared state holding a few (name, score) pairs. ?sort=score returns them highest-first as Json; ?sort=name returns alphabetical; no parameter returns insertion order. The state's order must be identical after every request — sorting is a view, not a mutation.",
+      "starter": "#[derive(Clone, serde::Serialize)]\nstruct Score { name: String, points: u32 }\n#[derive(serde::Deserialize)]\nstruct SortParam { sort: Option<String> }\n// TODO: clone from state, match on sort, order the clone",
+      "hints": [
+        "Clone the Vec out of the state first; sort_by and sort_by_key then work on your copy.",
+        "For descending score, compare b.points to a.points (swap the operands).",
+        "An unknown sort value: fall back to insertion order and note the choice in a comment."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "head-and-options-awareness",
+      "title": "The Quiet Methods",
+      "concept": "Routes registered with get() automatically answer HEAD requests with the GET headers and no body.",
+      "task": "Take any GET route and probe it with curl -I (HEAD). Record in a comment: the status, the content-length compared to the GET response, and the body size (zero). Then write one sentence on why a client might want headers without a body — bandwidth is the obvious suspect.",
+      "starter": "// No code changes needed. Record findings:\n// GET content-length: ???\n// HEAD content-length: ???  body bytes: ???\n// Why HEAD exists:",
+      "hints": [
+        "curl -I sends HEAD; curl -i -X HEAD can confuse — use -I.",
+        "Axum/tower strip the body for HEAD automatically; the handler still runs.",
+        "Matching content-length with an empty body is correct behaviour, not a bug."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "body-size-limit-awareness",
+      "title": "Too Much of a Good Thing",
+      "concept": "Body extractors enforce a default request size limit (2MB in Axum) and reject oversized bodies with 413 Payload Too Large.",
+      "task": "Build POST /api/blob taking Json<serde_json::Value> and returning the byte length of the received JSON re-serialized. Then send a small payload (works) and a generated oversized one (a JSON string of 3 million characters, built with python3 or head -c and /dev/zero-free creativity) and capture the 413. Finally, raise the limit for this route with DefaultBodyLimit and show the big payload succeed.",
+      "starter": "async fn blob(axum::Json(v): axum::Json<serde_json::Value>) -> String { todo!() }\n// TODO: .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)) on the route",
+      "hints": [
+        "DefaultBodyLimit::disable() also exists; max(n) is the more instructive choice.",
+        "The limit layer applies per-route or per-router — scope it to the blob route only.",
+        "serde_json::Value accepts any JSON, which keeps the focus on size rather than schema."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "extension-vs-state",
+      "title": "The Other Pocket",
+      "concept": "Extension layers attach per-request values that handlers extract with Extension<T>; unlike State it is added by middleware/layer rather than with_state.",
+      "task": "Attach a String slogan to every request using an Extension layer, and have GET /slogan read it with the Extension extractor and return it. Then write a comment comparing Extension and State: who sets each, and when you'd reach for the layer-based one (hint: values computed per-app by libraries or middleware).",
+      "starter": "use axum::{Extension, Router, routing::get};\n\nasync fn slogan(Extension(s): Extension<String>) -> String { todo!() }\n// TODO: Router...layer(Extension(\"...\".to_string()))",
+      "hints": [
+        "A missing Extension panics/rejects at request time, unlike with_state which the compiler checks — feel the trade-off.",
+        "Extension values must be Clone + Send + Sync, same family of rules as State.",
+        "State is usually preferred for app data; Extension shines for cross-cutting add-ons."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "multiple-state-fields-struct",
+      "title": "One State to Hold It All",
+      "concept": "Real apps bundle everything shared into one state struct — collections, counters, config — rather than juggling several states.",
+      "task": "Design one AppState struct containing a RwLock<Vec<String>> of notes, an AtomicUsize total_requests, and a String app_name. Wire two handlers: GET / increments nothing but reports app_name plus the current request count, and middleware-free POST /notes adds a note. Increment total_requests inside the GET handler itself for now. One struct, three kinds of shared data, zero globals.",
+      "starter": "struct AppState {\n    notes: std::sync::RwLock<Vec<String>>,\n    total_requests: std::sync::atomic::AtomicUsize,\n    app_name: String,\n}\ntype Shared = std::sync::Arc<AppState>;",
+      "hints": [
+        "Wrapping the struct in Arc and putting locks INSIDE the fields beats Arc<Mutex<WholeStruct>> — handlers lock only what they touch.",
+        "State<Shared> where Shared = Arc<AppState> is the standard shape you will see in real Axum code.",
+        "Deriving Clone is unnecessary on AppState itself because the Arc is what gets cloned."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "seed-data-endpoint",
+      "title": "A Garden, Pre-Planted",
+      "concept": "Seeding state at startup means constructing the state value with initial contents before the server starts, so first requests already see data.",
+      "task": "Build a quotes server whose state Vec starts with three quotes (author + text structs) inserted in main before serving. GET /quotes returns them all as Json; POST /quotes adds more. The seeded quotes must be indistinguishable from added ones in the response — the garden just starts pre-planted.",
+      "starter": "#[derive(Clone, serde::Serialize, serde::Deserialize)]\nstruct Quote { author: String, text: String }\n\nfn seed() -> Vec<Quote> {\n    // TODO: three quotes\n    todo!()\n}",
+      "hints": [
+        "Construct state with seed() where the state value is created — not lazily in a handler.",
+        "If seeding lives in a function, tests can call it too. Foreshadowing.",
+        "Nothing about the handlers changes: they just read a Vec that happens to start non-empty."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "unique-usernames-check",
+      "title": "Name Taken, Sorry",
+      "concept": "Checking membership in shared state before inserting turns a plain create endpoint into one that can answer 409 Conflict.",
+      "task": "Build a tiny registry: POST /register with Json {\"name\": \"...\"} adds the name to a shared Vec if absent (201 \"registered\") or returns 409 with Json {\"error\": \"name taken\"} if present. The check and the insert must happen under the same write lock — checking, dropping the lock, then inserting lets two identical names race in, and your comment should say so.",
+      "starter": "type Registry = std::sync::Arc<std::sync::RwLock<Vec<String>>>;\n#[derive(serde::Deserialize)]\nstruct Register { name: String }\n// TODO: one write lock covering contains + push",
+      "hints": [
+        "Hold one write guard across both operations; two separate lock acquisitions is the bug this exercise exists to prevent.",
+        "StatusCode::CONFLICT is 409 — the precise code for 'your data fights existing data'.",
+        "Case sensitivity: decide whether \"Ana\" and \"ana\" collide, and write the decision down."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "login-form-fake-auth",
+      "title": "The Password Is 'Pasta'",
+      "concept": "A form POST handler can compare submitted credentials against hard-coded values and branch between success and 401 responses — authentication's shape without its storage.",
+      "task": "Build GET /login serving a username/password form and POST /login checking them against one hard-coded account (you pick the credentials; the sillier the password, the better the demo). Correct: 200 \"welcome back\". Wrong: 401 with the form page again plus the words \"try again\". No sessions, no cookies — just the branch, honestly labelled.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Login { username: String, password: String }\n\nasync fn login_post(axum::Form(f): axum::Form<Login>) -> impl axum::response::IntoResponse { todo!() }",
+      "hints": [
+        "An HTML password input is <input type=\"password\" name=\"password\"> — the name attribute feeds the struct field.",
+        "Returning the form HTML in the 401 branch means that branch's type is Html<String> — unify with into_response().",
+        "Hard-coded credentials are for learning the flow; a comment saying 'never in production' is mandatory garnish."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "cookie-reading",
+      "title": "Crumb Trail",
+      "concept": "Cookies arrive in the Cookie request header as name=value pairs separated by semicolons; reading them manually is parsing that header.",
+      "task": "Build GET /crumbs that reads the Cookie header, finds a cookie named \"flavour\", and returns \"Your flavour cookie says: <value>\" or \"No flavour cookie — the jar is empty.\" Test with curl -H 'Cookie: flavour=ginger; theme=dark' and confirm your parser picks the right pair out of the line-up.",
+      "starter": "async fn crumbs(headers: axum::http::HeaderMap) -> String {\n    // TODO: get \"cookie\", split on ';', find the flavour pair\n    todo!()\n}",
+      "hints": [
+        "Split the header value on ';', trim each part, then splitn(2, '=') on the pair you want.",
+        "Header values need to_str() before string surgery.",
+        "tower-cookies exists for real apps; hand-parsing once teaches what it does for you."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "setting-a-cookie",
+      "title": "Leave a Crumb Behind",
+      "concept": "A Set-Cookie response header asks the browser to store a cookie; handlers add it like any other response header.",
+      "task": "Build GET /set-flavour/{value} that returns \"flavour saved\" plus a Set-Cookie header storing flavour=<value> with Path=/ and Max-Age=3600. Then visit /crumbs (from the previous exercise, rebuilt here if needed) in the same browser session and watch the cookie make the round trip.",
+      "starter": "async fn set_flavour(\n    axum::extract::Path(v): axum::extract::Path<String>,\n) -> impl axum::response::IntoResponse {\n    // TODO: ([(SET_COOKIE, ...)], \"flavour saved\")\n    todo!()\n}",
+      "hints": [
+        "The header value format is one string: \"flavour=ginger; Path=/; Max-Age=3600\".",
+        "axum::http::header::SET_COOKIE is the constant for the header name.",
+        "curl needs -c/-b cookie-jar flags to play browser; a real browser shows the loop most clearly."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "cors-awareness",
+      "title": "Permission to Phone Home",
+      "concept": "Browsers block cross-origin fetch calls unless the server sends CORS headers; tower-http's CorsLayer adds them.",
+      "task": "Add tower-http's CorsLayer::permissive() to a small JSON API and fetch it from a static HTML page served on a DIFFERENT port (a second tiny server or a file:// page) using JavaScript fetch. Watch it fail without the layer (browser console tells the story) and succeed with it. Add tower-http with the cors feature to Cargo.toml.",
+      "starter": "// Cargo.toml: tower-http = { version = \"0.6\", features = [\"cors\"] }\nuse tower_http::cors::CorsLayer;\n\n// TODO: app.layer(CorsLayer::permissive())",
+      "hints": [
+        "Permissive is for learning; production CORS should name specific origins — write that in a comment.",
+        "The failure lives in the BROWSER, not the server: curl works either way, which is the confusing part worth experiencing.",
+        "Two servers on two ports are two origins — that is all it takes to reproduce."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "trace-layer-peek",
+      "title": "Professional Narration",
+      "concept": "tower-http's TraceLayer adds production-style request/response logging middleware maintained by the ecosystem, enabled with one layer.",
+      "task": "Replace your hand-rolled logging (exercise 65) with TraceLayer::new_for_http() on the same app, initialise tracing_subscriber so the logs actually appear, and compare the output. Note in a comment one thing the library version gives you that yours did not (request ids? latencies? span context?) — the ecosystem's bouncer keeps a better notebook.",
+      "starter": "// Cargo.toml: tower-http features = [\"trace\"], tracing-subscriber = \"0.3\"\nuse tower_http::trace::TraceLayer;\n\n// TODO: tracing_subscriber::fmt::init(); then .layer(TraceLayer::new_for_http())",
+      "hints": [
+        "Without tracing_subscriber::fmt::init() the layer emits events into the void — silent success is the trap.",
+        "TraceLayer logs on request and response with levels you can tune later.",
+        "Keep your old middleware in a comment or branch; comparing is the exercise."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "serve-two-routers-two-ports",
+      "title": "Public Door, Staff Door",
+      "concept": "One process can run two servers on two ports by spawning a second axum::serve in a tokio task.",
+      "task": "Run a public app on port 3000 (GET / -> \"public\") and an admin app on port 3001 (GET / -> \"staff only, obviously not secure\") concurrently: build both, tokio::spawn the second serve, and await the first in main. Curl both ports. This is a topology trick, not security — the comment in your code must admit the admin port is protected by nothing but obscurity.",
+      "starter": "#[tokio::main]\nasync fn main() {\n    // TODO: build two apps + two listeners\n    // TODO: tokio::spawn one serve, await the other\n}",
+      "hints": [
+        "Each server needs its own TcpListener bound to its own port.",
+        "tokio::spawn returns a handle you can drop for fire-and-forget background serving.",
+        "Both serves are futures; main awaiting only one is fine because spawn keeps the other alive."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "env-port-config",
+      "title": "The Port Is a Rumour",
+      "concept": "Reading configuration from environment variables with std::env keeps ports and settings out of the source code.",
+      "task": "Make your server read its port from the PORT environment variable, defaulting to 3000 when unset or unparseable. Print the chosen address at startup. Run it three ways (unset, PORT=4000, PORT=banana) and confirm the first two listen correctly and the third falls back instead of crashing — configuration should bend, not break.",
+      "starter": "fn port() -> u16 {\n    // TODO: env::var(\"PORT\"), parse, unwrap_or(3000)\n    todo!()\n}",
+      "hints": [
+        "env::var returns Result; .ok() plus .and_then(|s| s.parse().ok()) chains the fallback neatly.",
+        "The bind address becomes format!(\"127.0.0.1:{}\", port()) or a SocketAddr built from parts.",
+        "unwrap_or on the final Option is where the default lives."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "uptime-endpoint",
+      "title": "How Long Have You Been Awake?",
+      "concept": "Storing an Instant in state at startup lets handlers report process uptime, since Instant supports elapsed() at any later moment.",
+      "task": "Put an Instant::now() captured in main into your state struct, and build GET /uptime returning \"up for N seconds\" using the stored instant's elapsed(). Curl it twice a few seconds apart and watch N grow — the server's first and only party trick involving time.",
+      "starter": "struct State2 { started: std::time::Instant }\n// TODO: State<Arc<State2>> handler reporting started.elapsed().as_secs()",
+      "hints": [
+        "Instant is Copy and thread-safe to read — no lock needed for a value that never changes.",
+        "Capture the instant BEFORE serving starts so uptime means process uptime.",
+        "as_secs() truncates; that is fine for a party trick."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "random-dice-endpoint",
+      "title": "Server-Side Dice",
+      "concept": "Handlers can compute non-deterministic responses per request; a tiny hand-rolled pseudo-random source (clock-seeded) needs no external crates.",
+      "task": "Build GET /roll/{sides} returning a number from 1 to sides inclusive, derived from the current time's nanoseconds modulo sides. Roll a d6 twenty times via a shell loop and eyeball that you get varied results including at least one 1 and one 6 (probably). Add a comment admitting this is dice-flavoured determinism, not cryptography.",
+      "starter": "async fn roll(axum::extract::Path(sides): axum::extract::Path<u64>) -> String {\n    // TODO: SystemTime nanos -> (n % sides) + 1; handle sides == 0\n    todo!()\n}",
+      "hints": [
+        "subsec_nanos() on the SystemTime duration gives fast-changing input.",
+        "sides == 0 would divide by zero — return a 400 for the impossible die.",
+        "The rand crate is the grown-up answer; this exercise is about per-request computation."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "mini-project-bookmarks-part-setup",
+      "title": "Mini-Project: Bookmark Hoard (Setup)",
+      "concept": "Capstone setup: model a bookmark as a struct with id, title, url and tags, held in id-based shared state like the CRUD exercises.",
+      "task": "Begin the bookmark list server. Define Bookmark { id, title, url, tags: Vec<String> } with Serialize/Deserialize as appropriate, a Store with items + next_id in Arc<RwLock<..>> state, seeded in main with three bookmarks you actually like. Endpoints so far: GET /bookmarks (Json list) and POST /bookmarks (create, 201, returns the created bookmark with its new id). This is pieces you know, assembled with intent.",
+      "starter": "#[derive(Clone, serde::Serialize, serde::Deserialize)]\nstruct Bookmark { id: u64, title: String, url: String, tags: Vec<String> }\nstruct Store { items: Vec<Bookmark>, next_id: u64 }\n// TODO: state, seed, list + create handlers",
+      "hints": [
+        "Reuse your CRUD muscles from exercises 44–52 — same shapes, richer struct.",
+        "The create handler should ignore any id the client sends; the server assigns ids.",
+        "Seed data goes through the same Vec as created items — no special cases."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "mini-project-bookmarks-complete",
+      "title": "Mini-Project: Bookmark Hoard (Complete)",
+      "concept": "Capstone completion: a small API becomes a product when it has get-one, delete, tag filtering and an HTML view over the same data.",
+      "task": "Finish the bookmark server: GET /bookmarks/{id} (or 404), DELETE /bookmarks/{id} (204 or 404), GET /bookmarks?tag=rust filtering by tag membership, and GET / — an HTML page listing all bookmarks as clickable links. API and page read the same store; add a bookmark via curl and see it appear on the page. That shared-truth moment is the whole admindash idea in miniature.",
+      "starter": "// Continue your bookmark project. New routes:\n// GET /            -> Html list of links\n// GET /bookmarks?tag=...  -> filtered Json\n// GET /bookmarks/{id}, DELETE /bookmarks/{id}",
+      "hints": [
+        "Tag filtering: items.iter().filter(|b| b.tags.iter().any(|t| t == tag)).",
+        "The HTML page is exercise 73's list rendering, with <a href> instead of plain <li> text.",
+        "Deleting must find by id and remove that position — find the index first, then Vec::remove."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "mini-project-message-board",
+      "title": "Mini-Project: The Tiny Noticeboard",
+      "concept": "Capstone: a form-driven app where POST appends to shared state and GET renders the accumulated state as HTML — the classic message board loop.",
+      "task": "Build a mini message board in one server: GET / shows an HTML page with a post form (name + message) at the top and all previous messages below, newest first; POST /post appends to Arc<RwLock<Vec<Message>>> state and redirects back to /. Messages live only in memory. Post three messages, restart the server, and write a comment on what a real board would need next (you already know its name starts with 'data').",
+      "starter": "#[derive(Clone)]\nstruct Message { name: String, text: String }\ntype Board = std::sync::Arc<std::sync::RwLock<Vec<Message>>>;\n#[derive(serde::Deserialize)]\nstruct PostForm { name: String, text: String }\n// TODO: GET / renders form + list; POST /post appends + redirects",
+      "hints": [
+        "Newest first: iterate the Vec in reverse (.iter().rev()) when rendering.",
+        "The redirect-after-post pattern from exercise 35 keeps refresh safe here too.",
+        "Render by cloning the messages under a read lock, then building the page unlocked."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "mini-project-kanban-api-columns",
+      "title": "Mini-Project: Kanban API (Cards)",
+      "concept": "Capstone part one: a kanban API models cards with a column field; creating and listing cards is CRUD with a domain costume on.",
+      "task": "Start a tiny kanban API: Card { id, title, column } where column is one of \"todo\", \"doing\", \"done\" (validate on create: anything else gets a 400 naming the legal columns). POST /cards creates (201), GET /cards lists all as Json, GET /cards?column=doing filters. State is the familiar Arc<RwLock<Store>> with next_id. The board is imaginary; the API is real.",
+      "starter": "#[derive(Clone, serde::Serialize)]\nstruct Card { id: u64, title: String, column: String }\n#[derive(serde::Deserialize)]\nstruct NewCard { title: String, column: String }\nconst COLUMNS: [&str; 3] = [\"todo\", \"doing\", \"done\"];\n// TODO: create with validation, list, filter",
+      "hints": [
+        "COLUMNS.contains(&new.column.as_str()) is the entire validation department.",
+        "The filter reuses exercise 50's optional-query pattern with a String instead of a bool.",
+        "Return the created card as Json with the 201 so clients learn its id."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "mini-project-kanban-api-move",
+      "title": "Mini-Project: Kanban API (Moves)",
+      "concept": "Capstone part two: moving a card is a targeted field update by id — PATCH semantics over shared state, with validation on the destination.",
+      "task": "Complete the kanban API: POST /cards/{id}/move with Json {\"column\": \"doing\"} moves the card (validate the column, 404 unknown ids, return the updated card as Json), DELETE /cards/{id} removes a card, and GET /board returns Json grouping counts per column like {\"todo\": 2, \"doing\": 1, \"done\": 0}. Play a full game: create three cards, move one twice, delete one, and let /board narrate the final score.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct MoveCard { column: String }\n#[derive(serde::Serialize)]\nstruct BoardCounts { todo: usize, doing: usize, done: usize }\n// TODO: move + delete + counts handlers",
+      "hints": [
+        "The move handler is exercise 49's toggle with a validated String instead of a flipped bool.",
+        "Counts: iterate once and match on card.column to bump the right field.",
+        "Validate the column BEFORE looking up the id, or after? Pick an order and defend it in a comment — APIs are full of these micro-decisions."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "mini-project-your-own-server",
+      "title": "Mini-Project: Your Call, Captain",
+      "concept": "Capstone finale: combining routing, extractors, state, CRUD, errors and one middleware into an original small server is the real graduation test.",
+      "task": "Design and build your own small server using at least: one Path and one Query extractor, Json in and out, shared mutable state, one custom error response, one middleware from this course, and a fallback 404 page. Theme is yours — a plant-watering tracker, a snack inventory, a spaceship crew roster. Write the README-style comment at the top of main.rs listing which course concepts you used and where. If it runs and the comment is honest, you have finished the course.",
+      "starter": "// MY SERVER: ______________________\n// Concepts used (fill in as you build):\n// [ ] Path + Query   [ ] Json in/out   [ ] shared state\n// [ ] custom error   [ ] middleware    [ ] fallback 404\nfn main() { /* your empire starts here */ }",
+      "hints": [
+        "Steal structure shamelessly from exercises 96–99; originality is required in theme, not in plumbing.",
+        "Build the happy path first (create + list), then add the error case, middleware and fallback.",
+        "The checklist in the starter is your definition of done — tick items in the comment as they land."
+      ]
+    }
+  ],
+  "lang": "rust",
+  "title": "Axum — Basic",
+  "track": "axum/beginner",
+  "path": "axum/beginner"
+}
+
+

@@ -1,3 +1,5 @@
+
+
 // Real-browser test for CopyPasta New-note autofocus (v0.0.34 §1).
 //
 // THE ASK: the "New note" modal must autofocus #cp-new-content so
@@ -137,3 +139,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

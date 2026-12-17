@@ -1,0 +1,2838 @@
+{
+  "_gaps": {
+    "en": "LEFT UNCONVERTED (displayed AND matched/programmatic, or data): (1) app.ts undo-toast verb line `${verb} \"{label}\"` and the verb strings Added/Moved/Cloned/Edited/Renamed/Deleted — verbs are switch-matched in defaultUndoConfirm and arrive from server X-Ad4-Undo-Action headers, so the verbs and the verb+label line stay English. (2) app.ts DENIED_APP_NAMES values — app proper nouns, left per instructions. (3) app.ts DEFAULT_SHORTCUTS row labels (Focus search / Keyboard shortcuts / Toggle dark / light / Open / close the login dialog) — these are stored shortcut-row DATA sent to the server, not pure display fallbacks; the SHORTCUT_ACTION_LABELS registry values (display fallback) WERE converted. (4) app.ts 'will appear here' — matched via textContent.includes() against server-rendered widget console text. (5) app.ts 'Pressed Render view in sandbox iframe' — a history description string POSTed to the server and stored; left as data. (6) kanban.ts 'To do' in the create-column POST body and its undo label — it is the stored column title (data); the guidance toast naming it (kanban.first_column_created) was converted with the name kept literal. (7) copypasta.ts fallback note title 'Note' (saveNew) — becomes the created item's stored title (data). (8) remoteshell.ts output-panel framing ('--- label (rc=N) ---', '--- stderr ---', 'ERROR: ', '=== host group: ... ===') — terminal-style framing left as-is; '(no output)' was converted. (9) editor.ts toolbar glyph labels (B/I/U/S/H2/• List/1. List/❝/</>/↶/↷) — language-neutral glyphs left; word labels (Link/Img/Attach titles and the Link/Img/Attach button labels) converted. HTML-MARKUP NOTE: a few converted strings are interpolated into innerHTML templates (app.ts widget/navjs load-failure <p class=err>, sidebar Toggle navbar span, copypasta.ts live-card template attributes, dnsdhcp.ts findings/planned table headers, step-3 confirm dialog body, banner <p> wrappers, manage.ts favicon error banner). The translated TEXT itself contains no markup (except cleaner.confirm_body1/2/3 which intentionally carry the original <strong>/<code> tags via the {cmd} placeholder / embedded tags, mirroring the source strings). US-SPELLING FIXES APPLIED (en differs from source by design): editor.ts 'Text colour — apply to the selected text' -> 'Text color ...', 'Clear colour' -> 'Clear color', 'Remove the text colour from the selected text' -> 'Remove the text color ...'. No other en values differ from the source strings. SERVER-TEXT ASSEMBLY POINTS LEFT ALONE: toasts that fall back to (await res.text()) server messages, handleErrorRedirect ?error= text, htmx responseError server text, undo labels from X-Ad4-Undo-Label / ?undo_label= (server-localized).",
+    "ja": "LEFT UNCONVERTED (displayed AND matched/programmatic, or data): (1) app.ts undo-toast verb line `${verb} \"{label}\"` and the verb strings Added/Moved/Cloned/Edited/Renamed/Deleted — verbs are switch-matched in defaultUndoConfirm and arrive from server X-Ad4-Undo-Action headers, so the verbs and the verb+label line stay English. (2) app.ts DENIED_APP_NAMES values — app proper nouns, left per instructions. (3) app.ts DEFAULT_SHORTCUTS row labels (Focus search / Keyboard shortcuts / Toggle dark / light / Open / close the login dialog) — these are stored shortcut-row DATA sent to the server, not pure display fallbacks; the SHORTCUT_ACTION_LABELS registry values (display fallback) WERE converted. (4) app.ts 'will appear here' — matched via textContent.includes() against server-rendered widget console text. (5) app.ts 'Pressed Render view in sandbox iframe' — a history description string POSTed to the server and stored; left as data. (6) kanban.ts 'To do' in the create-column POST body and its undo label — it is the stored column title (data); the guidance toast naming it (kanban.first_column_created) was converted with the name kept literal. (7) copypasta.ts fallback note title 'Note' (saveNew) — becomes the created item's stored title (data). (8) remoteshell.ts output-panel framing ('--- label (rc=N) ---', '--- stderr ---', 'ERROR: ', '=== host group: ... ===') — terminal-style framing left as-is; '(no output)' was converted. (9) editor.ts toolbar glyph labels (B/I/U/S/H2/• List/1. List/❝/</>/↶/↷) — language-neutral glyphs left; word labels (Link/Img/Attach titles and the Link/Img/Attach button labels) converted. HTML-MARKUP NOTE: a few converted strings are interpolated into innerHTML templates (app.ts widget/navjs load-failure <p class=err>, sidebar Toggle navbar span, copypasta.ts live-card template attributes, dnsdhcp.ts findings/planned table headers, step-3 confirm dialog body, banner <p> wrappers, manage.ts favicon error banner). The translated TEXT itself contains no markup (except cleaner.confirm_body1/2/3 which intentionally carry the original <strong>/<code> tags via the {cmd} placeholder / embedded tags, mirroring the source strings). US-SPELLING FIXES APPLIED (en differs from source by design): editor.ts 'Text colour — apply to the selected text' -> 'Text color ...', 'Clear colour' -> 'Clear color', 'Remove the text colour from the selected text' -> 'Remove the text color ...'. No other en values differ from the source strings. SERVER-TEXT ASSEMBLY POINTS LEFT ALONE: toasts that fall back to (await res.text()) server messages, handleErrorRedirect ?error= text, htmx responseError server text, undo labels from X-Ad4-Undo-Label / ?undo_label= (server-localized)."
+  },
+  "cleaner.a_records": {
+    "en": "{count} A records",
+    "ja": "{count} 件の A レコード"
+  },
+  "cleaner.a_records_detail": {
+    "en": "{count} A records ({breakdown})",
+    "ja": "{count} 件の A レコード（{breakdown}）"
+  },
+  "cleaner.active_site": {
+    "en": "Active site ✓",
+    "ja": "アクティブなサイト ✓"
+  },
+  "cleaner.add_server": {
+    "en": "＋ Add server",
+    "ja": "＋ サーバーを追加"
+  },
+  "cleaner.add_site": {
+    "en": "＋ Add site",
+    "ja": "＋ サイトを追加"
+  },
+  "cleaner.admin_account": {
+    "en": "Admin test account",
+    "ja": "管理者テストアカウント"
+  },
+  "cleaner.after_backup": {
+    "en": " → after {stamp}",
+    "ja": " → 事後 {stamp}"
+  },
+  "cleaner.after_backup_failed_error": {
+    "en": "Step 3 ran, but the AFTER-backup download failed — download a backup from Manage → Backup.",
+    "ja": "ステップ3は実行されましたが、事後バックアップのダウンロードに失敗しました — Manage → Backup からバックアップをダウンロードしてください。"
+  },
+  "cleaner.after_backup_failed_note": {
+    "en": "Backup (before) saved ✓, but the AFTER-backup download failed — download it from Manage → Backup.",
+    "ja": "バックアップ（事前）は保存されました ✓ が、事後バックアップのダウンロードに失敗しました — Manage → Backup からダウンロードしてください。"
+  },
+  "cleaner.after_pending": {
+    "en": " (after-backup pending)",
+    "ja": "（事後バックアップ保留中）"
+  },
+  "cleaner.backup_checkbox": {
+    "en": "I have a backup/snapshot of DHCP &amp; DNS",
+    "ja": "DHCP と DNS のバックアップ/スナップショットを持っています"
+  },
+  "cleaner.backup_saved_before": {
+    "en": "Backup saved ✓ (before) — creating reservations…",
+    "ja": "バックアップを保存しました ✓（事前）— 予約を作成中…"
+  },
+  "cleaner.backups_saved": {
+    "en": "Backups saved ✓ — before + after downloads are in your Downloads folder.",
+    "ja": "バックアップを保存しました ✓ — 事前 + 事後のダウンロードがダウンロードフォルダにあります。"
+  },
+  "cleaner.batch_first": {
+    "en": "Batch step 1 of 9 running…",
+    "ja": "バッチのステップ 1/9 を実行中…"
+  },
+  "cleaner.batch_step_detail": {
+    "en": "Batch step {current} of 9 running — {detail} · {pct}%",
+    "ja": "バッチのステップ {current}/9 を実行中 — {detail} · {pct}%"
+  },
+  "cleaner.batch_step_progress": {
+    "en": "Batch step {current} of 9 running — {progress}/{total} · {pct}%",
+    "ja": "バッチのステップ {current}/9 を実行中 — {progress}/{total} · {pct}%"
+  },
+  "cleaner.before_backup_failed": {
+    "en": "The before-backup download failed — nothing was created. Download a backup from Manage → Backup and try again.",
+    "ja": "事前バックアップのダウンロードに失敗しました — 何も作成されていません。Manage → Backup からバックアップをダウンロードして再試行してください。"
+  },
+  "cleaner.cancelled_after": {
+    "en": "canceled after {elapsed}s — partial results were not recorded as a run",
+    "ja": "{elapsed}秒後にキャンセルされました — 部分的な結果は実行として記録されませんでした"
+  },
+  "cleaner.check_account": {
+    "en": "Admin test account: AD service account, or a typed username + password",
+    "ja": "管理者テストアカウント: AD サービスアカウント、または入力したユーザー名 + パスワード"
+  },
+  "cleaner.check_dhcp": {
+    "en": "DHCP server filled in",
+    "ja": "DHCP サーバーが入力されています"
+  },
+  "cleaner.check_dns": {
+    "en": "DNS server filled in (the domain controller)",
+    "ja": "DNS サーバーが入力されています（ドメインコントローラー）"
+  },
+  "cleaner.check_domain": {
+    "en": "Domain filled in (e.g. example.local)",
+    "ja": "ドメインが入力されています（例: example.local）"
+  },
+  "cleaner.check_subnet": {
+    "en": "Subnet to ping filled in (a CIDR range, e.g. 10.0.1.0/24)",
+    "ja": "ping するサブネットが入力されています（CIDR 範囲、例: 10.0.1.0/24）"
+  },
+  "cleaner.check_test_dhcp": {
+    "en": "Test connection to the DHCP server — recommended, not required",
+    "ja": "DHCP サーバーへの接続テスト — 推奨ですが必須ではありません"
+  },
+  "cleaner.check_test_dns": {
+    "en": "Test connection to the DNS server — recommended, not required",
+    "ja": "DNS サーバーへの接続テスト — 推奨ですが必須ではありません"
+  },
+  "cleaner.confirm_body1": {
+    "en": "This will create {count} DHCP reservation(s) on the configured DHCP server, one by one, then run {cmd} once at the end. If any creation fails the batch stops at that item and the replication does <strong>not</strong> run.",
+    "ja": "設定済みの DHCP サーバーに {count} 件の予約を1つずつ作成し、最後に {cmd} を1回実行します。作成に失敗するとバッチはそのアイテムで停止し、レプリケーションは<strong>実行されません</strong>。"
+  },
+  "cleaner.confirm_body2": {
+    "en": "<strong>Back up / snapshot DHCP &amp; DNS first.</strong> There is no undo for a created reservation other than deleting it by hand. A backup downloads automatically BEFORE the change runs and again AFTER it completes (the before/after pair) — and the server takes a snapshot + system backups too, recorded on the run below.",
+    "ja": "<strong>先に DHCP と DNS のバックアップ / スナップショットを取ってください。</strong> 作成した予約には、手動で削除する以外の取り消し方法はありません。バックアップは変更の実行前と完了後に自動でダウンロードされ（事前/事後のペア）、サーバーもスナップショット + システムバックアップを取り、下の実行記録に残ります。"
+  },
+  "cleaner.confirm_body3": {
+    "en": "<strong>Download the Excel backup first.</strong> The .xlsx holds the DNS + DHCP records as they are right now — you need that file in hand before the first reservation is created, so you can see what changed. The confirm button below stays blocked until the download has happened.",
+    "ja": "<strong>先に Excel バックアップをダウンロードしてください。</strong> .xlsx には現在の DNS + DHCP レコードが含まれます — 最初の予約が作成される前にそのファイルを手元に用意し、何が変わったか確認できるようにしてください。下の確定ボタンはダウンロードが完了するまでブロックされます。"
+  },
+  "cleaner.confirm_note": {
+    "en": "Confirming will create these {count} reservation(s) one by one, then run Invoke-DhcpServerv4FailoverReplication once (target: {targets}). A failure stops the batch and the replication does not run. Scope(s) to type: {scopes}.",
+    "ja": "確定すると、これら {count} 件の予約が1つずつ作成され、その後 Invoke-DhcpServerv4FailoverReplication が1回実行されます（対象: {targets}）。失敗するとバッチは停止し、レプリケーションは実行されません。入力するスコープ: {scopes}。"
+  },
+  "cleaner.confirm_title": {
+    "en": "Confirm step 3 — create {count} DHCP reservation(s)",
+    "ja": "ステップ3の確認 — DHCP 予約を {count} 件作成"
+  },
+  "cleaner.covers_steps": {
+    "en": "Covers steps {steps}",
+    "ja": "対象ステップ {steps}"
+  },
+  "cleaner.create_reservations": {
+    "en": "Create {count} reservation(s)",
+    "ja": "{count} 件の予約を作成"
+  },
+  "cleaner.cred_hint": {
+    "en": "The cleaner talks to the DC/DHCP server over WinRM as this account. Either reuse the AD service account from /admin/ad, or type a test domain-admin username + password here (stored in plain text — homelab rule, same as the AD service account).",
+    "ja": "Cleaner はこのアカウントで WinRM 経由で DC/DHCP サーバーと通信します。/admin/ad の AD サービスアカウントを再利用するか、テスト用のドメイン管理者ユーザー名 + パスワードをここに入力してください（平文で保存されます — AD サービスアカウントと同じホームラボルールです）。"
+  },
+  "cleaner.dhcp_scopes": {
+    "en": "DHCP scopes (one CIDR per line — longest-prefix match)",
+    "ja": "DHCP スコープ（1行に1つの CIDR — 最長プレフィックス一致）"
+  },
+  "cleaner.dhcp_server": {
+    "en": "DHCP server",
+    "ja": "DHCP サーバー"
+  },
+  "cleaner.dhcp_servers": {
+    "en": "DHCP servers (with failover group)",
+    "ja": "DHCP サーバー（フェイルオーバーグループ付き）"
+  },
+  "cleaner.disabled_until_run": {
+    "en": "Disabled until at least one step has run.",
+    "ja": "少なくとも1つのステップが実行されるまで無効です。"
+  },
+  "cleaner.disabled_until_run_long": {
+    "en": "Disabled until at least one step has run — run a step (or Run all) first.",
+    "ja": "少なくとも1つのステップが実行されるまで無効です — 先にステップ（または Run all）を実行してください。"
+  },
+  "cleaner.dismiss": {
+    "en": "× Dismiss",
+    "ja": "× 閉じる"
+  },
+  "cleaner.dismiss_error": {
+    "en": "Dismiss this error",
+    "ja": "このエラーを閉じる"
+  },
+  "cleaner.dns_server": {
+    "en": "DNS server",
+    "ja": "DNS サーバー"
+  },
+  "cleaner.dns_server_dc": {
+    "en": "DNS server (the domain controller)",
+    "ja": "DNS サーバー（ドメインコントローラー）"
+  },
+  "cleaner.dns_servers": {
+    "en": "DNS servers",
+    "ja": "DNS サーバー"
+  },
+  "cleaner.domain": {
+    "en": "Domain",
+    "ja": "ドメイン"
+  },
+  "cleaner.done_created": {
+    "en": "done ({count} created)",
+    "ja": "完了（{count} 件作成）"
+  },
+  "cleaner.done_finding_total": {
+    "en": "done — {count} finding(s)",
+    "ja": "完了 — 結果 {count} 件"
+  },
+  "cleaner.done_findings": {
+    "en": "done — {count} finding(s) · {elapsed}s",
+    "ja": "完了 — 結果 {count} 件 · {elapsed}秒"
+  },
+  "cleaner.done_runall": {
+    "en": "done (run-all)",
+    "ja": "完了（すべて実行）"
+  },
+  "cleaner.download_excel_btn": {
+    "en": "Download Excel backup (.xlsx)",
+    "ja": "Excel バックアップをダウンロード（.xlsx）"
+  },
+  "cleaner.downloading_after": {
+    "en": "Downloading backup (after)…",
+    "ja": "バックアップ（事後）をダウンロード中…"
+  },
+  "cleaner.downloading_before": {
+    "en": "Downloading backup (before)…",
+    "ja": "バックアップ（事前）をダウンロード中…"
+  },
+  "cleaner.downloading_excel": {
+    "en": "Downloading Excel backup…",
+    "ja": "Excel バックアップをダウンロード中…"
+  },
+  "cleaner.dryrun_done_status": {
+    "en": "dry-run — {count} planned, nothing created",
+    "ja": "ドライラン — {count} 件が計画され、何も作成されていません"
+  },
+  "cleaner.dryrun_failed": {
+    "en": "dry-run failed: {msg}",
+    "ja": "ドライランに失敗しました: {msg}"
+  },
+  "cleaner.dryrun_intro": {
+    "en": "Fetching DNS + DHCP data and computing the plan…",
+    "ja": "DNS + DHCP データを取得し、計画を計算中…"
+  },
+  "cleaner.dryrun_none": {
+    "en": "<strong>Dry-run: nothing to create.</strong> Every DNS entry already has a DHCP reservation.",
+    "ja": "<strong>ドライラン: 作成するものはありません。</strong> すべての DNS エントリにはすでに DHCP 予約があります。"
+  },
+  "cleaner.dryrun_running": {
+    "en": "dry-run running…",
+    "ja": "ドライラン実行中…"
+  },
+  "cleaner.dryrun_some_many": {
+    "en": "<strong>Dry-run: {count} reservations would be created.</strong> Nothing has been created yet — review the list, then confirm below.",
+    "ja": "<strong>ドライラン: {count} 件の予約が作成されます。</strong> まだ何も作成されていません — リストを確認し、下で確定してください。"
+  },
+  "cleaner.dryrun_some_one": {
+    "en": "<strong>Dry-run: {count} reservation would be created.</strong> Nothing has been created yet — review the list, then confirm below.",
+    "ja": "<strong>ドライラン: {count} 件の予約が作成されます。</strong> まだ何も作成されていません — リストを確認し、下で確定してください。"
+  },
+  "cleaner.enable_cleaner": {
+    "en": "Enable cleaner (its own switch — the AD page has a second switch)",
+    "ja": "Cleaner を有効化（独自のスイッチ — AD ページにもう1つスイッチがあります）"
+  },
+  "cleaner.err_backup_check": {
+    "en": "Check “I have a backup/snapshot of DHCP & DNS” to confirm.",
+    "ja": "確定するには「DHCP と DNS のバックアップ/スナップショットを持っています」にチェックしてください。"
+  },
+  "cleaner.err_dhcp_host": {
+    "en": "Enter a plain hostname, e.g. dhcp01.example.local.",
+    "ja": "プレーンなホスト名を入力してください。例: dhcp01.example.local。"
+  },
+  "cleaner.err_dns_host": {
+    "en": "Enter a plain hostname, e.g. dc01.example.local.",
+    "ja": "プレーンなホスト名を入力してください。例: dc01.example.local。"
+  },
+  "cleaner.err_domain": {
+    "en": "Domain is required — e.g. example.local.",
+    "ja": "ドメインは必須です — 例: example.local。"
+  },
+  "cleaner.err_excel_first": {
+    "en": "Download the Excel backup (.xlsx) above first — you need the current DNS/DHCP records in hand before the first reservation is created.",
+    "ja": "先に上の Excel バックアップ（.xlsx）をダウンロードしてください — 最初の予約が作成される前に、現在の DNS/DHCP レコードを手元に用意する必要があります。"
+  },
+  "cleaner.err_password": {
+    "en": "Password is required when not using the AD service account.",
+    "ja": "AD サービスアカウントを使わない場合、パスワードは必須です。"
+  },
+  "cleaner.err_subnet": {
+    "en": "Enter a CIDR range, e.g. 10.0.1.0/24 — or leave it empty and set the site network in Settings.",
+    "ja": "CIDR 範囲を入力してください。例: 10.0.1.0/24 — または空にして Settings でサイトネットワークを設定してください。"
+  },
+  "cleaner.err_type_scopes": {
+    "en": "Type the scope(s) exactly: {scopes}",
+    "ja": "スコープを正確に入力してください: {scopes}"
+  },
+  "cleaner.err_username": {
+    "en": "Username is required when not using the AD service account.",
+    "ja": "AD サービスアカウントを使わない場合、ユーザー名は必須です。"
+  },
+  "cleaner.excel_btn_label": {
+    "en": "Phase 1: Before starting — Download Excel backup (.xlsx)",
+    "ja": "フェーズ1: 開始前 — Excel バックアップをダウンロード（.xlsx）"
+  },
+  "cleaner.excel_downloaded": {
+    "en": "Excel backup downloaded ✓ — DNS A + PTR, DHCP reservations + leases, summary.",
+    "ja": "Excel バックアップをダウンロードしました ✓ — DNS A + PTR、DHCP の予約 + リース、サマリー。"
+  },
+  "cleaner.excel_downloaded_confirm": {
+    "en": "Excel backup downloaded ✓ — you can confirm below.",
+    "ja": "Excel バックアップをダウンロードしました ✓ — 下で確定できます。"
+  },
+  "cleaner.excel_failed": {
+    "en": "Excel download failed — {detail}",
+    "ja": "Excel のダウンロードに失敗しました — {detail}"
+  },
+  "cleaner.excel_failed_status": {
+    "en": "Excel download failed ({status}) — {detail}",
+    "ja": "Excel のダウンロードに失敗しました（{status}）— {detail}"
+  },
+  "cleaner.excel_needs_fetch": {
+    "en": "Needs Fetch DNS + Fetch DHCP first — the export comes from the stored baseline, never an empty workbook.",
+    "ja": "先に Fetch DNS + Fetch DHCP が必要です — エクスポートは保存済みのベースラインから行われ、空のブックにはなりません。"
+  },
+  "cleaner.excel_not_downloaded": {
+    "en": "The Excel download did not happen — check the message above the page and try again (a blocked download leaves the confirm closed).",
+    "ja": "Excel のダウンロードが行われませんでした — ページ上部のメッセージを確認して再試行してください（ブロックされたダウンロードでは確定できません）。"
+  },
+  "cleaner.excel_ready": {
+    "en": "Exports the stored baseline (DNS A + PTR, DHCP reservations + leases, summary) — download it before step 3 writes anything.",
+    "ja": "保存済みのベースライン（DNS A + PTR、DHCP の予約 + リース、サマリー）をエクスポートします — ステップ3が書き込む前にダウンロードしてください。"
+  },
+  "cleaner.excluded_prefixes": {
+    "en": "Excluded prefixes (comma-separated)",
+    "ja": "除外プレフィックス（カンマ区切り）"
+  },
+  "cleaner.execute_done": {
+    "en": "Done — {count} reservation(s) created and failover replication ran.",
+    "ja": "完了 — {count} 件の予約が作成され、フェイルオーバーレプリケーションが実行されました。"
+  },
+  "cleaner.execute_failed": {
+    "en": "Execute failed — see the per-item results above.",
+    "ja": "実行に失敗しました — 上記のアイテムごとの結果を確認してください。"
+  },
+  "cleaner.execute_stopped": {
+    "en": "Stopped at item {at} of {total} — the failover replication did NOT run.",
+    "ja": "{total} 件中 {at} 件目で停止しました — フェイルオーバーレプリケーションは実行されませんでした。"
+  },
+  "cleaner.failed_msg": {
+    "en": "failed: {msg}",
+    "ja": "失敗: {msg}"
+  },
+  "cleaner.failed_prefix": {
+    "en": "failed: {error}",
+    "ja": "失敗: {error}"
+  },
+  "cleaner.failed_runall": {
+    "en": "failed (run-all)",
+    "ja": "失敗（すべて実行）"
+  },
+  "cleaner.failover_group_ph": {
+    "en": "failover group (e.g. dhcp-failover)",
+    "ja": "フェイルオーバーグループ（例: dhcp-failover）"
+  },
+  "cleaner.fetch_failed_detail": {
+    "en": "Fetch {label} failed: {raw}. Nothing was saved — the steps still use the previous baseline. Retry the fetch, or check the server log.",
+    "ja": "{label} の取得に失敗しました: {raw}。何も保存されていません — ステップは以前のベースラインを引き続き使用します。取得を再試行するか、サーバーログを確認してください。"
+  },
+  "cleaner.fetch_failed_unreadable": {
+    "en": "Fetch {label} failed: one record from the server could not be read (a field had an unexpected value). Nothing was saved — the steps still use the previous baseline. Retry the fetch; if it keeps failing, check the server log.",
+    "ja": "{label} の取得に失敗しました: サーバーからのレコード1件を読み取れませんでした（フィールドに予期しない値がありました）。何も保存されていません — ステップは以前のベースラインを引き続き使用します。取得を再試行してください。失敗が続く場合はサーバーログを確認してください。"
+  },
+  "cleaner.fetched_line": {
+    "en": "Fetched ✓ — {a}; {ptr} · {at}",
+    "ja": "取得しました ✓ — {a}; {ptr} · {at}"
+  },
+  "cleaner.fetching_dhcp": {
+    "en": "Fetching DHCP…",
+    "ja": "DHCP を取得中…"
+  },
+  "cleaner.fetching_dns": {
+    "en": "Fetching DNS…",
+    "ja": "DNS を取得中…"
+  },
+  "cleaner.filter_findings": {
+    "en": "Filter by hostname, IP, MAC, zone or scope…",
+    "ja": "ホスト名、IP、MAC、ゾーン、スコープで絞り込み…"
+  },
+  "cleaner.findings_many": {
+    "en": "{total} findings{showing}. Tick Reviewed as you work through the list.",
+    "ja": "結果 {total} 件{showing}。リストを進めながら「確認済み」にチェックしてください。"
+  },
+  "cleaner.findings_one": {
+    "en": "{total} finding{showing}. Tick Reviewed as you work through the list.",
+    "ja": "結果 {total} 件{showing}。リストを進めながら「確認済み」にチェックしてください。"
+  },
+  "cleaner.key": {
+    "en": "Key",
+    "ja": "キー"
+  },
+  "cleaner.label": {
+    "en": "Label",
+    "ja": "ラベル"
+  },
+  "cleaner.leases": {
+    "en": "{count} leases",
+    "ja": "{count} 件のリース"
+  },
+  "cleaner.leases_detail": {
+    "en": "{count} leases ({breakdown})",
+    "ja": "{count} 件のリース（{breakdown}）"
+  },
+  "cleaner.load_settings_failed": {
+    "en": "Could not load settings: {detail}",
+    "ja": "設定を読み込めませんでした: {detail}"
+  },
+  "cleaner.make_active": {
+    "en": "Make active site",
+    "ja": "アクティブなサイトにする"
+  },
+  "cleaner.mark_reviewed": {
+    "en": "Mark {name} reviewed",
+    "ja": "{name} を確認済みにする"
+  },
+  "cleaner.nav_suggestions_title": {
+    "en": "{covers} — download the recommendations for the steps that have run.",
+    "ja": "{covers} — 実行済みステップの推奨事項をダウンロードします。"
+  },
+  "cleaner.network_cidr": {
+    "en": "Network (CIDR)",
+    "ja": "ネットワーク（CIDR）"
+  },
+  "cleaner.new_results": {
+    "en": "★ New results — {label}",
+    "ja": "★ 新しい結果 — {label}"
+  },
+  "cleaner.new_site": {
+    "en": "(new site)",
+    "ja": "（新しいサイト）"
+  },
+  "cleaner.no_baseline": {
+    "en": "No baseline yet — Fetch DNS and Fetch DHCP first, then download the Excel backup. Nothing was exported.",
+    "ja": "ベースラインがまだありません — 先に Fetch DNS と Fetch DHCP を実行し、それから Excel バックアップをダウンロードしてください。何もエクスポートされていません。"
+  },
+  "cleaner.no_findings": {
+    "en": "No findings — nothing to clean up here.",
+    "ja": "結果はありません — ここで整理するものはありません。"
+  },
+  "cleaner.no_scope": {
+    "en": "(no scope)",
+    "ja": "（スコープなし）"
+  },
+  "cleaner.no_scopes": {
+    "en": "(none configured — fix Settings first)",
+    "ja": "（未設定 — 先に Settings を修正してください）"
+  },
+  "cleaner.no_zones_found": {
+    "en": "no forward zones were found on the server",
+    "ja": "サーバーに前方参照ゾーンが見つかりませんでした"
+  },
+  "cleaner.none": {
+    "en": "(none)",
+    "ja": "（なし）"
+  },
+  "cleaner.not_fetched": {
+    "en": "Not fetched yet — needs the required fields above.",
+    "ja": "まだ取得していません — 上記の必須フィールドが必要です。"
+  },
+  "cleaner.override_password_label": {
+    "en": "Override password (only when the box above is off)",
+    "ja": "上書きパスワード（上のボックスがオフのときのみ）"
+  },
+  "cleaner.override_password_ph": {
+    "en": "override password",
+    "ja": "上書きパスワード"
+  },
+  "cleaner.override_password_plain": {
+    "en": "Override password (plain text, homelab rule)",
+    "ja": "上書きパスワード（平文、ホームラボルール）"
+  },
+  "cleaner.override_username": {
+    "en": "Override username",
+    "ja": "上書きユーザー名"
+  },
+  "cleaner.override_username_label": {
+    "en": "Override username (only when the box above is off)",
+    "ja": "上書きユーザー名（上のボックスがオフのときのみ）"
+  },
+  "cleaner.override_username_ph": {
+    "en": "override username (only when the box above is off)",
+    "ja": "上書きユーザー名（上のボックスがオフのときのみ）"
+  },
+  "cleaner.ping_concurrency": {
+    "en": "Ping concurrency",
+    "ja": "Ping の同時実行数"
+  },
+  "cleaner.ping_timeout": {
+    "en": "Ping timeout (seconds)",
+    "ja": "Ping タイムアウト（秒）"
+  },
+  "cleaner.poll_timeout": {
+    "en": "Polling timed out after 10 minutes — the job may still be running on the server; check the run history.",
+    "ja": "ポーリングが10分後にタイムアウトしました — ジョブはサーバーでまだ実行中の可能性があります。実行履歴を確認してください。"
+  },
+  "cleaner.poll_timeout_status": {
+    "en": "failed: polling timed out after 10 minutes — the job may still be running on the server; check the run history.",
+    "ja": "失敗: 10分後にポーリングがタイムアウトしました — ジョブはサーバーでまだ実行中の可能性があります。実行履歴を確認してください。"
+  },
+  "cleaner.polling_failed": {
+    "en": "polling failed: {msg}",
+    "ja": "ポーリングに失敗しました: {msg}"
+  },
+  "cleaner.prereq_dhcp": {
+    "en": "fetched DHCP",
+    "ja": "取得済みの DHCP"
+  },
+  "cleaner.prereq_dns": {
+    "en": "fetched DNS",
+    "ja": "取得済みの DNS"
+  },
+  "cleaner.prereq_subnet": {
+    "en": "a subnet to ping",
+    "ja": "ping するサブネット"
+  },
+  "cleaner.ptr_records": {
+    "en": "{count} PTR records",
+    "ja": "{count} 件の PTR レコード"
+  },
+  "cleaner.ptr_records_detail": {
+    "en": "{count} PTR records ({breakdown})",
+    "ja": "{count} 件の PTR レコード（{breakdown}）"
+  },
+  "cleaner.ready": {
+    "en": "Ready ✓",
+    "ja": "準備完了 ✓"
+  },
+  "cleaner.remove": {
+    "en": "Remove",
+    "ja": "削除"
+  },
+  "cleaner.required_done": {
+    "en": "Required fields done ✓ — you can fetch the baseline data below.",
+    "ja": "必須フィールドが完了しました ✓ — 下でベースラインデータを取得できます。"
+  },
+  "cleaner.required_mark": {
+    "en": "* required",
+    "ja": "* 必須"
+  },
+  "cleaner.required_progress": {
+    "en": "Fill in the required fields above ({done} of 5 done). The Fetch buttons unlock when the required fields are valid.",
+    "ja": "上記の必須フィールドを入力してください（5件中 {done} 件完了）。必須フィールドが有効になると Fetch ボタンが使えるようになります。"
+  },
+  "cleaner.reservations": {
+    "en": "{count} reservations",
+    "ja": "{count} 件の予約"
+  },
+  "cleaner.reservations_detail": {
+    "en": "{count} reservations ({breakdown})",
+    "ja": "{count} 件の予約（{breakdown}）"
+  },
+  "cleaner.review_confirm": {
+    "en": "Review & confirm creation…",
+    "ja": "確認して作成…"
+  },
+  "cleaner.review_mark": {
+    "en": "review mark",
+    "ja": "レビュー印"
+  },
+  "cleaner.runall_done": {
+    "en": "Run-all done — 9 of 9 batch steps finished.",
+    "ja": "すべて実行が完了しました — バッチの9ステップすべてが終了しました。"
+  },
+  "cleaner.runall_failed": {
+    "en": "Run-all failed: {msg}",
+    "ja": "すべて実行が失敗しました: {msg}"
+  },
+  "cleaner.runall_failed_text": {
+    "en": "Run-all failed — {msg}",
+    "ja": "すべて実行が失敗しました — {msg}"
+  },
+  "cleaner.runall_intro": {
+    "en": "Running read-only steps 1, 2, 4–10 in order (step 3 never runs as part of a batch)…",
+    "ja": "読み取り専用ステップ1、2、4〜10を順に実行中です（ステップ3はバッチの一部としては実行されません）…"
+  },
+  "cleaner.running_detail": {
+    "en": "running — {detail} · {elapsed}s elapsed",
+    "ja": "実行中 — {detail} · {elapsed}秒経過"
+  },
+  "cleaner.running_progress": {
+    "en": "running — {progress}/{total} · {elapsed}s elapsed",
+    "ja": "実行中 — {progress}/{total} · {elapsed}秒経過"
+  },
+  "cleaner.running_runall": {
+    "en": "running… (run-all)",
+    "ja": "実行中…（すべて実行）"
+  },
+  "cleaner.running_step": {
+    "en": "Running step {step}…",
+    "ja": "ステップ {step} を実行中…"
+  },
+  "cleaner.running_zero": {
+    "en": "running — 0/?",
+    "ja": "実行中 — 0/?"
+  },
+  "cleaner.save_connection": {
+    "en": "Save connection settings",
+    "ja": "接続設定を保存"
+  },
+  "cleaner.save_failed": {
+    "en": "Save failed: {detail}",
+    "ja": "保存に失敗しました: {detail}"
+  },
+  "cleaner.save_settings": {
+    "en": "Save settings",
+    "ja": "設定を保存"
+  },
+  "cleaner.save_this_first": {
+    "en": "★ Save this first — {label}",
+    "ja": "★ まずこれを保存 — {label}"
+  },
+  "cleaner.saved_connect": {
+    "en": "Saved ✓ — written to data/admindash4.json (dns_dhcp section). Now fetch the baseline data below.",
+    "ja": "保存しました ✓ — data/admindash4.json（dns_dhcp セクション）に書き込みました。下でベースラインデータを取得してください。"
+  },
+  "cleaner.saved_settings": {
+    "en": "Saved ✓ — written to data/admindash4.json (dns_dhcp section).",
+    "ja": "保存しました ✓ — data/admindash4.json（dns_dhcp セクション）に書き込みました。"
+  },
+  "cleaner.saving": {
+    "en": "Saving…",
+    "ja": "保存中…"
+  },
+  "cleaner.scan_ranges": {
+    "en": "Scan ranges (one CIDR per line)",
+    "ja": "スキャン範囲（1行に1つの CIDR）"
+  },
+  "cleaner.settings_label": {
+    "en": "DNS/DHCP Cleaner settings",
+    "ja": "DNS/DHCP Cleaner の設定"
+  },
+  "cleaner.settings_not_loaded": {
+    "en": "Settings have not loaded yet.",
+    "ja": "設定がまだ読み込まれていません。"
+  },
+  "cleaner.showing_count": {
+    "en": " (showing {count})",
+    "ja": "（{count} 件を表示中）"
+  },
+  "cleaner.sites": {
+    "en": "Sites",
+    "ja": "サイト"
+  },
+  "cleaner.snapshot_line": {
+    "en": "Snapshot taken {at} — DNS {a} A / {ptr} PTR, DHCP {res} reservations / {leases} leases. Backups: before {before}{after}.",
+    "ja": "スナップショット取得 {at} — DNS {a} A / {ptr} PTR、DHCP {res} 件の予約 / {leases} 件のリース。バックアップ: 事前 {before}{after}。"
+  },
+  "cleaner.starting": {
+    "en": "starting…",
+    "ja": "開始中…"
+  },
+  "cleaner.step0_ready": {
+    "en": "Ready ✓ — runs steps 1, 2, 4–10 in order.",
+    "ja": "準備完了 ✓ — ステップ1、2、4〜10を順に実行します。"
+  },
+  "cleaner.step3_dryrun_done": {
+    "en": "Dry-run done ✓ — review the plan below, then confirm (type the scope + backup checkbox).",
+    "ja": "ドライラン完了 ✓ — 下の計画を確認し、確定してください（スコープの入力 + バックアップのチェックボックス）。"
+  },
+  "cleaner.step3_dryrun_failed": {
+    "en": "Step 3 dry-run failed: {msg}",
+    "ja": "ステップ3のドライランに失敗しました: {msg}"
+  },
+  "cleaner.step3_execute_failed": {
+    "en": "Step 3 execute failed: {msg}",
+    "ja": "ステップ3の実行に失敗しました: {msg}"
+  },
+  "cleaner.step3_ready": {
+    "en": "Ready ✓ — dry-run first; nothing is created until you review the plan and confirm (type the scope + backup checkbox).",
+    "ja": "準備完了 ✓ — まずドライランを行います。計画を確認して確定するまで何も作成されません（スコープの入力 + バックアップのチェックボックス）。"
+  },
+  "cleaner.step3_refused": {
+    "en": "Step 3 refused: {msg}",
+    "ja": "ステップ3が拒否されました: {msg}"
+  },
+  "cleaner.step_failed": {
+    "en": "Step {step} failed: {msg}",
+    "ja": "ステップ {step} が失敗しました: {msg}"
+  },
+  "cleaner.step_failed_default": {
+    "en": "The step failed.",
+    "ja": "ステップが失敗しました。"
+  },
+  "cleaner.step_needs": {
+    "en": "This step needs {needs} first — fill in Step 0 (Connect), then Fetch DNS / Fetch DHCP below.",
+    "ja": "このステップには先に {needs} が必要です — ステップ0（接続）を入力し、下で Fetch DNS / Fetch DHCP を実行してください。"
+  },
+  "cleaner.subnet_hint": {
+    "en": "One CIDR range. Step 2 sweeps it for live devices with no DNS entry — one WinRM call per /24, so a /16 sweeps 256 chunks and takes a while; a single /24 is the usual test. If this is empty, step 2 falls back to the site network in Settings.",
+    "ja": "CIDR 範囲を1つ。ステップ2は DNS エントリのない稼働中デバイスを求めてこの範囲をスイープします — /24 ごとに WinRM 呼び出しが1回あるため、/16 では256チャンクをスイープし時間がかかります。通常のテストは単一の /24 です。空の場合、ステップ2は Settings のサイトネットワークにフォールバックします。"
+  },
+  "cleaner.subnet_label": {
+    "en": "Subnet to ping (step 2 scan range)",
+    "ja": "ping するサブネット（ステップ2のスキャン範囲）"
+  },
+  "cleaner.suggestions_btn_label": {
+    "en": "Phase 2: After running — Download DNS/DHCP Recommendations (.xlsx)",
+    "ja": "フェーズ2: 実行後 — DNS/DHCP 推奨事項をダウンロード（.xlsx）"
+  },
+  "cleaner.suggestions_downloaded": {
+    "en": "Suggestions downloaded ✓ — one sheet per step with findings, plus a Summary of every recommendation. Tick Reviewed as you work through the list.",
+    "ja": "推奨事項をダウンロードしました ✓ — 結果のあるステップごとに1シートと、すべての推奨事項のサマリー。リストを進めながら「確認済み」にチェックしてください。"
+  },
+  "cleaner.suggestions_failed": {
+    "en": "Suggestions download failed — {detail}",
+    "ja": "推奨事項のダウンロードに失敗しました — {detail}"
+  },
+  "cleaner.suggestions_failed_status": {
+    "en": "Suggestions download failed ({status}) — {detail}",
+    "ja": "推奨事項のダウンロードに失敗しました（{status}）— {detail}"
+  },
+  "cleaner.suggestions_ready": {
+    "en": "Ready — {covers}. The file reflects the latest run of each step; re-download after re-running a step.",
+    "ja": "準備完了 — {covers}。ファイルは各ステップの最新の実行を反映しています。ステップを再実行したら再ダウンロードしてください。"
+  },
+  "cleaner.test_conn_failed": {
+    "en": "Test connection ({kind}, {server}) failed — {detail}",
+    "ja": "接続テスト（{kind}、{server}）に失敗しました — {detail}"
+  },
+  "cleaner.test_connection": {
+    "en": "Test connection",
+    "ja": "接続テスト"
+  },
+  "cleaner.test_connection_dhcp": {
+    "en": "Test connection (DHCP)",
+    "ja": "接続テスト（DHCP）"
+  },
+  "cleaner.test_connection_dns": {
+    "en": "Test connection (DNS)",
+    "ja": "接続テスト（DNS）"
+  },
+  "cleaner.test_failed": {
+    "en": "Failed — {detail}",
+    "ja": "失敗 — {detail}"
+  },
+  "cleaner.test_ok": {
+    "en": "OK — {detail}",
+    "ja": "OK — {detail}"
+  },
+  "cleaner.testing": {
+    "en": "Testing…",
+    "ja": "テスト中…"
+  },
+  "cleaner.th_description": {
+    "en": "Description",
+    "ja": "説明"
+  },
+  "cleaner.th_detail": {
+    "en": "Detail",
+    "ja": "詳細"
+  },
+  "cleaner.th_failover": {
+    "en": "Failover target",
+    "ja": "フェイルオーバー先"
+  },
+  "cleaner.th_hostname": {
+    "en": "Hostname",
+    "ja": "ホスト名"
+  },
+  "cleaner.th_ip": {
+    "en": "IP",
+    "ja": "IP"
+  },
+  "cleaner.th_mac": {
+    "en": "MAC",
+    "ja": "MAC"
+  },
+  "cleaner.th_result": {
+    "en": "Result",
+    "ja": "結果"
+  },
+  "cleaner.th_reviewed": {
+    "en": "Reviewed",
+    "ja": "確認済み"
+  },
+  "cleaner.th_scope": {
+    "en": "Scope",
+    "ja": "スコープ"
+  },
+  "cleaner.th_zone": {
+    "en": "Zone",
+    "ja": "ゾーン"
+  },
+  "cleaner.timeout": {
+    "en": "The request timed out after 120 seconds — the server did not answer. Nothing was changed; retry the step.",
+    "ja": "リクエストが120秒でタイムアウトしました — サーバーが応答しませんでした。何も変更されていません。ステップを再試行してください。"
+  },
+  "cleaner.type_scopes": {
+    "en": "Type the scope(s) to confirm:",
+    "ja": "確認のためスコープを入力してください:"
+  },
+  "cleaner.unknown_error": {
+    "en": "unknown error",
+    "ja": "不明なエラー"
+  },
+  "cleaner.use_ad_account": {
+    "en": "Use the AD service account from /admin/ad",
+    "ja": "/admin/ad の AD サービスアカウントを使う"
+  },
+  "cleaner.winrm_creds": {
+    "en": "WinRM credentials",
+    "ja": "WinRM 資格情報"
+  },
+  "cleaner.zone1": {
+    "en": "Zone 1",
+    "ja": "ゾーン1"
+  },
+  "cleaner.zone2": {
+    "en": "Zone 2",
+    "ja": "ゾーン2"
+  },
+  "cleaner.zones_found_many": {
+    "en": "fetched the {count} zones that do exist: {zones}",
+    "ja": "存在する {count} 件のゾーンを取得しました: {zones}"
+  },
+  "cleaner.zones_found_one": {
+    "en": "fetched the {count} zone that do exist: {zones}",
+    "ja": "存在する {count} 件のゾーンを取得しました: {zones}"
+  },
+  "cleaner.zones_missing_many": {
+    "en": " — ⚠ configured zones {zones} were not found on the server — {found}",
+    "ja": " — ⚠ 設定されたゾーン {zones} がサーバーに見つかりませんでした — {found}"
+  },
+  "cleaner.zones_missing_one": {
+    "en": " — ⚠ configured zone {zones} was not found on the server — {found}",
+    "ja": " — ⚠ 設定されたゾーン {zones} がサーバーに見つかりませんでした — {found}"
+  },
+  "copypasta.add_favorite": {
+    "en": "Add favorite",
+    "ja": "お気に入りに追加"
+  },
+  "copypasta.attached_file": {
+    "en": "Attached {name} — press Ctrl+Enter or Upload to save it",
+    "ja": "{name} を添付しました — Ctrl+Enter または「アップロード」を押して保存してください"
+  },
+  "copypasta.changes_saved": {
+    "en": "Changes saved",
+    "ja": "変更を保存しました"
+  },
+  "copypasta.close_palette": {
+    "en": "Close command palette",
+    "ja": "コマンドパレットを閉じる"
+  },
+  "copypasta.cmd_comment": {
+    "en": "Toggle line comment",
+    "ja": "行コメントを切り替え"
+  },
+  "copypasta.cmd_copy_recent": {
+    "en": "Copy most recent text card",
+    "ja": "最新のテキストカードをコピー"
+  },
+  "copypasta.cmd_copy_sel": {
+    "en": "Copy selected card",
+    "ja": "選択中のカードをコピー"
+  },
+  "copypasta.cmd_delete_all": {
+    "en": "Delete all items…",
+    "ja": "すべてのアイテムを削除…"
+  },
+  "copypasta.cmd_delete_line": {
+    "en": "Delete line",
+    "ja": "行を削除"
+  },
+  "copypasta.cmd_dup_down": {
+    "en": "Duplicate line down",
+    "ja": "行を下に複製"
+  },
+  "copypasta.cmd_dup_up": {
+    "en": "Duplicate line up",
+    "ja": "行を上に複製"
+  },
+  "copypasta.cmd_help": {
+    "en": "Show help",
+    "ja": "ヘルプを表示"
+  },
+  "copypasta.cmd_indent": {
+    "en": "Indent selection",
+    "ja": "選択範囲をインデント"
+  },
+  "copypasta.cmd_move_down": {
+    "en": "Move line down",
+    "ja": "行を下に移動"
+  },
+  "copypasta.cmd_move_up": {
+    "en": "Move line up",
+    "ja": "行を上に移動"
+  },
+  "copypasta.cmd_new": {
+    "en": "New item",
+    "ja": "新しいアイテム"
+  },
+  "copypasta.cmd_outdent": {
+    "en": "Outdent selection",
+    "ja": "選択範囲のインデントを戻す"
+  },
+  "copypasta.cmd_view": {
+    "en": "Toggle grid / list view",
+    "ja": "グリッド / リスト表示を切り替え"
+  },
+  "copypasta.command_palette": {
+    "en": "Command palette",
+    "ja": "コマンドパレット"
+  },
+  "copypasta.copied": {
+    "en": "Content copied to clipboard",
+    "ja": "内容をクリップボードにコピーしました"
+  },
+  "copypasta.copied_recent": {
+    "en": "Most recent text card copied to clipboard",
+    "ja": "最新のテキストカードをクリップボードにコピーしました"
+  },
+  "copypasta.copy_content": {
+    "en": "Copy content",
+    "ja": "内容をコピー"
+  },
+  "copypasta.copy_failed": {
+    "en": "Failed to copy content",
+    "ja": "内容のコピーに失敗しました"
+  },
+  "copypasta.could_not_load": {
+    "en": "(could not load content)",
+    "ja": "（内容を読み込めませんでした）"
+  },
+  "copypasta.delete": {
+    "en": "Delete",
+    "ja": "削除"
+  },
+  "copypasta.delete_all_protected": {
+    "en": "Are you really sure you want to delete all {count} items? {n} {verb} marked as protected.",
+    "ja": "本当に {count} 件すべてのアイテムを削除してもよろしいですか？そのうち {n} 件が保護済みとマークされています。"
+  },
+  "copypasta.discard_and_switch": {
+    "en": "Discard & Switch",
+    "ja": "破棄して切り替え"
+  },
+  "copypasta.discard_changes": {
+    "en": "Discard Changes",
+    "ja": "変更を破棄"
+  },
+  "copypasta.discard_changes_msg": {
+    "en": "You have work in this modal that has not been saved. Close it and lose those changes?",
+    "ja": "このモーダルには未保存の作業があります。閉じて変更を失いますか？"
+  },
+  "copypasta.discard_changes_title": {
+    "en": "Discard unsaved changes?",
+    "ja": "未保存の変更を破棄しますか？"
+  },
+  "copypasta.disk_available": {
+    "en": "Disk: {avail} available on {mount}",
+    "ja": "ディスク: {mount} に {avail} の空き"
+  },
+  "copypasta.disk_unavailable": {
+    "en": "Disk: unavailable",
+    "ja": "ディスク: 取得できません"
+  },
+  "copypasta.done": {
+    "en": "Done",
+    "ja": "完了"
+  },
+  "copypasta.download_content": {
+    "en": "Download content",
+    "ja": "内容をダウンロード"
+  },
+  "copypasta.download_failed": {
+    "en": "Failed to download content",
+    "ja": "内容のダウンロードに失敗しました"
+  },
+  "copypasta.download_file": {
+    "en": "Download file",
+    "ja": "ファイルをダウンロード"
+  },
+  "copypasta.download_started": {
+    "en": "Content download started",
+    "ja": "内容のダウンロードを開始しました"
+  },
+  "copypasta.duplicate_item": {
+    "en": "Duplicate item",
+    "ja": "アイテムを複製"
+  },
+  "copypasta.duplicate_title": {
+    "en": "Duplicate — creates a copy titled “X (copy)”",
+    "ja": "複製 — 「X (copy)」というタイトルのコピーを作成します"
+  },
+  "copypasta.edit_content": {
+    "en": "Edit content",
+    "ja": "内容を編集"
+  },
+  "copypasta.edit_save_error": {
+    "en": "Error saving edit",
+    "ja": "編集の保存中にエラーが発生しました"
+  },
+  "copypasta.fav_line": {
+    "en": "FAVORITE · Protected from automatic 14-day cleanup",
+    "ja": "お気に入り · 14日間の自動クリーンアップから保護されています"
+  },
+  "copypasta.fav_line_title": {
+    "en": "Favorites are excluded from automatic expiration cleanup",
+    "ja": "お気に入りは自動有効期限クリーンアップから除外されます"
+  },
+  "copypasta.favorite_failed": {
+    "en": "Could not update favorite",
+    "ja": "お気に入りを更新できませんでした"
+  },
+  "copypasta.favorite_removed": {
+    "en": "Favorite removed — this item will expire normally",
+    "ja": "お気に入りを削除しました — このアイテムは通常どおり期限切れになります"
+  },
+  "copypasta.favorite_title": {
+    "en": "Favorite — protect from automatic 14-day cleanup",
+    "ja": "お気に入り — 14日後の自動クリーンアップから保護します"
+  },
+  "copypasta.favorited": {
+    "en": "Favorited — this item is protected from automatic 14-day cleanup",
+    "ja": "お気に入りに追加しました — このアイテムは14日間の自動クリーンアップから保護されます"
+  },
+  "copypasta.file_prefix": {
+    "en": "File: {title}",
+    "ja": "ファイル: {title}"
+  },
+  "copypasta.file_too_big": {
+    "en": "File size must be under 50MB",
+    "ja": "ファイルサイズは 50MB 未満にしてください"
+  },
+  "copypasta.files_rename_only": {
+    "en": "Files can't be edited here — rename only.",
+    "ja": "ファイルはここでは編集できません — 名前変更のみ可能です。"
+  },
+  "copypasta.filter_all_label": {
+    "en": "All",
+    "ja": "すべて"
+  },
+  "copypasta.filter_commands": {
+    "en": "Filter commands",
+    "ja": "コマンドを絞り込み"
+  },
+  "copypasta.filter_commands_placeholder": {
+    "en": "Type to filter commands…",
+    "ja": "入力してコマンドを絞り込み…"
+  },
+  "copypasta.filter_files_label": {
+    "en": "Files",
+    "ja": "ファイル"
+  },
+  "copypasta.filter_notes_label": {
+    "en": "Notes",
+    "ja": "メモ"
+  },
+  "copypasta.first_pasted_only": {
+    "en": "Only the first pasted file was attached",
+    "ja": "貼り付けた最初のファイルのみが添付されました"
+  },
+  "copypasta.hide_preview": {
+    "en": "Hide preview",
+    "ja": "プレビューを隠す"
+  },
+  "copypasta.item_duplicated": {
+    "en": "Item duplicated",
+    "ja": "アイテムを複製しました"
+  },
+  "copypasta.item_fallback": {
+    "en": "Item",
+    "ja": "アイテム"
+  },
+  "copypasta.items_shown": {
+    "en": "{visible} of {total} items",
+    "ja": "{total} 件中 {visible} 件のアイテム"
+  },
+  "copypasta.live_off": {
+    "en": "Live updates off",
+    "ja": "ライブ更新オフ"
+  },
+  "copypasta.live_off_title": {
+    "en": "Live updates are off — reload the page to see new cards",
+    "ja": "ライブ更新はオフです — 新しいカードを見るにはページを再読み込みしてください"
+  },
+  "copypasta.live_on": {
+    "en": "Live updates on",
+    "ja": "ライブ更新オン"
+  },
+  "copypasta.live_on_title": {
+    "en": "Live updates are connected — cards from other tabs and users appear here",
+    "ja": "ライブ更新が接続されています — 他のタブやユーザーのカードがここに表示されます"
+  },
+  "copypasta.load_note_failed": {
+    "en": "Failed to load note content",
+    "ja": "メモの内容を読み込めませんでした"
+  },
+  "copypasta.new_card_toast": {
+    "en": "New card: {title}",
+    "ja": "新しいカード: {title}"
+  },
+  "copypasta.no_items_match": {
+    "en": "No items match “{q}”",
+    "ja": "「{q}」に一致するアイテムはありません"
+  },
+  "copypasta.no_matching_command": {
+    "en": "No matching command",
+    "ja": "一致するコマンドがありません"
+  },
+  "copypasta.no_text_card": {
+    "en": "No text card found",
+    "ja": "テキストカードが見つかりません"
+  },
+  "copypasta.not_a_url": {
+    "en": "This note's content is not a URL, so there is nothing to open.",
+    "ja": "このメモの内容は URL ではないため、開くものがありません。"
+  },
+  "copypasta.note_save_error": {
+    "en": "Error saving note",
+    "ja": "メモの保存中にエラーが発生しました"
+  },
+  "copypasta.note_saved": {
+    "en": "Note saved",
+    "ja": "メモを保存しました"
+  },
+  "copypasta.open_in_new_tab": {
+    "en": "Open in a new tab",
+    "ja": "新しいタブで開く"
+  },
+  "copypasta.open_note_failed": {
+    "en": "Could not load this note to open it",
+    "ja": "開くためのメモを読み込めませんでした"
+  },
+  "copypasta.open_note_first": {
+    "en": "Open a note first — this trick needs the editor",
+    "ja": "先にメモを開いてください — この操作にはエディターが必要です"
+  },
+  "copypasta.palette_hint": {
+    "en": "↑↓ navigate · Enter run · Esc close",
+    "ja": "↑↓ 移動 · Enter 実行 · Esc 閉じる"
+  },
+  "copypasta.popup_blocked": {
+    "en": "Your browser blocked the new tab — allow popups for this site and try again.",
+    "ja": "ブラウザが新しいタブをブロックしました — このサイトのポップアップを許可して、もう一度お試しください。"
+  },
+  "copypasta.protect_item": {
+    "en": "Protect item",
+    "ja": "アイテムを保護"
+  },
+  "copypasta.protect_title": {
+    "en": "Protect — only logged-in users can edit or delete",
+    "ja": "保護 — 編集・削除できるのはログイン中のユーザーのみです"
+  },
+  "copypasta.protected_tag": {
+    "en": "🔒 protected",
+    "ja": "🔒 保護済み"
+  },
+  "copypasta.protection_updated": {
+    "en": "Protection updated",
+    "ja": "保護を更新しました"
+  },
+  "copypasta.ready": {
+    "en": "Ready",
+    "ja": "準備完了"
+  },
+  "copypasta.remove_favorite": {
+    "en": "Remove favorite",
+    "ja": "お気に入りを解除"
+  },
+  "copypasta.rename_file": {
+    "en": "Rename file",
+    "ja": "ファイル名を変更"
+  },
+  "copypasta.request_failed": {
+    "en": "Request failed",
+    "ja": "リクエストに失敗しました"
+  },
+  "copypasta.request_failed_status": {
+    "en": "Request failed ({status})",
+    "ja": "リクエストに失敗しました（{status}）"
+  },
+  "copypasta.save": {
+    "en": "Save",
+    "ja": "保存"
+  },
+  "copypasta.save_edit_first": {
+    "en": "Save or discard your edit first — the pasted file was not attached",
+    "ja": "先に編集を保存または破棄してください — 貼り付けたファイルは添付されませんでした"
+  },
+  "copypasta.search_label": {
+    "en": "Search notes and files by title or contents",
+    "ja": "タイトルまたは内容でメモとファイルを検索"
+  },
+  "copypasta.search_notes_files": {
+    "en": "Search notes and files",
+    "ja": "メモとファイルを検索"
+  },
+  "copypasta.search_placeholder": {
+    "en": "Search notes and files… (title, contents)",
+    "ja": "メモとファイルを検索…（タイトル、内容）"
+  },
+  "copypasta.show_preview": {
+    "en": "Show preview",
+    "ja": "プレビューを表示"
+  },
+  "copypasta.still_uploading": {
+    "en": "Still uploading…",
+    "ja": "アップロード中…"
+  },
+  "copypasta.still_uploading_save": {
+    "en": "Still uploading… — will save when ready",
+    "ja": "アップロード中です… — 準備ができ次第保存します"
+  },
+  "copypasta.switch_mode_msg": {
+    "en": "Switching input modes will discard the current draft. Do you want to continue?",
+    "ja": "入力モードを切り替えると現在の下書きが破棄されます。続けますか？"
+  },
+  "copypasta.switch_mode_title": {
+    "en": "Switch input mode?",
+    "ja": "入力モードを切り替えますか？"
+  },
+  "copypasta.switch_to_view": {
+    "en": "Switch to {view} view",
+    "ja": "{view}表示に切り替え"
+  },
+  "copypasta.total_size": {
+    "en": "Total Size: {size}",
+    "ja": "合計サイズ: {size}"
+  },
+  "copypasta.unfavorite_title": {
+    "en": "Unfavorite — automatic 14-day cleanup will apply again",
+    "ja": "お気に入りを解除 — 14日後の自動クリーンアップが再び適用されます"
+  },
+  "copypasta.unprotect_item": {
+    "en": "Unprotect item",
+    "ja": "アイテムの保護を解除"
+  },
+  "copypasta.unprotect_title": {
+    "en": "Unprotect — allow anonymous edits/deletes again",
+    "ja": "保護を解除 — 匿名での編集・削除を再び許可します"
+  },
+  "copypasta.upload": {
+    "en": "Upload",
+    "ja": "アップロード"
+  },
+  "copypasta.upload_file_failed": {
+    "en": "Failed to upload file",
+    "ja": "ファイルのアップロードに失敗しました"
+  },
+  "copypasta.upload_ready": {
+    "en": "Upload ready — press Ctrl+Enter or Done to save",
+    "ja": "アップロードの準備ができました — Ctrl+Enter または「完了」を押して保存してください"
+  },
+  "copypasta.uploading": {
+    "en": "Uploading…",
+    "ja": "アップロード中…"
+  },
+  "copypasta.verb_are": {
+    "en": "of them are",
+    "ja": "件が"
+  },
+  "copypasta.verb_is": {
+    "en": "of them is",
+    "ja": "件が"
+  },
+  "copypasta.view_grid_word": {
+    "en": "grid",
+    "ja": "グリッド"
+  },
+  "copypasta.view_list_word": {
+    "en": "list",
+    "ja": "リスト"
+  },
+  "copypasta.wait_upload": {
+    "en": "Please wait for the upload to finish before closing this modal.",
+    "ja": "このモーダルを閉じる前に、アップロードが完了するまでお待ちください。"
+  },
+  "editor.attach_file": {
+    "en": "Attach a file — images go inline, other files become a link",
+    "ja": "ファイルを添付 — 画像は本文内に、その他のファイルはリンクになります"
+  },
+  "editor.attach_label": {
+    "en": "Attach",
+    "ja": "添付"
+  },
+  "editor.attachment_cap": {
+    "en": "A post can have at most {max} file attachments — “{name}” was not attached.",
+    "ja": "投稿には最大 {max} 件までファイルを添付できます — 「{name}」は添付されませんでした。"
+  },
+  "editor.bold": {
+    "en": "Bold",
+    "ja": "太字"
+  },
+  "editor.bullet_list": {
+    "en": "Bullet list",
+    "ja": "箇条書きリスト"
+  },
+  "editor.clear_color": {
+    "en": "Clear color",
+    "ja": "色をクリア"
+  },
+  "editor.clear_color_title": {
+    "en": "Remove the text color from the selected text",
+    "ja": "選択中のテキストの文字色を削除"
+  },
+  "editor.close_link_dialog": {
+    "en": "Close link dialog",
+    "ja": "リンクダイアログを閉じる"
+  },
+  "editor.code_block": {
+    "en": "Code block",
+    "ja": "コードブロック"
+  },
+  "editor.file_too_big": {
+    "en": "“{name}” is over the 50 MB attachment limit — it was not uploaded.",
+    "ja": "「{name}」は 50 MB の添付上限を超えているため、アップロードされませんでした。"
+  },
+  "editor.heading": {
+    "en": "Heading",
+    "ja": "見出し"
+  },
+  "editor.img_label": {
+    "en": "Img",
+    "ja": "画像"
+  },
+  "editor.insert_image": {
+    "en": "Insert image (or just paste one)",
+    "ja": "画像を挿入（または貼り付け）"
+  },
+  "editor.italic": {
+    "en": "Italic",
+    "ja": "斜体"
+  },
+  "editor.link": {
+    "en": "Link",
+    "ja": "リンク"
+  },
+  "editor.link_text": {
+    "en": "Link text",
+    "ja": "リンクテキスト"
+  },
+  "editor.link_text_label": {
+    "en": "Link text (optional — defaults to the selected text)",
+    "ja": "リンクテキスト（任意 — デフォルトは選択中のテキスト）"
+  },
+  "editor.numbered_list": {
+    "en": "Numbered list",
+    "ja": "番号付きリスト"
+  },
+  "editor.quote": {
+    "en": "Quote",
+    "ja": "引用"
+  },
+  "editor.redo": {
+    "en": "Redo",
+    "ja": "やり直し"
+  },
+  "editor.remove_link": {
+    "en": "Remove link",
+    "ja": "リンクを削除"
+  },
+  "editor.save_link": {
+    "en": "Save link",
+    "ja": "リンクを保存"
+  },
+  "editor.still_uploading": {
+    "en": "Still uploading — saving as soon as it lands…",
+    "ja": "アップロード中です — 完了次第保存します…"
+  },
+  "editor.strikethrough": {
+    "en": "Strikethrough",
+    "ja": "取り消し線"
+  },
+  "editor.text_color": {
+    "en": "Text color — apply to the selected text",
+    "ja": "文字色 — 選択中のテキストに適用"
+  },
+  "editor.underline": {
+    "en": "Underline",
+    "ja": "下線"
+  },
+  "editor.undo": {
+    "en": "Undo",
+    "ja": "元に戻す"
+  },
+  "editor.upload_failed_for": {
+    "en": "Could not upload “{name}”: {error}",
+    "ja": "「{name}」をアップロードできませんでした: {error}"
+  },
+  "editor.upload_failed_status": {
+    "en": "upload failed ({status})",
+    "ja": "アップロードに失敗しました（{status}）"
+  },
+  "kanban.add_column_failed": {
+    "en": "Could not add the column — are you still logged in?",
+    "ja": "列を追加できませんでした — ログインしていますか？"
+  },
+  "kanban.are_you_sure": {
+    "en": "Are you sure?",
+    "ja": "よろしいですか？"
+  },
+  "kanban.board": {
+    "en": "Board",
+    "ja": "ボード"
+  },
+  "kanban.board_copy": {
+    "en": "Board (copy)",
+    "ja": "ボード（コピー）"
+  },
+  "kanban.card": {
+    "en": "Card",
+    "ja": "カード"
+  },
+  "kanban.card_saved": {
+    "en": "Card saved",
+    "ja": "カードを保存しました"
+  },
+  "kanban.cards_count_many": {
+    "en": "{count} cards",
+    "ja": "カード {count} 件"
+  },
+  "kanban.cards_count_one": {
+    "en": "{count} card",
+    "ja": "カード {count} 件"
+  },
+  "kanban.cards_no_match": {
+    "en": "No cards match “{q}”",
+    "ja": "「{q}」に一致するカードはありません"
+  },
+  "kanban.cards_shown_many": {
+    "en": "{shown} of {total} cards",
+    "ja": "{total} 件中 {shown} 件のカード"
+  },
+  "kanban.cards_shown_one": {
+    "en": "{shown} of {total} card",
+    "ja": "{total} 件中 {shown} 件のカード"
+  },
+  "kanban.clone_board_confirm": {
+    "en": "Clone this board?",
+    "ja": "このボードを複製しますか？"
+  },
+  "kanban.clone_board_failed": {
+    "en": "Could not clone the board.",
+    "ja": "ボードを複製できませんでした。"
+  },
+  "kanban.clone_board_failed_conn": {
+    "en": "Could not clone the board — please check your connection.",
+    "ja": "ボードを複製できませんでした — 接続を確認してください。"
+  },
+  "kanban.clone_board_msg": {
+    "en": "Are you sure you want to clone the “{title}” board? Every column and card is copied into a new board.",
+    "ja": "「{title}」ボードを複製してもよろしいですか？すべての列とカードが新しいボードにコピーされます。"
+  },
+  "kanban.clone_board_ok": {
+    "en": "Clone board",
+    "ja": "ボードを複製"
+  },
+  "kanban.clone_column_failed": {
+    "en": "Could not clone the column.",
+    "ja": "列を複製できませんでした。"
+  },
+  "kanban.column": {
+    "en": "Column",
+    "ja": "列"
+  },
+  "kanban.column_cloned": {
+    "en": "Column cloned",
+    "ja": "列を複製しました"
+  },
+  "kanban.column_copy": {
+    "en": "Column (copy)",
+    "ja": "列（コピー）"
+  },
+  "kanban.column_saved": {
+    "en": "Column saved",
+    "ja": "列を保存しました"
+  },
+  "kanban.create_board_failed": {
+    "en": "Could not create the board.",
+    "ja": "ボードを作成できませんでした。"
+  },
+  "kanban.create_board_failed_conn": {
+    "en": "Could not create the board — please check your connection.",
+    "ja": "ボードを作成できませんでした — 接続を確認してください。"
+  },
+  "kanban.delete_board_confirm": {
+    "en": "Delete board?",
+    "ja": "ボードを削除しますか？"
+  },
+  "kanban.delete_board_failed": {
+    "en": "Could not delete the board.",
+    "ja": "ボードを削除できませんでした。"
+  },
+  "kanban.delete_board_failed_conn": {
+    "en": "Could not delete the board — please check your connection.",
+    "ja": "ボードを削除できませんでした — 接続を確認してください。"
+  },
+  "kanban.delete_confirm": {
+    "en": "Delete?",
+    "ja": "削除しますか？"
+  },
+  "kanban.delete_failed": {
+    "en": "Could not delete — are you still logged in?",
+    "ja": "削除できませんでした — ログインしていますか？"
+  },
+  "kanban.file_too_big": {
+    "en": "“{name}” is over the 50 MB attachment limit — it was not uploaded.",
+    "ja": "「{name}」は 50 MB の添付上限を超えているため、アップロードされませんでした。"
+  },
+  "kanban.first_column_created": {
+    "en": "Created your first column “To do” — now add your first card.",
+    "ja": "最初の列「To do」を作成しました — 最初のカードを追加しましょう。"
+  },
+  "kanban.first_column_failed": {
+    "en": "Could not create the first column — are you still logged in?",
+    "ja": "最初の列を作成できませんでした — ログインしていますか？"
+  },
+  "kanban.login_to_add": {
+    "en": "Log in to add a card.",
+    "ja": "カードを追加するにはログインしてください。"
+  },
+  "kanban.remove_attachment": {
+    "en": "Remove this attachment",
+    "ja": "この添付ファイルを削除する"
+  },
+  "kanban.rename_board_failed": {
+    "en": "Could not rename the board.",
+    "ja": "ボードの名前を変更できませんでした。"
+  },
+  "kanban.rename_board_failed_conn": {
+    "en": "Could not rename the board — please check your connection.",
+    "ja": "ボードの名前を変更できませんでした — 接続を確認してください。"
+  },
+  "kanban.save_card_failed": {
+    "en": "Could not save the card.",
+    "ja": "カードを保存できませんでした。"
+  },
+  "kanban.save_column_failed": {
+    "en": "Could not save the column.",
+    "ja": "列を保存できませんでした。"
+  },
+  "kanban.search_label": {
+    "en": "Search cards by title, contents or tags",
+    "ja": "タイトル、内容、タグでカードを検索"
+  },
+  "kanban.search_placeholder": {
+    "en": "Search cards… (title, contents, tags)",
+    "ja": "カードを検索…（タイトル、内容、タグ）"
+  },
+  "kanban.this_board": {
+    "en": "this board",
+    "ja": "このボード"
+  },
+  "kanban.upload_failed": {
+    "en": "Could not upload “{name}”.",
+    "ja": "「{name}」をアップロードできませんでした。"
+  },
+  "kanban.upload_failed_login": {
+    "en": "Could not upload “{name}” — are you still logged in?",
+    "ja": "「{name}」をアップロードできませんでした — ログインしていますか？"
+  },
+  "manage.custom_upload": {
+    "en": "Custom upload ({kb} KB)",
+    "ja": "カスタムアップロード（{kb} KB）"
+  },
+  "manage.default_icon": {
+    "en": "Default dashboard icon",
+    "ja": "デフォルトのダッシュボードアイコン"
+  },
+  "manage.drag_to_move": {
+    "en": "Drag to move this item",
+    "ja": "ドラッグしてこのアイテムを移動"
+  },
+  "manage.favicon_reset": {
+    "en": "Reset to the built-in favicon. Save Site settings to apply.",
+    "ja": "組み込みのファビコンにリセットしました。適用するにはサイト設定を保存してください。"
+  },
+  "manage.favicon_upload_failed": {
+    "en": "Favicon upload failed.",
+    "ja": "ファビコンのアップロードに失敗しました。"
+  },
+  "manage.favicon_uploaded": {
+    "en": "Uploaded {name} ({kb} KB). Save Site settings to apply it.{note}",
+    "ja": "{name}（{kb} KB）をアップロードしました。適用するにはサイト設定を保存してください。{note}"
+  },
+  "manage.gated_save_first": {
+    "en": "Save “Enable Active Directory / DNS tools” first, then you can turn the cleaner on.",
+    "ja": "先に「Enable Active Directory / DNS tools」を保存してください。それから Cleaner をオンにできます。"
+  },
+  "manage.gated_turn_on_first": {
+    "en": "Turn on “Enable Active Directory / DNS tools” in Site settings first, then you can turn the cleaner on.",
+    "ja": "先にサイト設定で「Enable Active Directory / DNS tools」をオンにしてください。それから Cleaner をオンにできます。"
+  },
+  "manage.image_too_big": {
+    "en": "That image is larger than 2 MB.",
+    "ja": "その画像は 2 MB より大きいです。"
+  },
+  "manage.item_moved": {
+    "en": "Item moved",
+    "ja": "アイテムを移動しました"
+  },
+  "manage.label_detail": {
+    "en": "{label}: {detail}",
+    "ja": "{label}: {detail}"
+  },
+  "manage.move_above": {
+    "en": "above “{title}”",
+    "ja": "「{title}」の上へ"
+  },
+  "manage.move_below": {
+    "en": "below “{title}”",
+    "ja": "「{title}」の下へ"
+  },
+  "manage.move_end": {
+    "en": "at the end",
+    "ja": "末尾へ"
+  },
+  "manage.move_into": {
+    "en": "into “{title}”",
+    "ja": "「{title}」の中へ"
+  },
+  "manage.move_item_failed": {
+    "en": "Could not move that item: {detail}",
+    "ja": "そのアイテムを移動できませんでした: {detail}"
+  },
+  "manage.move_item_msg": {
+    "en": "Are you sure you want to move “{title}” {dest}?",
+    "ja": "「{title}」を{dest}移動してもよろしいですか？"
+  },
+  "manage.move_item_title": {
+    "en": "Move item?",
+    "ja": "アイテムを移動しますか？"
+  },
+  "manage.no_server_default": {
+    "en": "Could not reach the server — the site default was not saved.",
+    "ja": "サーバーに接続できませんでした — サイトのデフォルトは保存されませんでした。"
+  },
+  "manage.no_server_nothing_saved": {
+    "en": "Could not reach the server — nothing was saved. Try again.",
+    "ja": "サーバーに接続できませんでした — 何も保存されていません。もう一度お試しください。"
+  },
+  "manage.revert": {
+    "en": "Revert",
+    "ja": "元に戻す"
+  },
+  "manage.revert_msg": {
+    "en": "Revert every changed Manage section to its saved values? The navigation position is not reverted — it saves the moment you pick it.",
+    "ja": "変更されたすべての Manage セクションを保存済みの値に戻しますか？ナビゲーションの位置は戻りません — 選んだ瞬間に保存されます。"
+  },
+  "manage.revert_title": {
+    "en": "Discard unsaved Manage changes?",
+    "ja": "未保存の Manage の変更を破棄しますか？"
+  },
+  "manage.reverted": {
+    "en": "Unsaved Manage changes reverted.",
+    "ja": "未保存の Manage の変更を元に戻しました。"
+  },
+  "manage.save_failed_404": {
+    "en": "Save failed (404) — the server that answered has no such address. This page is out of date: reload it and try again; if it still fails, the server is running an older build than this page.",
+    "ja": "保存に失敗しました（404）— 応答したサーバーにそのアドレスがありません。このページは古くなっています。再読み込みして再試行してください。それでも失敗する場合は、サーバーがこのページより古いビルドを実行しています。"
+  },
+  "manage.save_failed_status": {
+    "en": "Save failed ({status}).",
+    "ja": "保存に失敗しました（{status}）。"
+  },
+  "manage.saved_ok": {
+    "en": "{label} saved ✓",
+    "ja": "{label} を保存しました ✓"
+  },
+  "manage.settings": {
+    "en": "Settings",
+    "ja": "設定"
+  },
+  "manage.shortcut_delete_msg": {
+    "en": "Delete the shortcut “{key}”? You can undo it from the toast afterwards.",
+    "ja": "ショートカット「{key}」を削除しますか？後から表示されるトーストで元に戻せます。"
+  },
+  "manage.shortcut_delete_title": {
+    "en": "Delete shortcut?",
+    "ja": "ショートカットを削除しますか？"
+  },
+  "manage.size_tip": {
+    "en": " — tip: under ~200 KB loads faster for every visitor.",
+    "ja": " — ヒント: 約200 KB 未満だとすべての訪問者にとって読み込みが速くなります。"
+  },
+  "manage.theme_change_msg": {
+    "en": "Are you sure you want to change the theme to “{theme}”? It applies when you save.",
+    "ja": "テーマを「{theme}」に変更してもよろしいですか？保存すると適用されます。"
+  },
+  "manage.theme_change_ok": {
+    "en": "Change theme",
+    "ja": "テーマを変更"
+  },
+  "manage.theme_change_title": {
+    "en": "Change theme?",
+    "ja": "テーマを変更しますか？"
+  },
+  "manage.theme_default_not_saved": {
+    "en": "Theme applied in this browser, but the site default did not save: {detail}",
+    "ja": "このブラウザではテーマが適用されましたが、サイトのデフォルトは保存されませんでした: {detail}"
+  },
+  "manage.upload_failed_status": {
+    "en": "Upload failed ({status})",
+    "ja": "アップロードに失敗しました（{status}）"
+  },
+  "manage.uploading_favicon": {
+    "en": "Uploading favicon ({kb} KB)…",
+    "ja": "ファビコンをアップロード中（{kb} KB）…"
+  },
+  "remoteshell.bash_guard": {
+    "en": "bash runs on THIS container — choose ssh-key, ssh-password or powershell-winrm for a remote host",
+    "ja": "bash はこのコンテナ上で実行されます — リモートホストには ssh-key、ssh-password、powershell-winrm のいずれかを選んでください"
+  },
+  "remoteshell.cmd_needs": {
+    "en": "A saved command needs a label and a command (or script).",
+    "ja": "保存済みコマンドにはラベルとコマンド（またはスクリプト）が必要です。"
+  },
+  "remoteshell.confirm_run": {
+    "en": "Are you sure you want to run {what} on {host}?",
+    "ja": "{host} で {what} を実行してもよろしいですか？"
+  },
+  "remoteshell.could_not_delete": {
+    "en": "Could not delete {what}: {error}",
+    "ja": "{what} を削除できませんでした: {error}"
+  },
+  "remoteshell.could_not_save": {
+    "en": "Could not save {what}: {error}",
+    "ja": "{what} を保存できませんでした: {error}"
+  },
+  "remoteshell.delete_cmd": {
+    "en": "Delete saved command \"{label}\"?",
+    "ja": "保存済みコマンド「{label}」を削除しますか？"
+  },
+  "remoteshell.delete_cmd_title": {
+    "en": "Delete saved command?",
+    "ja": "保存済みコマンドを削除しますか？"
+  },
+  "remoteshell.delete_group": {
+    "en": "Delete host group \"{label}\"?\n\nSaved commands pointed at it lose their target (they are kept).",
+    "ja": "ホストグループ「{label}」を削除しますか？\n\nそれを指していた保存済みコマンドは対象を失います（コマンド自体は残ります）。"
+  },
+  "remoteshell.delete_host": {
+    "en": "Delete host \"{label}\"?\n\nSaved commands and host groups that use it must be retargeted first — the server will refuse while they still point at it.",
+    "ja": "ホスト「{label}」を削除しますか？\n\nそれを使用している保存済みコマンドとホストグループは、先に対象を変更する必要があります — それらがまだそれを指している間、サーバーは拒否します。"
+  },
+  "remoteshell.describe_script_multi": {
+    "en": "script ({lines} lines, starting with “{shown}”)",
+    "ja": "スクリプト（{lines} 行、開始行は「{shown}」）"
+  },
+  "remoteshell.describe_script_one": {
+    "en": "script “{shown}”",
+    "ja": "スクリプト「{shown}」"
+  },
+  "remoteshell.group_needs": {
+    "en": "A host group needs a name.",
+    "ja": "ホストグループには名前が必要です。"
+  },
+  "remoteshell.host_group_label": {
+    "en": "host group “{name}” ({count} hosts)",
+    "ja": "ホストグループ「{name}」（{count} 台のホスト）"
+  },
+  "remoteshell.host_group_lower": {
+    "en": "host group",
+    "ja": "ホストグループ"
+  },
+  "remoteshell.host_group_named": {
+    "en": "host group \"{label}\"",
+    "ja": "ホストグループ「{label}」"
+  },
+  "remoteshell.host_group_plain": {
+    "en": "host group {id}",
+    "ja": "ホストグループ {id}"
+  },
+  "remoteshell.host_lower": {
+    "en": "host",
+    "ja": "ホスト"
+  },
+  "remoteshell.host_named": {
+    "en": "host \"{label}\"",
+    "ja": "ホスト「{label}」"
+  },
+  "remoteshell.host_needs": {
+    "en": "A host needs a name and a hostname.",
+    "ja": "ホストには名前とホスト名が必要です。"
+  },
+  "remoteshell.load_cmd_failed": {
+    "en": "Could not load that saved command — reload the page and try again.",
+    "ja": "その保存済みコマンドを読み込めませんでした — ページを再読み込みして再試行してください。"
+  },
+  "remoteshell.mode_ps": {
+    "en": "PowerShell · WinRM (5985)",
+    "ja": "PowerShell · WinRM (5985)"
+  },
+  "remoteshell.mode_ssh": {
+    "en": "SSH · username/password",
+    "ja": "SSH · ユーザー名/パスワード"
+  },
+  "remoteshell.move_cmd_above": {
+    "en": "Move “{title}” above “{above}”?",
+    "ja": "「{title}」を「{above}」の上に移動しますか？"
+  },
+  "remoteshell.move_cmd_bottom": {
+    "en": "Move “{title}” to the bottom of the list?",
+    "ja": "「{title}」をリストの末尾に移動しますか？"
+  },
+  "remoteshell.move_cmd_title": {
+    "en": "Move saved command?",
+    "ja": "保存済みコマンドを移動しますか？"
+  },
+  "remoteshell.no_output": {
+    "en": "(no output)\n",
+    "ja": "（出力なし）\n"
+  },
+  "remoteshell.no_runs": {
+    "en": "No runs yet.",
+    "ja": "まだ実行がありません。"
+  },
+  "remoteshell.nothing_to_save": {
+    "en": "Nothing to save yet — run something first, then save it.",
+    "ja": "まだ保存するものがありません — 先に何か実行してから保存してください。"
+  },
+  "remoteshell.pick_first": {
+    "en": "Pick a host (or a host group) and type a command first.",
+    "ja": "先にホスト（またはホストグループ）を選び、コマンドを入力してください。"
+  },
+  "remoteshell.request_failed": {
+    "en": "Request failed: {error}",
+    "ja": "リクエストに失敗しました: {error}"
+  },
+  "remoteshell.request_failed_status": {
+    "en": "Request failed ({status}): {detail}",
+    "ja": "リクエストに失敗しました（{status}）: {detail}"
+  },
+  "remoteshell.run_command": {
+    "en": "Run command?",
+    "ja": "コマンドを実行しますか？"
+  },
+  "remoteshell.run_plain": {
+    "en": "Run",
+    "ja": "実行"
+  },
+  "remoteshell.run_script": {
+    "en": "Run script?",
+    "ja": "スクリプトを実行しますか？"
+  },
+  "remoteshell.running": {
+    "en": "Running {label} on {target} …",
+    "ja": "{target} で {label} を実行中 …"
+  },
+  "remoteshell.running_group": {
+    "en": "Running on host group {name} …",
+    "ja": "ホストグループ {name} で実行中 …"
+  },
+  "remoteshell.running_script": {
+    "en": "Running script on {target} …",
+    "ja": "{target} でスクリプトを実行中 …"
+  },
+  "remoteshell.saved_command_lower": {
+    "en": "saved command",
+    "ja": "保存済みコマンド"
+  },
+  "remoteshell.saved_command_named": {
+    "en": "saved command \"{label}\"",
+    "ja": "保存済みコマンド「{label}」"
+  },
+  "remoteshell.script_on": {
+    "en": "script on {target}",
+    "ja": "{target} 上のスクリプト"
+  },
+  "search.filter_all": {
+    "en": "ALL",
+    "ja": "すべて"
+  },
+  "search.filter_empty": {
+    "en": "No results in {tree} — try ALL or another tree.",
+    "ja": "「{tree}」に結果はありません。ALLまたは別のツリーをお試しください。"
+  },
+  "search.filter_label": {
+    "en": "Filter results by tree",
+    "ja": "ツリーで結果を絞り込む"
+  },
+  "search.clear": {
+    "en": "Clear",
+    "ja": "クリア"
+  },
+  "search.clear_history_title": {
+    "en": "Clear search history on this browser",
+    "ja": "このブラウザの検索履歴をクリア"
+  },
+  "search.disabled": {
+    "en": "Disabled",
+    "ja": "無効"
+  },
+  "search.edit_entry": {
+    "en": "Edit this entry",
+    "ja": "この項目を編集"
+  },
+  "search.open_js_item": {
+    "en": "Open JavaScript item: {title}",
+    "ja": "JavaScript アイテムを開く: {title}"
+  },
+  "search.open_widget": {
+    "en": "Open widget: {title}",
+    "ja": "ウィジェットを開く: {title}"
+  },
+  "search.previous": {
+    "en": "Previous searches",
+    "ja": "以前の検索"
+  },
+  "search.scope_administrative": {
+    "en": "Administrative",
+    "ja": "Administrative"
+  },
+  "search.scope_everything": {
+    "en": "Everything",
+    "ja": "すべて"
+  },
+  "search.scope_public": {
+    "en": "Public trees",
+    "ja": "公開ツリー"
+  },
+  "ui.absolutely_sure": {
+    "en": "Are you absolutely sure?",
+    "ja": "本当によろしいですか？"
+  },
+  "ui.at_end_board": {
+    "en": "at the end of the board",
+    "ja": "ボードの末尾"
+  },
+  "ui.at_end_list": {
+    "en": "at the end of the list",
+    "ja": "リストの末尾"
+  },
+  "ui.autologout_dirty_msg": {
+    "en": "Your 60 minutes are up, and you have unsaved changes on this page. Log out now and lose them, or stay on the page to copy them first — the server session is already over, so saving will ask you to log in again.",
+    "ja": "60分が経過し、このページには未保存の変更があります。今ログアウトすると変更は失われます。コピーするためにこのページに留まることもできます — サーバーのセッションは既に終了しているため、保存するには再度ログインが必要です。"
+  },
+  "ui.autologout_done": {
+    "en": "You were logged out after 60 minutes.",
+    "ja": "60分経過したためログアウトしました。"
+  },
+  "ui.autologout_now": {
+    "en": "Log out now",
+    "ja": "今ログアウトする"
+  },
+  "ui.autologout_stay": {
+    "en": "Stay on this page",
+    "ja": "このページに留まる"
+  },
+  "ui.autologout_title": {
+    "en": "Your session has expired",
+    "ja": "セッションの有効期限が切れました"
+  },
+  "ui.autologout_warn": {
+    "en": "You will be logged out in {mins} minutes — save your work now.",
+    "ja": "{mins}分後にログアウトします — 作業を保存してください。"
+  },
+  "ui.bb_hidden_by_admin": {
+    "en": "Button Board is hidden by the administrator",
+    "ja": "Button Board は管理者によって非表示にされています"
+  },
+  "ui.cancel": {
+    "en": "Cancel",
+    "ja": "キャンセル"
+  },
+  "ui.clone": {
+    "en": "Clone",
+    "ja": "複製"
+  },
+  "ui.clone_count_many": {
+    "en": " ({count} items)",
+    "ja": "（{count} 件）"
+  },
+  "ui.clone_count_one": {
+    "en": " ({count} item)",
+    "ja": "（{count} 件）"
+  },
+  "ui.clone_folder_msg": {
+    "en": "This clones the folder and everything inside it{count}. The copy appears right below the original.",
+    "ja": "このフォルダーとその中身すべて{count}を複製します。コピーは元のすぐ下に表示されます。"
+  },
+  "ui.clone_msg": {
+    "en": "The copy appears right below the original.",
+    "ja": "コピーは元のすぐ下に表示されます。"
+  },
+  "ui.clone_title": {
+    "en": "Clone “{title}”?",
+    "ja": "「{title}」を複製しますか？"
+  },
+  "ui.cloned_item": {
+    "en": "Cloned item",
+    "ja": "複製されたアイテム"
+  },
+  "ui.cloned_ok": {
+    "en": "Cloned ✓",
+    "ja": "複製しました ✓"
+  },
+  "ui.close_all": {
+    "en": "Close all",
+    "ja": "すべて閉じる"
+  },
+  "ui.close_all_trees": {
+    "en": "Close all trees",
+    "ja": "すべてのツリーを閉じる"
+  },
+  "ui.close_without_saving_msg": {
+    "en": "Are you sure you want to close without saving? Your changes will be lost.",
+    "ja": "保存せずに閉じてもよろしいですか？変更は失われます。"
+  },
+  "ui.close_without_saving_title": {
+    "en": "Close without saving?",
+    "ja": "保存せずに閉じますか？"
+  },
+  "ui.collapse_all": {
+    "en": "Collapse all",
+    "ja": "すべて閉じる"
+  },
+  "ui.confirm": {
+    "en": "Confirm",
+    "ja": "確認"
+  },
+  "ui.confirm_unavailable": {
+    "en": "The confirm dialog is not available yet — please try again in a moment.",
+    "ja": "確認ダイアログがまだ利用できません — しばらくしてからもう一度お試しください。"
+  },
+  "ui.console_cleared": {
+    "en": "Console cleared — run the widget to see its output.",
+    "ja": "コンソールをクリアしました — ウィジェットを実行すると出力が表示されます。"
+  },
+  "ui.custom_image": {
+    "en": "Custom image",
+    "ja": "カスタム画像"
+  },
+  "ui.custom_image_removed": {
+    "en": "Custom image removed.",
+    "ja": "カスタム画像を削除しました。"
+  },
+  "ui.delete_item_msg": {
+    "en": "This cannot be undone. Any unsaved changes in this form will be lost.",
+    "ja": "この操作は取り消せません。このフォームの未保存の変更は失われます。"
+  },
+  "ui.delete_item_title": {
+    "en": "Delete this item?",
+    "ja": "このアイテムを削除しますか？"
+  },
+  "ui.delete_protected_msg": {
+    "en": "Are you really sure you want to delete “{name}”? It was marked as protected.",
+    "ja": "「{name}」を本当に削除してもよろしいですか？これは保護済みとマークされています。"
+  },
+  "ui.delete_protected_title": {
+    "en": "Delete protected {kind}?",
+    "ja": "保護された{kind}を削除しますか？"
+  },
+  "ui.deleted_item": {
+    "en": "Deleted item",
+    "ja": "削除されたアイテム"
+  },
+  "ui.deleted_ok": {
+    "en": "Deleted ✓",
+    "ja": "削除しました ✓"
+  },
+  "ui.denied_disabled": {
+    "en": "{name} is disabled — enable it in Manage",
+    "ja": "{name} は無効です — Manage で有効にしてください"
+  },
+  "ui.denied_login": {
+    "en": "You tried to access {name}, but it requires a login",
+    "ja": "「{name}」にアクセスしようとしましたが、ログインが必要です"
+  },
+  "ui.denied_why_ad_master": {
+    "en": "Active Directory / DNS tools are disabled — turn on “Active Directory / DNS tools” in Manage (Site settings, /admin/tree).",
+    "ja": "Active Directory / DNS tools は無効です — Manage（サイト設定、/admin/tree）で「Active Directory / DNS tools」をオンにしてください。"
+  },
+  "ui.denied_why_cleaner_ad": {
+    "en": "DNS/DHCP Cleaner is disabled in Active Directory settings (/admin/ad) — turn on “Enable DNS/DHCP Cleaner” there.",
+    "ja": "DNS/DHCP Cleaner は Active Directory 設定（/admin/ad）で無効です — そこで「Enable DNS/DHCP Cleaner」をオンにしてください。"
+  },
+  "ui.denied_why_cleaner_apps": {
+    "en": "DNS/DHCP Cleaner is off — turn on at least one visibility box on Manage (/admin/tree), in the Pages & sections section.",
+    "ja": "DNS/DHCP Cleaner はオフです — Manage（/admin/tree）の「Pages & sections」セクションで、表示チェックボックスを少なくとも1つオンにしてください。"
+  },
+  "ui.denied_why_cleaner_master": {
+    "en": "DNS/DHCP Cleaner is disabled — turn on “Active Directory / DNS tools” in Manage (Site settings, /admin/tree).",
+    "ja": "DNS/DHCP Cleaner は無効です — Manage（サイト設定、/admin/tree）で「Active Directory / DNS tools」をオンにしてください。"
+  },
+  "ui.denied_why_cleaner_own": {
+    "en": "DNS/DHCP Cleaner is disabled in its own settings — turn on “Enable cleaner” in the Settings section of the cleaner page.",
+    "ja": "DNS/DHCP Cleaner は自身の設定で無効です — Cleaner ページの Settings セクションで「Enable cleaner」をオンにしてください。"
+  },
+  "ui.discard": {
+    "en": "Discard",
+    "ja": "破棄する"
+  },
+  "ui.dismiss": {
+    "en": "Dismiss",
+    "ja": "閉じる"
+  },
+  "ui.drag_to_resize": {
+    "en": "Drag to resize",
+    "ja": "ドラッグしてサイズ変更"
+  },
+  "ui.duplicate_title": {
+    "en": "That name is already used — pick a different one.",
+    "ja": "その名前はすでに使われています。別の名前にしてください。"
+  },
+  "ui.editor_load_failed": {
+    "en": "Editor failed to load — you can still type in the box below.",
+    "ja": "エディターを読み込めませんでした — 下のボックスには入力できます。"
+  },
+  "ui.editor_open_failed": {
+    "en": "Could not open the editor for that entry.",
+    "ja": "その項目のエディターを開けませんでした。"
+  },
+  "ui.expand_all": {
+    "en": "Expand all",
+    "ja": "すべて展開"
+  },
+  "ui.failed_status": {
+    "en": "Failed ({status}) — nothing was changed.",
+    "ja": "失敗しました（{status}）— 何も変更されていません。"
+  },
+  "ui.filter_widgets": {
+    "en": "Filter widgets…",
+    "ja": "ウィジェットを絞り込み…"
+  },
+  "ui.filter_widgets_label": {
+    "en": "Filter widgets by title, code or owner",
+    "ja": "タイトル、コード、所有者でウィジェットを絞り込み"
+  },
+  "ui.icon_aria": {
+    "en": "Icon: {name}",
+    "ja": "アイコン: {name}"
+  },
+  "ui.icon_too_big": {
+    "en": "That icon is {size} MB — icons must be 2 MB or smaller.",
+    "ja": "そのアイコンは {size} MB です — アイコンは 2 MB 以下にしてください。"
+  },
+  "ui.kind_change_cancel": {
+    "en": "Keep editing",
+    "ja": "編集を続ける"
+  },
+  "ui.kind_change_children_flyout": {
+    "en": "Its {n} child item(s) stay stored under it and remain reachable from its submenu (▸).",
+    "ja": "子アイテム{n}件はそのまま配下に保存され、サブメニュー（▸）から開けます。"
+  },
+  "ui.kind_change_children_hidden": {
+    "en": "Its {n} child item(s) stay stored but will be hidden while it is a divider — change it back to a folder to reveal them.",
+    "ja": "子アイテム{n}件は保存されたままですが、区切り線の間は非表示になります — フォルダに戻すと再び表示されます。"
+  },
+  "ui.kind_change_confirm": {
+    "en": "Change type and save",
+    "ja": "種類を変更して保存"
+  },
+  "ui.kind_change_from_divider": {
+    "en": "It will stop being a separator line and become a normal item again (and searchable).",
+    "ja": "区切り線ではなくなり、通常のアイテムに戻ります（検索にも表示されます）。"
+  },
+  "ui.kind_change_icon_folder": {
+    "en": "The icon will reset to the folder icon (no icon was picked in this form).",
+    "ja": "アイコンはフォルダアイコンに戻ります（このフォームでアイコンが選ばれていません）。"
+  },
+  "ui.kind_change_icon_none": {
+    "en": "The icon will be cleared to the URL default, no icon (no icon was picked in this form).",
+    "ja": "アイコンはURLの既定（アイコンなし）に戻ります（このフォームでアイコンが選ばれていません）。"
+  },
+  "ui.kind_change_iframe_off": {
+    "en": "“Open in iframe” will be switched off (only URL items can use it).",
+    "ja": "「iframe で開く」はオフになります（URLアイテムのみ使用できます）。"
+  },
+  "ui.kind_change_intro": {
+    "en": "“{title}” will change from {from} to {to}, which will impact it as follows:",
+    "ja": "「{title}」は{from}から{to}に変わります。影響は次のとおりです："
+  },
+  "ui.kind_change_js_empty": {
+    "en": "It has no HTML/CSS/JS code yet — clicking it will open an empty modal until you add some.",
+    "ja": "HTML/CSS/JSコードはまだありません — 追加するまで、クリックすると空のモーダルが開きます。"
+  },
+  "ui.kind_change_js_inactive": {
+    "en": "Its HTML/CSS/JS code stays stored but will not run while it is a {to} — change it back to a JavaScript item to use it again.",
+    "ja": "HTML/CSS/JSコードは保存されたままですが、{to}の間は実行されません — JavaScriptアイテムに戻すと再び使えます。"
+  },
+  "ui.kind_change_kept": {
+    "en": "Everything else in the form (title, tags, keywords, comments, checkboxes) is saved as shown.",
+    "ja": "フォームのその他の項目（タイトル、タグ、キーワード、コメント、チェックボックス）は表示どおり保存されます。"
+  },
+  "ui.kind_change_title": {
+    "en": "Warning: format change from {from} to {to}",
+    "ja": "警告：形式の変更（{from} → {to}）"
+  },
+  "ui.kind_change_to_divider_label": {
+    "en": "It will render as a separator line labeled “{title}” and will not appear in search.",
+    "ja": "「{title}」というラベル付きの区切り線として表示されます。検索にも表示されません。"
+  },
+  "ui.kind_change_to_divider_plain": {
+    "en": "It will render as a plain separator line with no label (the name “{title}” is a hidden divider name) and will not appear in search.",
+    "ja": "ラベルのない区切り線として表示されます（名前「{title}」は非表示の区切り線名です）。検索にも表示されません。"
+  },
+  "ui.kind_change_to_folder": {
+    "en": "It will become a folder — clicking it opens its submenu instead of navigating.",
+    "ja": "フォルダになります — クリックすると移動せず、サブメニューが開きます。"
+  },
+  "ui.kind_change_to_js": {
+    "en": "Clicking it will open its HTML/CSS/JS in a modal instead of navigating.",
+    "ja": "クリックすると移動せず、HTML/CSS/JSがモーダルで開きます。"
+  },
+  "ui.kind_change_to_link": {
+    "en": "It will become a clickable URL item.",
+    "ja": "クリックできるURLアイテムになります。"
+  },
+  "ui.kind_change_undo": {
+    "en": "You can undo this from the toast after saving.",
+    "ja": "保存後のトーストから元に戻せます。"
+  },
+  "ui.kind_change_url_removed": {
+    "en": "Its URL ({url}) will be removed.",
+    "ja": "URL（{url}）は削除されます。"
+  },
+  "ui.kind_change_widget_inactive": {
+    "en": "Its launch-widget id ({id}) stays stored but will not launch while it is a {to}.",
+    "ja": "起動ウィジェットID（{id}）は保存されたままですが、{to}の間は起動しません。"
+  },
+  "ui.kind_name_divider": {
+    "en": "Divider",
+    "ja": "区切り線"
+  },
+  "ui.kind_name_folder": {
+    "en": "Folder",
+    "ja": "フォルダ"
+  },
+  "ui.kind_name_js": {
+    "en": "JavaScript item",
+    "ja": "JavaScriptアイテム"
+  },
+  "ui.kind_name_link": {
+    "en": "URL",
+    "ja": "URL"
+  },
+  "ui.keep_editing": {
+    "en": "Keep editing",
+    "ja": "編集を続ける"
+  },
+  "ui.loading": {
+    "en": "Loading…",
+    "ja": "読み込み中…"
+  },
+  "ui.move": {
+    "en": "Move",
+    "ja": "移動"
+  },
+  "ui.move_failed_conn": {
+    "en": "Could not move that — please check your connection and try again.",
+    "ja": "移動できませんでした — 接続を確認して、もう一度お試しください。"
+  },
+  "ui.move_item_msg": {
+    "en": "Are you sure you want to move “{title}” to {dest} in this position?",
+    "ja": "「{title}」をこの位置（{dest}）に移動してもよろしいですか？"
+  },
+  "ui.move_item_title": {
+    "en": "Move this item?",
+    "ja": "このアイテムを移動しますか？"
+  },
+  "ui.move_post_title": {
+    "en": "Move post?",
+    "ja": "投稿を移動しますか？"
+  },
+  "ui.move_put": {
+    "en": "Put “{title}” {where}?",
+    "ja": "「{title}」を{where}に置きますか？"
+  },
+  "ui.move_refused": {
+    "en": "That move was refused.",
+    "ja": "その移動は拒否されました。"
+  },
+  "ui.move_section_msg": {
+    "en": "Are you sure you want to move “{name}” {where} “{target}” in the navbar?",
+    "ja": "ナビバーで「{name}」を「{target}」の{where}に移動してもよろしいですか？"
+  },
+  "ui.move_section_title": {
+    "en": "Move this {what}?",
+    "ja": "この{what}を移動しますか？"
+  },
+  "ui.move_widget_title": {
+    "en": "Move widget?",
+    "ja": "ウィジェットを移動しますか？"
+  },
+  "ui.moved_ok": {
+    "en": "Moved “{title}” ✓",
+    "ja": "「{title}」を移動しました ✓"
+  },
+  "ui.my_bookmarks_move_error": {
+    "en": "My Bookmarks items can only be moved within their own list.",
+    "ja": "My Bookmarks のアイテムは、自分のリスト内でのみ移動できます。"
+  },
+  "ui.nav_move_after": {
+    "en": "after “{title}”",
+    "ja": "「{title}」の後"
+  },
+  "ui.nav_move_before": {
+    "en": "before “{title}”",
+    "ja": "「{title}」の前"
+  },
+  "ui.nav_move_in_tree": {
+    "en": " in the {tree} tree",
+    "ja": "（{tree} ツリー内）"
+  },
+  "ui.nav_move_inside": {
+    "en": "inside the folder “{title}”",
+    "ja": "フォルダー「{title}」の中"
+  },
+  "ui.nav_switch_save_failed": {
+    "en": "Navigation switched in this browser, but the server setting did not save — try again.",
+    "ja": "このブラウザではナビゲーションが切り替わりましたが、サーバーの設定は保存されませんでした — もう一度お試しください。"
+  },
+  "ui.navjs_load_failed": {
+    "en": "Failed to load that JavaScript item.",
+    "ja": "その JavaScript アイテムを読み込めませんでした。"
+  },
+  "ui.network_error": {
+    "en": "Network error — please try again.",
+    "ja": "ネットワークエラー — もう一度お試しください。"
+  },
+  "ui.no_icons_match": {
+    "en": "No icons match that search.",
+    "ja": "その検索に一致するアイコンはありません。"
+  },
+  "ui.none": {
+    "en": "None",
+    "ja": "なし"
+  },
+  "ui.none_no_icon": {
+    "en": "None — no icon",
+    "ja": "なし — アイコンなし"
+  },
+  "ui.not_an_image": {
+    "en": "That file is not an image — pick a PNG, JPG, GIF, WEBP or ICO file.",
+    "ja": "そのファイルは画像ではありません — PNG、JPG、GIF、WEBP、ICO のいずれかのファイルを選んでください。"
+  },
+  "ui.open_all": {
+    "en": "Open all",
+    "ja": "すべて開く"
+  },
+  "ui.open_all_trees": {
+    "en": "Open all trees",
+    "ja": "すべてのツリーを開く"
+  },
+  "ui.panel_order_save_failed": {
+    "en": "Could not save the panel order — are you still logged in?",
+    "ja": "パネルの並び順を保存できませんでした — ログインしていますか？"
+  },
+  "ui.panel_order_saved": {
+    "en": "Panel order saved",
+    "ja": "パネルの並び順を保存しました"
+  },
+  "ui.pin_toggled": {
+    "en": "Pin toggled",
+    "ja": "ピンを切り替えました"
+  },
+  "ui.pinned_posts_hint": {
+    "en": "Pinned posts always stay at the top — drag within the pinned group or within the unpinned group.",
+    "ja": "ピン留めされた投稿は常に一番上にあります — ピン留めグループ内、またはピン留めされていないグループ内でドラッグしてください。"
+  },
+  "ui.pinned_widgets_hint": {
+    "en": "Pinned widgets always stay at the top — drag within the pinned group or within the unpinned group.",
+    "ja": "ピン留めされたウィジェットは常に一番上にあります — ピン留めグループ内、またはピン留めされていないグループ内でドラッグしてください。"
+  },
+  "ui.post_body_empty": {
+    "en": "Write something in the post first — the body cannot be empty.",
+    "ja": "まず投稿に何か書いてください — 本文を空にはできません。"
+  },
+  "ui.post_clone_msg": {
+    "en": "Clone this post? A copy will be added to the board.",
+    "ja": "この投稿を複製しますか？コピーがボードに追加されます。"
+  },
+  "ui.post_clone_title": {
+    "en": "Clone this post?",
+    "ja": "この投稿を複製しますか？"
+  },
+  "ui.post_cloned": {
+    "en": "Post cloned",
+    "ja": "投稿を複製しました"
+  },
+  "ui.post_delete_failed": {
+    "en": "Could not delete that post — are you still logged in?",
+    "ja": "その投稿を削除できませんでした — ログインしていますか？"
+  },
+  "ui.post_delete_msg": {
+    "en": "Delete this post? This cannot be undone.",
+    "ja": "この投稿を削除しますか？この操作は取り消せません。"
+  },
+  "ui.post_delete_title": {
+    "en": "Delete this post?",
+    "ja": "この投稿を削除しますか？"
+  },
+  "ui.post_deleted": {
+    "en": "Post deleted",
+    "ja": "投稿を削除しました"
+  },
+  "ui.post_move_failed": {
+    "en": "Could not move that post.",
+    "ja": "その投稿を移動できませんでした。"
+  },
+  "ui.post_moved": {
+    "en": "Post moved",
+    "ja": "投稿を移動しました"
+  },
+  "ui.protection_toggled": {
+    "en": "Protection toggled",
+    "ja": "保護を切り替えました"
+  },
+  "ui.reset_empty_msg": {
+    "en": "Empty the Bookmarks tree, the Administrative tree and My Bookmarks (every user's bookmarks and cloned bookmark lists)? This deletes every link in all three trees, and names the default trees “Bookmarks” and “Administrative” again; cloned trees are left alone. Users, settings, apps, cleaner config, widget history and everything else are untouched. A backup of the current state is taken first, so the reset can be undone from History.",
+    "ja": "Bookmarks ツリー、Administrative ツリー、My Bookmarks（全ユーザーのブックマークと複製されたブックマークリスト）を空にしますか？3つのツリーすべてのリンクが削除され、デフォルトのツリー名は再び「Bookmarks」と「Administrative」になります。複製されたツリーはそのまま残ります。ユーザー、設定、アプリ、Cleaner の設定、ウィジェットの履歴、その他すべてには影響しません。現在の状態のバックアップが先に取られるため、このリセットは History から取り消せます。"
+  },
+  "ui.reset_empty_title": {
+    "en": "Reset to empty trees?",
+    "ja": "空のツリーにリセットしますか？"
+  },
+  "ui.reset_erase_msg": {
+    "en": "Erase the seeded examples? This removes ONLY the items tagged #example — from the Bookmarks tree, the Administrative tree, My Bookmarks, the message-board posts, the widgets and every kanban board — and removes #example from the site tag list. Everything you created yourself, and the trees' structure, stays. A backup of the current state is taken first, so this can be undone from History.",
+    "ja": "シードされたサンプルを消去しますか？#example タグの付いたアイテムのみが削除されます — Bookmarks ツリー、Administrative ツリー、My Bookmarks、メッセージボードの投稿、ウィジェット、すべての Kanban ボードから — さらに #example がサイトのタグリストからも削除されます。自分で作成したものとツリーの構造はすべて残ります。現在の状態のバックアップが先に取られるため、この操作は History から取り消せます。"
+  },
+  "ui.reset_erase_title": {
+    "en": "Erase seeded examples?",
+    "ja": "シードされたサンプルを消去しますか？"
+  },
+  "ui.reset_seed_msg": {
+    "en": "Reset everything to the shipped seed data? This replaces the Bookmarks tree, the Administrative tree, My Bookmarks, the message-board posts, the widgets and the tags with the content a fresh install ships, names the default trees “Bookmarks” and “Administrative” again, and removes cloned trees. Your users, site settings, apps, cleaner config, widget history and everything else stay as they are. A backup of the current state is taken first, so the reset can be undone from History.",
+    "ja": "すべてを出荷時のシードデータにリセットしますか？Bookmarks ツリー、Administrative ツリー、My Bookmarks、メッセージボードの投稿、ウィジェット、タグが、新規インストール時に同梱される内容に置き換わり、デフォルトのツリー名は再び「Bookmarks」と「Administrative」になり、複製されたツリーは削除されます。ユーザー、サイト設定、アプリ、Cleaner の設定、ウィジェットの履歴、その他すべてはそのまま残ります。現在の状態のバックアップが先に取られるため、このリセットは History から取り消せます。"
+  },
+  "ui.reset_seed_title": {
+    "en": "Reset to defaults (seed data)?",
+    "ja": "デフォルト（シードデータ）にリセットしますか？"
+  },
+  "ui.restore_backup_msg": {
+    "en": "Restore this backup? This replaces all data. The current state is snapshotted first, so a restore can be undone.",
+    "ja": "このバックアップを復元しますか？すべてのデータが置き換わります。現在の状態は先にスナップショットされるため、復元は取り消せます。"
+  },
+  "ui.restore_backup_title": {
+    "en": "Restore this backup?",
+    "ja": "このバックアップを復元しますか？"
+  },
+  "ui.restore_snapshot_msg": {
+    "en": "Restore this snapshot? The current tree is snapshotted first, so a restore can be undone.",
+    "ja": "このスナップショットを復元しますか？現在のツリーは先にスナップショットされるため、復元は取り消せます。"
+  },
+  "ui.restore_snapshot_title": {
+    "en": "Restore this snapshot?",
+    "ja": "このスナップショットを復元しますか？"
+  },
+  "ui.saved_ok": {
+    "en": "Saved ✓",
+    "ja": "保存しました ✓"
+  },
+  "ui.search_field_required": {
+    "en": "At least one search field must stay on.",
+    "ja": "検索フィールドは少なくとも1つオンのままにしてください。"
+  },
+  "ui.second_confirmation": {
+    "en": "{msg} This is the second confirmation — after this, the reset runs (the backup taken first is the only way back).",
+    "ja": "{msg} これは2回目の確認です — この後リセットが実行されます（先に取られたバックアップが唯一の復旧手段です）。"
+  },
+  "ui.section_app": {
+    "en": "app",
+    "ja": "アプリ"
+  },
+  "ui.section_tree": {
+    "en": "tree",
+    "ja": "ツリー"
+  },
+  "ui.shortcut_focus_search": {
+    "en": "Focus search",
+    "ja": "検索にフォーカス"
+  },
+  "ui.shortcut_go_board": {
+    "en": "Go to the Message Board",
+    "ja": "Message Board へ移動"
+  },
+  "ui.shortcut_go_copypasta": {
+    "en": "Go to CopyPasta",
+    "ja": "CopyPasta へ移動"
+  },
+  "ui.shortcut_go_home": {
+    "en": "Go to the home page",
+    "ja": "ホームページへ移動"
+  },
+  "ui.shortcut_go_kanban": {
+    "en": "Go to Kanban",
+    "ja": "Kanban へ移動"
+  },
+  "ui.shortcut_go_links": {
+    "en": "Go to Links",
+    "ja": "Links へ移動"
+  },
+  "ui.shortcut_go_remoteshell": {
+    "en": "Go to RemoteShell",
+    "ja": "RemoteShell へ移動"
+  },
+  "ui.shortcut_go_widgets": {
+    "en": "Go to Widgets",
+    "ja": "Widgets へ移動"
+  },
+  "ui.shortcut_open_help": {
+    "en": "Keyboard shortcuts — this table on the Manage page, for editors and admins, or the /help page for everyone else. On CopyPasta, “?” opens CopyPasta help instead.",
+    "ja": "キーボードショートカット — 編集者と管理者向けには Manage ページのこの表、その他の全員向けには /help ページ。CopyPasta では「？」で代わりに CopyPasta のヘルプが開きます。"
+  },
+  "ui.shortcut_open_login": {
+    "en": "When logged out: open / close the login dialog. When logged in: open the account menu with Log out focused. As the first character in the (empty) search box it does the same instead of typing a backslash. On a Japanese Mac keyboard the same key produces ¥, which works exactly like backslash.",
+    "ja": "ログアウト時: ログインダイアログを開く / 閉じる。ログイン時: ログアウトにフォーカスした状態でアカウントメニューを開く。（空の）検索ボックスの最初の文字として入力した場合も、バックスラッシュを入力する代わりに同じ動作をします。日本の Mac キーボードでは同じキーで ¥ が入力されますが、バックスラッシュとまったく同じように動作します。"
+  },
+  "ui.shortcut_toggle_nav": {
+    "en": "Toggle the navigation position (top / left)",
+    "ja": "ナビゲーションの位置を切り替え（上 / 左）"
+  },
+  "ui.shortcut_toggle_theme": {
+    "en": "Toggle dark / light (the theme picker on Manage has all 10 themes)",
+    "ja": "ダーク / ライト切り替え（Manage のテーマピッカーには全10テーマがあります）"
+  },
+  "ui.site_settings": {
+    "en": "Site settings",
+    "ja": "サイト設定"
+  },
+  "ui.something_wrong": {
+    "en": "Something went wrong — please try again.",
+    "ja": "問題が発生しました — もう一度お試しください。"
+  },
+  "ui.switch_to_left_sidebar": {
+    "en": "Switch to left sidebar",
+    "ja": "左サイドバーに切り替え"
+  },
+  "ui.switch_to_top_bar": {
+    "en": "Switch to top bar",
+    "ja": "トップバーに切り替え"
+  },
+  "ui.that_didnt_work": {
+    "en": "That didn't work — are you still logged in?",
+    "ja": "うまくいきませんでした — ログインしていますか？"
+  },
+  "ui.that_post": {
+    "en": "that post",
+    "ja": "その投稿"
+  },
+  "ui.that_widget": {
+    "en": "that widget",
+    "ja": "そのウィジェット"
+  },
+  "ui.theme_following_os": {
+    "en": " (following OS)",
+    "ja": "（OS に従っています）"
+  },
+  "ui.theme_glass_dark": {
+    "en": "Glass Dark",
+    "ja": "Glass Dark"
+  },
+  "ui.theme_glass_light": {
+    "en": "Glass Light",
+    "ja": "Glass Light"
+  },
+  "ui.theme_picker_label": {
+    "en": "Theme: {theme}{following} — scroll over the picker to change theme",
+    "ja": "テーマ: {theme}{following} — ピッカーの上でスクロールするとテーマが変わります"
+  },
+  "ui.theme_save_failed_conn": {
+    "en": "Theme did not save — could not reach the server.",
+    "ja": "テーマを保存できませんでした — サーバーに接続できませんでした。"
+  },
+  "ui.theme_save_failed_status": {
+    "en": "Theme did not save ({status}) — try again.",
+    "ja": "テーマを保存できませんでした（{status}）— もう一度お試しください。"
+  },
+  "ui.theme_system": {
+    "en": "System",
+    "ja": "システム"
+  },
+  "ui.this_item": {
+    "en": "this item",
+    "ja": "このアイテム"
+  },
+  "ui.this_post": {
+    "en": "this post",
+    "ja": "この投稿"
+  },
+  "ui.this_widget": {
+    "en": "this widget",
+    "ja": "このウィジェット"
+  },
+  "ui.toggle_navbar": {
+    "en": "Toggle navbar",
+    "ja": "ナビバーを切り替え"
+  },
+  "ui.undo": {
+    "en": "Undo",
+    "ja": "元に戻す"
+  },
+  "ui.undo_add_msg": {
+    "en": "Are you sure you want to undo the + ADD operation? This will remove “{label}”.",
+    "ja": "+ ADD 操作を取り消してもよろしいですか？「{label}」が削除されます。"
+  },
+  "ui.undo_add_title": {
+    "en": "Undo the + ADD operation?",
+    "ja": "+ ADD 操作を取り消しますか？"
+  },
+  "ui.undo_addition_msg": {
+    "en": "Are you sure you want to undo this addition? This will remove “{label}”.",
+    "ja": "この追加を取り消してもよろしいですか？「{label}」が削除されます。"
+  },
+  "ui.undo_addition_title": {
+    "en": "Undo this addition?",
+    "ja": "この追加を取り消しますか？"
+  },
+  "ui.undo_change_msg": {
+    "en": "Are you sure you want to undo this change? It will reverse what just happened to “{label}”.",
+    "ja": "この変更を取り消してもよろしいですか？「{label}」への変更が元に戻ります。"
+  },
+  "ui.undo_change_title": {
+    "en": "Undo this change?",
+    "ja": "この変更を取り消しますか？"
+  },
+  "ui.undo_clone_msg": {
+    "en": "Are you sure you want to undo this clone? This will remove the cloned “{label}”.",
+    "ja": "この複製を取り消してもよろしいですか？複製された「{label}」が削除されます。"
+  },
+  "ui.undo_clone_title": {
+    "en": "Undo this clone?",
+    "ja": "この複製を取り消しますか？"
+  },
+  "ui.undo_delete_msg": {
+    "en": "Are you sure you want to undo this delete? This will restore “{label}”.",
+    "ja": "この削除を取り消してもよろしいですか？「{label}」が復元されます。"
+  },
+  "ui.undo_delete_title": {
+    "en": "Undo this delete?",
+    "ja": "この削除を取り消しますか？"
+  },
+  "ui.undo_drag_msg": {
+    "en": "Are you sure you want to undo the DRAG operation? This will move “{label}” back to where it was.",
+    "ja": "DRAG 操作を取り消してもよろしいですか？「{label}」が元の場所に戻ります。"
+  },
+  "ui.undo_drag_title": {
+    "en": "Undo the DRAG operation?",
+    "ja": "DRAG 操作を取り消しますか？"
+  },
+  "ui.undo_edit_msg": {
+    "en": "Are you sure you want to undo this edit? This will put “{label}” back exactly as it was before the edit.",
+    "ja": "この編集を取り消してもよろしいですか？「{label}」が編集前の状態に完全に戻ります。"
+  },
+  "ui.undo_edit_title": {
+    "en": "Undo this edit?",
+    "ja": "この編集を取り消しますか？"
+  },
+  "ui.undo_expired": {
+    "en": "Could not undo that — the undo window may have expired.",
+    "ja": "取り消しできませんでした — 取り消し可能な時間が過ぎている可能性があります。"
+  },
+  "ui.undo_failed_conn": {
+    "en": "Could not undo that — please check your connection and try again.",
+    "ja": "取り消しできませんでした — 接続を確認して、もう一度お試しください。"
+  },
+  "ui.undo_it": {
+    "en": "Undo it",
+    "ja": "取り消す"
+  },
+  "ui.undo_move_msg": {
+    "en": "Are you sure you want to undo this move? This will move “{label}” back to where it was.",
+    "ja": "この移動を取り消してもよろしいですか？「{label}」が元の場所に戻ります。"
+  },
+  "ui.undo_move_title": {
+    "en": "Undo this move?",
+    "ja": "この移動を取り消しますか？"
+  },
+  "ui.undo_moved_back": {
+    "en": "Moved “{label}” back ✓",
+    "ja": "「{label}」を元に戻しました ✓"
+  },
+  "ui.undo_removed": {
+    "en": "Removed “{label}” ✓",
+    "ja": "「{label}」を削除しました ✓"
+  },
+  "ui.undo_rename_msg": {
+    "en": "Are you sure you want to undo this rename? This will change the name of “{label}” back to what it was.",
+    "ja": "この名前変更を取り消してもよろしいですか？「{label}」の名前が元の名前に戻ります。"
+  },
+  "ui.undo_rename_title": {
+    "en": "Undo this rename?",
+    "ja": "この名前変更を取り消しますか？"
+  },
+  "ui.undo_restored": {
+    "en": "Restored “{label}” ✓",
+    "ja": "「{label}」を復元しました ✓"
+  },
+  "ui.undoing": {
+    "en": "Undoing…",
+    "ja": "取り消し中…"
+  },
+  "ui.upload_failed": {
+    "en": "Upload failed.",
+    "ja": "アップロードに失敗しました。"
+  },
+  "ui.upload_failed_http": {
+    "en": "Upload failed (HTTP {status})",
+    "ja": "アップロードに失敗しました（HTTP {status}）"
+  },
+  "ui.uploaded_icon": {
+    "en": "Uploaded ✓ — “{name}” is now this item's custom icon.",
+    "ja": "アップロードしました ✓ — 「{name}」がこのアイテムのカスタムアイコンになりました。"
+  },
+  "ui.uploading": {
+    "en": "Uploading…",
+    "ja": "アップロード中…"
+  },
+  "ui.where_above": {
+    "en": "above “{title}”",
+    "ja": "「{title}」の上"
+  },
+  "ui.where_below": {
+    "en": "below “{title}”",
+    "ja": "「{title}」の下"
+  },
+  "ui.where_word_after": {
+    "en": "after",
+    "ja": "後"
+  },
+  "ui.where_word_before": {
+    "en": "before",
+    "ja": "前"
+  },
+  "ui.widget_fallback": {
+    "en": "widget",
+    "ja": "ウィジェット"
+  },
+  "ui.widget_load_failed": {
+    "en": "Failed to load that widget.",
+    "ja": "そのウィジェットを読み込めませんでした。"
+  },
+  "ui.widget_move_failed": {
+    "en": "Could not move that widget.",
+    "ja": "そのウィジェットを移動できませんでした。"
+  },
+  "ui.widget_moved": {
+    "en": "Widget moved",
+    "ja": "ウィジェットを移動しました"
+  },
+  "ui.widget_needs_title": {
+    "en": "The widget needs a title.",
+    "ja": "ウィジェットにはタイトルが必要です。"
+  },
+  "ui.widget_save_failed": {
+    "en": "Could not save that widget.",
+    "ja": "そのウィジェットを保存できませんでした。"
+  },
+  "ui.widget_save_failed_retry": {
+    "en": "Could not save that widget — please try again.",
+    "ja": "そのウィジェットを保存できませんでした — もう一度お試しください。"
+  },
+  "ui.widget_saved": {
+    "en": "Widget saved ✓",
+    "ja": "ウィジェットを保存しました ✓"
+  },
+  "ui.widgets_count_many": {
+    "en": "{count} widgets",
+    "ja": "ウィジェット {count} 件"
+  },
+  "ui.widgets_count_one": {
+    "en": "{count} widget",
+    "ja": "ウィジェット {count} 件"
+  },
+  "ui.widgets_no_match": {
+    "en": "No widgets match “{q}”",
+    "ja": "「{q}」に一致するウィジェットはありません"
+  },
+  "ui.widgets_shown_many": {
+    "en": "{shown} of {total} widgets",
+    "ja": "{total} 件中 {shown} 件のウィジェット"
+  },
+  "ui.widgets_shown_one": {
+    "en": "{shown} of {total} widget",
+    "ja": "{total} 件中 {shown} 件のウィジェット"
+  },
+  "ui.yes_do_it": {
+    "en": "Yes, do it",
+    "ja": "はい、実行します"
+  },
+  "ui.sync_changed": {
+    "en": "Data changed on \"{origin}\" and has synced here. Press F5 — or this page reloads itself in {secs}s.",
+    "ja": "「{origin}」でデータが変更され、ここに同期されました。F5 を押してください。このページは {secs} 秒後に自動で再読み込みされます。"
+  },
+  "ui.sync_changed_dirty": {
+    "en": "Data changed on \"{origin}\" and has synced here. You have unsaved work, so this page will NOT reload itself — press F5 when you are ready.",
+    "ja": "「{origin}」でデータが変更され、ここに同期されました。未保存の作業があるため、このページは自動で再読み込みされません。準備ができたら F5 を押してください。"
+  },
+  "ui.sync_conflict": {
+    "en": "Sync conflict: copies saved different versions. Nothing was overwritten — an admin chooses the winner in Manage → Sync.",
+    "ja": "同期の競合: コピーごとに異なるバージョンが保存されました。何も上書きされていません。管理者が Manage → Sync で勝者を選んでください。"
+  },
+  "ui.sync_reload_now": {
+    "en": "Reload now",
+    "ja": "今すぐ再読み込み"
+  },
+  "ui.sync_stay": {
+    "en": "Stay on this page",
+    "ja": "このページに留まる"
+  },
+  "ui.sync_another_copy": {
+    "en": "another copy",
+    "ja": "別のコピー"
+  },
+  "ui.import_tree_title": {
+    "en": "Replace this tree?",
+    "ja": "このツリーを置き換えますか？"
+  },
+  "ui.import_tree_msg": {
+    "en": "Importing over “{name}” replaces all of its current contents with the file's items. An Undo toast is offered afterwards.",
+    "ja": "「{name}」に上書きすると、現在の内容がすべてファイルのアイテムに置き換わります。後で取り消しトーストが表示されます。"
+  },
+  "ui.undo_toast_added": {
+    "en": "Added “{label}”",
+    "ja": "「{label}」を追加しました"
+  },
+  "ui.undo_toast_cloned": {
+    "en": "Cloned “{label}”",
+    "ja": "「{label}」を複製しました"
+  },
+  "ui.undo_toast_deleted": {
+    "en": "Deleted “{label}”",
+    "ja": "「{label}」を削除しました"
+  },
+  "ui.undo_toast_edited": {
+    "en": "Edited “{label}”",
+    "ja": "「{label}」を編集しました"
+  },
+  "ui.undo_toast_moved": {
+    "en": "Moved “{label}”",
+    "ja": "「{label}」を移動しました"
+  },
+  "ui.undo_toast_renamed": {
+    "en": "Renamed “{label}”",
+    "ja": "「{label}」の名前を変更しました"
+  },
+  "ui.autosort_drag_toast": {
+    "en": "Can't drag: this tree is in autosort mode. Use the tree's edit pencil to turn autosort off, then drag.",
+    "ja": "ドラッグできません: このツリーは自動ソートモードです。ツリーの編集鉛筆で自動ソートをオフにしてからドラッグしてください。"
+  },
+  "ui.nonstandard_url_clicked": {
+    "en": "Non-standard URL clicked",
+    "ja": "標準でないURLがクリックされました"
+  },
+  "ui.nonstandard_url_hint": {
+    "en": "The browser tried to open it as-is. Select the text below to copy it manually:",
+    "ja": "ブラウザはそのまま開こうとしました。下のテキストを選択して手動でコピーできます:"
+  },
+  "ui.nonstandard_url_copy": {
+    "en": "Copy URL",
+    "ja": "URLをコピー"
+  },
+  "ui.nonstandard_url_copied": {
+    "en": "Copied",
+    "ja": "コピーしました"
+  }
+}

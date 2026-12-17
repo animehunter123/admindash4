@@ -1,0 +1,1182 @@
+
+{
+  "track": "future/react",
+  "lang": "jsx",
+  "title": "React — Future Extra (Continued)",
+  "blurb": "Ninety more hint-only React exercises: hooks in depth, advanced controlled forms, data-fetching patterns, error boundaries and Suspense, React Router, state-management patterns, Testing Library, accessibility, performance, and rebuilding admindash-style UIs (bookmark trees, kanban boards, live search) as React components.",
+  "exercises": [
+    {
+      "n": 11,
+      "slug": "useeffect-deps-array",
+      "title": "The Dependency Array Detective",
+      "concept": "useEffect re-runs when any value in its dependency array changes between renders; omitting a used value causes stale closures.",
+      "task": "Build a Greeter that logs 'Hello, <name>!' to the console whenever the name prop changes — and pointedly NOT when an unrelated counter in the same component changes. Break it once by emptying the deps array, observe the stale greeting, then fix it.",
+      "starter": "function Greeter({ name }) {\n  const [ticks, setTicks] = useState(0);\n  // TODO: useEffect logging the greeting, with correct deps\n  return <button onClick={() => setTicks(t => t + 1)}>tick {ticks}</button>;\n}",
+      "hints": [
+        "Every reactive value the effect reads belongs in the deps array.",
+        "The counter is the control experiment: if logging follows it, deps are wrong.",
+        "The lint rule exhaustive-deps exists precisely for this bug."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "useeffect-cleanup-timers",
+      "title": "Cleaning Up the Metronome",
+      "concept": "An effect's returned cleanup function runs before re-runs and on unmount, preventing leaked timers and listeners.",
+      "task": "Make a Metronome component ticking every second with setInterval, with a Start/Stop toggle and a parent that can unmount it — no interval may survive stopping or unmounting (prove it by watching the tick count freeze).",
+      "starter": "function Metronome() {\n  const [on, setOn] = useState(false);\n  const [ticks, setTicks] = useState(0);\n  // TODO: effect starting the interval when on, with cleanup\n  return <div>{ticks}</div>;\n}",
+      "hints": [
+        "The effect should return () => clearInterval(id).",
+        "Put `on` in the deps so toggling re-runs (and cleans up) the effect.",
+        "A leaked interval keeps calling setTicks on an unmounted component — React used to warn about exactly that."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "useref-dom-focus",
+      "title": "useRef: Focus the Treasure",
+      "concept": "useRef gives a mutable ref object; attaching it to a DOM element exposes that node via ref.current after render.",
+      "task": "Build a search form whose input auto-focuses on mount and whose 'Focus' button re-focuses it after the user clicks away — all via a ref, with no document.querySelector anywhere.",
+      "starter": "function SearchBox() {\n  const inputRef = useRef(null);\n  // TODO: focus on mount; button focuses on click\n  return (<div><input ref={inputRef} />{/* button */}</div>);\n}",
+      "hints": [
+        "Pass the ref as ref={inputRef} on the input element.",
+        "Focus on mount inside useEffect with an empty deps array.",
+        "inputRef.current is null during the first render — touch it in effects/handlers only."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "useref-mutable-counter",
+      "title": "The Ref That Never Re-renders",
+      "concept": "Changing ref.current does not trigger a render, making refs right for values you must remember but not display reactively.",
+      "task": "Track how many times a button has EVER been clicked in a ref while a separate state counter shows clicks since the last reset — resetting the state must not touch the ref's lifetime total.",
+      "starter": "function ClickLedger() {\n  const totalRef = useRef(0);\n  const [sinceReset, setSinceReset] = useState(0);\n  // TODO: click handler updating both; reset button for state only\n  return <div>{sinceReset}</div>;\n}",
+      "hints": [
+        "Increment totalRef.current directly in the handler — no setter exists.",
+        "Displaying a ref's value requires reading it during render, knowing it may be stale on screen.",
+        "If the total must update the UI instantly every click, that is state, not a ref — feel the boundary."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "usememo-expensive-filter",
+      "title": "useMemo: Filter Once, Not Always",
+      "concept": "useMemo caches a computed value and recomputes only when its dependencies change.",
+      "task": "A component filters 5,000 generated bookmarks by a search string while an unrelated theme toggle re-renders it constantly: memoize the filter so toggling the theme does not re-filter (add a console counter inside the filter to prove it).",
+      "starter": "function BookmarkFilter({ items, query }) {\n  const [dark, setDark] = useState(false);\n  // TODO: const visible = useMemo(() => expensive filter, [items, query])\n  return <div>{visible?.length}</div>;\n}",
+      "hints": [
+        "The memo deps are exactly the inputs the computation reads: items and query.",
+        "dark must NOT be a dep — that is the point of the exercise.",
+        "useMemo is a performance hint, not a correctness tool; the result must be identical either way."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "usecallback-stable-handler",
+      "title": "useCallback and the Polite Child",
+      "concept": "useCallback returns a stable function identity across renders until its deps change, which matters when passed to memoized children.",
+      "task": "A parent re-renders on every keystroke of an unrelated input while rendering a React.memo child button: wrap the child's onClick in useCallback so the child stops re-rendering, and verify with a render counter in the child.",
+      "starter": "const ChildButton = memo(function ChildButton({ onPress }) {\n  console.log('child render');\n  return <button onClick={onPress}>press</button>;\n});\n// TODO: parent with useCallback'd handler",
+      "hints": [
+        "A fresh arrow function prop defeats memo every render.",
+        "useCallback(fn, []) keeps identity while fn reads no changing values.",
+        "If the handler needs current state, use the functional setState form to keep deps empty."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "usereducer-counter-machine",
+      "title": "useReducer: The Vending Machine",
+      "concept": "useReducer centralises state transitions in a reducer (state, action) => newState, dispatched by action objects.",
+      "task": "Model a vending machine with useReducer: state holds credit and stock; actions insert coin, buy (refusing when credit or stock is short), and refund — illegal buys must leave state untouched.",
+      "starter": "const initial = { credit: 0, stock: 3 };\nfunction reducer(state, action) {\n  // TODO: switch on action.type: 'coin', 'buy', 'refund'\n  return state;\n}\n// TODO: component with useReducer and dispatch buttons",
+      "hints": [
+        "Return the SAME state object for illegal actions — no change, no re-render cost.",
+        "Actions are plain objects: dispatch({ type: 'coin' }).",
+        "Keep the reducer pure: no mutation, always build new state when changing."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "usereducer-todo-list",
+      "title": "Reducer-Powered Todo Tower",
+      "concept": "List state (add/toggle/remove) fits a reducer where each action transforms the array immutably.",
+      "task": "Rebuild a todo list on useReducer with add, toggle and remove actions, ids minted outside the reducer (pass them in the action), and a filter derived during render — not stored in state.",
+      "starter": "function todosReducer(todos, action) {\n  // TODO: 'add' (action.id, action.text), 'toggle', 'remove'\n  return todos;\n}\nlet nextId = 1;\n// TODO: component dispatching with nextId++",
+      "hints": [
+        "Mint ids in the event handler and include them in the action — reducers stay pure and testable.",
+        "toggle maps the array, spreading only the changed todo.",
+        "Filtering for display is derived data: compute it in render from todos + filter state."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "usecontext-theme",
+      "title": "useContext: Theme Without Drilling",
+      "concept": "createContext + Provider publish a value to the whole subtree; useContext reads it without prop threading.",
+      "task": "Create a ThemeContext ('light'/'dark' plus a toggle) provided at the app root, consumed by three nested components that never receive theme props, with a sensible default when no provider exists.",
+      "starter": "const ThemeContext = createContext({ theme: 'light', toggle: () => {} });\n// TODO: App providing stateful theme; nested consumers using useContext\nfunction Panel() { /* TODO: read context, style by theme */ }",
+      "hints": [
+        "The Provider's value should be an object you build in the provider component's state.",
+        "Consumers call useContext(ThemeContext) — no props involved.",
+        "Changing the context value re-renders all consumers; that is expected here."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "usecontext-auth-gate",
+      "title": "Auth Context and the Gate",
+      "concept": "An auth context holding user + login/logout lets any component gate UI on session state.",
+      "task": "Build an AuthProvider with a fake login (any name becomes the user), a header showing 'Logged in as X' or a login button, and a protected panel that renders only for logged-in users — all reading one context.",
+      "starter": "const AuthContext = createContext(null);\n// TODO: AuthProvider with user state, login(name), logout()\n// TODO: Header and ProtectedPanel consumers",
+      "hints": [
+        "Export a small useAuth() custom hook wrapping useContext for ergonomics.",
+        "Gate by conditional rendering on user === null.",
+        "Keep the fake async honest: a setTimeout login shows where real fetch state would live."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "custom-hook-usefetch",
+      "title": "useFetch: One Hook to Load Them",
+      "concept": "A custom hook encapsulating fetch returns { data, loading, error } and handles the ignore-flag race cleanup.",
+      "task": "Extract a reusable useFetch(url) hook from scratch: it refetches when url changes, ignores responses arriving after a newer request or unmount, and exposes loading and error states — then use it for two different URLs in one page.",
+      "starter": "function useFetch(url) {\n  const [data, setData] = useState(null);\n  // TODO: loading/error state, effect with ignore flag\n  return { data, loading: false, error: null };\n}",
+      "hints": [
+        "The cleanup sets let ignore = true; the .then checks it before setData.",
+        "Reset loading (and arguably data) whenever url changes.",
+        "Return an object so callers destructure only what they need."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "custom-hook-usedebounce",
+      "title": "useDebounce for the Search Box",
+      "concept": "A debounce hook delays a rapidly changing value until it settles, using an effect timeout cleaned up on each change.",
+      "task": "Write useDebouncedValue(value, delayMs) with setTimeout in an effect, then wire it so a search input updates instantly on screen but the (pretend-expensive) results list only recomputes 300ms after typing stops.",
+      "starter": "function useDebouncedValue(value, delay) {\n  const [debounced, setDebounced] = useState(value);\n  // TODO: effect scheduling setDebounced(value) after delay, cleanup clears it\n  return debounced;\n}",
+      "hints": [
+        "The cleanup clearTimeout is what makes rapid typing collapse into one update.",
+        "Deps are [value, delay].",
+        "Keep the input bound to the raw value; only the results consume the debounced one."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "custom-hook-uselocalstorage",
+      "title": "useLocalStorage: State That Survives",
+      "concept": "A hook syncing state with localStorage initialises lazily from storage and writes through on every change.",
+      "task": "Build useLocalStorage(key, initialValue) storing JSON, use it for a 'nickname' setting, and make a second component with the same key reflect changes after reload (and handle corrupt stored JSON without crashing).",
+      "starter": "function useLocalStorage(key, initialValue) {\n  const [value, setValue] = useState(() => { /* TODO: lazy read + JSON.parse in try/catch */ });\n  // TODO: effect writing JSON.stringify(value) on change\n  return [value, setValue];\n}",
+      "hints": [
+        "Lazy initialiser: useState(() => ...) so storage is read once, not per render.",
+        "Wrap parse in try/catch and fall back to initialValue.",
+        "The write effect deps are [key, value]."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "useid-accessible-labels",
+      "title": "useId: Labels Without Collisions",
+      "concept": "useId generates a unique, stable id per component instance, safe for htmlFor/aria attributes (not for list keys).",
+      "task": "Build a reusable LabelledInput component using useId so two instances on one page each label their own input correctly — clicking either label must focus only its own input.",
+      "starter": "function LabelledInput({ label }) {\n  const id = useId();\n  // TODO: <label htmlFor={id}> and <input id={id}>\n  return <div />;\n}",
+      "hints": [
+        "One useId per component instance; call it unconditionally at the top.",
+        "Pair htmlFor on the label with id on the input.",
+        "Never use useId for list keys — ids must be stable per DATA, keys per item."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "forms-multi-field-object",
+      "title": "One Object to Hold the Form",
+      "concept": "A single state object plus one generic change handler (keyed by input name) scales forms beyond a state-per-field.",
+      "task": "Build a pirate crew application form (name, role, ship, years) with ONE state object and ONE handleChange using the input's name attribute, submitting to a summary panel.",
+      "starter": "function CrewForm() {\n  const [form, setForm] = useState({ name: '', role: '', ship: '', years: 0 });\n  // TODO: generic handleChange(e) using e.target.name\n  return <form>{/* inputs with name=... */}</form>;\n}",
+      "hints": [
+        "setForm(f => ({ ...f, [e.target.name]: e.target.value })).",
+        "Computed property names in brackets are the trick.",
+        "Number inputs still give strings — convert years at submit or in the handler."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "forms-validation-touched",
+      "title": "Validation with Touched Fields",
+      "concept": "Per-field error state shown only after the field is 'touched' (blurred) or submit is attempted keeps forms friendly.",
+      "task": "Add validation to a signup form: email must contain '@', password at least 8 characters; errors appear under a field only after it loses focus or after a failed submit, and submit stays disabled while any error exists.",
+      "starter": "function SignupForm() {\n  const [values, setValues] = useState({ email: '', password: '' });\n  const [touched, setTouched] = useState({});\n  // TODO: validate(values), onBlur marking touched, gated error display\n  return <form>{/* ... */}</form>;\n}",
+      "hints": [
+        "Compute errors fresh from values each render — do not store them in state.",
+        "onBlur={() => setTouched(t => ({ ...t, email: true }))} marks one field.",
+        "Show error when touched[field] OR a submitAttempted flag is set."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "forms-checkbox-radio-select",
+      "title": "Checkboxes, Radios and Selects",
+      "concept": "Checkboxes bind to checked (boolean or array membership), radios to a shared value, selects to value — each with its own change semantics.",
+      "task": "Build a pizza order form: size via radio group, toppings via a checkbox ARRAY (add/remove on toggle), crust via select, and a live price summary computed from all three.",
+      "starter": "function PizzaForm() {\n  const [size, setSize] = useState('medium');\n  const [toppings, setToppings] = useState([]);\n  // TODO: toggleTopping(name), crust select, price summary\n  return <form>{/* ... */}</form>;\n}",
+      "hints": [
+        "A topping checkbox is checked={toppings.includes(name)}.",
+        "Toggle = includes ? filter it out : append it.",
+        "Radio inputs share name= and each carries its own value=."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "forms-dynamic-field-list",
+      "title": "The Ever-Growing Guest List",
+      "concept": "Dynamic form rows are a state array of field objects with stable ids; add/remove/edit operations map over it.",
+      "task": "A party RSVP form collects any number of guests: rows can be added, removed (never below one), and edited, each row keyed by a stable id so removing the middle row does not scramble the others' values.",
+      "starter": "function GuestListForm() {\n  const [guests, setGuests] = useState([{ id: 1, name: '' }]);\n  // TODO: addGuest, removeGuest(id), updateGuest(id, name)\n  return <form>{guests.map(g => <div key={g.id}>{/* input */}</div>)}</form>;\n}",
+      "hints": [
+        "Key by guest.id, never by array index — index keys corrupt state on removal.",
+        "updateGuest maps and spreads only the matching guest.",
+        "Keep a nextId ref/counter outside the rows themselves."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "forms-uncontrolled-file-ref",
+      "title": "Files Are Uncontrolled, Deal With It",
+      "concept": "File inputs cannot be controlled (value is read-only for security); read files from the event or a ref at submit time.",
+      "task": "Build an avatar upload form: the file input is uncontrolled, the chosen file's name and size display on change, and submit 'uploads' (console.log) the File object — plus a check rejecting files over 50MB with a message.",
+      "starter": "function AvatarForm() {\n  const [fileInfo, setFileInfo] = useState(null);\n  // TODO: onChange reading e.target.files[0]; submit guard for size\n  return <form><input type=\"file\" /></form>;\n}",
+      "hints": [
+        "Never try value={...} on a file input — React will warn and browsers refuse.",
+        "e.target.files is a FileList; take [0] and guard for undefined (cancelled picker).",
+        "file.size is bytes: 50 * 1024 * 1024 is the limit to compare against."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "forms-submit-reset-flow",
+      "title": "Submit, Succeed, Reset",
+      "concept": "A form lifecycle (editing -> submitting -> success) is a small status state machine; reset restores initial values after success.",
+      "task": "Give a feedback form a full lifecycle: submit shows a pending state and disables the button, a fake 800ms 'send' succeeds, a thank-you panel replaces the form with a 'Send another' button that resets everything to initial values.",
+      "starter": "function FeedbackForm() {\n  const initial = { topic: '', message: '' };\n  const [status, setStatus] = useState('editing'); // editing|submitting|done\n  // TODO: submit flow with setTimeout, reset flow\n  return <form>{/* ... */}</form>;\n}",
+      "hints": [
+        "preventDefault in onSubmit — always, or the page reloads.",
+        "Keep initial values in one constant so reset is setValues(initial).",
+        "Render the thank-you panel INSTEAD of the form when status is 'done'."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "fetch-loading-error-states",
+      "title": "Loading, Error, Data: The Trio",
+      "concept": "Async UI needs three explicit states; a fetch effect sets loading, then data or error, keyed by its inputs.",
+      "task": "Fetch a list of bookmarks from a fake endpoint (a promise-returning stub is fine): render a spinner while loading, the error message with a Retry button on failure, and the list on success — Retry must actually refetch.",
+      "starter": "function BookmarkList() {\n  const [state, setState] = useState({ status: 'loading', data: null, error: null });\n  const [attempt, setAttempt] = useState(0);\n  // TODO: effect fetching on [attempt]; retry increments attempt\n  return <div />;\n}",
+      "hints": [
+        "Making attempt a dep turns Retry into a one-liner.",
+        "Always catch: an unhandled rejection leaves the spinner forever.",
+        "Conditional rendering per status keeps each branch simple."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "fetch-abort-controller",
+      "title": "AbortController to the Rescue",
+      "concept": "Passing an AbortController's signal to fetch and aborting in cleanup cancels stale requests cleanly.",
+      "task": "A detail panel fetches whichever bookmark id is selected: use AbortController in the effect cleanup so rapid clicking through ids never lets an older, slower response overwrite the newest selection.",
+      "starter": "function BookmarkDetail({ id }) {\n  const [data, setData] = useState(null);\n  useEffect(() => {\n    const ctrl = new AbortController();\n    // TODO: fetch(url, { signal: ctrl.signal }); cleanup aborts; ignore AbortError\n  }, [id]);\n  return <div>{data?.title}</div>;\n}",
+      "hints": [
+        "fetch rejects with an AbortError on abort — swallow exactly that error.",
+        "Cleanup runs before the next effect, so the newest request always wins.",
+        "This replaces the boolean ignore flag when real fetch is available."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "fetch-post-optimistic",
+      "title": "Optimistic: Show It Before It Lands",
+      "concept": "Optimistic updates mutate local state immediately, then reconcile or roll back when the server answers.",
+      "task": "A bookmark 'star' toggle updates instantly on click, fires a fake save that randomly fails, and rolls back with a brief 'could not save' note when it does — the UI must never lie for long.",
+      "starter": "function StarButton({ initialStarred }) {\n  const [starred, setStarred] = useState(initialStarred);\n  const [note, setNote] = useState('');\n  // TODO: toggle optimistically; fake save; rollback + note on failure\n  return <button>{starred ? '★' : '☆'}</button>;\n}",
+      "hints": [
+        "Save the previous value before flipping, so rollback is trivial.",
+        "Clear the note on the next attempt.",
+        "Random failure via Math.random() makes the rollback path actually get exercised."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "fetch-polling-interval",
+      "title": "Polling the Scoreboard",
+      "concept": "Polling = fetch on an interval inside an effect, with cleanup and a pause when the tab or toggle says so.",
+      "task": "A live scoreboard refetches scores every 3 seconds, pauses when a 'Live' toggle is off, and never stacks overlapping requests if one fetch runs long (skip a tick while one is in flight).",
+      "starter": "function Scoreboard() {\n  const [live, setLive] = useState(true);\n  const [scores, setScores] = useState([]);\n  // TODO: effect on [live]: immediate fetch + interval, in-flight guard ref\n  return <div>{scores.length}</div>;\n}",
+      "hints": [
+        "The in-flight guard is a ref boolean set before fetch and cleared in finally.",
+        "Fetch once immediately, then on the interval — users hate a 3s blank.",
+        "Cleanup clears the interval; toggling live off must stop everything."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "fetch-pagination-pattern",
+      "title": "Load More, Properly",
+      "concept": "Paginated fetching appends pages to accumulated state, tracking page and hasMore from the response.",
+      "task": "Build a bookmark browser over a paged fake API (page size 5): initial load, a 'Load more' button appending the next page without duplicates, and the button disappearing when the API reports no more pages.",
+      "starter": "function PagedBookmarks({ fetchPage }) {\n  const [items, setItems] = useState([]);\n  const [page, setPage] = useState(0);\n  // TODO: load(page) appending; hasMore from response.total\n  return <div>{items.length}</div>;\n}",
+      "hints": [
+        "Append with setItems(prev => [...prev, ...newPage]).",
+        "hasMore = items.length + newPage.length < total from the response.",
+        "Guard Load more while a page is loading to prevent duplicate appends."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "error-boundary-class",
+      "title": "Your First Error Boundary",
+      "concept": "Error boundaries are class components using getDerivedStateFromError and componentDidCatch to render fallback UI when children throw during render.",
+      "task": "Write an ErrorBoundary class component and wrap a deliberately explosive Widget (throws when a 'detonate' prop is set): the rest of the page must survive, showing the boundary's fallback with the error message.",
+      "starter": "class ErrorBoundary extends Component {\n  state = { error: null };\n  static getDerivedStateFromError(error) { /* TODO */ }\n  componentDidCatch(error, info) { /* TODO: log */ }\n  render() { /* TODO: fallback vs children */ }\n}",
+      "hints": [
+        "getDerivedStateFromError returns { error } to switch to fallback.",
+        "There is still no hook equivalent — class is required, by design of this exercise.",
+        "Boundaries catch render/lifecycle errors in children, not event-handler errors."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "error-boundary-reset",
+      "title": "Resetting the Boundary",
+      "concept": "A boundary recovers by clearing its error state, typically keyed by a resetKeys prop or an explicit retry that remounts children.",
+      "task": "Extend the boundary with a 'Try again' button and a resetKeys prop: when the parent changes the selected bookmark id (a reset key), a crashed detail panel automatically retries instead of staying crashed.",
+      "starter": "class ErrorBoundary extends Component {\n  // TODO: componentDidUpdate comparing prev resetKeys; reset() clearing state\n}\n// Parent: <ErrorBoundary resetKeys={[selectedId]}>...</ErrorBoundary>",
+      "hints": [
+        "Shallow-compare resetKeys arrays element by element in componentDidUpdate.",
+        "Clearing state remounts children fresh — the throw must be gone or it re-crashes (correctly).",
+        "The manual button and the key-based reset share one reset() method."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "error-boundary-granular",
+      "title": "Many Small Fire Doors",
+      "concept": "Placing boundaries around independent regions limits a crash's blast radius to that region.",
+      "task": "Lay out a dashboard with sidebar, board and widgets regions, each in its OWN boundary with a region-specific fallback, then make the widgets region explode and show the other two regions alive and interactive.",
+      "starter": "function Dashboard() {\n  return (<div>\n    <ErrorBoundary fallback={<p>Sidebar unavailable</p>}><Sidebar /></ErrorBoundary>\n    {/* TODO: board and widgets regions, same pattern */}\n  </div>);\n}",
+      "hints": [
+        "Accept a fallback prop so one boundary class serves all regions.",
+        "One boundary around everything would blank the whole dashboard — that is the anti-pattern being fixed.",
+        "Keep fallbacks honest: name the region that failed."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "suspense-lazy-component",
+      "title": "React.lazy and the Late Chart",
+      "concept": "React.lazy + Suspense code-splits a component, showing fallback UI until its chunk loads.",
+      "task": "Split a heavy Chart component out with React.lazy so it loads only when a 'Show chart' toggle is on, wrapped in Suspense with a skeleton fallback; the rest of the page must render instantly without it.",
+      "starter": "const Chart = lazy(() => import('./Chart'));\nfunction Page() {\n  const [show, setShow] = useState(false);\n  // TODO: {show && <Suspense fallback={...}><Chart /></Suspense>}\n  return <div />;\n}",
+      "hints": [
+        "lazy takes a function returning a dynamic import() of a default export.",
+        "Suspense must wrap the lazy component, somewhere above it.",
+        "With a local fake Chart the load is instant — a small artificial delay makes the fallback visible."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "suspense-multiple-boundaries",
+      "title": "Suspense Boundaries, Plural",
+      "concept": "Separate Suspense boundaries let independent regions load at their own pace instead of blocking each other.",
+      "task": "A profile page has a fast header and a slow activity feed (both lazy or resource-backed): give each its own Suspense boundary so the header paints immediately while the feed shows its own skeleton.",
+      "starter": "function ProfilePage() {\n  return (<div>\n    <Suspense fallback={<p>header…</p>}><ProfileHeader /></Suspense>\n    {/* TODO: second boundary for the feed */}\n  </div>);\n}",
+      "hints": [
+        "One shared boundary would hold the header hostage to the feed.",
+        "Fallbacks should reserve roughly the region's layout space to avoid jumps.",
+        "Error boundaries pair with Suspense: one catches loading errors, the other shows pending UI."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "router-basics-routes",
+      "title": "Routes: Pages Without Reloads",
+      "concept": "React Router's BrowserRouter + Routes/Route map URL paths to elements, enabling SPA navigation.",
+      "task": "Set up a mini admindash in React Router: routes for Home (/), Board (/board) and Widgets (/widgets), a nav bar of Links shared by all pages via a layout route, and client-side navigation with no full reloads.",
+      "starter": "import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';\n// TODO: Layout with nav + <Outlet/>; Routes nesting the three pages\nfunction App() { return <BrowserRouter>{/* TODO */}</BrowserRouter>; }",
+      "hints": [
+        "A layout route with path='/' and an <Outlet/> renders children inside shared chrome.",
+        "Link to= replaces <a href=> for client-side nav.",
+        "Index routes (index prop) render at the parent's exact path."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "router-params-detail",
+      "title": "URL Params: One Page, Many Bookmarks",
+      "concept": "Route params (:id) are read with useParams, letting one detail component serve every item.",
+      "task": "Add a /bookmarks/:id detail route: the list page links each bookmark to its detail URL, and the detail page reads the id, finds the bookmark in local data, and shows a 'not found' message for unknown ids.",
+      "starter": "import { useParams, Link } from 'react-router-dom';\nfunction BookmarkDetail() {\n  const { id } = useParams();\n  // TODO: find bookmark by id; render or not-found\n  return <div>{id}</div>;\n}",
+      "hints": [
+        "Params are always strings — convert before comparing with numeric ids.",
+        "Declare the route as path='bookmarks/:id' inside Routes.",
+        "Not-found is a render branch, not a crash."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "router-search-params",
+      "title": "Search Params as State",
+      "concept": "useSearchParams reads/writes the query string as state, making searches shareable and bookmarkable via URL.",
+      "task": "Put the bookmark search box's query in the URL (?q=rust): typing updates the params (debounced or on submit), reloading keeps the search, and clearing the box removes the param entirely.",
+      "starter": "import { useSearchParams } from 'react-router-dom';\nfunction SearchPage() {\n  const [params, setParams] = useSearchParams();\n  const q = params.get('q') ?? '';\n  // TODO: input bound to q; setParams on change/submit\n  return <div>{q}</div>;\n}",
+      "hints": [
+        "setParams({ q: value }) replaces the query string.",
+        "Omit the key (setParams({})) to clear it rather than leaving ?q=.",
+        "The input's value derives from the URL — the URL is the state."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "router-navlink-active",
+      "title": "NavLink Knows Where You Are",
+      "concept": "NavLink adds active styling via its isActive render prop/className function, matching the current URL.",
+      "task": "Style the mini-admindash nav so the current section's link gets the blue pill treatment (like admindash's active nav), using NavLink's className function — including making Home match only exactly, not as a prefix of everything.",
+      "starter": "import { NavLink } from 'react-router-dom';\n// TODO: <NavLink to='/board' className={({isActive}) => isActive ? 'pill active' : 'pill'}>\n// Home needs the `end` prop",
+      "hints": [
+        "className receives { isActive } — return the right classes per state.",
+        "Without `end`, '/' is active on every page because everything starts with '/'.",
+        "aria-current is set by NavLink automatically when active — a free accessibility win."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "router-nested-outlet",
+      "title": "Nested Routes and the Outlet",
+      "concept": "Child routes render into the parent route's <Outlet/>, sharing layout while swapping inner content.",
+      "task": "Build a Settings section with its own sub-nav and nested routes (profile, preferences, danger zone) rendered inside the settings layout's Outlet, plus an index redirect to profile.",
+      "starter": "import { Routes, Route, Outlet, Navigate } from 'react-router-dom';\nfunction SettingsLayout() {\n  return <div>{/* sub-nav */}<Outlet /></div>;\n}\n// TODO: nested <Route path='settings' element={...}> children",
+      "hints": [
+        "Child paths are relative: 'profile', not '/settings/profile'.",
+        "An index route with <Navigate to='profile' replace/> handles bare /settings.",
+        "The sub-nav lives in the layout so it never remounts between children."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "router-protected-navigate",
+      "title": "Protected Routes and Redirects",
+      "concept": "A guard component renders <Navigate to='/login'> when unauthenticated, remembering the intended destination in location state.",
+      "task": "Protect the /admin route behind the auth context: logged-out visitors bounce to /login, and after logging in they are sent back to where they were headed (not just home).",
+      "starter": "import { Navigate, useLocation } from 'react-router-dom';\nfunction RequireAuth({ children }) {\n  const { user } = useAuth();\n  const location = useLocation();\n  // TODO: Navigate to /login with state={{ from: location }} when !user\n  return children;\n}",
+      "hints": [
+        "location.state.from?.pathname is where login should return to.",
+        "Use replace on the Navigate so the back button behaves.",
+        "The login page reads the same state after a successful login."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "router-programmatic-404",
+      "title": "useNavigate and the 404 Catch-All",
+      "concept": "useNavigate navigates imperatively (after form submits etc.); a path='*' route catches unknown URLs.",
+      "task": "After a 'create bookmark' form succeeds, navigate programmatically to the new bookmark's detail page; also add a catch-all 404 route with a friendly page and a link home, and prove mistyped URLs land there.",
+      "starter": "import { useNavigate } from 'react-router-dom';\nfunction CreateBookmark() {\n  const navigate = useNavigate();\n  // TODO: on success navigate(`/bookmarks/${newId}`)\n  return <form>{/* ... */}</form>;\n}\n// Routes need a path='*' element for NotFound",
+      "hints": [
+        "navigate() can take a path string or a delta like navigate(-1) for back.",
+        "The '*' route must be last among siblings — it matches anything unmatched.",
+        "replace: true in navigate options keeps the form out of history."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "state-context-reducer-store",
+      "title": "The Context + Reducer Store",
+      "concept": "Combining useReducer with context builds a tiny app-wide store: one dispatch, many readers.",
+      "task": "Build a BookmarksStore: a provider holding bookmarks in a reducer (add/remove/rename), exposing state and dispatch via two contexts (or one), consumed by a list and an add-form in different corners of the tree.",
+      "starter": "const StateCtx = createContext(null); const DispatchCtx = createContext(null);\nfunction bookmarksReducer(state, action) { /* TODO: add/remove/rename */ }\n// TODO: provider with useReducer; useBookmarks()/useDispatch() hooks",
+      "hints": [
+        "Splitting state and dispatch contexts prevents dispatch-only consumers re-rendering on state change.",
+        "Custom hooks hide the two useContext calls from components.",
+        "This is the pattern Redux formalises — you are building its skeleton."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "state-derived-not-stored",
+      "title": "Derived State: Don't Store What You Can Compute",
+      "concept": "Values computable from existing state/props (filtered lists, totals, counts) should be computed in render, not duplicated into state.",
+      "task": "Rescue a buggy cart component that stores items AND total AND count separately (they keep disagreeing): delete the redundant state, derive total and count during render, and note which bugs become impossible.",
+      "starter": "function Cart() {\n  const [items, setItems] = useState([]);\n  // BUG BAIT: const [total, setTotal] = useState(0); const [count, setCount] = useState(0);\n  // TODO: remove redundant state; derive with reduce/length in render\n  return <div>{items.length}</div>;\n}",
+      "hints": [
+        "total = items.reduce((sum, i) => sum + i.price * i.qty, 0) — computed fresh each render.",
+        "Two sources of truth WILL diverge; one source cannot disagree with itself.",
+        "If derivation were expensive, useMemo is the optimisation — correctness first."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "state-colocation-drilling",
+      "title": "Colocate It or Drill It?",
+      "concept": "State should live as low as possible (colocation); lifting/context is for state genuinely shared across distant subtrees.",
+      "task": "Refactor a prop-drilled settings page: a tooltip's open state is drilled through four layers but used by one leaf (move it down into the leaf), while the username IS used everywhere (lift it to context) — justify each move in comments.",
+      "starter": "// Before: App -> Page -> Panel -> Card -> Tooltip(open, setOpen drilled)\n// TODO: Tooltip owns its open state; username moves to a UserContext\nfunction Tooltip() { const [open, setOpen] = useState(false); /* ... */ }",
+      "hints": [
+        "Ask 'who actually reads this?' — if one leaf, the state belongs there.",
+        "Prop drilling through components that do not use the value is the smell.",
+        "Context for widely-read, rarely-changing values; local state for the rest."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "state-undo-history",
+      "title": "Undo with a History Stack",
+      "concept": "Undo is state shaped as { past: [], present, future: [] }; actions push present onto past and clear future.",
+      "task": "Give a text editor undo/redo: typing pushes history, Undo steps back, Redo steps forward, and typing after an undo discards the redo branch — mirroring admindash's undo toast behaviour.",
+      "starter": "function useHistory(initial) {\n  const [hist, setHist] = useState({ past: [], present: initial, future: [] });\n  // TODO: set(newValue), undo(), redo() helpers\n  return { value: hist.present /* ... */ };\n}",
+      "hints": [
+        "set: past grows by old present, future resets to [].",
+        "undo: present becomes past's last; old present leads the future.",
+        "Disable buttons from past/future lengths — derived, not stored."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "state-wizard-multistep",
+      "title": "The Multi-Step Wizard",
+      "concept": "Wizard state = current step index + one accumulated values object; steps render conditionally and validate before advancing.",
+      "task": "Build a 3-step 'import bookmarks' wizard (paste, preview, confirm) sharing one values object: Back/Next navigate, Next is blocked until the current step is valid, and the final step submits everything at once.",
+      "starter": "function ImportWizard() {\n  const [step, setStep] = useState(0);\n  const [values, setValues] = useState({ text: '', tree: 'bookmarks' });\n  // TODO: step components, canNext per step, final submit\n  return <div>Step {step + 1} of 3</div>;\n}",
+      "hints": [
+        "One values object across steps — leaving a step must not lose its data.",
+        "canNext is derived: step 0 needs non-empty text, step 1 always passes, etc.",
+        "Render steps by index with an array or switch — only one visible at a time."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "testing-render-queries",
+      "title": "Testing Library: Render and Ask",
+      "concept": "render() mounts a component in tests; screen queries (getByRole/getByText) find elements the way users perceive them.",
+      "task": "Write tests for a Counter component: it shows 0 initially, increments on button click, and the button is found by its role and accessible name — not by class or test id.",
+      "starter": "import { render, screen } from '@testing-library/react';\ntest('counter increments', () => {\n  render(<Counter />);\n  // TODO: getByRole('button', { name: /increment/i }), expect text 0\n});",
+      "hints": [
+        "screen.getByRole('button', { name: ... }) is the preferred query.",
+        "expect(screen.getByText('0')).toBeInTheDocument() needs the jest-dom matchers set up.",
+        "Queries that throw when missing make good assertions by themselves."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "testing-userevent-forms",
+      "title": "userEvent: Typing Like a Human",
+      "concept": "userEvent simulates realistic interaction sequences (typing, clicking) including focus, unlike fireEvent's raw dispatch.",
+      "task": "Test a login form with userEvent: type an email and password, click submit, and assert the success callback received exactly the typed values; also test that submit is disabled with an empty password.",
+      "starter": "import userEvent from '@testing-library/user-event';\ntest('submits typed values', async () => {\n  const user = userEvent.setup();\n  const onSubmit = vi.fn();\n  render(<LoginForm onSubmit={onSubmit} />);\n  // TODO: await user.type(...), user.click(...), expect(onSubmit)...\n});",
+      "hints": [
+        "userEvent.setup() then await each interaction — they are async.",
+        "Find inputs by label: getByLabelText(/email/i).",
+        "vi.fn() (or jest.fn()) records calls for the assertion."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "testing-async-findby",
+      "title": "findBy: Waiting for Async UI",
+      "concept": "findBy* queries return promises that wait for async content, replacing manual sleeps in tests of fetching components.",
+      "task": "Test a component that loads bookmarks from a stubbed async source: assert a loading indicator appears first, then await the bookmark titles with findByText, and assert the loading indicator is gone.",
+      "starter": "test('loads bookmarks', async () => {\n  render(<BookmarkList fetchBookmarks={async () => [{ id: 1, title: 'Rust Book' }]} />);\n  // TODO: expect loading; await screen.findByText('Rust Book'); expect no loading\n});",
+      "hints": [
+        "findByText waits up to ~1s by default, polling for the element.",
+        "queryByText returns null instead of throwing — right for 'is it gone?' checks.",
+        "Inject the fetcher as a prop in tests instead of mocking global fetch when you can."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "testing-mock-fetch",
+      "title": "Mocking fetch Without Tears",
+      "concept": "vi.stubGlobal/mock replaces fetch in tests so components run against scripted responses, including failures.",
+      "task": "Test both paths of a fetching component against a mocked fetch: a 200 JSON response renders the data, and a rejected fetch renders the error message with its Retry button.",
+      "starter": "test('shows error on failure', async () => {\n  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('boom')));\n  render(<BookmarkList />);\n  // TODO: await findByText(/could not/i)\n});",
+      "hints": [
+        "A successful mock resolves { ok: true, json: async () => data }.",
+        "Restore globals after tests (vi.unstubAllGlobals in afterEach).",
+        "Two tests, two scripted fetches — never let tests hit a real network."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "testing-router-memory",
+      "title": "Testing Routes with MemoryRouter",
+      "concept": "MemoryRouter controls the initial URL in tests, letting you render a route directly without a browser history.",
+      "task": "Test the bookmark detail route: render the app inside MemoryRouter at /bookmarks/42 and assert the right bookmark renders; render at /bookmarks/999 and assert the not-found message.",
+      "starter": "import { MemoryRouter } from 'react-router-dom';\ntest('detail route', () => {\n  render(<MemoryRouter initialEntries={['/bookmarks/42']}><App /></MemoryRouter>);\n  // TODO: assertions for found and not-found cases\n});",
+      "hints": [
+        "initialEntries sets the starting URL stack.",
+        "The component under test must not ALSO render a BrowserRouter — hoist routers to the app root.",
+        "Assert on rendered content, not on the URL, where possible."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "testing-custom-hook",
+      "title": "renderHook: Testing useDebounce",
+      "concept": "renderHook from Testing Library runs a hook in a test component; act() advances timers/state updates safely.",
+      "task": "Test your useDebouncedValue hook with fake timers: initial value returns immediately, a new value does NOT appear until the delay elapses, and rapid changes collapse to the last value only.",
+      "starter": "import { renderHook, act } from '@testing-library/react';\ntest('debounces', () => {\n  vi.useFakeTimers();\n  const { result, rerender } = renderHook(({ v }) => useDebouncedValue(v, 300), { initialProps: { v: 'a' } });\n  // TODO: rerender({v:'ab'}), act(() => vi.advanceTimersByTime(300)), assert\n});",
+      "hints": [
+        "rerender with new props simulates the parent re-rendering.",
+        "Wrap timer advances in act so state flushes before assertions.",
+        "result.current is the hook's latest return value."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "a11y-labels-every-input",
+      "title": "Every Input Gets a Label",
+      "concept": "Inputs need programmatic labels (label htmlFor or aria-label) so screen readers announce their purpose.",
+      "task": "Audit and fix a settings form full of placeholder-only inputs: give every field a real associated label, group the radio choices in a fieldset with legend, and verify with getByLabelText queries in a test.",
+      "starter": "function SettingsForm() {\n  return (<form>\n    {/* BEFORE: <input placeholder=\"Display name\" /> — fix all fields */}\n    {/* TODO: label+input pairs, fieldset/legend for radios */}\n  </form>);\n}",
+      "hints": [
+        "Placeholders are not labels — they vanish and are not reliably announced.",
+        "htmlFor + id pairing (or wrapping the input in the label) both associate correctly.",
+        "If a test can find it by label, a screen reader can too."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "a11y-aria-expanded-disclosure",
+      "title": "aria-expanded: Say What the Button Does",
+      "concept": "Disclosure buttons expose state via aria-expanded and control their region via aria-controls; the region's hidden state must match.",
+      "task": "Build an accessible collapsible 'Advanced options' section: the button carries aria-expanded and aria-controls, the panel has the matching id, and keyboard users can toggle it with Enter/Space natively (it's a real button).",
+      "starter": "function Disclosure() {\n  const [open, setOpen] = useState(false);\n  const panelId = useId();\n  // TODO: button aria-expanded={open} aria-controls={panelId}; panel id + hidden logic\n  return <div />;\n}",
+      "hints": [
+        "Use a real <button> — keyboard support then comes free.",
+        "aria-expanded takes the boolean state directly.",
+        "Keep the panel in the DOM and hide it, or unmount it — either is fine if aria stays truthful."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "a11y-focus-modal-trap",
+      "title": "Focus Goes Into the Modal",
+      "concept": "Opening a dialog should move focus inside it, Escape should close it, and closing should return focus to the opener.",
+      "task": "Upgrade a confirm modal: on open, focus its first button (via ref + effect); Escape closes; on close, focus returns to the button that opened it. (A full focus trap for Tab is a stretch goal.)",
+      "starter": "function ConfirmModal({ open, onClose }) {\n  const firstBtnRef = useRef(null);\n  // TODO: effect on open: focus first button; keydown listener for Escape\n  if (!open) return null;\n  return <div role=\"dialog\" aria-modal=\"true\">{/* buttons */}</div>;\n}",
+      "hints": [
+        "Store the opener element (document.activeElement) before opening, restore on close.",
+        "The Escape listener belongs in an effect with cleanup while open.",
+        "role='dialog' + aria-modal + an aria-label announce the modal's purpose."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "a11y-live-region-toast",
+      "title": "aria-live: Toasts That Speak",
+      "concept": "aria-live regions announce dynamic updates (polite/assertive) to screen readers without moving focus.",
+      "task": "Make admindash-style toast notifications accessible: a visually-hidden live region announces 'Saved' / 'Undid add' as toasts appear, using polite for saves and assertive only for errors, without stealing focus.",
+      "starter": "function Toasts({ toasts }) {\n  return (<div>\n    <div aria-live=\"polite\" className=\"visually-hidden\">{/* TODO: latest message */}</div>\n    {/* TODO: visual toast list */}\n  </div>);\n}",
+      "hints": [
+        "Announce the message text inside the live region; changing its content triggers the announcement.",
+        "Keep one persistent live region mounted — mounting it WITH the message can race the announcement.",
+        "Errors get a separate aria-live='assertive' region; everything else stays polite."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "a11y-keyboard-tree-nav",
+      "title": "Keyboard Through the Tree",
+      "concept": "Interactive trees need roving focus/arrow-key support and visible focus styles; every action must be reachable without a mouse.",
+      "task": "Make a folder list keyboard-operable: items are focusable buttons, ArrowUp/Down move between them, Enter expands/collapses, and a clear :focus-visible outline shows position — mouse clicks keep working too.",
+      "starter": "function FolderList({ folders }) {\n  const [focusIdx, setFocusIdx] = useState(0);\n  // TODO: onKeyDown handling Arrow keys; tabIndex roving (0 for focused, -1 others)\n  return <ul>{folders.map(f => <li key={f.id}>{f.name}</li>)}</ul>;\n}",
+      "hints": [
+        "Roving tabindex: only the active item is tabIndex 0, arrows move the active one.",
+        "Handle keys on the list container and call focus() on the new item via refs or event targets.",
+        "Never remove the focus outline without replacing it with a visible alternative."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "perf-react-memo-list",
+      "title": "React.memo the Row, Save the List",
+      "concept": "React.memo skips re-rendering a component when its props are shallowly unchanged — powerful for long lists, useless with unstable props.",
+      "task": "A 500-row bookmark list re-renders every row when one row is starred: memoize the row component AND stabilise the callbacks/objects passed to it, proving via render logs that only the starred row re-renders.",
+      "starter": "const BookmarkRow = memo(function BookmarkRow({ bookmark, onStar }) {\n  console.log('render row', bookmark.id);\n  return <li>{bookmark.title}</li>;\n});\n// TODO: parent with useCallback onStar(id) — pass id, not a per-row closure",
+      "hints": [
+        "onStar={() => star(b.id)} creates a new function per row per render — pass the id up instead.",
+        "Passing a fresh object prop ({...b}) also defeats memo; pass primitives or stable objects.",
+        "Measure first: the console log is your profiler here."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "perf-virtualization-window",
+      "title": "Virtualising the Thousand Rows",
+      "concept": "Windowing renders only visible rows (plus overscan) inside a fixed-height scroll container, keeping DOM size constant.",
+      "task": "Render a 10,000-item bookmark list with simple hand-rolled windowing: from scrollTop and row height compute the visible slice, render it offset inside a full-height spacer, and keep scrolling smooth.",
+      "starter": "function VirtualList({ items, rowHeight = 32, height = 400 }) {\n  const [scrollTop, setScrollTop] = useState(0);\n  // TODO: start = floor(scrollTop/rowHeight); slice; spacer div height items*rowHeight\n  return <div style={{ height, overflowY: 'auto' }} onScroll={e => setScrollTop(e.target.scrollTop)} />;\n}",
+      "hints": [
+        "Visible count = ceil(height / rowHeight) plus a couple of overscan rows each side.",
+        "Inner spacer height = items.length * rowHeight; the slice is translated by start * rowHeight.",
+        "Real apps use a library (react-window) — hand-rolling once teaches what it does."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "perf-code-split-routes",
+      "title": "Splitting Routes, Not Hairs",
+      "concept": "Lazy-loading route components splits the bundle per page, so the board's code is not downloaded on the home page.",
+      "task": "Convert the mini-admindash router so Board and Widgets are React.lazy route elements each under their own Suspense fallback, and describe (in comments) which chunks a first visit to Home now avoids.",
+      "starter": "const BoardPage = lazy(() => import('./BoardPage'));\n// TODO: Routes with element={<Suspense fallback={...}><BoardPage/></Suspense>}\nfunction App() { return <BrowserRouter>{/* ... */}</BrowserRouter>; }",
+      "hints": [
+        "Lazy at the route level is the highest-value split point.",
+        "Each lazy route needs Suspense somewhere above its element.",
+        "Keep the layout/nav eager — chrome should never skeleton-flash."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "perf-profiler-bottleneck",
+      "title": "Profiler: Find the Expensive One",
+      "concept": "React DevTools Profiler (and the <Profiler> API) measures commit durations and per-component render counts to locate waste.",
+      "task": "Wrap a sluggish dashboard in <Profiler> with an onRender callback logging phase and actualDuration, interact with it, identify the component dominating render time from your logs, and fix that one thing (memo, split, or cheaper render).",
+      "starter": "import { Profiler } from 'react';\nfunction onRender(id, phase, actualDuration) { console.log(id, phase, actualDuration); }\n// TODO: wrap dashboard; interact; record findings + fix in comments",
+      "hints": [
+        "actualDuration is the number to compare across interactions.",
+        "'mount' vs 'update' phases tell different stories.",
+        "Fix the measured bottleneck, not the one you suspected — write down both."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "perf-usetransition-search",
+      "title": "useTransition: Keep Typing Smooth",
+      "concept": "useTransition marks a state update as non-urgent, letting React keep urgent updates (the input) responsive while the expensive render lags behind.",
+      "task": "A search input filtering 10,000 rows janks on every keystroke: wrap the results-state update in startTransition, show a subtle pending style via isPending, and keep the input itself updating instantly.",
+      "starter": "function BigSearch({ items }) {\n  const [query, setQuery] = useState('');\n  const [results, setResults] = useState(items);\n  const [isPending, startTransition] = useTransition();\n  // TODO: onChange sets query urgently, results inside startTransition\n  return <div />;\n}",
+      "hints": [
+        "Two states: the input's query (urgent) and the filtered results (transition).",
+        "isPending dims the stale results instead of blanking them.",
+        "Compare with the debounce exercise: different tool, different trade-off."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "perf-deferred-value",
+      "title": "useDeferredValue for the Chart",
+      "concept": "useDeferredValue lags a value behind urgent renders, so expensive children render with a slightly stale value instead of blocking input.",
+      "task": "A slider controls an expensive chart: render the chart from the deferred slider value so dragging stays fluid, and style the chart as 'catching up' whenever deferred !== current.",
+      "starter": "function SliderChart() {\n  const [value, setValue] = useState(50);\n  const deferred = useDeferredValue(value);\n  // TODO: <ExpensiveChart value={deferred}/>; stale styling when deferred !== value\n  return <div />;\n}",
+      "hints": [
+        "The slider reads `value`; only the chart reads the deferred one.",
+        "Memoize ExpensiveChart or the deferral cannot skip its renders.",
+        "The stale check is a plain !== comparison during render."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "admindash-bookmark-tree-component",
+      "title": "The Recursive Bookmark Tree",
+      "concept": "A tree renders via a component that renders itself for children — recursion in JSX mirrors recursion in the data.",
+      "task": "Build a TreeNode component rendering admindash's bookmark data (folders contain nodes; links are leaves with URLs): folders show a disclosure caret, links show title + host, and nesting depth indents via CSS.",
+      "starter": "// node: { id, kind: 'folder'|'link', title, url?, children? }\nfunction TreeNode({ node, depth }) {\n  // TODO: link -> <a>; folder -> title + children.map(<TreeNode depth+1>)\n  return <li />;\n}",
+      "hints": [
+        "The component calls itself for children — base case is the link (or empty folder).",
+        "key={child.id} on every recursive render.",
+        "Depth drives paddingLeft; data stays untouched."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "admindash-tree-expand-collapse",
+      "title": "Expanding the Tree, Remembering State",
+      "concept": "Expansion state lives as a Set of open folder ids held above the recursive renderer, passed down as props.",
+      "task": "Add expand/collapse to the bookmark tree: clicking a folder toggles its id in an openIds Set held by the tree root, collapsed folders hide (not unmount-render) their children, and an 'Expand all' button opens every folder.",
+      "starter": "function BookmarkTree({ roots }) {\n  const [openIds, setOpenIds] = useState(() => new Set());\n  // TODO: toggle(id) building a NEW Set; pass openIds+toggle down recursively\n  return <ul />;\n}",
+      "hints": [
+        "State must be a new Set each toggle — mutating the old one will not re-render.",
+        "Expand all = collect every folder id via a walk into one Set.",
+        "Children render only when openIds.has(node.id) — collapsed subtrees cost nothing."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "admindash-tree-filter-search",
+      "title": "Filtering the Tree Keeps Ancestors",
+      "concept": "Tree search keeps a node if it matches OR any descendant matches, auto-expanding the path to every hit.",
+      "task": "Add a filter box to the bookmark tree: typing shows only matching links plus the ancestor folders leading to them (folders with no matching descendants vanish), with matches highlighted and ancestors forced open while filtering.",
+      "starter": "function filterTree(nodes, q) {\n  // TODO: recursive filter returning pruned nodes (link matches, or folder with kept children)\n  return [];\n}\n// Component: query state; filtered roots; render forced-open while q non-empty",
+      "hints": [
+        "Post-order: filter children first, then decide the folder's fate by its kept children.",
+        "A folder whose own title matches might keep ALL its children — decide and document your rule.",
+        "While a query is active, ignore openIds and render expanded."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "admindash-kanban-board-component",
+      "title": "Kanban Columns and Cards",
+      "concept": "A board renders columns from nested state (board -> columns -> cards), each level a component receiving its slice plus callbacks.",
+      "task": "Build a Kanban board component from state shaped { columns: [{ id, title, cards: [{ id, text }] }] }: render columns side by side, cards stacked, with add-card per column and delete-card buttons, all state in the board component.",
+      "starter": "function KanbanBoard() {\n  const [columns, setColumns] = useState(initialColumns);\n  // TODO: addCard(columnId, text), removeCard(columnId, cardId) — immutable updates\n  return <div className=\"board\">{columns.map(c => <Column key={c.id} column={c} />)}</div>;\n}",
+      "hints": [
+        "Update one column by mapping columns and spreading only the changed one.",
+        "Card ids must be unique across the whole board, not per column.",
+        "Column and Card as separate components keep the board readable."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "admindash-kanban-drag-state",
+      "title": "Dragging Cards Between Columns",
+      "concept": "HTML5 drag events (dragStart/over/drop) plus state updates implement card moves; the drop computes source and target from data, not DOM scraping.",
+      "task": "Add drag-and-drop to the kanban board: dragging a card highlights valid columns on dragover, dropping moves the card to the end of the target column (or between cards as a stretch goal), using dataTransfer to carry the card id.",
+      "starter": "function KanbanBoard() {\n  const [dragId, setDragId] = useState(null);\n  // TODO: onDragStart set id; column onDragOver preventDefault; onDrop move card\n  return <div className=\"board\" />;\n}",
+      "hints": [
+        "drop never fires unless dragover is preventDefaulted — the classic gotcha.",
+        "Moving = remove from source column + insert into target, in one setColumns.",
+        "Track the dragged id in state or dataTransfer — both work; state is easier to style with."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "admindash-search-box-results",
+      "title": "Search Box with Live Results",
+      "concept": "A search UI combines controlled input, debounced query, scored/filtered results and keyboard selection state.",
+      "task": "Build admindash's search in React: an input filtering bookmark data by title/tags/url with simple scoring (title hits beat tag hits beat url hits), results sorted by score, ArrowUp/Down moving an active result, Enter 'opening' it (console.log is fine).",
+      "starter": "function SearchBox({ bookmarks }) {\n  const [query, setQuery] = useState('');\n  const [active, setActive] = useState(0);\n  // TODO: debounced query, scored results, key handling, result list with active class\n  return <div><input value={query} onChange={e => setQuery(e.target.value)} /></div>;\n}",
+      "hints": [
+        "Score: +3 title includes, +2 tag includes, +1 url includes (case-insensitive); filter score > 0, sort desc.",
+        "Reset active to 0 whenever the result set changes.",
+        "Reuse your useDebouncedValue hook — that was the warm-up for this."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "admindash-navbar-component",
+      "title": "The Navbar, React Edition",
+      "concept": "A navbar composes NavLink active states, a login-aware user chip and hover-revealed action icons, mirroring admindash's chrome.",
+      "task": "Build the top navbar: logo, the two tree links (Bookmarks, and Administrative shown only when logged in), the search box slot, and a user chip that shows login state from AuthContext with a logout button.",
+      "starter": "function Navbar() {\n  const { user, logout } = useAuth();\n  // TODO: NavLinks; conditional Administrative link; user chip or Login link\n  return <header />;\n}",
+      "hints": [
+        "Conditional rendering on user hides the admin tree from anonymous visitors.",
+        "Reuse NavLink's isActive for the blue pill styling from the router exercises.",
+        "The navbar reads context — it takes no props at all."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "admindash-confirm-modal-undo-toast",
+      "title": "Confirm Modal Meets Undo Toast",
+      "concept": "Destructive actions pair a pre-action confirm modal with a post-action undo toast whose Undo may itself need confirmation for big operations.",
+      "task": "Implement admindash's flow: deleting a bookmark opens a confirm modal; confirming removes it and shows an undo toast for 6 seconds; clicking Undo restores it — but Undo for a folder delete (with children) asks 'are you sure?' in a second modal first.",
+      "starter": "function BookmarkManager() {\n  const [pendingDelete, setPendingDelete] = useState(null);\n  const [toast, setToast] = useState(null); // { node, parentId, index }\n  // TODO: confirm flow, delete + toast w/ timeout, undo (with confirm for folders)\n  return <div />;\n}",
+      "hints": [
+        "Undo needs the removed node AND its original parent + index to restore position.",
+        "The toast timeout id belongs in a ref/effect cleanup so a new toast resets the clock.",
+        "Folder-vs-link decides whether Undo confirms — read it from the deleted node's kind."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "admindash-button-board-grid",
+      "title": "ButtonBoard Tiles in React",
+      "concept": "A button board is a grid rendering of the same tree data: folders become groups of tiles, links become buttons, one data source feeding two views.",
+      "task": "Render the bookmark tree as a ButtonBoard: each top-level folder is a section, its links are tiles (title + favicon-ish initial), clicking a tile 'opens' it, and a toggle switches between tree view and board view over the SAME state.",
+      "starter": "function ButtonBoard({ roots }) {\n  // TODO: sections per folder, tiles per link; App holds view state 'tree'|'board'\n  return <div className=\"button-board\" />;\n}",
+      "hints": [
+        "Both views consume identical data — no copying state between them.",
+        "The tile's initial letter stands in for a favicon: title[0].toUpperCase().",
+        "View toggle state lives in the parent that renders either view."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "admindash-editor-form",
+      "title": "The Node Editor Dialog",
+      "concept": "An edit dialog is a controlled form initialised from the selected item, validating, then lifting the saved result up via callback.",
+      "task": "Build the bookmark edit dialog: opened with a node (or null for 'add'), it edits title/url/tags (comma-joined in one field, split on save), refuses an empty title or a link without an http(s) URL, and calls onSave(node) or onClose without changes.",
+      "starter": "function NodeEditor({ node, onSave, onClose }) {\n  const [form, setForm] = useState({ title: node?.title ?? '', url: node?.url ?? '', tags: (node?.tags ?? []).join(', ') });\n  // TODO: validation, save splitting tags, cancel\n  return <div role=\"dialog\" />;\n}",
+      "hints": [
+        "Initialise form state FROM the node prop — and key the dialog by node.id so switching nodes resets it.",
+        "Tags: split(',').map(trim).filter(Boolean) on save.",
+        "Render null when closed, or mount/unmount from the parent — pick one and be consistent."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "admindash-pagination-board",
+      "title": "Board with Paging, React Style",
+      "concept": "Client paging slices derived data by page state; changing the filter resets to page one — a derived-state discipline test.",
+      "task": "Give the message-board list paging: 20 posts per page (page-size selectable 5/10/20/50), a text filter, page buttons with total count, and the invariant that filtering or changing page size returns to page 1.",
+      "starter": "function BoardList({ posts }) {\n  const [page, setPage] = useState(1);\n  const [pageSize, setPageSize] = useState(20);\n  const [q, setQ] = useState('');\n  // TODO: filtered = ...; pageCount; visible slice; controls resetting page\n  return <div />;\n}",
+      "hints": [
+        "visible = filtered.slice((page-1)*pageSize, page*pageSize).",
+        "Reset page inside the same handlers that set q/pageSize — not in an effect.",
+        "Clamp page if deletions shrink pageCount below it."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "forms-reducer-complex",
+      "title": "The Whole Form in a Reducer",
+      "concept": "Complex forms centralise values, touched and submit status in one reducer, making every transition explicit and testable.",
+      "task": "Rebuild the node editor form on useReducer: actions for field change, blur (touch), submit start/success/failure and reset — with validation derived from values during render, never stored.",
+      "starter": "const init = { values: { title: '', url: '' }, touched: {}, status: 'editing' };\nfunction formReducer(state, action) { /* TODO: change/blur/submit/reset */ }\n// TODO: editor component dispatching actions",
+      "hints": [
+        "One action per user intention keeps the reducer readable.",
+        "Errors derive from state.values in render — the reducer stores facts, not conclusions.",
+        "Reset returns the init object (or a fresh copy of it)."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "fetch-cache-simple-map",
+      "title": "A Tiny Cache in a Ref",
+      "concept": "Caching fetched data by key in a ref/Map avoids refetching on revisit while staying inside one component tree.",
+      "task": "Upgrade the bookmark detail panel with a simple cache: revisiting an already-viewed bookmark renders instantly from cache (with a 'cached' note in dev UI), while a Refresh button forces a real refetch.",
+      "starter": "function DetailPanel({ id, fetcher }) {\n  const cacheRef = useRef(new Map());\n  const [data, setData] = useState(null);\n  // TODO: effect: cache hit -> setData immediately; miss -> fetch + store\n  return <div>{data?.title}</div>;\n}",
+      "hints": [
+        "A ref-held Map persists across renders without causing them.",
+        "Cache the resolved data, keyed by id.",
+        "Decide staleness policy (here: cache forever until Refresh) and state it in a comment."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "suspense-error-combo-page",
+      "title": "Suspense + Boundary: The Full Page",
+      "concept": "Production data pages wrap lazy/async regions in BOTH an error boundary (failure) and Suspense (pending), each with distinct fallback UI.",
+      "task": "Assemble a widgets page where each widget panel is lazy-loaded inside its own Suspense + error boundary pair: one widget is slow (skeleton), one throws (error fallback with retry), the rest render — all simultaneously true on one page.",
+      "starter": "function WidgetPanel({ loader }) {\n  return (<ErrorBoundary fallback={<p>Widget failed. <button>Retry</button></p>}>\n    <Suspense fallback={<p>Loading widget…</p>}>{/* TODO: lazy widget */}</Suspense>\n  </ErrorBoundary>);\n}",
+      "hints": [
+        "Boundary OUTSIDE Suspense is the conventional nesting.",
+        "Retry needs the boundary reset pattern from the earlier exercise.",
+        "Give each fallback the widget's name so the page stays informative."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "testing-error-boundary",
+      "title": "Testing That the Boundary Catches",
+      "concept": "Boundary tests render a throwing child, assert fallback UI, and silence the expected console.error noise deliberately.",
+      "task": "Write tests for your ErrorBoundary: a throwing child shows the fallback (and not the children), a healthy child renders normally, and after reset with fixed children the content recovers.",
+      "starter": "function Bomb({ shouldThrow }) { if (shouldThrow) throw new Error('boom'); return <p>safe</p>; }\ntest('boundary shows fallback', () => {\n  // TODO: spy/silence console.error; render boundary+Bomb; assertions\n});",
+      "hints": [
+        "React logs caught errors to console.error — spy on it to keep test output clean, and assert it was called.",
+        "Recovery test: rerender with shouldThrow=false after triggering reset.",
+        "The fallback's role/text is what you assert on — implementation details are not."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "a11y-semantic-landmarks",
+      "title": "Landmarks and Headings That Outline",
+      "concept": "header/nav/main/footer landmarks plus a logical heading hierarchy let assistive tech (and tests) navigate by structure.",
+      "task": "Restructure a div-soup page into semantic landmarks with exactly one h1, section headings in order (no skipped levels), and nav labelled with aria-label to distinguish it from a second nav — then find each region by role in a test.",
+      "starter": "function Page() {\n  return (<div>{/* BEFORE: divs everywhere */}\n    {/* TODO: <header>, <nav aria-label='Primary'>, <main> with h1, <footer> */}\n  </div>);\n}",
+      "hints": [
+        "getByRole('main'), getByRole('navigation', { name: 'Primary' }) are your verification.",
+        "Two navs NEED distinguishing labels; one nav usually does not.",
+        "Heading order is document logic, not font size — style with CSS, not heading choice."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "state-server-vs-client",
+      "title": "Server State Is Not Client State",
+      "concept": "Server data (cached, refetched, shared) and client UI state (open panels, drafts) have different lifecycles and should live in different places.",
+      "task": "Sort a tangled component's state into two piles: move fetched bookmarks behind your useFetch/cache layer, keep only true UI state (selected id, panel open, draft text) in useState — and write comments justifying each placement.",
+      "starter": "function MixedPanel() {\n  // BEFORE: bookmarks, loading, selectedId, draft, error, panelOpen all in useState\n  // TODO: server data via hook; UI state local; comments per variable\n  return <div />;\n}",
+      "hints": [
+        "If two components need it and it came from a server, it is server state.",
+        "Draft text is client state even though it will BECOME server data on save.",
+        "This separation is what libraries like React Query formalise."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "hooks-effect-event-pattern",
+      "title": "When It Is Not an Effect",
+      "concept": "Logic responding to a user action belongs in the event handler, not in an effect watching state — effects are for synchronising with external systems.",
+      "task": "Refactor an anti-pattern: a component sets 'submitted' state and an effect watches it to POST the form and show a toast. Move the POST + toast into the submit handler, delete the state and effect, and list what could double-fire before (StrictMode, re-renders) in comments.",
+      "starter": "function BadForm() {\n  const [submitted, setSubmitted] = useState(false);\n  useEffect(() => { if (submitted) { /* POST + toast */ } }, [submitted]);\n  // TODO: move logic into handleSubmit; remove state+effect\n  return <form onSubmit={/* ... */} />;\n}",
+      "hints": [
+        "Ask: 'does this run because the user clicked, or because something external changed?' Click = handler.",
+        "Effects should synchronise (subscriptions, timers, DOM) — not chain app actions.",
+        "The refactored version cannot double-submit from a stray re-render."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "perf-avoid-inline-object-props",
+      "title": "The Inline Style Object Trap",
+      "concept": "Inline object/array literals create new identities every render, silently defeating memo on every child that receives them.",
+      "task": "Hunt the memo-breakers in a dashboard: children receive style={{...}}, options={[...]} and onSelect={() => ...} inline. Hoist constants, useMemo the computed ones, useCallback the handler — and prove child render counts drop.",
+      "starter": "// BEFORE: <Widget style={{ padding: 8 }} options={['a','b']} onSelect={() => pick(id)} />\nconst OPTIONS = ['a', 'b']; // hoisted constant\n// TODO: stable style via useMemo/const; handler via useCallback; verify with logs",
+      "hints": [
+        "Constants that never change belong OUTSIDE the component entirely.",
+        "Per-item handlers: pass the id as a prop and one stable handler down.",
+        "Render-count logs before/after are the deliverable evidence."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "router-scroll-restoration",
+      "title": "Scroll Restoration, DIY",
+      "concept": "SPAs must manage scroll themselves: new pages start at top; back navigation should restore the previous position.",
+      "task": "Implement basic scroll behaviour for the mini-admindash: navigating to a new page scrolls to top, while a list page remembers its scroll position (in a ref keyed by path) and restores it when you return via a detail page's Back link.",
+      "starter": "function ScrollToTop() {\n  const { pathname } = useLocation();\n  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);\n  return null;\n}\n// TODO: list page saving/restoring its own scroll pos by pathname",
+      "hints": [
+        "ScrollToTop is a render-nothing component placed inside the Router.",
+        "The list's restore must run AFTER its content renders — an effect on mount.",
+        "Full history-aware restoration is what useScrollRestoration/router libraries add; this is the honest core."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "testing-accessibility-queries",
+      "title": "Tests That Enforce Accessibility",
+      "concept": "Writing tests that query ONLY by role/label forces the markup to be accessible — the test suite becomes an a11y lint with teeth.",
+      "task": "Take the settings form from the labels exercise and write its full test suite using no getByTestId and no class selectors: every element must be found by role, label or text, and fix the component wherever a query fails.",
+      "starter": "test('settings form is queryable accessibly', async () => {\n  render(<SettingsForm />);\n  // TODO: getByLabelText for fields, getByRole for buttons/headings\n  // If a query fails, fix the COMPONENT, not the query.\n});",
+      "hints": [
+        "The discipline is the point: failing query = accessibility bug report.",
+        "Buttons need discernible text; icon-only buttons need aria-label.",
+        "Headings found by role double as a document-outline check."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "admindash-manage-sections-toggle",
+      "title": "Manage: Sections On and Off",
+      "concept": "A settings page edits site config via controlled checkboxes whose state lifts to a config object saved as a whole.",
+      "task": "Build a Manage 'Page & sections' panel: checkboxes toggle homepage sections (Board, Widgets, ButtonBoard) in a config state object, a live preview line summarises what the homepage will show, and Save (fake) persists the whole config at once.",
+      "starter": "function ManageSections({ initialConfig }) {\n  const [config, setConfig] = useState(initialConfig); // { board: true, widgets: true, buttonBoard: false }\n  // TODO: checkbox per section bound to config; preview summary; save button\n  return <section />;\n}",
+      "hints": [
+        "One toggle handler keyed by section name, like the generic form handler.",
+        "The preview is derived from config — never stored separately.",
+        "ButtonBoard unchecked-by-default mirrors the real admindash preference."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "admindash-tag-editor",
+      "title": "The Tag Editor Component",
+      "concept": "Renaming a tag is an operation over derived data: collect distinct tags from all nodes, edit centrally, apply back across the tree immutably.",
+      "task": "Build a Tag Editor listing every distinct tag in the bookmark data with its usage count: renaming a tag updates it on every node, deleting removes it everywhere, and both operations rebuild the tree immutably via a recursive map.",
+      "starter": "function collectTags(nodes) { /* TODO: walk tree, count per tag */ }\nfunction renameTagInTree(nodes, oldName, newName) { /* TODO: recursive immutable map */ }\n// TODO: editor UI listing tags with rename/delete controls",
+      "hints": [
+        "collectTags is a tree walk accumulating into a Map/object.",
+        "The recursive rename maps nodes and their children, spreading only changed nodes.",
+        "Counts are derived from the current tree each render."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "admindash-drag-tree-reorder",
+      "title": "Reordering the Tree by Drag",
+      "concept": "List reorder = remove the dragged item and insert it at the drop index in one immutable update, with a visual insertion indicator driven by drag state.",
+      "task": "Within ONE folder's child list, implement drag reorder: dragging a row shows a blue insertion line above/below neighbours based on pointer half, and dropping commits the new order to state — no cross-folder moves (that was the kanban exercise's job).",
+      "starter": "function FolderChildren({ items }) {\n  const [list, setList] = useState(items);\n  const [dropAt, setDropAt] = useState(null); // { index, where: 'before'|'after' }\n  // TODO: drag handlers computing dropAt; drop performs splice-style reorder\n  return <ul />;\n}",
+      "hints": [
+        "Decide before/after from the pointer's Y within the hovered row (getBoundingClientRect).",
+        "Reorder immutably: copy array, splice out, splice in, setList.",
+        "Clear dropAt on dragEnd and on drop — stale lines are the classic leftover bug."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "admindash-theme-picker",
+      "title": "Theme Picker with Context and Storage",
+      "concept": "Combining context, useLocalStorage and a data attribute on the root element implements a persistent theme system.",
+      "task": "Assemble the theme system from your earlier hooks: ThemeProvider stores 'light'|'dark'|'system' in localStorage, applies data-theme to document.documentElement in an effect, and a picker in the navbar switches it — 'system' follows prefers-color-scheme.",
+      "starter": "function ThemeProvider({ children }) {\n  const [choice, setChoice] = useLocalStorage('theme-choice', 'system');\n  // TODO: resolve choice (matchMedia for system); effect setting documentElement.dataset.theme\n  return <ThemeContext.Provider value={{ choice, setChoice }}>{children}</ThemeContext.Provider>;\n}",
+      "hints": [
+        "matchMedia('(prefers-color-scheme: dark)') resolves 'system'.",
+        "The DOM write is a synchronisation effect — a legitimate effect use.",
+        "Consumers read resolved theme for styling; the picker reads choice."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "admindash-login-modal-flow",
+      "title": "Login Modal: Backslash and All",
+      "concept": "A modal login form composes controlled inputs, focus management, submit lifecycle and context-based session state.",
+      "task": "Build admindash's login modal: opens with the username field focused, fake-authenticates against a users list (admin/admin as the demo account), shows an inline error on bad credentials without closing, and on success closes, resets, and the navbar chip updates via AuthContext.",
+      "starter": "function LoginModal({ open, onClose }) {\n  const { login } = useAuth();\n  const [form, setForm] = useState({ user: '', pass: '' });\n  const [error, setError] = useState('');\n  // TODO: focus effect, submit checking credentials, error branch, success reset+close\n  if (!open) return null;\n  return <div role=\"dialog\" aria-modal=\"true\" />;\n}",
+      "hints": [
+        "Reuse the modal focus pattern from the accessibility exercise.",
+        "Bad credentials: set error, keep modal open, clear only the password.",
+        "Never store the password anywhere after submit — reset the form state."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "admindash-widget-launcher",
+      "title": "Widget Launcher Grid",
+      "concept": "A launcher renders a filtered, ordered collection where visibility rules (login-only widgets) are data-driven filters over one list.",
+      "task": "Build the widgets home section: widgets have { id, title, loginOnly, order }; anonymous visitors never see login-only widgets (not even greyed out), logged-in users see all, both sorted by order — and when ALL widgets are login-only, the whole section disappears for visitors.",
+      "starter": "function WidgetSection({ widgets }) {\n  const { user } = useAuth();\n  // TODO: visible = widgets.filter(...).sort(by order); render null if empty\n  return <section />;\n}",
+      "hints": [
+        "Visibility is a filter, not a render-time hide — hidden data should not ship to the DOM.",
+        "Empty-after-filter means render nothing, heading included.",
+        "Sort a COPY ([...widgets]) — never mutate props."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "admindash-copy-pasta-snippets",
+      "title": "CopyPasta: Click-to-Copy Snippets",
+      "concept": "A snippet board pairs clipboard writes (navigator.clipboard) with per-item transient 'Copied!' feedback state.",
+      "task": "Build a CopyPasta board: snippet cards (title + code/text body) each with a Copy button writing the body to the clipboard, showing 'Copied!' on that card only for 2 seconds, with a fallback message if the clipboard API rejects.",
+      "starter": "function SnippetCard({ snippet }) {\n  const [copied, setCopied] = useState(false);\n  // TODO: copy handler with navigator.clipboard.writeText + try/catch; timeout resetting copied\n  return <article />;\n}",
+      "hints": [
+        "The timeout id needs cleanup — an unmounted card must not setState.",
+        "Per-card state lives IN the card component, so only one card shows feedback.",
+        "Clipboard requires a secure context in real browsers; the catch branch is not optional decoration."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "admindash-import-preview",
+      "title": "Import Preview: Diff Before You Commit",
+      "concept": "A safe import parses input into a preview model (adds/updates/skips), renders the diff, and only mutates state on explicit confirm.",
+      "task": "Build an admindash3-style import tool: paste JSON of bookmarks, parse it (with an error state for invalid JSON), preview how many links would be added vs skipped as duplicates (same url+tree), and only on Confirm merge them into tree state.",
+      "starter": "function ImportTool({ existingUrls, onImport }) {\n  const [text, setText] = useState('');\n  const [preview, setPreview] = useState(null);\n  // TODO: parse+classify on 'Preview'; confirm calls onImport(preview.adds)\n  return <div />;\n}",
+      "hints": [
+        "JSON.parse in try/catch — invalid input is a state, not a crash.",
+        "Duplicate = url already in existingUrls (a Set makes this O(1) per item).",
+        "Preview derives from text; Confirm is the only path that mutates anything."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "admindash-full-shell",
+      "title": "Assembling the admindash Shell",
+      "concept": "A real app shell composes router, providers and layout so every page inherits nav, auth and theme without re-wiring.",
+      "task": "Assemble everything into one App: ThemeProvider + AuthProvider + Router, the navbar layout with Outlet, routes for Home/Board/Widgets/Search/Admin (admin protected), and a footer — each earlier component dropped in unchanged.",
+      "starter": "function App() {\n  return (<ThemeProvider><AuthProvider><BrowserRouter>\n    {/* TODO: Routes with Navbar layout, protected admin, catch-all 404 */}\n  </BrowserRouter></AuthProvider></ThemeProvider>);\n}",
+      "hints": [
+        "Provider order: router inside auth/theme consumers that need hooks from them — draw the tree before coding.",
+        "Components built earlier should drop in WITHOUT edits; if one cannot, note why in a comment.",
+        "The catch-all 404 and ScrollToTop from earlier exercises belong here too."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-react-admindash",
+      "title": "Capstone: admindash in React",
+      "concept": "A capstone composes state architecture, routing, data patterns and accessibility into one coherent small application.",
+      "task": "Build the complete mini-admindash in React as one project: bookmark tree + board views over shared state, live search, kanban board, login flow, manage toggles, undo toasts — with at least three Testing Library tests and one lazy route, structured as multiple component files.",
+      "starter": "// Project layout (you create the files):\n// src/App.jsx (shell+routes)  src/data.js (seed trees/boards)\n// src/components/{Tree,Board,Kanban,Search,Navbar}.jsx\n// src/store.jsx (context+reducer)  src/App.test.jsx (>= 3 tests)\n// TODO: assemble from your exercise components",
+      "hints": [
+        "Start from the shell exercise and grow page by page — a working skeleton beats a grand design.",
+        "One store for bookmarks shared by tree, board and search views is the architectural heart.",
+        "Reuse, do not rewrite: every earlier exercise was a component of this capstone in disguise."
+      ]
+    }
+  ],
+  "path": "future/react"
+}
+
+

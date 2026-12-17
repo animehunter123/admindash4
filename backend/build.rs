@@ -1,3 +1,5 @@
+
+
 //! Build info for the shell footer and `<meta name="eu-version">`.
 //!
 //! The `VERSION` file at the project root is the single source of truth
@@ -81,6 +83,10 @@ fn main() {
         .unwrap_or_else(|| "unknown".to_string());
     println!("cargo:rustc-env=EU_GIT_REV={rev}");
 }
+
+
+
+
 
 
 

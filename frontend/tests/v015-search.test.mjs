@@ -1,3 +1,5 @@
+
+
 // v0.0.15 — search.ts behaviours Lock asked for, in jsdom:
 //   1. the hover pencil on tree entries (data-can-edit=1) — clicking
 //      it calls app.ts's EUEditNode with the node id + tree mark and
@@ -105,6 +107,10 @@ function boot(canEdit, scope) {
 
 console.log(failures === 0 ? "v015-search: all passed" : `${failures} failure(s)`);
 process.exit(failures ? 1 : 0);
+
+
+
+
 
 
 

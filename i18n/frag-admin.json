@@ -1,0 +1,4177 @@
+{
+  "_gaps": [
+    {
+      "file": "backend/src/admin.rs",
+      "string": "The confirm dialog is not available yet — please try again in a moment.",
+      "why": "Fallback toast text inside an inline JavaScript string built by ask_then_issue; JS strings left English per instructions."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "Delete item?",
+      "why": "Title inside inline hx-on--confirm JavaScript in manage_node_row; JS strings left English per instructions."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "Delete this item? The Undo toast afterwards can bring it back.",
+      "why": "Message inside inline hx-on--confirm JavaScript in manage_node_row; JS strings left English per instructions."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "Delete list?",
+      "why": "Title inside inline hx-on--confirm JavaScript in list_rename_form; JS strings left English per instructions."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "Delete this list and everything in it? The Undo toast afterwards can bring it back.",
+      "why": "Message inside inline hx-on--confirm JavaScript in list_rename_form; JS strings left English per instructions."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "The confirm dialog is not available yet — please try again in a moment.",
+      "why": "Fallback toast text inside the same inline hx-on--confirm JavaScript strings; left English per instructions."
+    },
+    {
+      "file": "backend/src/admin.rs + backend/src/bookmarks.rs",
+      "string": "item not found",
+      "why": "Matched programmatically: frontend/tests/v044-fixes-browser.test.mjs asserts the htmx error body equals \"item not found\" exactly, so every AppError::not_found(\"item not found\") site was left literal."
+    },
+    {
+      "file": "backend/src/backup.rs",
+      "string": "backup not found",
+      "why": "Matched programmatically: admin.rs compares e.to_string() == \"backup not found\" for delete_backup/backup_zip_bytes errors, so left literal in backup.rs (and admin.rs's own AppError::not_found(\"backup not found\") comparisons rely on it)."
+    },
+    {
+      "file": "backend/src/backup.rs",
+      "string": "invalid backup name",
+      "why": "validate_backup_name error kept literal alongside the program-matched backup errors above. (admin.rs's own separate AppError::bad(\"invalid backup name\") literals WERE converted as admin.invalid_backup_name.)"
+    },
+    {
+      "file": "backend/src/trash.rs",
+      "string": "backup not found",
+      "why": "Internal fallback trigger inside stash_backup; never surfaced to the user, left literal."
+    },
+    {
+      "file": "backend/src/trash.rs",
+      "string": "a trashed backup with this name already exists",
+      "why": "Internal fallback trigger inside stash_backup; never surfaced to the user, left literal."
+    },
+    {
+      "file": "backend/src/trash.rs",
+      "string": "unknown token / undo expired",
+      "why": "Internal discriminator strings: undo() matches its own anyhow messages with msg.contains(...). The user-facing undo-expired toast text was converted separately (trash.undo_expired)."
+    },
+    {
+      "file": "backend/src/trash.rs",
+      "string": "unknown trash kind {other} / unknown remoteshell section / stash_file: no file name for {}",
+      "why": "Internal invariant errors that indicate data corruption, not user-facing copy; left literal."
+    },
+    {
+      "file": "backend/src/backup.rs",
+      "string": "reading {}",
+      "why": "IO error context string (diagnostic, surfaces only inside an anyhow chain); left literal."
+    },
+    {
+      "file": "backend/src/describe.rs",
+      "string": "Administrative / Bookmarks (registry_name fallbacks)",
+      "why": "Built-in tree default names are stored data, not UI copy; left as-is."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "My Bookmarks (default list name literals)",
+      "why": "Stored data default for a user's list name, not UI copy; left as-is."
+    },
+    {
+      "file": "backend/src/bookmarks.rs",
+      "string": "#hash1 #hashtag2 (input placeholder)",
+      "why": "Format example showing hashtag syntax, not prose; left as-is."
+    }
+  ],
+  "admin.act_add_child": {
+    "en": "Add child",
+    "ja": "子アイテムを追加"
+  },
+  "admin.act_clone": {
+    "en": "Clone (with children)",
+    "ja": "複製（子アイテムを含む）"
+  },
+  "admin.act_delete": {
+    "en": "Delete (with children)",
+    "ja": "削除（子アイテムを含む）"
+  },
+  "admin.act_delete_confirm": {
+    "en": "Delete this item and all of its children?",
+    "ja": "このアイテムとその子アイテムをすべて削除しますか？"
+  },
+  "admin.act_edit": {
+    "en": "Edit",
+    "ja": "編集"
+  },
+  "admin.act_move": {
+    "en": "Move to another parent",
+    "ja": "別の親へ移動"
+  },
+  "admin.act_move_down": {
+    "en": "Move down",
+    "ja": "下へ移動"
+  },
+  "admin.act_move_up": {
+    "en": "Move up",
+    "ja": "上へ移動"
+  },
+  "admin.ad_joined": {
+    "en": "AD-joined · {domain}",
+    "ja": "AD参加済み · {domain}"
+  },
+  "admin.ad_joined_suffix": {
+    "en": " — auto-login as plain user via the proxy",
+    "ja": " — プロキシ経由で通常ユーザーとして自動ログイン"
+  },
+  "admin.ad_settings_link": {
+    "en": "Active Directory settings →",
+    "ja": "Active Directory 設定 →"
+  },
+  "admin.ad_tools_enable": {
+    "en": "Enable Active Directory / DNS tools",
+    "ja": "Active Directory / DNS ツールを有効にする"
+  },
+  "admin.ad_tools_legend": {
+    "en": "Active Directory / DNS tools",
+    "ja": "Active Directory / DNS ツール"
+  },
+  "admin.ad_tools_note": {
+    "en": "Turning this on unlocks the Active Directory settings page (/admin/ad) and the DNS/DHCP Cleaner page (/dns-dhcp-cleaner). When it is off, both pages are hidden entirely, even for admins — a visitor who opens either URL is sent home with a toast naming this switch. The cleaner still needs its own switches too (its apps-row visibility and its own “Enable cleaner” switch). Also settable directly in data/admindash4.json as ad.ad_tools_enabled (true / false); restart after a hand edit.",
+    "ja": "これをオンにすると、Active Directory 設定ページ（/admin/ad）と DNS/DHCP Cleaner ページ（/dns-dhcp-cleaner）が使えるようになります。オフのときは、どちらのページも管理者に対しても完全に隠されます — どちらかのURLを開いた訪問者は、このスイッチを名指しするトーストとともにホームへ送られます。クリーナーには独自のスイッチも別途必要です（アプリ行の表示設定と、独自の「Enable cleaner」スイッチ）。data/admindash4.json の ad.ad_tools_enabled（true / false）で直接設定することもできます。手で編集した場合は再起動してください。"
+  },
+  "admin.add_shortcut": {
+    "en": "Add a shortcut",
+    "ja": "ショートカットを追加"
+  },
+  "admin.add_top_level_title": {
+    "en": "Add a new top-level nav item",
+    "ja": "新しい最上位のナビアイテムを追加"
+  },
+  "admin.add_user": {
+    "en": "＋ Add user",
+    "ja": "＋ ユーザーを追加"
+  },
+  "admin.add_user_heading": {
+    "en": "Add user",
+    "ja": "ユーザーを追加"
+  },
+  "admin.admin_only": {
+    "en": "admin only",
+    "ja": "管理者のみ"
+  },
+  "admin.allow_saved_theme_text": {
+    "en": " Allow a saved theme — when a user picks a theme it is remembered in this browser (localStorage + cookie) and used on the next visit. When off, the page always follows the operating system's dark/light setting, and a picked theme only lasts until the next page load.",
+    "ja": " 保存されたテーマを許可する — ユーザーがテーマを選ぶとこのブラウザに記憶され（localStorage + cookie）、次回の訪問で使われます。オフのときは、ページは常にOSのダーク/ライト設定に従い、選んだテーマは次のページ読み込みまでしか続きません。"
+  },
+  "admin.app_desc_board": {
+    "en": "“Homepage” shows the Message Board panel on home; the Navbar boxes put /board in the nav for visitors and for logged-in users. All three off: the panel is gone from home and /board answers 404 for everyone.",
+    "ja": "「Homepage」はメッセージボードパネルをホームに表示します。Navbar のチェックボックスで /board を訪問者向けとログイン中ユーザー向けにナビへ入れます。3つともオフ: パネルはホームから消え、/board は全員に404を返します。"
+  },
+  "admin.app_desc_buttonboard": {
+    "en": "Button Board is special: a grid of the bookmark trees. The “Homepage” and Navbar boxes only set whether it shows BY DEFAULT on the home page and in the nav, for visitors and logged-in users. The ButtonBoard toggle button in the navbar ALWAYS reveals it when clicked — even when every box here is off, and even when not logged in (visitors see it with secrets hidden; logged-in users see the normal board). Turning every box off therefore hides it by default, never completely.",
+    "ja": "Button Boardは特別です: ブックマークツリーのグリッドです。「Homepage」とNavbarのチェックボックスは、ホームページとナビゲーションに既定で表示するかどうかだけを設定します。ナビゲーションのButtonBoardトグルボタンは、クリックすると常に表示します — ここのチェックがすべてオフでも、ログインしていなくてもです（訪問者には秘密が隠れた状態で、ログイン中ユーザーには通常のボードが表示されます）。すべてオフにしても、既定で隠れるだけで、完全には消えません。"
+  },
+  "admin.app_desc_cleaner": {
+    "en": "DNS/DHCP Cleaner: the 11-step DNS/DHCP cleanup (steps 1, 2 and 4–10 read-only; step 3 is the only writer). “Homepage” shows a link card on home; the Navbar boxes put /dns-dhcp-cleaner in the nav (logged-in only is the safe default — never check “without logon” for a page that can write DHCP reservations). All three off: /dns-dhcp-cleaner answers 404 for everyone. The cleaner ALSO needs the master switch (Site settings) and its two enable switches (/admin/ad + its own Settings) — those gate the page itself, these three boxes only gate where it appears.",
+    "ja": "DNS/DHCP Cleaner: 11ステップの DNS/DHCP クリーンアップです（ステップ1、2、4〜10は読み取り専用、書き込むのはステップ3だけです）。「Homepage」はリンクカードをホームに表示します。Navbar のチェックボックスで /dns-dhcp-cleaner をナビへ入れます（ログイン時のみが安全なデフォルトです — DHCP予約を書き込めるページでは「without logon」を決してチェックしないでください）。3つともオフ: /dns-dhcp-cleaner は全員に404を返します。クリーナーにはマスタースイッチ（サイト設定）と2つの有効化スイッチ（/admin/ad とクリーナー自身の Settings）も必要です — それらはページ自体を制御し、この3つのチェックボックスは表示場所だけを制御します。"
+  },
+  "admin.app_desc_copypasta": {
+    "en": "The clipboard: notes and files, with its own keys (c copies, n new). No home section, so “Homepage” is off by default; the Navbar boxes put it in the nav for visitors and for logged-in users. All three off: /copypasta answers 404 for everyone.",
+    "ja": "クリップボード: メモとファイルで、独自のキーがあります（c でコピー、n で新規）。ホームセクションはないので「Homepage」はデフォルトでオフです。Navbar のチェックボックスで、訪問者向けとログイン中ユーザー向けにナビへ入れます。3つともオフ: /copypasta は全員に404を返します。"
+  },
+  "admin.app_desc_generic": {
+    "en": "An app page. “Homepage” shows its section on home; the Navbar boxes put it in the nav. All three off: its route answers 404 for everyone.",
+    "ja": "アプリページです。「Homepage」はそのセクションをホームに表示します。Navbar のチェックボックスでナビへ入れます。3つともオフ: そのルートは全員に404を返します。"
+  },
+  "admin.app_desc_kanban": {
+    "en": "No home section, so “Homepage” is off by default; the Navbar boxes put /kanban in the nav for visitors and for logged-in users. All three off: /kanban answers 404 for everyone.",
+    "ja": "ホームセクションはないので「Homepage」はデフォルトでオフです。Navbar のチェックボックスで /kanban を訪問者向けとログイン中ユーザー向けにナビへ入れます。3つともオフ: /kanban は全員に404を返します。"
+  },
+  "admin.app_desc_links": {
+    "en": "“Homepage” shows the Links panel on home; the Navbar boxes put /links in the nav for visitors and for logged-in users. All three off: the panel is gone from home and /links answers 404 for everyone.",
+    "ja": "「Homepage」は Links パネルをホームに表示します。Navbar のチェックボックスで /links を訪問者向けとログイン中ユーザー向けにナビへ入れます。3つともオフ: パネルはホームから消え、/links は全員に404を返します。"
+  },
+  "admin.app_desc_remoteshell": {
+    "en": "Run commands on remote hosts over SSH / WinRM. No home section, so “Homepage” is off by default. “Navbar (without logon)” is off by default too — visitors do not see RemoteShell until they log in. All three off: /remoteshell answers 404 for everyone.",
+    "ja": "SSH / WinRM 経由でリモートホスト上のコマンドを実行します。ホームセクションはないので「Homepage」はデフォルトでオフです。「Navbar (without logon)」もデフォルトでオフです — 訪問者はログインするまで RemoteShell を見ることはありません。3つともオフ: /remoteshell は全員に404を返します。"
+  },
+  "admin.app_desc_widgets": {
+    "en": "“Homepage” shows the Widgets panel on home; the Navbar boxes put /widgets in the nav — and also control widget-launching nav items (a widget item shows only when the Widgets nav link would show for that viewer). All three off: the panel is gone from home and /widgets answers 404 for everyone.",
+    "ja": "「Homepage」は Widgets パネルをホームに表示します。Navbar のチェックボックスで /widgets をナビへ入れます — ウィジェットを起動するナビアイテムも制御します（ウィジェットアイテムは、その閲覧者に Widgets のナビリンクが見える場合にのみ表示されます）。3つともオフ: パネルはホームから消え、/widgets は全員に404を返します。"
+  },
+  "admin.app_drag_title": {
+    "en": "Drag to re-order — this order is the homepage order",
+    "ja": "ドラッグして並べ替え — この順序がホームページの順序です"
+  },
+  "admin.app_kind_page": {
+    "en": "App page",
+    "ja": "アプリページ"
+  },
+  "admin.app_kind_section": {
+    "en": "App page + Home section",
+    "ja": "アプリページ + ホームセクション"
+  },
+  "admin.app_not_exist": {
+    "en": "That app does not exist.",
+    "ja": "そのアプリは存在しません。"
+  },
+  "admin.app_visibility_label": {
+    "en": "{name} visibility",
+    "ja": "{name} の表示設定"
+  },
+  "admin.apply": {
+    "en": "Apply",
+    "ja": "適用"
+  },
+  "admin.auto_login_off": {
+    "en": ", auto-login off",
+    "ja": "、自動ログインはオフ"
+  },
+  "admin.available_widgets": {
+    "en": "Available widgets: ",
+    "ja": "利用可能なウィジェット: "
+  },
+  "admin.back_home_link": {
+    "en": "← Home",
+    "ja": "← ホーム"
+  },
+  "admin.back_to_manage": {
+    "en": "← Back to Manage",
+    "ja": "← 管理に戻る"
+  },
+  "admin.backup_intro": {
+    "en": "System backups live in data/backups/ as folders named yyyymmdd-hhmmss-millisecond (e.g. 20261121-210909-042), one per change, newest 100 kept — each folder holds a copy of admindash4.json plus a manifest.json (app version, timestamp, file list + sizes) and a minidiff. ALL of the app's data lives in that one file — every page, the trees, the boards, and the trash/undo entries too — so a backup folder is a complete copy of the dataset; uploaded file bytes (CopyPasta attachments, icons) stay as files under data/ and are listed in the manifest's file list. Download gives you a zip of the same dataset. Restoring replaces the data — the current state is snapshotted first, so a restore can be undone from /admin/history. Older .zip backups are still listed and restorable there.",
+    "ja": "システムバックアップは data/backups/ に、yyyymmdd-hhmmss-millisecond という名前のフォルダ（例: 20261121-210909-042）として保存されます。変更ごとに1つ、新しいものから100件が保持されます — 各フォルダには admindash4.json のコピーと manifest.json（アプリのバージョン、タイムスタンプ、ファイル一覧とサイズ）と minidiff が入っています。アプリのすべてのデータはその1つのファイルに入っています — すべてのページ、ツリー、ボード、ゴミ箱や元に戻すエントリもです — そのためバックアップフォルダはデータセットの完全なコピーです。アップロードされたファイルのバイト列（CopyPasta の添付ファイル、アイコン）は data/ 配下のファイルのまま残り、manifest のファイル一覧に記載されます。ダウンロードすると同じデータセットの zip が得られます。復元するとデータが置き換えられます — 現在の状態は先にスナップショットされるので、復元は /admin/history から元に戻せます。古い .zip バックアップも、そこに一覧表示され復元できます。"
+  },
+  "admin.backup_now": {
+    "en": "⧉ Backup now",
+    "ja": "⧉ 今すぐバックアップ"
+  },
+  "admin.backup_now_title": {
+    "en": "Write a system backup folder right now",
+    "ja": "今すぐシステムバックアップフォルダを作成"
+  },
+  "admin.backup_type_folder": {
+    "en": "folder",
+    "ja": "フォルダ"
+  },
+  "admin.backup_type_zip": {
+    "en": "legacy zip",
+    "ja": "旧形式の zip"
+  },
+  "admin.backups_empty": {
+    "en": "No backups yet — make any change (edit the tree, post, change a setting) or press “Backup now” on the Manage page and one appears here.",
+    "ja": "バックアップはまだありません — 何か変更する（ツリーの編集、投稿、設定の変更）か、管理ページで「Backup now」を押すと、ここに表示されます。"
+  },
+  "admin.backups_heading": {
+    "en": "Backups",
+    "ja": "バックアップ"
+  },
+  "admin.backups_intro": {
+    "en": "The snapshot files themselves: every system backup in data/backups/ — one folder per change (newest 100 kept), plus any older .zip backups. Download the whole data set as one zip, restore from a zip you saved earlier, or take a fresh snapshot with “Backup now”. Restoring snapshots the current state first, so a restore can itself be undone from the History list above.",
+    "ja": "スナップショットファイルそのものです: data/backups/ 内のすべてのシステムバックアップ — 変更ごとに1フォルダ（新しいものから100件を保持）、加えて古い .zip バックアップがある場合があります。データ全体を1つの zip でダウンロードしたり、以前保存した zip から復元したり、「今すぐバックアップ」で新しいスナップショットを作成したりできます。復元すると現在の状態が先にスナップショットされるので、復元自体も上の履歴リストから元に戻せます。"
+  },
+  "admin.backups_files_note": {
+    "en": "Each snapshot file is one row in the History list above, with Download, Restore and Delete beside its description — deleting a snapshot removes that folder or zip file and does not write a new backup.",
+    "ja": "各スナップショットファイルは上の履歴リストの1行に対応し、説明の横にダウンロード・復元・削除があります — スナップショットを削除するとそのフォルダまたは zip ファイルが削除され、新しいバックアップは作成されません。"
+  },
+  "admin.backups_files_link": {
+    "en": "Go to the History list",
+    "ja": "履歴リストへ"
+  },
+  "admin.bad_redirect": {
+    "en": "bad redirect",
+    "ja": "リダイレクトが不正です"
+  },
+  "admin.banner_backed_up_end": {
+    "en": ".",
+    "ja": " にあります。"
+  },
+  "admin.banner_backed_up_on": {
+    "en": " is on ",
+    "ja": " は "
+  },
+  "admin.banner_backup_created": {
+    "en": "Backup created ✓",
+    "ja": "バックアップを作成しました ✓"
+  },
+  "admin.banner_backup_written": {
+    "en": "Backup written ✓",
+    "ja": "バックアップを作成しました ✓"
+  },
+  "admin.banner_cleaned_text": {
+    "en": " — deleted {n} matching item(s). The change is in the history + backups like any other edit.",
+    "ja": " — 一致する{n}件のアイテムを削除しました。この変更は他の編集と同様に履歴とバックアップに記録されています。"
+  },
+  "admin.banner_cleanup": {
+    "en": "Cleanup ✓",
+    "ja": "クリーンアップ ✓"
+  },
+  "admin.banner_reset_empty": {
+    "en": "Trees emptied ✓",
+    "ja": "ツリーを空にしました ✓"
+  },
+  "admin.banner_reset_empty_text": {
+    "en": " — the Bookmarks tree, the Administrative tree and My Bookmarks are empty. A backup of the previous state was taken first — see ",
+    "ja": " — Bookmarks ツリー、Administrative ツリー、My Bookmarks が空になりました。以前の状態のバックアップが先に作成されています — 元に戻すには "
+  },
+  "admin.banner_reset_erase": {
+    "en": "Seeded examples erased ✓",
+    "ja": "シードされたサンプルを消去しました ✓"
+  },
+  "admin.banner_reset_erase_text": {
+    "en": " — every item tagged #example was removed from the trees, the message board, the widgets and the kanban boards; everything else is untouched. A backup of the previous state was taken first — see ",
+    "ja": " — #example タグの付いたアイテムがすべて、ツリー、メッセージボード、ウィジェット、かんばんボードから削除されました。それ以外はそのままです。以前の状態のバックアップが先に作成されています — 元に戻すには "
+  },
+  "admin.banner_reset_seed": {
+    "en": "Reset to defaults ✓",
+    "ja": "デフォルトにリセットしました ✓"
+  },
+  "admin.banner_reset_seed_text": {
+    "en": " — the trees, posts, widgets and tags are the shipped seed data again, and the default trees are named “Bookmarks” and “Administrative”. A backup of the previous state was taken first — see ",
+    "ja": " — ツリー、投稿、ウィジェット、タグが出荷時のシードデータに戻り、デフォルトのツリー名は「Bookmarks」と「Administrative」になりました。以前の状態のバックアップが先に作成されています — 元に戻すには "
+  },
+  "admin.banner_restored": {
+    "en": "Backup restored ✓",
+    "ja": "バックアップを復元しました ✓"
+  },
+  "admin.banner_restored_text_history": {
+    "en": " — the state before the restore was snapshotted first, so it is the newest entry below if you need it back.",
+    "ja": " — 復元前の状態は先にスナップショットされているので、必要なら下の最新のエントリから戻せます。"
+  },
+  "admin.banner_restored_text_manage": {
+    "en": " — the data files were replaced from the backup. The state before the restore was snapshotted first, so it is on /admin/history if you need it back.",
+    "ja": " — データファイルがバックアップから置き換えられました。復元前の状態は先にスナップショットされているので、必要なら /admin/history から戻せます。"
+  },
+  "admin.banner_site_renamed": {
+    "en": "Site renamed ✓",
+    "ja": "サイト名を変更しました ✓"
+  },
+  "admin.banner_site_renamed_text": {
+    "en": " — the new name is used everywhere from the next page load (top bar, tab title, footer).",
+    "ja": " — 新しい名前は次のページ読み込みから、すべての場所（トップバー、タブタイトル、フッター）で使われます。"
+  },
+  "admin.banner_to_undo": {
+    "en": " to undo it.",
+    "ja": " をご覧ください。"
+  },
+  "admin.banner_written_text": {
+    "en": " — {name} is the newest entry in the list below.",
+    "ja": " — {name} が下の一覧の最新のエントリです。"
+  },
+  "admin.bookmark_not_found": {
+    "en": "bookmark not found",
+    "ja": "ブックマークが見つかりません"
+  },
+  "admin.bookmark_trees": {
+    "en": "Bookmark trees",
+    "ja": "ブックマークツリー"
+  },
+  "admin.expand_default_col_expand": {
+    "en": "Expanded by default",
+    "ja": "既定で展開"
+  },
+  "admin.expand_default_col_tree": {
+    "en": "Tree",
+    "ja": "ツリー"
+  },
+  "admin.expand_default_heading": {
+    "en": "Tree visibility — navbar, ButtonBoard, expanded by default",
+    "ja": "ツリーの表示 — ナビゲーション、ButtonBoard、既定で展開"
+  },
+  "admin.expand_default_intro": {
+    "en": "Tick where each tree shows: in the navbar (top or left), on the ButtonBoard page and home panel, and whether it starts expanded in the left navbar. Bookmarks shows in both by default; Administrative and My Bookmarks start hidden in both — tick them here to bring them back. Hiding a tree only hides it: Manage still edits it and search still finds its items. A tree hidden from both places is grayed out below.",
+    "ja": "各ツリーの表示場所にチェックを入れてください: ナビゲーション（上部または左）、ButtonBoardページとホームパネル、そして左ナビゲーションで展開した状態で開始するかどうか。ブックマークは既定で両方に表示され、AdministrativeとMy Bookmarksは両方で非表示から始まります。ここでチェックすると戻ります。ツリーを隠しても、管理画面での編集と検索はそのまま使えます。両方から隠れたツリーは下でグレー表示されます。"
+  },
+  "admin.expand_default_save": {
+    "en": "Save tree visibility",
+    "ja": "ツリーの表示を保存"
+  },
+  "admin.builtin_icons_aria": {
+    "en": "Built-in site icons",
+    "ja": "組み込みのサイトアイコン"
+  },
+  "admin.builtin_tree_no_delete": {
+    "en": "The “{name}” tree can't be deleted — it is one of the two built-in trees. Cloned trees can be deleted from their own rename dialog.",
+    "ja": "ツリー「{name}」は削除できません — 2つの組み込みツリーの1つです。複製したツリーは、その名前変更ダイアログから削除できます。"
+  },
+  "admin.buttonboard_legend": {
+    "en": "Button Board on the home page",
+    "ja": "ホームページの Button Board"
+  },
+  "admin.buttonboard_note": {
+    "en": "The full board is always one click away (“Open full board” → /buttonboard), whichever way this is set.",
+    "ja": "この設定にかかわらず、ボード全体はいつでもワンクリックで開けます（「Open full board」→ /buttonboard）。"
+  },
+  "admin.buttonboard_open_full_text": {
+    "en": "Open full Board by default — the Button Board section on the home page shows every button, in the same order as the navbar, instead of only the first 12 Bookmarks + 6 Administrative ones. Uncheck to go back to the subset view with its “Show all” control.",
+    "ja": "デフォルトでボード全体を開く — ホームページの Button Board セクションに、最初の Bookmarks 12件と Administrative 6件だけでなく、ナビバーと同じ順序ですべてのボタンが表示されます。チェックを外すと「Show all」コントロール付きの一部表示に戻ります。"
+  },
+  "admin.cancel": {
+    "en": "Cancel",
+    "ja": "キャンセル"
+  },
+  "admin.child_items": {
+    "en": "{n} child item(s)",
+    "ja": "子アイテム{n}件"
+  },
+  "admin.chip_navitemjs": {
+    "en": "⚡ navitemjs",
+    "ja": "⚡ navitemjs"
+  },
+  "admin.chip_new": {
+    "en": "new",
+    "ja": "new"
+  },
+  "admin.chip_new_tab": {
+    "en": "new tab",
+    "ja": "新しいタブ"
+  },
+  "admin.chip_not_in_cards": {
+    "en": "not in cards",
+    "ja": "カードに表示しない"
+  },
+  "admin.chip_not_in_navbar": {
+    "en": "not in navbar",
+    "ja": "ナビバーに表示しない"
+  },
+  "admin.chip_widget_prefix": {
+    "en": "⚡ widget: ",
+    "ja": "⚡ ウィジェット: "
+  },
+  "admin.choose_tree_aria": {
+    "en": "Choose the tree to edit",
+    "ja": "編集するツリーを選択"
+  },
+  "admin.cleanup_bookmarks_label": {
+    "en": "{n} bookmarks",
+    "ja": "{n}件のブックマーク"
+  },
+  "admin.cleanup_count_many": {
+    "en": "{n} items match this filter in this tree.",
+    "ja": "{n}件のアイテムがこのツリーのフィルターに一致します。"
+  },
+  "admin.cleanup_count_one": {
+    "en": "{n} item matches this filter in this tree.",
+    "ja": "{n}件のアイテムがこのツリーのフィルターに一致します。"
+  },
+  "admin.cleanup_items_label": {
+    "en": "{n} items",
+    "ja": "{n}件のアイテム"
+  },
+  "admin.cleanup_none": {
+    "en": "No items match this filter in this tree.",
+    "ja": "このツリーでこのフィルターに一致するアイテムはありません。"
+  },
+  "admin.clear_filter": {
+    "en": "Clear filter",
+    "ja": "フィルターをクリア"
+  },
+  "admin.clone": {
+    "en": "Clone",
+    "ja": "複製"
+  },
+  "admin.clone_as_label": {
+    "en": "Clone as ",
+    "ja": "複製名 "
+  },
+  "admin.clone_heading": {
+    "en": "Clone “{title}”",
+    "ja": "「{title}」を複製"
+  },
+  "admin.clone_item_note": {
+    "en": "Clone this item (clones the saved item; unsaved edits in this form are not included)",
+    "ja": "このアイテムを複製（保存済みのアイテムを複製します。このフォームの未保存の編集は含まれません）"
+  },
+  "admin.clone_note_end": {
+    "en": " — the copy is inserted right after the original.",
+    "ja": " — コピーは元のアイテムの直後に挿入されます。"
+  },
+  "admin.clone_note_kids": {
+    "en": " and its {n} child item(s)",
+    "ja": "（子アイテム{n}件を含みます）"
+  },
+  "admin.clone_note_start": {
+    "en": "Clone this item",
+    "ja": "このアイテムを複製します"
+  },
+  "admin.clone_tree": {
+    "en": "Clone tree",
+    "ja": "ツリーを複製"
+  },
+  "admin.clone_tree_heading": {
+    "en": "Clone the “{name}” tree",
+    "ja": "ツリー「{name}」を複製"
+  },
+  "admin.clone_tree_note": {
+    "en": "A whole new tree with a deep copy of all {n} top-level item(s) (children included, fresh ids throughout). It appears as another tree in Manage and in the nav, and can be deleted again afterwards.",
+    "ja": "全{n}件の最上位アイテム（子アイテムを含み、IDはすべて新規）を深くコピーした、まったく新しいツリーです。管理画面とナビにもう1つのツリーとして表示され、後から削除もできます。"
+  },
+  "admin.clone_user_form_title": {
+    "en": "Clone this user (opens the clone form)",
+    "ja": "このユーザーを複製（複製フォームを開きます）"
+  },
+  "admin.clone_user_heading": {
+    "en": "Clone user",
+    "ja": "ユーザーを複製"
+  },
+  "admin.clone_user_note": {
+    "en": "Copies {name}'s password and role ({role}). Only the username is new.",
+    "ja": "{name} のパスワードとロール（{role}）をコピーします。新しいのはユーザー名だけです。"
+  },
+  "admin.clone_user_title": {
+    "en": "Clone user {name}",
+    "ja": "ユーザー {name} を複製"
+  },
+  "admin.clone_with_space": {
+    "en": " Clone",
+    "ja": " 複製"
+  },
+  "admin.comments_label": {
+    "en": "Comments",
+    "ja": "コメント"
+  },
+  "admin.copy_name_label": {
+    "en": "Name for the copy",
+    "ja": "コピーの名前"
+  },
+  "admin.delete": {
+    "en": "Delete",
+    "ja": "削除"
+  },
+  "admin.delete_all_button": {
+    "en": "Delete all {n} matching",
+    "ja": "一致する{n}件をすべて削除"
+  },
+  "admin.delete_all_confirm": {
+    "en": "Delete all {n} matching item(s) in this tree? You can undo this from the toast that appears (and the whole-file history on /admin/history has the data too).",
+    "ja": "このツリーで一致する{n}件のアイテムをすべて削除しますか？表示されるトーストから元に戻すことができ、/admin/history のファイル全体の履歴にもデータが残ります。"
+  },
+  "admin.delete_all_q": {
+    "en": "Delete all matching items?",
+    "ja": "一致するアイテムをすべて削除しますか？"
+  },
+  "admin.delete_backup_confirm": {
+    "en": "Delete backup {name}? This removes the folder/zip and cannot be undone.",
+    "ja": "バックアップ {name} を削除しますか？フォルダ/zip が削除され、元に戻すことはできません。"
+  },
+  "admin.delete_backup_q": {
+    "en": "Delete backup?",
+    "ja": "バックアップを削除しますか？"
+  },
+  "admin.delete_backup_title": {
+    "en": "Delete backup {name}",
+    "ja": "バックアップ {name} を削除"
+  },
+  "admin.delete_item_confirm": {
+    "en": "Delete “{title}”?",
+    "ja": "「{title}」を削除しますか？"
+  },
+  "admin.delete_item_q": {
+    "en": "Delete item?",
+    "ja": "アイテムを削除しますか？"
+  },
+  "admin.delete_item_title": {
+    "en": "Delete this item",
+    "ja": "このアイテムを削除"
+  },
+  "admin.delete_shortcut_title": {
+    "en": "Delete the “{key}” shortcut",
+    "ja": "ショートカット「{key}」を削除"
+  },
+  "admin.delete_this_user": {
+    "en": "Delete this user",
+    "ja": "このユーザーを削除"
+  },
+  "admin.delete_tree": {
+    "en": "Delete tree",
+    "ja": "ツリーを削除"
+  },
+  "admin.delete_tree_confirm": {
+    "en": "Delete the “{name}” tree and all of its items? The Undo toast afterwards can bring it back, and the whole-file history on /admin/history keeps the data too.",
+    "ja": "ツリー「{name}」とそのすべてのアイテムを削除しますか？後から表示される元に戻すトーストで戻すことができ、/admin/history のファイル全体の履歴にもデータが残ります。"
+  },
+  "admin.delete_tree_q": {
+    "en": "Delete tree?",
+    "ja": "ツリーを削除しますか？"
+  },
+  "admin.delete_tree_title": {
+    "en": "Delete this cloned tree and all of its items",
+    "ja": "この複製ツリーとそのすべてのアイテムを削除"
+  },
+  "admin.delete_tree_with_space": {
+    "en": " Delete tree",
+    "ja": " ツリーを削除"
+  },
+  "admin.delete_user_confirm": {
+    "en": "Delete user {name}? They will no longer be able to log in.",
+    "ja": "ユーザー {name} を削除しますか？そのユーザーはログインできなくなります。"
+  },
+  "admin.delete_user_q": {
+    "en": "Delete user?",
+    "ja": "ユーザーを削除しますか？"
+  },
+  "admin.delete_user_title": {
+    "en": "Delete user {name}",
+    "ja": "ユーザー {name} を削除"
+  },
+  "admin.delete_with_space": {
+    "en": " Delete",
+    "ja": " 削除"
+  },
+  "admin.delete_x": {
+    "en": "✕ Delete",
+    "ja": "✕ 削除"
+  },
+  "admin.divider_name_hint": {
+    "en": "A DIVIDERnn name (like DIVIDER07) is hidden — it renders as a plain line with no label. Type a different name to show it as a section label on the line.",
+    "ja": "DIVIDERnn という名前（例：DIVIDER07）は非表示で、ラベルのない区切り線として表示されます。別の名前を入力すると、線の上にセクションラベルとして表示されます。"
+  },
+  "admin.disabled_word": {
+    "en": "disabled",
+    "ja": "無効"
+  },
+  "admin.disk_aria_used": {
+    "en": "Disk {pct} percent used",
+    "ja": "ディスク使用率 {pct} パーセント"
+  },
+  "admin.disk_data_empty": {
+    "en": "The data directory is empty.",
+    "ja": "データディレクトリは空です。"
+  },
+  "admin.disk_entry_aria": {
+    "en": "{name} uses {size}",
+    "ja": "{name} は {size} を使用"
+  },
+  "admin.disk_intro": {
+    "en": "How full the disk is, and which ./data entries are eating it — backups/, history/ and uploads/ are the ones that grow. The partition line is the filesystem the data directory lives on (the Docker volume in production); the list is every file and folder directly under ./data, largest first.",
+    "ja": "ディスクがどれくらい埋まっているか、どの ./data エントリが容量を使っているかを示します — 増えていくのは backups/、history/、uploads/ です。パーティションの行はデータディレクトリがあるファイルシステム（本番では Docker ボリューム）です。一覧は ./data 直下のすべてのファイルとフォルダで、大きい順です。"
+  },
+  "admin.disk_loading": {
+    "en": "Loading disk usage…",
+    "ja": "ディスク使用量を読み込み中…"
+  },
+  "admin.disk_note": {
+    "en": "Sizes are a snapshot taken when this section loaded — reload the page for fresh numbers. The largest entry sets the bar scale.",
+    "ja": "サイズはこのセクションが読み込まれた時点のスナップショットです — 最新の数値を見るにはページを再読み込みしてください。バーのスケールは最大のエントリに合わせています。"
+  },
+  "admin.disk_partition_line": {
+    "en": "{used} used of {total} ({pct}%, {free} free)",
+    "ja": "{total} 中 {used} を使用（{pct}%、空き {free}）"
+  },
+  "admin.disk_partition_unavailable": {
+    "en": "Partition usage is unavailable on this machine (the disk tool did not answer).",
+    "ja": "このマシンではパーティションの使用量を取得できません（ディスクツールが応答しませんでした）。"
+  },
+  "admin.domain_account_desc": {
+    "en": "user — domain account (no password, no role in this file)",
+    "ja": "user — ドメインアカウント（このファイルにはパスワードもロールもありません）"
+  },
+  "admin.domain_paren": {
+    "en": " (domain “{domain}”)",
+    "ja": "（ドメイン「{domain}」）"
+  },
+  "admin.domain_user_prefix": {
+    "en": "Domain user — AD ",
+    "ja": "ドメインユーザー — AD "
+  },
+  "admin.download_backup": {
+    "en": "⬇ Download backup (.zip)",
+    "ja": "⬇ バックアップをダウンロード (.zip)"
+  },
+  "admin.download_backup_title": {
+    "en": "Download {name} as a .zip",
+    "ja": "{name} を .zip としてダウンロード"
+  },
+  "admin.download_short": {
+    "en": "⬇ Download",
+    "ja": "⬇ ダウンロード"
+  },
+  "admin.edit_user_heading": {
+    "en": "Edit user {username}",
+    "ja": "ユーザー {username} を編集"
+  },
+  "admin.edit_user_note": {
+    "en": "The username can be changed. Leave the password blank to keep the current password.",
+    "ja": "ユーザー名は変更できます。現在のパスワードを保持するには、パスワードを空欄のままにしてください。"
+  },
+  "admin.edit_user_title": {
+    "en": "Edit user {name}",
+    "ja": "ユーザー {name} を編集"
+  },
+  "admin.editing_admin_suffix": {
+    "en": " tree — the red, logged-in-only list in the navbar (the old ButtonBoard data; admindash3 imports land here). Secrets on its items show in search results to editors/admins.",
+    "ja": " ツリーを編集中です — ナビバーの赤い、ログイン時のみのリストです（旧 ButtonBoard データ。admindash3 のインポートはここに入ります）。そのアイテムのシークレットは、編集者と管理者には検索結果に表示されます。"
+  },
+  "admin.editing_my_1": {
+    "en": "Editing your own ",
+    "ja": "あなた自身の "
+  },
+  "admin.editing_my_2": {
+    "en": " — the per-user list (never shared: every user sees only their own). Plain URL links only. The same list shows in the sidebar (left mode) and the “Mine” dropdown (top mode).",
+    "ja": " を編集中です — ユーザーごとのリストです（共有されることはありません: 各ユーザーは自分のものだけが見えます）。通常のURLリンクのみです。同じリストがサイドバー（左モード）と「Mine」ドロップダウン（上モード）に表示されます。"
+  },
+  "admin.editing_public_suffix": {
+    "en": " tree — the public list in the navbar, visible to everyone.",
+    "ja": " ツリーを編集中です — ナビバーの公開リストで、全員に見えます。"
+  },
+  "admin.editing_the": {
+    "en": "Editing the ",
+    "ja": "編集中："
+  },
+  "admin.err_after_not_found": {
+    "en": "the item to add after was not found",
+    "ja": "追加先の基準となるアイテムが見つかりませんでした"
+  },
+  "admin.err_delete_last_admin": {
+    "en": "Cannot delete the last admin user.",
+    "ja": "最後の管理者ユーザーを削除することはできません。"
+  },
+  "admin.err_delete_self": {
+    "en": "You cannot delete your own account while you are logged in as that user.",
+    "ja": "そのユーザーとしてログインしている間は、自分のアカウントを削除できません。"
+  },
+  "admin.err_demote_last_admin": {
+    "en": "Cannot demote the last admin user.",
+    "ja": "最後の管理者ユーザーを降格させることはできません。"
+  },
+  "admin.err_dest_folder": {
+    "en": "destination folder not found",
+    "ja": "移動先のフォルダが見つかりません"
+  },
+  "admin.err_divider_to_my": {
+    "en": "A divider cannot move into My Bookmarks.",
+    "ja": "区切り線は My Bookmarks へ移動できません。"
+  },
+  "admin.err_download_filename": {
+    "en": "could not build the download filename",
+    "ja": "ダウンロードファイル名を作成できませんでした"
+  },
+  "admin.err_favicon_choice": {
+    "en": "Choose a built-in icon from the grid, or upload a supported favicon image (ICO/PNG/JPG/GIF/WEBP).",
+    "ja": "グリッドから組み込みアイコンを選ぶか、対応するファビコン画像（ICO/PNG/JPG/GIF/WEBP）をアップロードしてください。"
+  },
+  "admin.err_flyout_delay": {
+    "en": "The flyout close delay must be a number of seconds between 0 and 2.",
+    "ja": "フライアウトが閉じるまでの遅延は、0から2の間の秒数でなければなりません。"
+  },
+  "admin.err_navbar_position": {
+    "en": "Unknown navbar position {other}. Expected \"top\" or \"left\".",
+    "ja": "不明なナビバーの位置 {other} です。\"top\" または \"left\" を指定してください。"
+  },
+  "admin.err_navbar_position_user": {
+    "en": "Unknown navbar position {other}. Expected \"top\", \"left\" or \"\" (same as visitors).",
+    "ja": "不明なナビバーの位置 {other} です。\"top\"、\"left\"、または \"\"（訪問者と同じ）を指定してください。"
+  },
+  "admin.err_needs_password": {
+    "en": "The new user needs a password.",
+    "ja": "新しいユーザーにはパスワードが必要です。"
+  },
+  "admin.err_no_app_order": {
+    "en": "No app order was sent.",
+    "ja": "アプリの順序が送信されませんでした。"
+  },
+  "admin.err_no_tree_order": {
+    "en": "No tree order was sent.",
+    "ja": "ツリーの順序が送信されませんでした。"
+  },
+  "admin.err_placeholder_empty": {
+    "en": "The search placeholder must not be empty.",
+    "ja": "検索プレースホルダーを空にはできません。"
+  },
+  "admin.err_placeholder_long": {
+    "en": "The search placeholder must be 120 characters or fewer.",
+    "ja": "検索プレースホルダーは120文字以内でなければなりません。"
+  },
+  "admin.err_role": {
+    "en": "Role must be admin, editor or user.",
+    "ja": "ロールは admin、editor、user のいずれかでなければなりません。"
+  },
+  "admin.err_site_title_empty": {
+    "en": "The site title must not be empty.",
+    "ja": "サイトタイトルを空にはできません。"
+  },
+  "admin.err_site_title_long": {
+    "en": "The site title must be 80 characters or fewer.",
+    "ja": "サイトタイトルは80文字以内でなければなりません。"
+  },
+  "admin.err_tree_order_stale": {
+    "en": "That tree order is out of date (a tree was added or removed) — reload and try again.",
+    "ja": "そのツリーの順序は古くなっています（ツリーが追加または削除されました）— 再読み込みしてもう一度お試しください。"
+  },
+  "admin.err_unknown_scope": {
+    "en": "unknown search scope '{v}' (bookmarks / administrative / both)",
+    "ja": "不明な検索範囲 '{v}' です（bookmarks / administrative / both）"
+  },
+  "admin.err_unknown_theme": {
+    "en": "Unknown theme {other}. Expected one of: {themes}, or \"system\".",
+    "ja": "不明なテーマ {other} です。次のいずれかを指定してください: {themes}、または \"system\"。"
+  },
+  "admin.err_user_exists": {
+    "en": "A user named {name} already exists.",
+    "ja": "{name} という名前のユーザーはすでに存在します。"
+  },
+  "admin.err_username_chars": {
+    "en": "Usernames may only contain letters, digits, “-”, “_” and “.”.",
+    "ja": "ユーザー名に使えるのは英字、数字、「-」、「_」、「.」だけです。"
+  },
+  "admin.err_username_empty": {
+    "en": "The username must not be empty.",
+    "ja": "ユーザー名を空にはできません。"
+  },
+  "admin.esc_clears": {
+    "en": "Esc clears",
+    "ja": "Escでクリア"
+  },
+  "admin.expand_all": {
+    "en": "Expand all",
+    "ja": "すべて展開"
+  },
+  "admin.expand_all_title": {
+    "en": "Expand or collapse every subtree at once",
+    "ja": "すべてのサブツリーを一度に展開または折りたたみ"
+  },
+  "admin.favicon_custom_upload": {
+    "en": "Custom upload",
+    "ja": "カスタムアップロード"
+  },
+  "admin.favicon_default": {
+    "en": "Default dashboard icon",
+    "ja": "デフォルトのダッシュボードアイコン"
+  },
+  "admin.favicon_help": {
+    "en": "Pick a local SVG icon from the grid, or upload ICO/PNG/JPG/GIF/WEBP (max 2 MB). Prefer a square image — the browser scales it for the tab and the brand mark. Uploads are stored as-is (not re-encoded), so keep files small (under ~200 KB is ideal) to avoid slowing page loads for every visitor.",
+    "ja": "グリッドからローカルのSVGアイコンを選ぶか、ICO/PNG/JPG/GIF/WEBP（最大2 MB）をアップロードしてください。正方形の画像が望ましいです — ブラウザがタブとブランドマーク用に拡大縮小します。アップロードしたファイルはそのまま（再エンコードせずに）保存されるので、すべての訪問者のページ読み込みを遅くしないよう、小さいファイル（約200 KB以下が理想）にしてください。"
+  },
+  "admin.favicon_ico": {
+    "en": "Dashboard icon (ICO)",
+    "ja": "ダッシュボードアイコン (ICO)"
+  },
+  "admin.favicon_label": {
+    "en": "Site favicon / brand icon",
+    "ja": "サイトのファビコン / ブランドアイコン"
+  },
+  "admin.favicon_preview_alt": {
+    "en": "Current site favicon preview",
+    "ja": "現在のサイトファビコンのプレビュー"
+  },
+  "admin.favicon_reset_title": {
+    "en": "Restore the built-in favicon",
+    "ja": "組み込みのファビコンに戻す"
+  },
+  "admin.filter_button": {
+    "en": "Filter",
+    "ja": "絞り込む"
+  },
+  "admin.filter_icons": {
+    "en": "Filter icons…",
+    "ja": "アイコンを絞り込む…"
+  },
+  "admin.filter_items_label": {
+    "en": "Filter items ",
+    "ja": "アイテムを絞り込む "
+  },
+  "admin.filter_items_placeholder": {
+    "en": "name, comments or URL…",
+    "ja": "名前、コメント、またはURL…"
+  },
+  "admin.floating_revert_title": {
+    "en": "Discard every unsaved Manage change and go back to the saved values",
+    "ja": "保存されていないすべての管理変更を破棄し、保存済みの値に戻す"
+  },
+  "admin.floating_save_title": {
+    "en": "Save every changed Manage section",
+    "ja": "変更されたすべての管理セクションを保存"
+  },
+  "admin.flyout_label": {
+    "en": "Flyout menus: seconds before a menu closes after the mouse leaves (0–2 seconds)",
+    "ja": "フライアウトメニュー: マウスが離れてからメニューが閉じるまでの秒数（0〜2秒）"
+  },
+  "admin.folder_gone_restore": {
+    "en": "The folder this item lived in is gone — restore the folder first (Manage → History).",
+    "ja": "このアイテムがあったフォルダはもうありません — 先にフォルダを復元してください（Manage → History）。"
+  },
+  "admin.for_text": {
+    "en": "for ",
+    "ja": "期間 "
+  },
+  "admin.form_add_item": {
+    "en": "Add item",
+    "ja": "アイテムを追加"
+  },
+  "admin.form_edit_item": {
+    "en": "Edit item",
+    "ja": "アイテムを編集"
+  },
+  "admin.hashtag_label_short": {
+    "en": "Hashtag ",
+    "ja": "ハッシュタグ "
+  },
+  "admin.hashtag_title": {
+    "en": "Each hashtag needs at least 4 letters (without the #)",
+    "ja": "各ハッシュタグには（# を除いて）4文字以上が必要です"
+  },
+  "admin.hashtags_examples": {
+    "en": "Examples of available tags: #docs #rust #test #rocky #dioxus (manage the site tags list in data/admindash4.json → tags).",
+    "ja": "利用可能なタグの例: #docs #rust #test #rocky #dioxus（サイトのタグリストは data/admindash4.json → tags で管理します）。"
+  },
+  "admin.hashtags_label": {
+    "en": "Hashtags (space or comma separated, min 4 letters each)",
+    "ja": "ハッシュタグ（スペースまたはカンマ区切り、各4文字以上）"
+  },
+  "admin.help_admin_note": {
+    "en": "Admins can rebind the keys below (one row at a time). A key is one key, optionally with Ctrl / Alt / Shift / Meta (e.g. “Ctrl+K”, “G”). Shift is already part of a single character (“?” and “T” only exist with Shift held), so write the character itself. Esc, Tab, Enter, the arrows and the other navigation keys cannot be rebound — a duplicate key is refused. CopyPasta's page keys “c”, “n” and “d” CAN be global shortcuts: on the CopyPasta page the page key still wins (“d” opens the delete-all confirm there), and everywhere else the global shortcut fires. A shortcut never fires while you are typing in a field, and a page's own keys (CopyPasta c/n/d/?, the board composer, the widget workbench) always run first.",
+    "ja": "管理者は下のキーを再割り当てできます（1行ずつ）。キーは1つのキーで、任意で Ctrl / Alt / Shift / Meta を組み合わせます（例:「Ctrl+K」「G」）。Shift はすでに1文字の一部です（「？」と「T」は Shift を押したときにだけ存在します）。そのため文字自体を書いてください。Esc、Tab、Enter、矢印キー、その他のナビゲーションキーは再割り当てできません — 重複するキーは拒否されます。CopyPasta のページキー「c」「n」「d」はグローバルショートカットにもできます: CopyPasta ページではページのキーが優先され（「d」はそこで全削除の確認を開きます）、それ以外の場所ではグローバルショートカットが発動します。ショートカットはフィールドに入力している間は決して発動せず、ページ独自のキー（CopyPasta の c/n/d/?、ボードの作成欄、ウィジェットのワークベンチ）は常に先に実行されます。"
+  },
+  "admin.help_copypasta_1": {
+    "en": "On CopyPasta, “?” opens CopyPasta help instead of this table — CopyPasta has its own keys (",
+    "ja": "CopyPasta では「？」はこの表ではなく CopyPasta のヘルプを開きます — CopyPasta には独自のキーがあります（"
+  },
+  "admin.help_copypasta_2": {
+    "en": " copies the selected item, and so on).",
+    "ja": " は選択したアイテムをコピーします、など）。"
+  },
+  "admin.help_intro_1": {
+    "en": "Press ",
+    "ja": "どこでも "
+  },
+  "admin.help_intro_2": {
+    "en": " anywhere to come back here. Visitors who cannot edit get the same table on the public ",
+    "ja": " を押すと、いつでもここに戻ってこられます。編集できない訪問者には、公開されている "
+  },
+  "admin.help_intro_3": {
+    "en": " page instead.",
+    "ja": " ページに同じ表があります。"
+  },
+  "admin.history": {
+    "en": "History",
+    "ja": "履歴"
+  },
+  "admin.history_backups_heading": {
+    "en": "History & backups",
+    "ja": "履歴とバックアップ"
+  },
+  "admin.history_backups_explainer": {
+    "en": "History and Backups are the same snapshots seen two ways: every change saves the state from before it, and History lists those saves as changes you can read and undo with Restore. Backups are the snapshot files themselves — download them, restore a whole zip, or take a fresh one with “Backup now”, which also appears in the History list.",
+    "ja": "履歴とバックアップは、同じスナップショットを2つの見方で表したものです: すべての変更はその変更前の状態を保存し、履歴はそれらを、読んで復元で取り消せる変更として一覧します。バックアップはスナップショットファイルそのものです — ダウンロードしたり、zip 全体を復元したり、「今すぐバックアップ」で新しいものを作成したりできます（作成したものは履歴リストにも表示されます）。"
+  },
+  "admin.manual_backup_desc": {
+    "en": "Manual backup created.",
+    "ja": "手動バックアップを作成しました。"
+  },
+  "admin.history_after_note": {
+    "en": "(This backup was taken after that change — Restore returns to exactly the state it holds.)",
+    "ja": "（このバックアップはその変更の後に作成されました — 復元すると、そのバックアップが保持する状態に正確に戻ります。）"
+  },
+  "admin.history_intro": {
+    "en": "A full-system backup is written on every change (newest 100 kept in data/backups/): a folder named yyyymmdd-hhmmss-millisecond holding every file in data/ plus a manifest (app version, timestamp, file list + sizes) and a minidiff — the first few lines that changed, with the changed part highlighted in yellow. Read each row like this: the row's description names a change, and that row's backup holds the state from BEFORE that change — so “Restore folder” (or “Restore zip” for an older backup) undoes that change by putting the earlier state back. The exception is a backup taken by hand with “Backup now” (and backups written by older versions): those hold exactly the state at the moment they were taken, and rows like that say so under their description. Older backups are .zip files and still work the same way. Restoring snapshots the current state first, so a restore can itself be undone.",
+    "ja": "完全なシステムバックアップが変更のたびに作成されます（新しいものから100件を data/backups/ に保持）: yyyymmdd-hhmmss-millisecond という名前のフォルダに、data/ 内のすべてのファイルと manifest（アプリのバージョン、タイムスタンプ、ファイル一覧とサイズ）と minidiff（変更された最初の数行で、変更部分は黄色でハイライトされます）が入っています。各行は次のように読んでください: その行の説明は1つの変更を指し、その行のバックアップはその変更より前の状態を保持しています — つまり「Restore folder」（古いバックアップでは「Restore zip」）で以前の状態に戻すことで、その変更を取り消せます。例外は「Backup now」で手動作成したバックアップ（と旧バージョンが作成したバックアップ）です: それらは作成された瞬間の状態を正確に保持しており、そのような行には説明の下にその旨が書かれています。古いバックアップは .zip ファイルで、同じように動作します。復元すると現在の状態が先にスナップショットされるので、復元自体も元に戻せます。"
+  },
+  "admin.history_no_backups": {
+    "en": "No system backups yet — make any change (edit the tree, post, change a setting) and one appears here.",
+    "ja": "システムバックアップはまだありません — 何か変更する（ツリーの編集、投稿、設定の変更）と、ここに表示されます。"
+  },
+  "admin.history_no_desc": {
+    "en": "No description for this backup (it was taken before descriptions existed) — the changed lines below are the record.",
+    "ja": "このバックアップには説明がありません（説明機能ができる前に作成されました）— 下の変更行が記録です。"
+  },
+  "admin.history_no_snaps": {
+    "en": "No snapshots yet.",
+    "ja": "スナップショットはまだありません。"
+  },
+  "admin.history_per_file": {
+    "en": "Per-file tree history",
+    "ja": "ファイルごとのツリー履歴"
+  },
+  "admin.history_per_file_note": {
+    "en": "The older layer underneath: a snapshot of the whole data file is written before every change (newest 100 kept in data/history/admindash4/). The “What changed” column describes the change that came AFTER that snapshot — restoring a snapshot undoes exactly that change. Restoring also snapshots the current state, so a restore can be undone.",
+    "ja": "その下にある古いレイヤーです: データファイル全体のスナップショットが変更のたびに事前に作成されます（新しいものから100件を data/history/admindash4/ に保持）。「変更内容」列は、そのスナップショットの後に行われた変更を説明します — スナップショットを復元すると、ちょうどその変更が取り消されます。復元時にも現在の状態がスナップショットされるので、復元自体も元に戻せます。"
+  },
+  "admin.history_snap_no_desc": {
+    "en": "A change was made here (recorded before descriptions existed — see the system backups above for the changed lines).",
+    "ja": "ここで変更が行われました（説明機能ができる前の記録です — 変更行は上のシステムバックアップをご覧ください）。"
+  },
+  "admin.icon_default_label": {
+    "en": "default",
+    "ja": "デフォルト"
+  },
+  "admin.in_cards_text": {
+    "en": " in link cards (top level only)",
+    "ja": " リンクカードに表示（最上位のみ）"
+  },
+  "admin.in_navbar_text": {
+    "en": " in navbar (top level only)",
+    "ja": " ナビバーに表示（最上位のみ）"
+  },
+  "admin.intro_p1": {
+    "en": "Two tree lists feed the navbar and the search: Bookmarks (public) and Administrative (logged-in only, red in the navbar). The editor below edits one at a time — switch with the tabs above it. Top-level items with “in navbar” show in the navbar; “in cards” items show on the Links page. You can also edit data/admindash4.json by hand (the `tree` and `admin_tree` sections); changes are picked up automatically.",
+    "ja": "ナビバーと検索には2つのツリーリストが使われます: Bookmarks（公開）と Administrative（ログイン時のみ、ナビバーでは赤色）です。下のエディタでは一度に1つずつ編集します — 上のタブで切り替えてください。「in navbar」の最上位アイテムはナビバーに表示され、「in cards」のアイテムは Links ページに表示されます。data/admindash4.json を手で編集することもできます（`tree` と `admin_tree` セクション）。変更は自動的に反映されます。"
+  },
+  "admin.intro_p2": {
+    "en": "The navigation — the sidebar lists in left mode, the Bookmarks / Administrative dropdowns in top mode — and the link cards show a ✎ pencil on every item and sub-item to editors/admins — hover it and click to edit that item in place, without coming here. The pencils are always visible to editors/admins — no toggle is needed to see them. A nav item with a “Launch widget” id opens that widget (sandboxed JavaScript) when clicked, instead of navigating.",
+    "ja": "ナビゲーション（左モードではサイドバーのリスト、上モードでは Bookmarks / Administrative のドロップダウン）とリンクカードには、編集者と管理者向けに、すべてのアイテムとサブアイテムに ✎ 鉛筆アイコンが表示されます — ホバーしてクリックすると、ここに来なくてもその場で編集できます。鉛筆は編集者と管理者に常に表示され、切り替えは不要です。「Launch widget」IDを持つナビアイテムは、クリックすると移動せずにそのウィジェット（サンドボックス化された JavaScript）を開きます。"
+  },
+  "admin.invalid_backup_name": {
+    "en": "invalid backup name",
+    "ja": "無効なバックアップ名です"
+  },
+  "admin.js_css_label": {
+    "en": "JavaScript item — CSS",
+    "ja": "JavaScriptアイテム — CSS"
+  },
+  "admin.js_html_label": {
+    "en": "JavaScript item — HTML (only for Type = JavaScript item)",
+    "ja": "JavaScriptアイテム — HTML（種類 = JavaScriptアイテムの場合のみ）"
+  },
+  "admin.js_js_label": {
+    "en": "JavaScript item — JavaScript (fetch / await / spinner …)",
+    "ja": "JavaScriptアイテム — JavaScript（fetch / await / スピナー …）"
+  },
+  "admin.json_error_on_disk": {
+    "en": "JSON error on disk: ",
+    "ja": "ディスク上のJSONエラー: "
+  },
+  "admin.keywords_label": {
+    "en": "Search keywords / aliases (e.g. “nas zfs”)",
+    "ja": "検索キーワード / エイリアス（例:「nas zfs」）"
+  },
+  "admin.last_changed": {
+    "en": "Last changed: {time}",
+    "ja": "最終変更: {time}"
+  },
+  "admin.local_account_suffix": {
+    "en": " — local password account",
+    "ja": " — ローカルパスワードアカウント"
+  },
+  "admin.manage_heading": {
+    "en": "Manage {title}",
+    "ja": "{title} の管理"
+  },
+  "admin.mark_new_text": {
+    "en": " Mark as new!",
+    "ja": " 新規としてマークする！"
+  },
+  "admin.master_off_strong": {
+    "en": "Master switch is off: ",
+    "ja": "マスタースイッチがオフです: "
+  },
+  "admin.master_off_text_form": {
+    "en": "these boxes are disabled — turn on “Active Directory / DNS tools” in Manage → Site settings first, exactly as in the Pages & sections table.",
+    "ja": "これらのチェックボックスは無効になっています — Pages & sections の表と同様に、先に Manage → Site settings で「Active Directory / DNS tools」をオンにしてください。"
+  },
+  "admin.master_off_text_table": {
+    "en": "these three boxes are disabled — turn on “Active Directory / DNS tools” in Site settings (above) first. The cleaner page does not exist while it is off, so no box here could show it.",
+    "ja": "この3つのチェックボックスは無効になっています — 先にサイト設定（上）で「Active Directory / DNS tools」をオンにしてください。オフの間はクリーナーのページ自体が存在しないので、ここで何をチェックしても表示できません。"
+  },
+  "admin.move_button": {
+    "en": "Move",
+    "ja": "移動"
+  },
+  "admin.move_heading": {
+    "en": "Move “{title}”",
+    "ja": "「{title}」を移動"
+  },
+  "admin.move_my_end": {
+    "en": ")",
+    "ja": "）"
+  },
+  "admin.move_my_kids": {
+    "en": ", folder and children included",
+    "ja": "、フォルダと子アイテムを含みます"
+  },
+  "admin.move_my_start": {
+    "en": "(my bookmarks — lands at the top level of your default list",
+    "ja": "（自分のブックマーク — デフォルトリストの最上位に入ります"
+  },
+  "admin.move_note": {
+    "en": "The item and all of its children move together and become the last child of the destination. Everything on the item travels with it — URL, comments, secret, hashtags, and the “new” flag if it has one.",
+    "ja": "アイテムとそのすべての子アイテムは一緒に移動し、移動先の最後の子になります。アイテムのすべてが一緒に移動します — URL、コメント、シークレット、ハッシュタグ、そしてあれば「new」フラグもです。"
+  },
+  "admin.move_to_label": {
+    "en": "Move to",
+    "ja": "移動先"
+  },
+  "admin.move_top_level": {
+    "en": "(top level of {name})",
+    "ja": "（{name} の最上位）"
+  },
+  "admin.my_bookmarks_tree": {
+    "en": "My Bookmarks tree",
+    "ja": "My Bookmarks ツリー"
+  },
+  "admin.nav_backup": {
+    "en": "Backup",
+    "ja": "バックアップ"
+  },
+  "admin.nav_disk_usage": {
+    "en": "Disk usage",
+    "ja": "ディスク使用量"
+  },
+  "admin.nav_position": {
+    "en": "Navigation position",
+    "ja": "ナビゲーションの位置"
+  },
+  "admin.nav_position_note": {
+    "en": "Picking one applies it right away in this browser and saves it as the site default for everyone else. The top-bar button (layout-dashboard icon) switches just this browser.",
+    "ja": "選ぶとこのブラウザにすぐ適用され、他の全員向けのサイトのデフォルトとして保存されます。トップバーのボタン（layout-dashboard アイコン）はこのブラウザだけを切り替えます。"
+  },
+  "admin.nav_position_user": {
+    "en": "Navigation position — when logged in",
+    "ja": "ナビゲーションの位置 — ログイン時"
+  },
+  "admin.nav_position_user_aria": {
+    "en": "Navigation position when logged in",
+    "ja": "ログイン時のナビゲーションの位置"
+  },
+  "admin.nav_position_user_note": {
+    "en": "Saved with the Site settings Save button. A per-browser choice made with the nav-toggle button still wins in that browser.",
+    "ja": "サイト設定の保存ボタンで保存されます。ナビ切り替えボタンでブラウザごとに選んだ設定は、そのブラウザでは引き続き優先されます。"
+  },
+  "admin.nav_reset": {
+    "en": "Reset",
+    "ja": "リセット"
+  },
+  "admin.nav_shortcuts": {
+    "en": "Keyboard shortcuts",
+    "ja": "キーボードショートカット"
+  },
+  "admin.nav_trees": {
+    "en": "Trees",
+    "ja": "ツリー"
+  },
+  "admin.nav_users": {
+    "en": "Users",
+    "ja": "ユーザー"
+  },
+  "admin.new_expired_note": {
+    "en": "The previous “new” flag has expired — tick the box to flag it again.",
+    "ja": "以前の「new」フラグは期限切れです — 再度フラグを立てるにはチェックボックスをオンにしてください。"
+  },
+  "admin.new_top_level_item": {
+    "en": " New top-level item",
+    "ja": " 新しい最上位アイテム"
+  },
+  "admin.new_tree_name_label": {
+    "en": "Name for the new tree",
+    "ja": "新しいツリーの名前"
+  },
+  "admin.new_until": {
+    "en": "New until {until}",
+    "ja": "{until} まで新規"
+  },
+  "admin.no_users": {
+    "en": "No users configured yet.",
+    "ja": "ユーザーはまだ設定されていません。"
+  },
+  "admin.not_ad_joined": {
+    "en": "Not AD-joined — password login",
+    "ja": "AD未参加 — パスワードログイン"
+  },
+  "admin.not_configured": {
+    "en": "not configured",
+    "ja": "未設定"
+  },
+  "admin.nothing_changed": {
+    "en": " — nothing was changed.",
+    "ja": " — 何も変更されていません。"
+  },
+  "admin.on_this_page": {
+    "en": "On this page:",
+    "ja": "このページの内容:"
+  },
+  "admin.on_this_page_aria": {
+    "en": "On this page",
+    "ja": "このページの内容"
+  },
+  "admin.open_new_tab_text": {
+    "en": " open in new tab",
+    "ja": " 新しいタブで開く"
+  },
+  "admin.pages_admin_only": {
+    "en": "Pages & sections are managed by an admin.",
+    "ja": "ページとセクションは管理者が管理します。"
+  },
+  "admin.pages_drag_note": {
+    "en": "Drag a row (by its grip, or anywhere on the row) to change the order — the homepage sections and the navbar follow it on Save.",
+    "ja": "行をドラッグ（グリップでも、行のどこでも）して順序を変更してください — 保存するとホームページのセクションとナビバーがそれに従います。"
+  },
+  "admin.pages_intro": {
+    "en": "One table for every page and homepage section. Drag rows to set the order — the homepage follows it. Each row has ONE visibility grid: rows are the place (Homepage / Navbar), columns are the audience (Logged out / Logged in), so you tick exactly where each app appears and for whom. An app with every box unticked appears nowhere: its route stops working for everyone, it drops out of search, and admins see its navbar row grayed out so it can be found and switched back on. A navbar box serves only its own audience — an app ticked for logged-in users only is hidden from visitors by URL too, not just in the nav.",
+    "ja": "すべてのページとホームページセクションをまとめた表です。行をドラッグすると順序が変わり、ホームページもそれに従います。各行には表示グリッドが1つあります。行が場所(ホームページ/ナビバー)、列が対象(ログアウト中/ログイン中)で、アプリがどこに・誰に表示されるかを正確に指定できます。すべて外したアプリはどこにも表示されず、URLも全員に対して無効になり、検索からも外れます。管理者のナビバーではその行がグレー表示になるので、見つけて戻すことができます。ナビバーのチェックはその対象にだけ効きます。ログイン中のみにチェックしたアプリは、訪問者にはナビバーだけでなくURLからも見えません。"
+  },
+  "admin.pages_sections": {
+    "en": "Pages & sections",
+    "ja": "ページとセクション"
+  },
+  "admin.password_label": {
+    "en": "Password",
+    "ja": "パスワード"
+  },
+  "admin.password_note": {
+    "en": "Passwords are stored in plain text in data/admindash4.json — the established homelab convention. Only admins can see or change users.",
+    "ja": "パスワードは data/admindash4.json に平文で保存されます — これは確立されたホームラボの慣例です。ユーザーを見たり変更したりできるのは管理者だけです。"
+  },
+  "admin.password_placeholder_keep": {
+    "en": "Leave blank to keep the current password",
+    "ja": "現在のパスワードを保持するには空欄のままにしてください"
+  },
+  "admin.pick_builtin_icon": {
+    "en": "Pick a built-in icon",
+    "ja": "組み込みアイコンを選ぶ"
+  },
+  "admin.placement_after": {
+    "en": "This new item will be added directly after “{title}”, at the same level. The Type below starts as {type} — you can switch it.",
+    "ja": "この新しいアイテムは「{title}」の直後、同じ階層に追加されます。下の種類は最初 {type} になっています — 切り替えることもできます。"
+  },
+  "admin.placement_inside": {
+    "en": "This new item will be added inside the folder “{title}”. The Type below starts as {type} — you can switch it.",
+    "ja": "この新しいアイテムはフォルダ「{title}」の中に追加されます。下の種類は最初 {type} になっています — 切り替えることもできます。"
+  },
+  "admin.placement_top": {
+    "en": "This new item will be added at the top level of the “{tree}” tree. The Type below starts as {type} — you can switch it.",
+    "ja": "この新しいアイテムはツリー「{tree}」の最上位に追加されます。下の種類は最初 {type} になっています — 切り替えることもできます。"
+  },
+  "admin.pos_left": {
+    "en": "Left",
+    "ja": "左"
+  },
+  "admin.pos_left_desc": {
+    "en": "Sidebar on the left, as before.",
+    "ja": "これまで通り、左側にサイドバーが表示されます。"
+  },
+  "admin.pos_left_user_desc": {
+    "en": "Logged-in users get the sidebar.",
+    "ja": "ログイン中のユーザーはサイドバーになります。"
+  },
+  "admin.pos_same": {
+    "en": "Same as visitors",
+    "ja": "訪問者と同じ"
+  },
+  "admin.pos_same_desc": {
+    "en": "One position for everyone (the setting above).",
+    "ja": "全員に同じ位置を使います（上の設定）。"
+  },
+  "admin.pos_top": {
+    "en": "Top",
+    "ja": "上"
+  },
+  "admin.pos_top_desc": {
+    "en": "Menus sit across the top of the page (default).",
+    "ja": "メニューがページの上部に並びます（デフォルト）。"
+  },
+  "admin.pos_top_user_desc": {
+    "en": "Logged-in users get the top navbar.",
+    "ja": "ログイン中のユーザーは上部ナビバーになります。"
+  },
+  "admin.prev_searches_label": {
+    "en": "Previous searches shown (0 hides them)",
+    "ja": "表示する過去の検索の数（0で非表示）"
+  },
+  "admin.rename": {
+    "en": "Rename",
+    "ja": "名前を変更"
+  },
+  "admin.rename_tree": {
+    "en": "Rename tree",
+    "ja": "ツリー名を変更"
+  },
+  "admin.rename_tree_heading": {
+    "en": "Rename the “{name}” tree",
+    "ja": "ツリー「{name}」の名前を変更"
+  },
+  "admin.rename_tree_note": {
+    "en": "The new name shows in the navbar, the sidebar and Manage at once — the tree's items do not move.",
+    "ja": "新しい名前はナビバー、サイドバー、管理画面に一度に表示されます — ツリーのアイテムは移動しません。"
+  },
+  "admin.reset_counts": {
+    "en": "Right now: Bookmarks tree {a} node(s) · Administrative tree {b} node(s) · My Bookmarks {c} bookmark(s).",
+    "ja": "現在: Bookmarks ツリー {a} ノード · Administrative ツリー {b} ノード · My Bookmarks {c} ブックマーク。"
+  },
+  "admin.reset_default": {
+    "en": "Reset default",
+    "ja": "デフォルトに戻す"
+  },
+  "admin.reset_empty_button": {
+    "en": "Reset to empty trees…",
+    "ja": "空のツリーにリセット…"
+  },
+  "admin.reset_empty_text": {
+    "en": "“Reset to empty trees” empties the Bookmarks tree, the Administrative tree and My Bookmarks (every user's bookmarks and cloned bookmark lists) and nothing else. The two default trees stay in place, emptied and named “Bookmarks” and “Administrative” again even if they were renamed; cloned trees are left exactly as they are. Users, settings, apps, cleaner config, widget history and all other data are untouched.",
+    "ja": "「Reset to empty trees」は Bookmarks ツリー、Administrative ツリー、My Bookmarks（全ユーザーのブックマークと複製されたブックマークリスト）を空にし、それ以外には触れません。2つのデフォルトツリーはそのまま残り、空になって、名前が変更されていても再び「Bookmarks」と「Administrative」という名前になります。複製ツリーはそのまま残ります。ユーザー、設定、アプリ、クリーナーの構成、ウィジェット履歴、その他すべてのデータには触れません。"
+  },
+  "admin.reset_empty_title": {
+    "en": "Empty the Bookmarks tree, the Administrative tree and My Bookmarks",
+    "ja": "Bookmarks ツリー、Administrative ツリー、My Bookmarks を空にする"
+  },
+  "admin.reset_erase_button": {
+    "en": "Erase seeded examples…",
+    "ja": "シードされたサンプルを消去…"
+  },
+  "admin.reset_erase_text": {
+    "en": "“Erase seeded examples” removes ONLY the seeded example data — every item whose tags include #example — from the Bookmarks tree, the Administrative tree, My Bookmarks, the message-board posts, the widgets, every kanban board's cards, and removes the #example entry from the site tag list. The trees' structure and everything you created yourself stay exactly as they are.",
+    "ja": "「Erase seeded examples」は、シードされたサンプルデータ（タグに #example を含むすべてのアイテム）だけを、Bookmarks ツリー、Administrative ツリー、My Bookmarks、メッセージボードの投稿、ウィジェット、すべてのかんばんボードのカードから削除し、サイトのタグリストから #example エントリを削除します。ツリーの構造と、あなた自身が作成したものはすべてそのまま残ります。"
+  },
+  "admin.reset_erase_title": {
+    "en": "Remove ONLY the seeded #example items, keeping everything else",
+    "ja": "シードされた #example アイテムだけを削除し、それ以外は残す"
+  },
+  "admin.reset_intro": {
+    "en": "Three destructive resets. Each one asks you to confirm TWICE, takes a full system backup of the current state BEFORE changing anything (so it can be undone from /admin/history), and then reloads this page from the new data.",
+    "ja": "3つの破壊的なリセットです。どれも確認を2回求め、何かを変更する前に現在の状態の完全なシステムバックアップを作成し（そのため /admin/history から元に戻せます）、その後、新しいデータでこのページを再読み込みします。"
+  },
+  "admin.reset_seed_button": {
+    "en": "Reset to defaults…",
+    "ja": "デフォルトにリセット…"
+  },
+  "admin.reset_seed_text": {
+    "en": "“Reset to defaults” puts the shipped seed data back: the Bookmarks tree, the Administrative tree, My Bookmarks, the message-board posts, the widgets and the tags become exactly what a fresh install has. The default trees are named “Bookmarks” and “Administrative” again, and user-made clone trees are removed. Users, site settings, apps, the AD/DNS settings and cleaner config, widget history and everything else stay as they are.",
+    "ja": "「Reset to defaults」は出荷時のシードデータを戻します: Bookmarks ツリー、Administrative ツリー、My Bookmarks、メッセージボードの投稿、ウィジェット、タグが、新規インストール時とまったく同じになります。デフォルトのツリー名は再び「Bookmarks」と「Administrative」になり、ユーザーが作った複製ツリーは削除されます。ユーザー、サイト設定、アプリ、AD/DNS 設定とクリーナーの構成、ウィジェット履歴、その他すべてはそのままです。"
+  },
+  "admin.reset_seed_title": {
+    "en": "Replace the trees, posts, widgets and tags with the shipped #example seed",
+    "ja": "ツリー、投稿、ウィジェット、タグを、出荷時の #example シードで置き換える"
+  },
+  "admin.reset_to_defaults": {
+    "en": "Reset to defaults",
+    "ja": "デフォルトにリセット"
+  },
+  "admin.restore": {
+    "en": "Restore",
+    "ja": "復元"
+  },
+  "admin.restore_backup_title": {
+    "en": "Restore {name}",
+    "ja": "{name} を復元"
+  },
+  "admin.restore_failed": {
+    "en": "Restore failed: ",
+    "ja": "復元に失敗しました: "
+  },
+  "admin.restore_folder": {
+    "en": "Restore folder",
+    "ja": "フォルダを復元"
+  },
+  "admin.restore_from_button": {
+    "en": "Restore from backup…",
+    "ja": "バックアップから復元…"
+  },
+  "admin.restore_from_label": {
+    "en": "Restore from backup (.zip)",
+    "ja": "バックアップから復元 (.zip)"
+  },
+  "admin.restore_zip": {
+    "en": "Restore zip",
+    "ja": "zipを復元"
+  },
+  "admin.restore_zip_note": {
+    "en": "The zip must contain manifest.json and only .json files — anything else is refused and nothing is changed.",
+    "ja": "zip には manifest.json と .json ファイルだけが含まれていなければなりません — それ以外は拒否され、何も変更されません。"
+  },
+  "admin.revert_with_space": {
+    "en": " Revert",
+    "ja": " 元に戻す"
+  },
+  "admin.role_label": {
+    "en": "Role",
+    "ja": "ロール"
+  },
+  "admin.save": {
+    "en": "Save",
+    "ja": "保存"
+  },
+  "admin.save_pages_sections": {
+    "en": "Save pages & sections",
+    "ja": "ページとセクションを保存"
+  },
+  "admin.save_site_settings": {
+    "en": "Save site settings",
+    "ja": "サイト設定を保存"
+  },
+  "admin.save_with_space": {
+    "en": " Save",
+    "ja": " 保存"
+  },
+  "admin.sc_action": {
+    "en": "Action",
+    "ja": "アクション"
+  },
+  "admin.sc_deleted_ok": {
+    "en": "Shortcut deleted ✓",
+    "ja": "ショートカットを削除しました ✓"
+  },
+  "admin.sc_key": {
+    "en": "Key",
+    "ja": "キー"
+  },
+  "admin.sc_label": {
+    "en": "Label",
+    "ja": "ラベル"
+  },
+  "admin.sc_label_field": {
+    "en": "Label (blank = the action's label)",
+    "ja": "ラベル（空欄 = アクションのラベル）"
+  },
+  "admin.sc_label_shortcut": {
+    "en": "Shortcut",
+    "ja": "ショートカット"
+  },
+  "admin.sc_label_shortcuts": {
+    "en": "Shortcuts",
+    "ja": "ショートカット"
+  },
+  "admin.sc_new_label": {
+    "en": "New shortcut",
+    "ja": "新しいショートカット"
+  },
+  "admin.sc_on": {
+    "en": "On",
+    "ja": "オン"
+  },
+  "admin.sc_on_text": {
+    "en": " On",
+    "ja": " オン"
+  },
+  "admin.sc_reset_ok": {
+    "en": "Shortcuts reset to defaults ✓",
+    "ja": "ショートカットをデフォルトにリセットしました ✓"
+  },
+  "admin.sc_reset_title": {
+    "en": "Restore the built-in shortcuts: / focus search, ? help, T theme, \\ login",
+    "ja": "組み込みのショートカットに戻す: / 検索にフォーカス、? ヘルプ、T テーマ、\\ ログイン"
+  },
+  "admin.search_follows_li1": {
+    "en": "Logged-out visitors search the public trees — Bookmarks and every public cloned tree. They never search Administrative or anyone's My Bookmarks.",
+    "ja": "ログアウト中の訪問者は公開ツリー（Bookmarks とすべての公開された複製ツリー）を検索します。Administrative や誰かの My Bookmarks は決して検索しません。"
+  },
+  "admin.search_follows_li2": {
+    "en": "Logged-in users search everything in their own navbar — Bookmarks, Administrative, every cloned tree they can see, and their own My Bookmarks.",
+    "ja": "ログイン中のユーザーは自分のナビバーのすべて（Bookmarks、Administrative、見えるすべての複製ツリー、自分自身の My Bookmarks）を検索します。"
+  },
+  "admin.search_follows_strong": {
+    "en": "Search follows the navbar. ",
+    "ja": "検索はナビバーに従います。 "
+  },
+  "admin.search_follows_text": {
+    "en": "There is nothing to choose here any more, on purpose:",
+    "ja": "ここでは意図的に、もう選ぶものはありません:"
+  },
+  "admin.search_manage": {
+    "en": "Search Manage settings",
+    "ja": "管理設定を検索"
+  },
+  "admin.search_manage_placeholder": {
+    "en": "Search Manage settings…",
+    "ja": "管理設定を検索…"
+  },
+  "admin.search_match_label_text": {
+    "en": " Label name — the bookmark / nav item title.",
+    "ja": " ラベル名 — ブックマーク / ナビアイテムのタイトル。"
+  },
+  "admin.search_match_note": {
+    "en": "At least one must stay on. Turning a field off only stops it matching — it does not hide anything.",
+    "ja": "少なくとも1つはオンのままにしてください。フィールドをオフにしても一致しなくなるだけで、何かが隠れるわけではありません。"
+  },
+  "admin.search_match_tags_text": {
+    "en": " Tags — including the #tag syntax in the search box.",
+    "ja": " タグ — 検索ボックスの #tag 記法を含みます。"
+  },
+  "admin.search_match_url_text": {
+    "en": " URL — searching also matches saved URLs, and a result whose label did not match shows its URL underneath so you can see why it matched.",
+    "ja": " URL — 保存されたURLも検索対象になり、ラベルが一致しなかった結果は、一致した理由が分かるよう下にURLが表示されます。"
+  },
+  "admin.search_matches_legend": {
+    "en": "What the search matches",
+    "ja": "検索が一致を判定する対象"
+  },
+  "admin.search_placeholder_label": {
+    "en": "Search placeholder",
+    "ja": "検索プレースホルダー"
+  },
+  "admin.search_scope_label_text": {
+    "en": "Show the “Searching: …” scope label under the search box (hidden by default — it sits below the box and never covers the results list)",
+    "ja": "検索ボックスの下に「Searching: …」の範囲ラベルを表示する（デフォルトでは非表示 — ボックスの下にあり、結果リストを覆うことはありません）"
+  },
+  "admin.search_scope_toggle_text": {
+    "en": "Show the search scope toggle in the search bar (lets a logged-in user narrow their own search to the public trees or the Administrative trees only — it can never widen it)",
+    "ja": "検索バーに検索範囲の切り替えを表示する（ログイン中のユーザーが自分の検索を公開ツリーのみ、または Administrative ツリーのみに絞れます — 広げることは決してできません）"
+  },
+  "admin.search_searches_legend": {
+    "en": "What the search searches",
+    "ja": "検索が対象とする範囲"
+  },
+  "admin.secret_label": {
+    "en": "Secret (only visible to editors)",
+    "ja": "シークレット（編集者にのみ表示）"
+  },
+  "admin.shortcut_gone_note": {
+    "en": "That shortcut no longer exists — it was deleted, or the list was reset, after this page loaded. Reload the page and try again.",
+    "ja": "そのショートカットはもう存在しません — このページが読み込まれた後に削除されたか、一覧がリセットされました。ページを再読み込みしてもう一度お試しください。"
+  },
+  "admin.shortcut_not_found": {
+    "en": "shortcut not found",
+    "ja": "ショートカットが見つかりません"
+  },
+  "admin.shortcuts_admin_only": {
+    "en": "Only admins can change shortcuts — editors see the table above.",
+    "ja": "ショートカットを変更できるのは管理者だけです — 編集者には上の表が見えます。"
+  },
+  "admin.site_name_admin_only": {
+    "en": "The site name is managed by an admin.",
+    "ja": "サイト名は管理者が管理します。"
+  },
+  "admin.site_settings": {
+    "en": "Site settings",
+    "ja": "サイト設定"
+  },
+  "admin.site_settings_note": {
+    "en": "The name shown in the top bar, the browser tab title, the footer and this page's heading. Saved to data/admindash4.json — it is included in backups and survives upgrades, and the next page load already uses the new name.",
+    "ja": "トップバー、ブラウザのタブタイトル、フッター、このページの見出しに表示される名前です。data/admindash4.json に保存され、バックアップに含まれ、アップグレード後も残ります。次のページ読み込みですでに新しい名前が使われます。"
+  },
+  "admin.site_title_label": {
+    "en": "Site title",
+    "ja": "サイトタイトル"
+  },
+  "admin.th_app_version": {
+    "en": "App version",
+    "ja": "アプリのバージョン"
+  },
+  "admin.th_backup": {
+    "en": "Backup",
+    "ja": "バックアップ"
+  },
+  "admin.th_files": {
+    "en": "Files",
+    "ja": "ファイル"
+  },
+  "admin.th_kind": {
+    "en": "Kind",
+    "ja": "種類"
+  },
+  "admin.th_name": {
+    "en": "Name",
+    "ja": "名前"
+  },
+  "admin.th_newest": {
+    "en": "Newest",
+    "ja": "最新"
+  },
+  "admin.th_oldest": {
+    "en": "Oldest",
+    "ja": "最古"
+  },
+  "admin.th_page": {
+    "en": "Page",
+    "ja": "ページ"
+  },
+  "admin.th_role_source": {
+    "en": "Role / source",
+    "ja": "ロール / 種別"
+  },
+  "admin.th_route": {
+    "en": "Route",
+    "ja": "ルート"
+  },
+  "admin.th_size": {
+    "en": "Size",
+    "ja": "サイズ"
+  },
+  "admin.th_snapshot": {
+    "en": "Snapshot",
+    "ja": "スナップショット"
+  },
+  "admin.th_timestamp": {
+    "en": "Timestamp",
+    "ja": "タイムスタンプ"
+  },
+  "admin.th_total_backups": {
+    "en": "Total backups",
+    "ja": "バックアップ総数"
+  },
+  "admin.th_total_size": {
+    "en": "Total size on disk",
+    "ja": "ディスク上の合計サイズ"
+  },
+  "admin.th_type": {
+    "en": "Type",
+    "ja": "種類"
+  },
+  "admin.th_username": {
+    "en": "Username",
+    "ja": "ユーザー名"
+  },
+  "admin.th_visibility": {
+    "en": "Visibility",
+    "ja": "表示設定"
+  },
+  "admin.th_what": {
+    "en": "What it is — and who sees it",
+    "ja": "これは何か — 誰に見えるか"
+  },
+  "admin.th_what_changed": {
+    "en": "What changed",
+    "ja": "変更内容"
+  },
+  "admin.theme_heading": {
+    "en": "Theme",
+    "ja": "テーマ"
+  },
+  "admin.theme_note_admin_1": {
+    "en": "Pick a theme and it applies to this browser right away — and, because you are an admin, it is also saved as the site-wide default theme for new visitors, replacing whatever theme this browser had saved before, so what you pick is what you see. “System” means new visitors follow their operating system, and this browser goes back to following its OS too. When “Allow a saved theme” (below) is off, a pick only lasts until the next page load and the operating system wins. Pressing ",
+    "ja": "テーマを選ぶとこのブラウザにすぐ適用されます。さらに、あなたは管理者なので、新しい訪問者向けのサイト全体のデフォルトテーマとしても保存され、このブラウザに以前保存されていたテーマは置き換えられます。つまり、選んだものがそのまま見た目になります。「System」は、新しい訪問者が各自のOSに従い、このブラウザもOSに従う状態に戻ることを意味します。「Allow a saved theme」（下）がオフのときは、選んだテーマは次のページ読み込みまでしか続かず、OSが優先されます。"
+  },
+  "admin.theme_note_admin_2": {
+    "en": " toggles dark / light; the picker has all 10 themes, and scrolling over it cycles them.",
+    "ja": " を押すとダーク / ライトが切り替わります。ピッカーには全10テーマがあり、その上でスクロールすると順に切り替わります。"
+  },
+  "admin.theme_note_editor_1": {
+    "en": "Pick a theme and it applies to this browser right away. Only admins can set the site-wide default theme for new visitors — your pick changes this browser only. When “Allow a saved theme” is off, a pick only lasts until the next page load and the operating system wins. Pressing ",
+    "ja": "テーマを選ぶとこのブラウザにすぐ適用されます。新しい訪問者向けのサイト全体のデフォルトテーマを設定できるのは管理者だけです — あなたの選択はこのブラウザだけを変更します。「Allow a saved theme」がオフのときは、選んだテーマは次のページ読み込みまでしか続かず、OSが優先されます。"
+  },
+  "admin.theme_note_editor_2": {
+    "en": " toggles dark / light; the picker has all 10 themes, and scrolling over it cycles them.",
+    "ja": " を押すとダーク / ライトが切り替わります。ピッカーには全10テーマがあり、その上でスクロールすると順に切り替わります。"
+  },
+  "admin.theme_system": {
+    "en": "System — follow the operating system",
+    "ja": "System — OSに従う"
+  },
+  "admin.title_label": {
+    "en": "Title",
+    "ja": "タイトル"
+  },
+  "admin.tree_already_back": {
+    "en": "That tree is already back.",
+    "ja": "そのツリーはすでに戻っています。"
+  },
+  "admin.tree_already_gone": {
+    "en": "That tree is already gone.",
+    "ja": "そのツリーはすでにありません。"
+  },
+  "admin.tree_empty": {
+    "en": "The tree is empty. Add a top-level item.",
+    "ja": "ツリーは空です。最上位アイテムを追加してください。"
+  },
+  "admin.tree_gone": {
+    "en": "That tree is gone.",
+    "ja": "そのツリーはもうありません。"
+  },
+  "admin.dsb_readonly": {
+    "en": "Read-only here: DEFAULT_SITE_BOARD is deployment configuration (docker-compose.yml environment, or DEFAULT_SITE_BOARD=… ./dev.sh), changed there, then recreate the app container (docker compose up -d app — a plain docker compose restart reuses the old environment and the change silently will not apply) — it is never stored in the dataset, history or backups, and never synced.",
+    "ja": "ここでは読み取り専用です: DEFAULT_SITE_BOARDはデプロイ設定（docker-compose.ymlのenvironment、または DEFAULT_SITE_BOARD=… ./dev.sh）で、そちらを変更してアプリコンテナを再作成します（docker compose up -d app — 通常の docker compose restart では古い環境変数が再利用され、変更が反映されません）。データセット、履歴、バックアップには保存されず、同期もされません。"
+  },
+  "admin.dsb_unmatched": {
+    "en": "Warning: DEFAULT_SITE_BOARD={env} names no existing tree, so it is being ignored: the left navbar uses the Manage tree settings and the home-page ButtonBoard shows only the Bookmarks board. Rename a tree to “{env}”, create one with that name, or fix the variable in docker-compose.yml / dev.sh and recreate the app (docker compose up -d app; a plain restart will not pick it up).",
+    "ja": "警告: DEFAULT_SITE_BOARD={env} に一致するツリーがないため無視されています。左ナビゲーションはManageのツリー設定を使い、ホームページのButtonBoardにはBookmarksボードだけが表示されます。ツリーを「{env}」に改名するか、その名前で作成するか、docker-compose.yml / dev.sh の変数を修正してアプリを再作成してください（docker compose up -d app。通常の再起動では反映されません）。"
+  },
+  "admin.tree_icon_edit": {
+    "en": "Edit tree icon",
+    "ja": "ツリーアイコンを編集"
+  },
+  "admin.tree_icon_invalid": {
+    "en": "That icon name is not valid — pick one from the grid.",
+    "ja": "そのアイコン名は無効です。グリッドから選んでください。"
+  },
+  "admin.tree_icon_note": {
+    "en": "Pick an icon, then save with Rename below. It shows in the navbar and on the ButtonBoard heading.",
+    "ja": "アイコンを選んで、下の「名前を変更」で保存してください。ナビゲーションとButtonBoardの見出しに表示されます。"
+  },
+  "admin.tree_name_label": {
+    "en": "Tree name ",
+    "ja": "ツリー名 "
+  },
+  "admin.tree_name_plain": {
+    "en": "Tree name",
+    "ja": "ツリー名"
+  },
+  "admin.tree_not_found": {
+    "en": "tree not found",
+    "ja": "ツリーが見つかりません"
+  },
+  "admin.tree_order_label": {
+    "en": "Tree order",
+    "ja": "ツリーの順序"
+  },
+  "admin.tree_tab": {
+    "en": "{name} tree",
+    "ja": "{name} ツリー"
+  },
+  "admin.type_divider": {
+    "en": "Divider (separator line)",
+    "ja": "区切り線（セパレータ行）"
+  },
+  "admin.type_folder": {
+    "en": "Folder",
+    "ja": "フォルダ"
+  },
+  "admin.type_js": {
+    "en": "JavaScript item (HTML/CSS/JS in a modal)",
+    "ja": "JavaScriptアイテム（モーダル内の HTML/CSS/JS）"
+  },
+  "admin.type_label": {
+    "en": "Type",
+    "ja": "種類"
+  },
+  "admin.type_url": {
+    "en": "URL",
+    "ja": "URL"
+  },
+  "admin.upload_failed": {
+    "en": "upload failed: {e}",
+    "ja": "アップロードに失敗しました: {e}"
+  },
+  "admin.upload_image": {
+    "en": "Upload image…",
+    "ja": "画像をアップロード…"
+  },
+  "admin.url_label_full": {
+    "en": "URL",
+    "ja": "URL"
+  },
+  "admin.url_required": {
+    "en": "Enter a URL for a URL item.",
+    "ja": "URL アイテムには URL を入力してください。"
+  },
+  "admin.user_disabled_chip": {
+    "en": "disabled",
+    "ja": "無効"
+  },
+  "admin.user_not_found": {
+    "en": "user not found",
+    "ja": "ユーザーが見つかりません"
+  },
+  "admin.username_label": {
+    "en": "Username",
+    "ja": "ユーザー名"
+  },
+  "admin.users_admin_only": {
+    "en": "User accounts are managed by an admin — ask an admin to add or change accounts.",
+    "ja": "ユーザーアカウントは管理者が管理します — アカウントの追加や変更は管理者に依頼してください。"
+  },
+  "admin.users_intro_1": {
+    "en": "Local accounts log in with a password from data/admindash4.json. Domain users have no password and no role here — ",
+    "ja": "ローカルアカウントは data/admindash4.json のパスワードでログインします。ドメインユーザーにはここではパスワードもロールもありません — "
+  },
+  "admin.users_intro_2": {
+    "en": "Editors and admins must always log in with a password account — a domain user can never be an editor or admin. ",
+    "ja": "編集者と管理者は常にパスワードアカウントでログインしなければなりません — ドメインユーザーが編集者や管理者になることは決してありません。 "
+  },
+  "admin.users_intro_ad_is": {
+    "en": "AD is ",
+    "ja": "AD は "
+  },
+  "admin.users_intro_ad_off_1": {
+    "en": " in data/admindash4.json",
+    "ja": " です（data/admindash4.json）"
+  },
+  "admin.users_intro_ad_off_2": {
+    "en": ", so the domain users below do NOT auto-log in right now. ",
+    "ja": " のため、下のドメインユーザーは現在自動ログインしません。 "
+  },
+  "admin.users_intro_ad_on": {
+    "en": "AD is enabled for domain “{domain}”, so the domain users below are AD-joined: they auto-log in through the reverse proxy as plain users (theme + their own prefs only). ",
+    "ja": "ドメイン「{domain}」で AD が有効になっているため、下のドメインユーザーは AD 参加済みです: リバースプロキシ経由で通常ユーザーとして自動ログインします（テーマと各自の設定のみ）。 "
+  },
+  "admin.view_all_backups": {
+    "en": "View all backups",
+    "ja": "すべてのバックアップを見る"
+  },
+  "admin.view_all_history": {
+    "en": "View all history (minidiffs)",
+    "ja": "すべての履歴を見る（minidiff）"
+  },
+  "admin.vis_audience_in": {
+    "en": "Logged in",
+    "ja": "ログイン中"
+  },
+  "admin.vis_audience_out": {
+    "en": "Logged out",
+    "ja": "ログアウト中"
+  },
+  "admin.vis_cell_aria": {
+    "en": "{name}: {place}, {audience}",
+    "ja": "{name}:{place}、{audience}"
+  },
+  "admin.vis_gray_note": {
+    "en": "Tick where the app appears. If both logged-out boxes are unticked, admins see its navbar row grayed out, so it can be found and switched back on.",
+    "ja": "アプリを表示する場所にチェックを入れます。ログアウト側の2つを両方外すと、管理者のナビバーでは行がグレー表示になり、見つけて戻すことができます。"
+  },
+  "admin.vis_place_homepage": {
+    "en": "Homepage",
+    "ja": "ホームページ"
+  },
+  "admin.vis_place_navbar": {
+    "en": "Navbar",
+    "ja": "ナビバー"
+  },
+  "admin.visibility_heading": {
+    "en": "Visibility — {name}",
+    "ja": "表示設定 — {name}"
+  },
+  "admin.visibility_note": {
+    "en": "The same three switches as Manage → Pages & sections, for this app only. Saving refreshes the navbar at once; the change is undoable.",
+    "ja": "Manage → Pages & sections と同じ3つのスイッチで、このアプリだけが対象です。保存するとナビバーがすぐに更新され、変更は元に戻せます。"
+  },
+  "admin.widget_label": {
+    "en": "Launch widget (optional — clicking this item runs this widget's JavaScript in a sandboxed popup instead of opening the URL)",
+    "ja": "起動ウィジェット（任意 — このアイテムをクリックすると、URLを開く代わりにこのウィジェットの JavaScript をサンドボックス化されたポップアップで実行します）"
+  },
+  "backup.err_delete_failed": {
+    "en": "could not delete backup {name}",
+    "ja": "バックアップ {name} を削除できませんでした"
+  },
+  "backup.err_folder_bad_file": {
+    "en": "backup folder contains a file that is not allowed: {name}",
+    "ja": "バックアップフォルダに許可されていないファイルが含まれています: {name}"
+  },
+  "backup.err_folder_dir_entry": {
+    "en": "backup folder contains a directory: {name}",
+    "ja": "バックアップフォルダにディレクトリが含まれています: {name}"
+  },
+  "backup.err_folder_no_manifest": {
+    "en": "folder backup has no manifest.json",
+    "ja": "フォルダバックアップに manifest.json が含まれていません"
+  },
+  "backup.err_folder_no_manifest_zip": {
+    "en": "backup folder has no manifest.json",
+    "ja": "バックアップフォルダに manifest.json が含まれていません"
+  },
+  "backup.err_folder_too_large": {
+    "en": "backup folder is too large (over 100 MB)",
+    "ja": "バックアップフォルダが大きすぎます（100 MBを超えています）"
+  },
+  "backup.err_manifest_json": {
+    "en": "manifest.json is not valid JSON",
+    "ja": "manifest.json が有効なJSONではありません"
+  },
+  "backup.err_manifest_mismatch_folder": {
+    "en": "manifest.json file list does not match the files in the backup folder",
+    "ja": "manifest.json のファイル一覧がバックアップフォルダ内のファイルと一致しません"
+  },
+  "backup.err_manifest_mismatch_zip": {
+    "en": "manifest.json file list does not match the files in the zip",
+    "ja": "manifest.json のファイル一覧がZIP内のファイルと一致しません"
+  },
+  "backup.err_manifest_size_folder": {
+    "en": "manifest size for {name} does not match the backup folder",
+    "ja": "{name} の manifest 上のサイズがバックアップフォルダと一致しません"
+  },
+  "backup.err_manifest_size_zip": {
+    "en": "manifest size for {name} does not match the zip entry",
+    "ja": "{name} の manifest 上のサイズがZIPエントリと一致しません"
+  },
+  "backup.err_not_zip": {
+    "en": "not a valid zip file",
+    "ja": "有効なZIPファイルではありません"
+  },
+  "backup.err_snapshot_before_restore": {
+    "en": "could not snapshot the current state before restoring",
+    "ja": "復元前に現在の状態のスナップショットを作成できませんでした"
+  },
+  "backup.err_zip_bad_file": {
+    "en": "backup zip contains a file that is not allowed: {name}",
+    "ja": "バックアップZIPに許可されていないファイルが含まれています: {name}"
+  },
+  "backup.err_zip_dir_entry": {
+    "en": "backup zip contains a directory entry: {name}",
+    "ja": "バックアップZIPにディレクトリエントリが含まれています: {name}"
+  },
+  "backup.err_zip_no_manifest": {
+    "en": "backup zip has no manifest.json",
+    "ja": "バックアップZIPに manifest.json が含まれていません"
+  },
+  "backup.err_zip_too_large": {
+    "en": "backup zip is too large (over 100 MB)",
+    "ja": "バックアップZIPが大きすぎます（100 MBを超えています）"
+  },
+  "backup.err_zip_too_large_uncompressed": {
+    "en": "backup zip is too large (over 100 MB uncompressed)",
+    "ja": "バックアップZIPが大きすぎます（展開時に100 MBを超えています）"
+  },
+  "backup.minidiff_changed": {
+    "en": "{name}: changed",
+    "ja": "{name}: 変更あり"
+  },
+  "backup.minidiff_new_file": {
+    "en": "{name}: new file ({n} lines)",
+    "ja": "{name}: 新規ファイル（{n}行）"
+  },
+  "backup.minidiff_removed": {
+    "en": "{name}: removed",
+    "ja": "{name}: 削除されました"
+  },
+  "bookmarks.add_after_aria": {
+    "en": "Add after {title}",
+    "ja": "{title} の後に追加"
+  },
+  "bookmarks.add_after_title": {
+    "en": "Add after “{title}”",
+    "ja": "「{title}」の後に追加"
+  },
+  "bookmarks.add_inside_aria": {
+    "en": "Add inside {title}",
+    "ja": "{title} の中に追加"
+  },
+  "bookmarks.add_inside_title": {
+    "en": "Add inside “{title}”",
+    "ja": "「{title}」の中に追加"
+  },
+  "bookmarks.add_inside_title_attr": {
+    "en": "Add inside",
+    "ja": "中に追加"
+  },
+  "bookmarks.add_item": {
+    "en": " Add item",
+    "ja": " アイテムを追加"
+  },
+  "bookmarks.add_item_title": {
+    "en": "Add an item (link or folder)",
+    "ja": "アイテムを追加（リンクまたはフォルダ）"
+  },
+  "bookmarks.add_to_list_aria": {
+    "en": "Add an item to {name}",
+    "ja": "{name} にアイテムを追加"
+  },
+  "bookmarks.add_to_list_title": {
+    "en": "Add an item to “{name}”",
+    "ja": "「{name}」にアイテムを追加"
+  },
+  "bookmarks.bad_redirect": {
+    "en": "bad redirect",
+    "ja": "リダイレクトが不正です"
+  },
+  "bookmarks.cancel": {
+    "en": "Cancel",
+    "ja": "キャンセル"
+  },
+  "bookmarks.clone_button": {
+    "en": " Clone",
+    "ja": " 複製"
+  },
+  "bookmarks.clone_item_aria": {
+    "en": "Clone {title}",
+    "ja": "{title} を複製"
+  },
+  "bookmarks.clone_item_note": {
+    "en": "Clone this item (clones the saved item; unsaved edits in this form are not included)",
+    "ja": "このアイテムを複製（保存済みのアイテムを複製します。このフォームの未保存の編集は含まれません）"
+  },
+  "bookmarks.clone_item_title": {
+    "en": "Clone “{title}”",
+    "ja": "「{title}」を複製"
+  },
+  "bookmarks.clone_list": {
+    "en": "Clone list",
+    "ja": "リストを複製"
+  },
+  "bookmarks.clone_list_aria": {
+    "en": "Clone the {name} list",
+    "ja": "{name} リストを複製"
+  },
+  "bookmarks.clone_list_heading": {
+    "en": "Clone the “{name}” list",
+    "ja": "リスト「{name}」を複製"
+  },
+  "bookmarks.clone_list_note": {
+    "en": "A whole new list with a copy of all {n} item(s) (folders included, fresh ids throughout). It appears under My Bookmarks in the nav, closed, and can be renamed or deleted afterwards.",
+    "ja": "全{n}件のアイテム（フォルダを含み、IDはすべて新規）のコピーを持つ新しいリストです。ナビのMy Bookmarksの下に閉じた状態で表示され、後から名前変更や削除ができます。"
+  },
+  "bookmarks.clone_list_title": {
+    "en": "Clone the “{name}” list",
+    "ja": "リスト「{name}」を複製"
+  },
+  "bookmarks.clone_title": {
+    "en": "Clone",
+    "ja": "複製"
+  },
+  "bookmarks.comments_label": {
+    "en": "Comments",
+    "ja": "コメント"
+  },
+  "bookmarks.copy_name": {
+    "en": "{name} (copy)",
+    "ja": "{name}（コピー）"
+  },
+  "bookmarks.default_list_cannot_delete": {
+    "en": "The default My Bookmarks list cannot be deleted.",
+    "ja": "デフォルトのMy Bookmarksリストは削除できません。"
+  },
+  "bookmarks.default_list_cannot_remove": {
+    "en": "The default My Bookmarks list cannot be removed.",
+    "ja": "デフォルトのMy Bookmarksリストは削除できません。"
+  },
+  "bookmarks.default_list_no_delete": {
+    "en": "The “{name}” list can't be deleted — it is your built-in My Bookmarks list. Cloned lists can be deleted from their own rename dialog.",
+    "ja": "リスト「{name}」は削除できません — これは組み込みのMy Bookmarksリストです。複製したリストは、その名前変更ダイアログから削除できます。"
+  },
+  "bookmarks.delete_button": {
+    "en": " Delete",
+    "ja": " 削除"
+  },
+  "bookmarks.delete_item_title": {
+    "en": "Delete this item",
+    "ja": "このアイテムを削除"
+  },
+  "bookmarks.delete_list": {
+    "en": " Delete list",
+    "ja": " リストを削除"
+  },
+  "bookmarks.delete_list_title": {
+    "en": "Delete this cloned list and everything in it",
+    "ja": "この複製リストとその中身をすべて削除"
+  },
+  "bookmarks.delete_title": {
+    "en": "Delete",
+    "ja": "削除"
+  },
+  "bookmarks.drop_target_not_found": {
+    "en": "drop target not found",
+    "ja": "ドロップ先が見つかりません"
+  },
+  "bookmarks.edit_item_aria": {
+    "en": "Edit {title}",
+    "ja": "{title} を編集"
+  },
+  "bookmarks.edit_item_title": {
+    "en": "Edit “{title}”",
+    "ja": "「{title}」を編集"
+  },
+  "bookmarks.edit_title": {
+    "en": "Edit",
+    "ja": "編集"
+  },
+  "bookmarks.empty": {
+    "en": "No bookmarks yet.",
+    "ja": "ブックマークはまだありません。"
+  },
+  "bookmarks.form_add_item": {
+    "en": "Add item",
+    "ja": "アイテムを追加"
+  },
+  "bookmarks.form_edit_item": {
+    "en": "Edit item",
+    "ja": "アイテムを編集"
+  },
+  "bookmarks.hashtags_label": {
+    "en": "Hashtags (comma-separated)",
+    "ja": "ハッシュタグ（カンマ区切り）"
+  },
+  "bookmarks.keywords_label": {
+    "en": "Keywords (extra search words)",
+    "ja": "キーワード（追加の検索語）"
+  },
+  "bookmarks.list_already_back": {
+    "en": "That list is already back.",
+    "ja": "そのリストはすでに戻っています。"
+  },
+  "bookmarks.list_already_gone": {
+    "en": "That list is already gone.",
+    "ja": "そのリストはすでにありません。"
+  },
+  "bookmarks.list_gone": {
+    "en": "That bookmark list is gone.",
+    "ja": "そのブックマークリストはもうありません。"
+  },
+  "bookmarks.list_name_label": {
+    "en": "List name",
+    "ja": "リスト名"
+  },
+  "bookmarks.list_name_taken": {
+    "en": "You already have a list with that name.",
+    "ja": "その名前のリストはすでにあります。"
+  },
+  "bookmarks.list_name_too_long": {
+    "en": "That list name is too long (80 characters max).",
+    "ja": "そのリスト名は長すぎます（最大80文字）。"
+  },
+  "bookmarks.list_needs_name": {
+    "en": "The list needs a name.",
+    "ja": "リストには名前が必要です。"
+  },
+  "bookmarks.list_not_found": {
+    "en": "list not found",
+    "ja": "リストが見つかりません"
+  },
+  "bookmarks.login_to_see": {
+    "en": "Log in to see your bookmarks.",
+    "ja": "ブックマークを見るにはログインしてください。"
+  },
+  "bookmarks.manage_footer": {
+    "en": "Your own trees — links and folders, edited with the same editor as the site trees. JavaScript items stay sysadmin-only.",
+    "ja": "あなた自身のツリーです — リンクとフォルダを、サイトのツリーと同じエディタで編集できます。JavaScriptアイテムはシステム管理者専用のままです。"
+  },
+  "bookmarks.new_badge": {
+    "en": "new",
+    "ja": "new"
+  },
+  "bookmarks.new_list_name_label": {
+    "en": "Name for the new list",
+    "ja": "新しいリストの名前"
+  },
+  "bookmarks.nothing_here": {
+    "en": "Nothing here yet — add one above.",
+    "ja": "まだ何もありません — 上から追加してください。"
+  },
+  "bookmarks.open_new_tab": {
+    "en": " Open in a new tab",
+    "ja": " 新しいタブで開く"
+  },
+  "bookmarks.open_submenu": {
+    "en": "Open submenu: {title}",
+    "ja": "サブメニューを開く: {title}"
+  },
+  "bookmarks.pin": {
+    "en": "Pin",
+    "ja": "ピン留め"
+  },
+  "bookmarks.pin_item": {
+    "en": "Pin this item to the top",
+    "ja": "このアイテムを先頭にピン留めする"
+  },
+  "bookmarks.pin_unpin_title": {
+    "en": "Pin / unpin",
+    "ja": "ピン留め / 解除"
+  },
+  "bookmarks.pinned_chip": {
+    "en": "pinned",
+    "ja": "ピン留め"
+  },
+  "bookmarks.pinned_title": {
+    "en": "Pinned",
+    "ja": "ピン留め済み"
+  },
+  "bookmarks.placement_after": {
+    "en": "New item in “{list}”, right after the item you clicked.",
+    "ja": "「{list}」の新しいアイテムです。クリックしたアイテムの直後に追加されます。"
+  },
+  "bookmarks.placement_in_list": {
+    "en": "New item in “{list}”.",
+    "ja": "「{list}」の新しいアイテムです。"
+  },
+  "bookmarks.placement_inside": {
+    "en": "New item inside “{folder}” in “{list}”.",
+    "ja": "「{list}」の「{folder}」の中の新しいアイテムです。"
+  },
+  "bookmarks.placement_top": {
+    "en": "New item at the top level of “{list}”.",
+    "ja": "「{list}」の最上位の新しいアイテムです。"
+  },
+  "bookmarks.rename": {
+    "en": "Rename",
+    "ja": "名前を変更"
+  },
+  "bookmarks.rename_list_aria": {
+    "en": "Rename the {name} list",
+    "ja": "{name} リストの名前を変更"
+  },
+  "bookmarks.rename_list_heading": {
+    "en": "Rename the “{name}” list",
+    "ja": "リスト「{name}」の名前を変更"
+  },
+  "bookmarks.rename_list_note": {
+    "en": "The new name shows in the navbar at once — the list's items do not move.",
+    "ja": "新しい名前はすぐにナビバーに表示されます — リストのアイテムは移動しません。"
+  },
+  "bookmarks.rename_list_title": {
+    "en": "Rename the “{name}” list",
+    "ja": "リスト「{name}」の名前を変更"
+  },
+  "bookmarks.save": {
+    "en": "Save",
+    "ja": "保存"
+  },
+  "bookmarks.show_in_navbar": {
+    "en": " Show in the navbar",
+    "ja": " ナビバーに表示する"
+  },
+  "bookmarks.submenu_aria": {
+    "en": "{title} submenu",
+    "ja": "{title} のサブメニュー"
+  },
+  "bookmarks.title_label": {
+    "en": "Title",
+    "ja": "タイトル"
+  },
+  "bookmarks.title_required": {
+    "en": "Title is required.",
+    "ja": "タイトルは必須です。"
+  },
+  "bookmarks.url_required": {
+    "en": "Enter a URL for a URL item.",
+    "ja": "URL アイテムには URL を入力してください。"
+  },
+  "bookmarks.type_divider": {
+    "en": "Divider",
+    "ja": "区切り線"
+  },
+  "bookmarks.type_folder": {
+    "en": "Folder",
+    "ja": "フォルダ"
+  },
+  "bookmarks.type_label": {
+    "en": "Type",
+    "ja": "種類"
+  },
+  "bookmarks.type_url": {
+    "en": "URL",
+    "ja": "URL"
+  },
+  "bookmarks.unpin": {
+    "en": "Unpin",
+    "ja": "ピン留めを外す"
+  },
+  "bookmarks.unpin_item": {
+    "en": "Unpin this item",
+    "ja": "このアイテムのピン留めを外す"
+  },
+  "bookmarks.url_help": {
+    "en": "A bare domain is fine — it is saved as https://… — and site-relative paths like /kanban work too. Folders ignore the URL.",
+    "ja": "ドメインだけでもかまいません — https://… として保存されます — /kanban のようなサイト内パスも使えます。フォルダではURLは無視されます。"
+  },
+  "bookmarks.url_label": {
+    "en": "URL",
+    "ja": "URL"
+  },
+  "bookmarks.url_placeholder": {
+    "en": "example.com or https://…",
+    "ja": "example.com または https://…"
+  },
+  "desc.apps_changed": {
+    "en": "Changed the Pages & sections settings (which apps show, and in what order).",
+    "ja": "Pages & sections の設定を変更しました（どのアプリを表示するかと、その順序です）。"
+  },
+  "desc.copypasta_added": {
+    "en": "Added the CopyPasta item “{title}”.",
+    "ja": "CopyPastaアイテム「{title}」を追加しました。"
+  },
+  "desc.copypasta_deleted": {
+    "en": "Deleted the CopyPasta item “{title}”.",
+    "ja": "CopyPastaアイテム「{title}」を削除しました。"
+  },
+  "desc.copypasta_edited": {
+    "en": "Edited the CopyPasta item “{title}”.",
+    "ja": "CopyPastaアイテム「{title}」を編集しました。"
+  },
+  "desc.dnsdhcp_changed": {
+    "en": "Changed the DNS/DHCP Cleaner settings or records.",
+    "ja": "DNS/DHCP Cleaner の設定またはレコードを変更しました。"
+  },
+  "desc.dnsdhcp_ran": {
+    "en": "Ran the DNS/DHCP Cleaner (a new run was recorded).",
+    "ja": "DNS/DHCP Cleaner を実行しました（新しい実行が記録されました）。"
+  },
+  "desc.generic_changed": {
+    "en": "Changed the data (see the diff below for details).",
+    "ja": "データを変更しました（詳細は下の差分をご覧ください）。"
+  },
+  "desc.kanban_board_cloned": {
+    "en": "Cloned the kanban board “{src}” to “{new}”.",
+    "ja": "かんばんボード「{src}」を「{new}」に複製しました。"
+  },
+  "desc.kanban_board_created": {
+    "en": "Created the kanban board “{title}”.",
+    "ja": "かんばんボード「{title}」を作成しました。"
+  },
+  "desc.kanban_board_deleted": {
+    "en": "Deleted the kanban board “{title}”.",
+    "ja": "かんばんボード「{title}」を削除しました。"
+  },
+  "desc.kanban_board_renamed": {
+    "en": "Renamed the kanban board “{old}” to “{new}”.",
+    "ja": "かんばんボード「{old}」を「{new}」に名前変更しました。"
+  },
+  "desc.kanban_card_added": {
+    "en": "Added the card “{title}” to the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」にカード「{title}」を追加しました。"
+  },
+  "desc.kanban_card_deleted": {
+    "en": "Deleted the card “{title}” from the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」からカード「{title}」を削除しました。"
+  },
+  "desc.kanban_card_dragged": {
+    "en": "Dragged the card “{title}” from “{from}” to “{to}” on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」でカード「{title}」を「{from}」から「{to}」へドラッグしました。"
+  },
+  "desc.kanban_card_edited": {
+    "en": "Edited the card “{title}” on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」のカード「{title}」を編集しました。"
+  },
+  "desc.kanban_column_added": {
+    "en": "Added the column “{title}” to the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」に列「{title}」を追加しました。"
+  },
+  "desc.kanban_column_deleted": {
+    "en": "Deleted the column “{title}” from the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」から列「{title}」を削除しました。"
+  },
+  "desc.kanban_column_renamed": {
+    "en": "Renamed the kanban column “{old}” to “{new}” on “{board}”.",
+    "ja": "かんばんボード「{board}」の列「{old}」を「{new}」に名前変更しました。"
+  },
+  "desc.list_separator": {
+    "en": ", ",
+    "ja": "、"
+  },
+  "desc.my_list_created": {
+    "en": "Created the My Bookmarks list “{name}” for {user} ({n} item(s) in it).",
+    "ja": "{user}のMy Bookmarksリスト「{name}」を作成しました（{n}件のアイテムを含みます）。"
+  },
+  "desc.my_list_deleted": {
+    "en": "Deleted the My Bookmarks list “{name}” of {user} ({n} item(s) in it).",
+    "ja": "{user}のMy Bookmarksリスト「{name}」を削除しました（{n}件のアイテムを含みました）。"
+  },
+  "desc.my_list_label": {
+    "en": "{user}'s “{name}” list",
+    "ja": "{user}さんのリスト「{name}」"
+  },
+  "desc.my_list_renamed": {
+    "en": "Renamed {user}'s My Bookmarks list “{old}” to “{name}”.",
+    "ja": "{user}のMy Bookmarksリスト「{old}」を「{name}」に名前変更しました。"
+  },
+  "desc.node_added": {
+    "en": "Added “{title}” to {label}.",
+    "ja": "{label}に「{title}」を追加しました。"
+  },
+  "desc.node_deleted": {
+    "en": "Deleted “{title}” from {label}.",
+    "ja": "{label}から「{title}」を削除しました。"
+  },
+  "desc.node_dragged_top": {
+    "en": "Dragged “{title}” to the top level of {label}.",
+    "ja": "「{title}」を{label}の最上位にドラッグしました。"
+  },
+  "desc.node_dragged_under": {
+    "en": "Dragged “{title}” underneath “{parent}” in {label}.",
+    "ja": "{label}で「{title}」を「{parent}」の下にドラッグしました。"
+  },
+  "desc.node_edited": {
+    "en": "Edited “{title}” in {label}.",
+    "ja": "{label}の「{title}」を編集しました。"
+  },
+  "desc.node_renamed": {
+    "en": "Renamed “{old}” to “{new}” in {label}.",
+    "ja": "{label}で「{old}」を「{new}」に名前変更しました。"
+  },
+  "desc.post_added": {
+    "en": "Posted “{title}”.",
+    "ja": "投稿「{title}」を公開しました。"
+  },
+  "desc.post_deleted": {
+    "en": "Deleted the post “{title}”.",
+    "ja": "投稿「{title}」を削除しました。"
+  },
+  "desc.post_edited": {
+    "en": "Edited the post “{title}”.",
+    "ja": "投稿「{title}」を編集しました。"
+  },
+  "desc.renamed": {
+    "en": "Renamed “{old}” to “{new}”.",
+    "ja": "「{old}」を「{new}」に名前変更しました。"
+  },
+  "desc.rs_command_added": {
+    "en": "Saved the RemoteShell command “{title}”.",
+    "ja": "RemoteShellコマンド「{title}」を保存しました。"
+  },
+  "desc.rs_command_deleted": {
+    "en": "Deleted the RemoteShell command “{title}”.",
+    "ja": "RemoteShellコマンド「{title}」を削除しました。"
+  },
+  "desc.rs_command_edited": {
+    "en": "Edited the RemoteShell command “{title}”.",
+    "ja": "RemoteShellコマンド「{title}」を編集しました。"
+  },
+  "desc.rs_command_moved_above": {
+    "en": "Moved the RemoteShell command “{title}” above “{above}”.",
+    "ja": "RemoteShellコマンド「{title}」を「{above}」の上に移動しました。"
+  },
+  "desc.rs_command_moved_bottom": {
+    "en": "Moved the RemoteShell command “{title}” to the bottom of the saved list.",
+    "ja": "RemoteShellコマンド「{title}」を保存リストの末尾に移動しました。"
+  },
+  "desc.rs_commands_reordered": {
+    "en": "Reordered the RemoteShell saved commands.",
+    "ja": "RemoteShellの保存済みコマンドを並べ替えました。"
+  },
+  "desc.rs_group_added": {
+    "en": "Added the RemoteShell host group “{title}”.",
+    "ja": "RemoteShellホストグループ「{title}」を追加しました。"
+  },
+  "desc.rs_group_deleted": {
+    "en": "Deleted the RemoteShell host group “{title}”.",
+    "ja": "RemoteShellホストグループ「{title}」を削除しました。"
+  },
+  "desc.rs_group_edited": {
+    "en": "Edited the RemoteShell host group “{title}”.",
+    "ja": "RemoteShellホストグループ「{title}」を編集しました。"
+  },
+  "desc.rs_host_added": {
+    "en": "Added the RemoteShell host “{title}”.",
+    "ja": "RemoteShellホスト「{title}」を追加しました。"
+  },
+  "desc.rs_host_deleted": {
+    "en": "Deleted the RemoteShell host “{title}”.",
+    "ja": "RemoteShellホスト「{title}」を削除しました。"
+  },
+  "desc.rs_host_edited": {
+    "en": "Edited the RemoteShell host “{title}”.",
+    "ja": "RemoteShellホスト「{title}」を編集しました。"
+  },
+  "desc.rs_timeout_changed": {
+    "en": "Changed the RemoteShell run timeout from {from} to {to} seconds.",
+    "ja": "RemoteShell の実行タイムアウトを {from} 秒から {to} 秒に変更しました。"
+  },
+  "desc.site_changed": {
+    "en": "Changed the site settings.",
+    "ja": "サイト設定を変更しました。"
+  },
+  "desc.site_changed_named": {
+    "en": "Changed {items} in the site settings.",
+    "ja": "サイト設定で{items}を変更しました。"
+  },
+  "desc.site_label_autosort": {
+    "en": "Button Board autosort",
+    "ja": "Button Board の自動ソート"
+  },
+  "desc.site_label_favicon": {
+    "en": "the favicon",
+    "ja": "ファビコン"
+  },
+  "desc.site_label_navbar_position": {
+    "en": "the navigation position",
+    "ja": "ナビゲーションの位置"
+  },
+  "desc.site_label_navbar_position_user": {
+    "en": "the navigation position for logged-in users",
+    "ja": "ログイン中のユーザー向けのナビゲーションの位置"
+  },
+  "desc.site_label_search_placeholder": {
+    "en": "the search placeholder",
+    "ja": "検索プレースホルダー"
+  },
+  "desc.site_label_site_title": {
+    "en": "the site title",
+    "ja": "サイトタイトル"
+  },
+  "desc.site_label_theme": {
+    "en": "the default theme",
+    "ja": "デフォルトテーマ"
+  },
+  "desc.site_setting_item": {
+    "en": "{label} to “{value}”",
+    "ja": "{label}を「{value}」に"
+  },
+  "desc.tag_added": {
+    "en": "Added the tag #{tag} to the site tag list.",
+    "ja": "タグ #{tag} をサイトのタグリストに追加しました。"
+  },
+  "desc.tag_removed": {
+    "en": "Removed the tag #{tag} from the site tag list.",
+    "ja": "タグ #{tag} をサイトのタグリストから削除しました。"
+  },
+  "desc.tree_created": {
+    "en": "Cloned or created the tree “{name}” ({n} item(s) in it).",
+    "ja": "ツリー「{name}」を複製または作成しました（{n}件のアイテムを含みます）。"
+  },
+  "desc.tree_deleted": {
+    "en": "Deleted the tree “{name}” ({n} item(s) in it).",
+    "ja": "ツリー「{name}」を削除しました（{n}件のアイテムを含みました）。"
+  },
+  "desc.tree_label": {
+    "en": "“{name}”",
+    "ja": "「{name}」"
+  },
+  "desc.tree_renamed": {
+    "en": "Renamed tree “{old}” to “{name}”.",
+    "ja": "ツリー「{old}」を「{name}」に名前変更しました。"
+  },
+  "desc.user_added": {
+    "en": "Added the user “{name}”.",
+    "ja": "ユーザー「{name}」を追加しました。"
+  },
+  "desc.user_deleted": {
+    "en": "Deleted the user “{name}”.",
+    "ja": "ユーザー「{name}」を削除しました。"
+  },
+  "desc.user_edited": {
+    "en": "Edited the user “{name}” (details or role changed).",
+    "ja": "ユーザー「{name}」を編集しました（詳細またはロールが変更されました）。"
+  },
+  "desc.value_off": {
+    "en": "off",
+    "ja": "オフ"
+  },
+  "desc.value_on": {
+    "en": "on",
+    "ja": "オン"
+  },
+  "desc.widget_added": {
+    "en": "Added the widget “{title}”.",
+    "ja": "ウィジェット「{title}」を追加しました。"
+  },
+  "desc.widget_deleted": {
+    "en": "Deleted the widget “{title}”.",
+    "ja": "ウィジェット「{title}」を削除しました。"
+  },
+  "desc.widget_edited": {
+    "en": "Edited the widget “{title}”.",
+    "ja": "ウィジェット「{title}」を編集しました。"
+  },
+  "trash.backup_label": {
+    "en": "Backup {name}",
+    "ja": "バックアップ {name}"
+  },
+  "trash.backup_name_exists": {
+    "en": "A backup with that name already exists.",
+    "ja": "その名前のバックアップはすでに存在します。"
+  },
+  "trash.board_already_back": {
+    "en": "That board is already back.",
+    "ja": "そのボードはすでに戻っています。"
+  },
+  "trash.board_already_gone": {
+    "en": "That board is already gone.",
+    "ja": "そのボードはすでにありません。"
+  },
+  "trash.board_for_card_gone": {
+    "en": "The board this card lived in is gone — restore the board first (Manage → History).",
+    "ja": "このカードがあったボードはもうありません — 先にボードを復元してください（Manage → History）。"
+  },
+  "trash.board_for_card_lives_gone": {
+    "en": "The board this card lives on is gone — nothing to undo.",
+    "ja": "このカードがあるボードはもうありません — 元に戻すものはありません。"
+  },
+  "trash.board_for_column_gone": {
+    "en": "The board this column lived in is gone.",
+    "ja": "この列があったボードはもうありません。"
+  },
+  "trash.board_for_column_lives_gone": {
+    "en": "The board this column lives on is gone — nothing to undo.",
+    "ja": "この列があるボードはもうありません — 元に戻すものはありません。"
+  },
+  "trash.board_gone_undo": {
+    "en": "That board is gone — nothing to undo.",
+    "ja": "そのボードはもうありません — 元に戻すものはありません。"
+  },
+  "trash.card_already_back": {
+    "en": "That card is already back.",
+    "ja": "そのカードはすでに戻っています。"
+  },
+  "trash.card_already_gone": {
+    "en": "That card is already gone.",
+    "ja": "そのカードはすでにありません。"
+  },
+  "trash.card_gone_undo": {
+    "en": "That card is gone — nothing to undo.",
+    "ja": "そのカードはもうありません — 元に戻すものはありません。"
+  },
+  "trash.column_already_back": {
+    "en": "That column is already back.",
+    "ja": "その列はすでに戻っています。"
+  },
+  "trash.column_already_gone": {
+    "en": "That column is already gone.",
+    "ja": "その列はすでにありません。"
+  },
+  "trash.column_for_card_came_gone": {
+    "en": "The column this card came from is gone — restore it first (Manage → History).",
+    "ja": "このカードがあった列はもうありません — 先に復元してください（Manage → History）。"
+  },
+  "trash.column_for_card_gone": {
+    "en": "The column this card lived in is gone — restore the column first (Manage → History).",
+    "ja": "このカードがあった列はもうありません — 先に列を復元してください（Manage → History）。"
+  },
+  "trash.column_gone_undo": {
+    "en": "That column is gone — nothing to undo.",
+    "ja": "その列はもうありません — 元に戻すものはありません。"
+  },
+  "trash.command_already_back": {
+    "en": "That command is already back.",
+    "ja": "そのコマンドはすでに戻っています。"
+  },
+  "trash.command_gone": {
+    "en": "That command is gone.",
+    "ja": "そのコマンドはもうありません。"
+  },
+  "trash.group_gone": {
+    "en": "That group is gone.",
+    "ja": "そのグループはもうありません。"
+  },
+  "trash.host_already_back": {
+    "en": "That host is already back.",
+    "ja": "そのホストはすでに戻っています。"
+  },
+  "trash.host_gone": {
+    "en": "That host is gone.",
+    "ja": "そのホストはもうありません。"
+  },
+  "trash.host_group_already_back": {
+    "en": "That host group is already back.",
+    "ja": "そのホストグループはすでに戻っています。"
+  },
+  "trash.item_already_back": {
+    "en": "That item is already back.",
+    "ja": "そのアイテムはすでに戻っています。"
+  },
+  "trash.item_already_gone": {
+    "en": "That item is already gone.",
+    "ja": "そのアイテムはすでにありません。"
+  },
+  "trash.item_gone": {
+    "en": "That item is gone.",
+    "ja": "そのアイテムはもうありません。"
+  },
+  "trash.post_already_back": {
+    "en": "That post is already back.",
+    "ja": "その投稿はすでに戻っています。"
+  },
+  "trash.post_already_gone": {
+    "en": "That post is already gone.",
+    "ja": "その投稿はすでにありません。"
+  },
+  "trash.post_gone": {
+    "en": "That post is gone.",
+    "ja": "その投稿はもうありません。"
+  },
+  "trash.shortcut_already_back": {
+    "en": "That shortcut is already back.",
+    "ja": "そのショートカットはすでに戻っています。"
+  },
+  "trash.shortcut_already_gone": {
+    "en": "That shortcut is already gone.",
+    "ja": "そのショートカットはすでにありません。"
+  },
+  "trash.shortcut_gone": {
+    "en": "That shortcut is gone.",
+    "ja": "そのショートカットはもうありません。"
+  },
+  "trash.trashed_backup_gone": {
+    "en": "The trashed backup is gone.",
+    "ja": "ゴミ箱内のバックアップはもうありません。"
+  },
+  "trash.undo_expired": {
+    "en": "That undo has expired or was already used.",
+    "ja": "この元に戻す操作は期限切れか、すでに使用されています。"
+  },
+  "trash.user_already_back": {
+    "en": "That user is already back.",
+    "ja": "そのユーザーはすでに戻っています。"
+  },
+  "trash.user_already_gone": {
+    "en": "That user is already gone.",
+    "ja": "そのユーザーはすでにありません。"
+  },
+  "trash.user_gone": {
+    "en": "That user is gone.",
+    "ja": "そのユーザーはもうありません。"
+  },
+  "trash.widget_already_back": {
+    "en": "That widget is already back.",
+    "ja": "そのウィジェットはすでに戻っています。"
+  },
+  "trash.widget_already_gone": {
+    "en": "That widget is already gone.",
+    "ja": "そのウィジェットはすでにありません。"
+  },
+  "trash.widget_gone": {
+    "en": "That widget is gone.",
+    "ja": "そのウィジェットはもうありません。"
+  },
+  "desc.post_expanded": {
+    "en": "Set the post “{title}” to show fully expanded.",
+    "ja": "投稿「{title}」を完全に展開して表示するようにしました。"
+  },
+  "desc.post_pinned": {
+    "en": "Pinned the post “{title}”.",
+    "ja": "投稿「{title}」をピン留めしました。"
+  },
+  "desc.post_unexpanded": {
+    "en": "Set the post “{title}” back to one line (click to expand).",
+    "ja": "投稿「{title}」を1行表示（クリックで展開）に戻しました。"
+  },
+  "desc.post_unpinned": {
+    "en": "Unpinned the post “{title}”.",
+    "ja": "投稿「{title}」のピン留めを解除しました。"
+  },
+  "desc.post_protected": {
+    "en": "Protected the post “{title}” (only an admin can edit or delete it now).",
+    "ja": "投稿「{title}」を保護しました（編集・削除できるのは管理者だけになりました）。"
+  },
+  "desc.post_unprotected": {
+    "en": "Removed protection from the post “{title}”.",
+    "ja": "投稿「{title}」の保護を解除しました。"
+  },
+  "desc.widget_pinned": {
+    "en": "Pinned the widget “{title}”.",
+    "ja": "ウィジェット「{title}」をピン留めしました。"
+  },
+  "desc.widget_unpinned": {
+    "en": "Unpinned the widget “{title}”.",
+    "ja": "ウィジェット「{title}」のピン留めを解除しました。"
+  },
+  "desc.widget_protected": {
+    "en": "Protected the widget “{title}” (only an admin can change it now).",
+    "ja": "ウィジェット「{title}」を保護しました（変更できるのは管理者だけになりました）。"
+  },
+  "desc.widget_unprotected": {
+    "en": "Removed protection from the widget “{title}”.",
+    "ja": "ウィジェット「{title}」の保護を解除しました。"
+  },
+  "desc.widget_enabled": {
+    "en": "Enabled the widget “{title}”.",
+    "ja": "ウィジェット「{title}」を有効にしました。"
+  },
+  "desc.widget_disabled": {
+    "en": "Disabled the widget “{title}”.",
+    "ja": "ウィジェット「{title}」を無効にしました。"
+  },
+  "desc.widget_login_only_on": {
+    "en": "Made the widget “{title}” visible only to logged-in users.",
+    "ja": "ウィジェット「{title}」をログイン中のユーザーだけに見えるようにしました。"
+  },
+  "desc.widget_login_only_off": {
+    "en": "Made the widget “{title}” visible to everyone again.",
+    "ja": "ウィジェット「{title}」を再び全員に見えるようにしました。"
+  },
+  "desc.copypasta_favorite": {
+    "en": "Marked the CopyPasta item “{title}” as a favorite.",
+    "ja": "CopyPastaアイテム「{title}」をお気に入りにしました。"
+  },
+  "desc.copypasta_unfavorite": {
+    "en": "Removed the CopyPasta item “{title}” from favorites.",
+    "ja": "CopyPastaアイテム「{title}」をお気に入りから外しました。"
+  },
+  "desc.copypasta_protected": {
+    "en": "Protected the CopyPasta item “{title}”.",
+    "ja": "CopyPastaアイテム「{title}」を保護しました。"
+  },
+  "desc.copypasta_unprotected": {
+    "en": "Removed protection from the CopyPasta item “{title}”.",
+    "ja": "CopyPastaアイテム「{title}」の保護を解除しました。"
+  },
+  "desc.kanban_card_color": {
+    "en": "Changed the color of the card “{title}” on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」のカード「{title}」の色を変更しました。"
+  },
+  "desc.kanban_card_tag_added": {
+    "en": "Added the tag #{tag} to the card “{title}” on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」のカード「{title}」にタグ #{tag} を付けました。"
+  },
+  "desc.kanban_card_tag_removed": {
+    "en": "Removed the tag #{tag} from the card “{title}” on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」のカード「{title}」からタグ #{tag} を外しました。"
+  },
+  "desc.kanban_columns_reordered": {
+    "en": "Reordered the columns on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」の列の順序を変更しました。"
+  },
+  "desc.kanban_cards_reordered": {
+    "en": "Reordered the cards in “{col}” on the kanban board “{board}”.",
+    "ja": "かんばんボード「{board}」の「{col}」内のカードの順序を変更しました。"
+  },
+  "desc.kanban_boards_reordered": {
+    "en": "Reordered the kanban boards.",
+    "ja": "かんばんボードの順序を変更しました。"
+  },
+  "desc.node_tag_added": {
+    "en": "Added the tag #{tag} to “{title}” in {label}.",
+    "ja": "{label} の「{title}」にタグ #{tag} を付けました。"
+  },
+  "desc.node_tag_removed": {
+    "en": "Removed the tag #{tag} from “{title}” in {label}.",
+    "ja": "{label} の「{title}」からタグ #{tag} を外しました。"
+  },
+  "desc.tag_renamed_in": {
+    "en": "Renamed the tag #{from} to #{to} in {label} ({n} item(s)).",
+    "ja": "{label} でタグ #{from} を #{to} に名前変更しました（{n} 件）。"
+  },
+  "desc.tag_renamed_all": {
+    "en": "Renamed the tag #{from} to #{to} across all trees ({n} item(s)).",
+    "ja": "すべてのツリーでタグ #{from} を #{to} に名前変更しました（{n} 件）。"
+  },
+  "desc.tag_removed_items": {
+    "en": "Removed the tag #{tag} from {n} item(s) in {label}.",
+    "ja": "{label} の {n} 件のアイテムからタグ #{tag} を外しました。"
+  },
+  "desc.tag_removed_items_all": {
+    "en": "Removed the tag #{tag} from {n} item(s) across all trees.",
+    "ja": "すべてのツリーの {n} 件のアイテムからタグ #{tag} を外しました。"
+  },
+  "desc.tag_added_items": {
+    "en": "Added the tag #{tag} to {n} item(s) in {label}.",
+    "ja": "{label} の {n} 件のアイテムにタグ #{tag} を付けました。"
+  },
+  "desc.node_moved_above": {
+    "en": "Moved “{title}” above “{above}” in {label}.",
+    "ja": "{label} で「{title}」を「{above}」の上へ移動しました。"
+  },
+  "desc.node_moved_bottom": {
+    "en": "Moved “{title}” to the bottom of its group in {label}.",
+    "ja": "{label} で「{title}」をグループの最後へ移動しました。"
+  },
+  "desc.nodes_reordered": {
+    "en": "Reordered items in {label}.",
+    "ja": "{label} のアイテムの順序を変更しました。"
+  },
+  "desc.trees_reordered": {
+    "en": "Reordered the trees in the navigation.",
+    "ja": "ナビゲーションのツリーの順序を変更しました。"
+  },
+  "desc.app_visibility": {
+    "en": "Changed where “{name}” shows: {items}.",
+    "ja": "「{name}」の表示場所を変更しました: {items}。"
+  },
+  "desc.app_vis_item": {
+    "en": "{slot}: {state}",
+    "ja": "{slot}: {state}"
+  },
+  "desc.app_slot_homepage_anon": {
+    "en": "home page (logged out)",
+    "ja": "ホームページ（ログアウト中）"
+  },
+  "desc.app_slot_homepage_user": {
+    "en": "home page (logged in)",
+    "ja": "ホームページ（ログイン中）"
+  },
+  "desc.app_slot_navbar_anon": {
+    "en": "navigation (logged out)",
+    "ja": "ナビゲーション（ログアウト中）"
+  },
+  "desc.app_slot_navbar_user": {
+    "en": "navigation (logged in)",
+    "ja": "ナビゲーション（ログイン中）"
+  },
+  "desc.app_renamed": {
+    "en": "Renamed the app “{old}” to “{new}”.",
+    "ja": "アプリ「{old}」を「{new}」に名前変更しました。"
+  },
+  "desc.apps_reordered": {
+    "en": "Reordered the apps in Pages & sections.",
+    "ja": "Pages & sections のアプリの順序を変更しました。"
+  },
+  "desc.app_added": {
+    "en": "Added the app “{name}”.",
+    "ja": "アプリ「{name}」を追加しました。"
+  },
+  "desc.app_removed": {
+    "en": "Removed the app “{name}”.",
+    "ja": "アプリ「{name}」を削除しました。"
+  },
+  "desc.user_password_changed": {
+    "en": "Changed the password of the user “{name}”.",
+    "ja": "ユーザー「{name}」のパスワードを変更しました。"
+  },
+  "desc.user_role_changed": {
+    "en": "Changed the role of the user “{name}” from {from} to {to}.",
+    "ja": "ユーザー「{name}」の役割を {from} から {to} に変更しました。"
+  },
+  "desc.domain_user_added": {
+    "en": "Added the domain user “{name}”.",
+    "ja": "ドメインユーザー「{name}」を追加しました。"
+  },
+  "desc.domain_user_deleted": {
+    "en": "Deleted the domain user “{name}”.",
+    "ja": "ドメインユーザー「{name}」を削除しました。"
+  },
+  "desc.domain_user_disabled": {
+    "en": "Disabled the domain user “{name}”.",
+    "ja": "ドメインユーザー「{name}」を無効にしました。"
+  },
+  "desc.domain_user_enabled": {
+    "en": "Enabled the domain user “{name}”.",
+    "ja": "ドメインユーザー「{name}」を有効にしました。"
+  },
+  "desc.domain_user_edited": {
+    "en": "Edited the domain user “{name}”.",
+    "ja": "ドメインユーザー「{name}」を編集しました。"
+  },
+  "desc.ad_tools_on": {
+    "en": "Turned the Active Directory / DNS tools on.",
+    "ja": "Active Directory / DNS ツールをオンにしました。"
+  },
+  "desc.ad_tools_off": {
+    "en": "Turned the Active Directory / DNS tools off.",
+    "ja": "Active Directory / DNS ツールをオフにしました。"
+  },
+  "desc.ad_cleaner_on": {
+    "en": "Turned the DNS/DHCP Cleaner AD switch on.",
+    "ja": "DNS/DHCP Cleaner の AD スイッチをオンにしました。"
+  },
+  "desc.ad_cleaner_off": {
+    "en": "Turned the DNS/DHCP Cleaner AD switch off.",
+    "ja": "DNS/DHCP Cleaner の AD スイッチをオフにしました。"
+  },
+  "desc.ad_settings_changed": {
+    "en": "Changed the Active Directory connection settings.",
+    "ja": "Active Directory の接続設定を変更しました。"
+  },
+  "desc.site_label_default_theme": {
+    "en": "the default theme",
+    "ja": "デフォルトのテーマ"
+  },
+  "desc.site_label_search_history_limit": {
+    "en": "the search history length",
+    "ja": "検索履歴の件数"
+  },
+  "desc.site_label_allow_saved_theme": {
+    "en": "remembering picked themes",
+    "ja": "選択したテーマの記憶"
+  },
+  "desc.site_label_search_match_label": {
+    "en": "search matching labels",
+    "ja": "ラベルでの検索一致"
+  },
+  "desc.site_label_search_match_url": {
+    "en": "search matching URLs",
+    "ja": "URLでの検索一致"
+  },
+  "desc.site_label_search_match_tags": {
+    "en": "search matching tags",
+    "ja": "タグでの検索一致"
+  },
+  "desc.site_label_flyout_close_delay": {
+    "en": "the menu close delay",
+    "ja": "メニューが閉じるまでの遅延"
+  },
+  "desc.site_label_search_scope_anon": {
+    "en": "what logged-out search searches",
+    "ja": "ログアウト中の検索対象"
+  },
+  "desc.site_label_search_scope_user": {
+    "en": "what logged-in search searches",
+    "ja": "ログイン中の検索対象"
+  },
+  "desc.site_label_buttonboard_open_full": {
+    "en": "the home Button Board showing everything",
+    "ja": "ホームの Button Board がすべてを表示すること"
+  },
+  "desc.site_label_search_scope_toggle": {
+    "en": "the search scope toggle",
+    "ja": "検索範囲の切り替え"
+  },
+  "desc.site_label_show_search_scope_label": {
+    "en": "the “Searching:” label",
+    "ja": "「検索中:」ラベル"
+  },
+  "desc.site_shortcuts_changed": {
+    "en": "Changed the keyboard shortcuts.",
+    "ja": "キーボードショートカットを変更しました。"
+  },
+  "desc.panel_enabled": {
+    "en": "Turned the “{name}” home section on.",
+    "ja": "ホームセクション「{name}」をオンにしました。"
+  },
+  "desc.panel_disabled": {
+    "en": "Turned the “{name}” home section off.",
+    "ja": "ホームセクション「{name}」をオフにしました。"
+  },
+  "desc.panel_renamed": {
+    "en": "Renamed the home section “{old}” to “{new}”.",
+    "ja": "ホームセクション「{old}」を「{new}」に名前変更しました。"
+  },
+  "desc.site_panels_changed": {
+    "en": "Changed the home page sections.",
+    "ja": "ホームページのセクションを変更しました。"
+  },
+  "desc.prefs_created": {
+    "en": "Created preferences for the user “{name}” (first sign-in).",
+    "ja": "ユーザー「{name}」の設定を作成しました（初回サインイン）。"
+  },
+  "desc.prefs_theme": {
+    "en": "Changed the theme preference of “{name}” to “{value}”.",
+    "ja": "「{name}」のテーマ設定を「{value}」に変更しました。"
+  },
+  "desc.prefs_theme_os": {
+    "en": "Set “{name}” to follow the OS theme.",
+    "ja": "「{name}」を OS のテーマに従うようにしました。"
+  },
+  "desc.prefs_board": {
+    "en": "Changed the message-board view preferences of “{name}”.",
+    "ja": "「{name}」のメッセージボード表示設定を変更しました。"
+  },
+  "desc.prefs_panels": {
+    "en": "Changed the home panel order of “{name}”.",
+    "ja": "「{name}」のホームパネルの順序を変更しました。"
+  },
+  "desc.prefs_changed": {
+    "en": "Changed the preferences of “{name}”.",
+    "ja": "「{name}」の設定を変更しました。"
+  },
+  "desc.dnsdhcp_site_added": {
+    "en": "Added the DNS/DHCP site “{name}”.",
+    "ja": "DNS/DHCP サイト「{name}」を追加しました。"
+  },
+  "desc.dnsdhcp_site_removed": {
+    "en": "Removed the DNS/DHCP site “{name}”.",
+    "ja": "DNS/DHCP サイト「{name}」を削除しました。"
+  },
+  "desc.dnsdhcp_site_changed": {
+    "en": "Changed the DNS/DHCP site “{name}”.",
+    "ja": "DNS/DHCP サイト「{name}」を変更しました。"
+  },
+  "desc.dnsdhcp_active_site": {
+    "en": "Made “{name}” the active DNS/DHCP site.",
+    "ja": "「{name}」をアクティブな DNS/DHCP サイトにしました。"
+  },
+  "desc.dnsdhcp_enabled_on": {
+    "en": "Turned the DNS/DHCP Cleaner on.",
+    "ja": "DNS/DHCP Cleaner をオンにしました。"
+  },
+  "desc.dnsdhcp_enabled_off": {
+    "en": "Turned the DNS/DHCP Cleaner off.",
+    "ja": "DNS/DHCP Cleaner をオフにしました。"
+  },
+  "desc.snapshot_system": {
+    "en": "System snapshot taken.",
+    "ja": "システムスナップショットを取得しました。"
+  },
+  "desc.reset_safety_seed": {
+    "en": "Safety snapshot taken before resetting the site to the seeded defaults.",
+    "ja": "サイトをシードのデフォルトにリセットする前に取得した安全用スナップショットです。"
+  },
+  "desc.reset_safety_erase": {
+    "en": "Safety snapshot taken before erasing the seeded example items.",
+    "ja": "シードのサンプルアイテムを消去する前に取得した安全用スナップショットです。"
+  },
+  "desc.reset_safety_empty": {
+    "en": "Safety snapshot taken before emptying the bookmark trees.",
+    "ja": "ブックマークツリーを空にする前に取得した安全用スナップショットです。"
+  },
+  "desc.cleaner_safety_before": {
+    "en": "Safety snapshot taken before the DNS/DHCP Cleaner created reservations.",
+    "ja": "DNS/DHCP Cleaner が予約を作成する前に取得した安全用スナップショットです。"
+  },
+  "desc.cleaner_safety_after": {
+    "en": "Snapshot taken after the DNS/DHCP Cleaner run finished.",
+    "ja": "DNS/DHCP Cleaner の実行が終わった後に取得したスナップショットです。"
+  },
+  "desc.my_expand_off": {
+    "en": "Stopped expanding your My Bookmarks list by default in the left navbar.",
+    "ja": "マイブックマークを左ナビゲーションで既定で展開しないように設定しました。"
+  },
+  "desc.my_expand_on": {
+    "en": "Set your My Bookmarks list to expand by default in the left navbar.",
+    "ja": "マイブックマークを左ナビゲーションで既定で展開するように設定しました。"
+  },
+  "tags.title_in": {
+    "en": "Tags in “{name}”",
+    "ja": "「{name}」のタグ"
+  },
+  "tags.title_all": {
+    "en": "Tags in all trees",
+    "ja": "すべてのツリーのタグ"
+  },
+  "tags.intro": {
+    "en": "Rename a tag to change it on every item in this scope. Renaming onto an existing tag merges the two. Changes are staged until you press Save.",
+    "ja": "タグの名前を変更すると、この範囲のすべてのアイテムで変わります。既存のタグ名に変更すると2つが統合されます。変更は「保存」を押すまで保留されます。"
+  },
+  "tags.intro_all": {
+    "en": "Rename a tag to change it on every item in every tree. Renaming onto an existing tag merges the two. Changes are staged until you press Save.",
+    "ja": "タグの名前を変更すると、すべてのツリーのすべてのアイテムで変わります。既存のタグ名に変更すると2つが統合されます。変更は「保存」を押すまで保留されます。"
+  },
+  "tags.items": {
+    "en": "{n} item(s)",
+    "ja": "{n} 件"
+  },
+  "tags.rename": {
+    "en": "Rename",
+    "ja": "名前変更"
+  },
+  "tags.delete": {
+    "en": "Delete",
+    "ja": "削除"
+  },
+  "tags.add_label": {
+    "en": "Add a tag to the site tag list",
+    "ja": "サイトのタグリストにタグを追加"
+  },
+  "tags.new_placeholder": {
+    "en": "new tag name",
+    "ja": "新しいタグ名"
+  },
+  "tags.add": {
+    "en": "Add",
+    "ja": "追加"
+  },
+  "tags.empty": {
+    "en": "No tags in this scope yet.",
+    "ja": "この範囲にはまだタグがありません。"
+  },
+  "tags.delete_confirm_title": {
+    "en": "Delete tag?",
+    "ja": "タグを削除しますか？"
+  },
+  "tags.delete_confirm": {
+    "en": "Remove #{tag} from {scope}? The Undo toast afterwards can bring it back.",
+    "ja": "{scope} から #{tag} を外しますか？後で表示される元に戻すトーストで復元できます。"
+  },
+  "tags.scope_all": {
+    "en": "all trees",
+    "ja": "すべてのツリー"
+  },
+  "tags.scope_in": {
+    "en": "“{name}”",
+    "ja": "「{name}」"
+  },
+  "tags.undo_rename": {
+    "en": "Tag #{from} renamed to #{to}",
+    "ja": "タグ #{from} を #{to} に名前変更しました"
+  },
+  "tags.undo_delete": {
+    "en": "Tag #{tag} deleted",
+    "ja": "タグ #{tag} を削除しました"
+  },
+  "tags.undo_add": {
+    "en": "Tag #{tag} added",
+    "ja": "タグ #{tag} を追加しました"
+  },
+  "tags.manage_heading": {
+    "en": "Tags",
+    "ja": "タグ"
+  },
+  "tags.manage_intro": {
+    "en": "Edit tags per tree, or across all trees at once. Renaming a tag rewrites it on every item in the chosen scope.",
+    "ja": "ツリーごとに、またはすべてのツリーでまとめてタグを編集できます。タグの名前を変更すると、選んだ範囲のすべてのアイテムで書き換わります。"
+  },
+  "tags.rename_failed": {
+    "en": "That rename did not work — check the new name and try again.",
+    "ja": "名前変更に失敗しました。新しい名前を確認してもう一度お試しください。"
+  },
+  "tags.load_failed": {
+    "en": "Could not load the tags.",
+    "ja": "タグを読み込めませんでした。"
+  },
+  "tags.zero_note": {
+    "en": "A tag with 0 items is in the site tag list but on no item in this scope.",
+    "ja": "0 件のタグはサイトのタグリストにありますが、この範囲のアイテムには付いていません。"
+  },
+  "tags.err_same": {
+    "en": "That is already the tag's name.",
+    "ja": "すでにそのタグ名です。"
+  },
+  "tags.err_missing": {
+    "en": "That tag is not in this scope.",
+    "ja": "そのタグはこの範囲にありません。"
+  },
+  "tags.save": {
+    "en": "Save",
+    "ja": "保存"
+  },
+  "tags.keep": {
+    "en": "Keep",
+    "ja": "残す"
+  },
+  "tags.remove": {
+    "en": "Remove",
+    "ja": "取り消す"
+  },
+  "tags.staged_rename": {
+    "en": "Rename staged",
+    "ja": "名前変更予定"
+  },
+  "tags.staged_new": {
+    "en": "New",
+    "ja": "新規"
+  },
+  "tags.staged_delete": {
+    "en": "Will be deleted",
+    "ja": "削除予定"
+  },
+  "tags.staged_count": {
+    "en": "{n} change(s) staged",
+    "ja": "{n} 件の変更が保留中"
+  },
+  "tags.name_required": {
+    "en": "A tag name is needed — names are one word, without spaces.",
+    "ja": "タグ名が必要です。名前は空白のない1語にしてください。"
+  },
+  "tags.already_listed": {
+    "en": "That tag is already in the list.",
+    "ja": "そのタグはすでにリストにあります。"
+  },
+  "tags.change_failed": {
+    "en": "A change could not be saved — it is still staged below. Fix it and Save again, or Cancel.",
+    "ja": "変更を保存できませんでした。下に保留されたままです。修正して再度保存するか、キャンセルしてください。"
+  },
+  "tags.review_title": {
+    "en": "Save tag changes?",
+    "ja": "タグの変更を保存しますか？"
+  },
+  "tags.review_intro_all": {
+    "en": "These changes will be applied in all trees:",
+    "ja": "次の変更をすべてのツリーに適用します："
+  },
+  "tags.review_intro_in": {
+    "en": "These changes will be applied in “{name}”:",
+    "ja": "次の変更を「{name}」に適用します："
+  },
+  "tags.review_rename": {
+    "en": "#{from} → #{to} ({items})",
+    "ja": "#{from} → #{to}（{items}）"
+  },
+  "tags.review_rename_merge": {
+    "en": "#{from} → #{to} ({items}) — merges into the existing #{to}",
+    "ja": "#{from} → #{to}（{items}）— 既存の #{to} に統合されます"
+  },
+  "tags.review_delete": {
+    "en": "Delete #{tag} ({items})",
+    "ja": "#{tag} を削除（{items}）"
+  },
+  "tags.review_add": {
+    "en": "Add #{tag}",
+    "ja": "#{tag} を追加"
+  },
+  "desc.post_tag_added": {
+    "en": "Added the tag #{tag} to the post “{title}”.",
+    "ja": "投稿「{title}」にタグ #{tag} を付けました。"
+  },
+  "desc.post_tag_removed": {
+    "en": "Removed the tag #{tag} from the post “{title}”.",
+    "ja": "投稿「{title}」からタグ #{tag} を外しました。"
+  },
+  "desc.widget_tag_added": {
+    "en": "Added the tag #{tag} to the widget “{title}”.",
+    "ja": "ウィジェット「{title}」にタグ #{tag} を付けました。"
+  },
+  "desc.widget_tag_removed": {
+    "en": "Removed the tag #{tag} from the widget “{title}”.",
+    "ja": "ウィジェット「{title}」からタグ #{tag} を外しました。"
+  },
+  "desc.tree_admin_only_on": {
+    "en": "Made the tree “{name}” visible only to logged-in users.",
+    "ja": "ツリー「{name}」をログイン中のユーザーだけに見えるようにしました。"
+  },
+  "desc.tree_admin_only_off": {
+    "en": "Made the tree “{name}” visible to everyone.",
+    "ja": "ツリー「{name}」を全員に見えるようにしました。"
+  },
+  "desc.widgets_reordered": {
+    "en": "Reordered the widgets.",
+    "ja": "ウィジェットの順序を変更しました。"
+  },
+  "desc.posts_reordered": {
+    "en": "Reordered the posts.",
+    "ja": "投稿の順序を変更しました。"
+  },
+  "admin.open_iframe_text": {
+    "en": "Open in iframe",
+    "ja": "iframe で開く"
+  },
+  "admin.open_iframe_hint": {
+    "en": "Loads the page inside admindash4, with the navbar in place, instead of a new tab.",
+    "ja": "新しいタブではなく、ナビバーを表示したまま admindash4 の中でページを読み込みます。"
+  },
+  "admin.chip_iframe": {
+    "en": "iframe",
+    "ja": "iframe"
+  },
+  "admin.delete_tree_flyout": {
+    "en": "Delete tree",
+    "ja": "ツリーを削除"
+  },
+  "admin.dup_tree_name": {
+    "en": "There is already a tree called “{name}”.",
+    "ja": "「{name}」というツリーはすでにあります。"
+  },
+  "admin.err_node_title_duplicate": {
+    "en": "There is already an item called “{title}” at this level — pick a different name.",
+    "ja": "この階層には「{title}」という項目がすでにあります。別の名前にしてください。"
+  },
+  "admin.err_node_url_duplicate": {
+    "en": "There is already an item with the URL “{url}” at this level — pick a different URL.",
+    "ja": "この階層にはURL「{url}」の項目がすでにあります。別のURLにしてください。"
+  },
+  "admin.err_tree_icon_required": {
+    "en": "Pick an icon for the new tree.",
+    "ja": "新しいツリーのアイコンを選んでください。"
+  },
+  "admin.nav_history_backups": {
+    "en": "History & Backups",
+    "ja": "履歴とバックアップ"
+  },
+  "admin.new_tree_button": {
+    "en": "+ New Tree",
+    "ja": "＋ 新しいツリー"
+  },
+  "admin.new_tree_heading": {
+    "en": "New tree",
+    "ja": "新しいツリー"
+  },
+  "admin.new_tree_icon_label": {
+    "en": "Icon (required — pick one)",
+    "ja": "アイコン（必須 — 選んでください）"
+  },
+  "admin.new_tree_no_icon": {
+    "en": "Pick an icon above before saving — a tree needs one.",
+    "ja": "保存する前に上のアイコンを選んでください。ツリーにはアイコンが必要です。"
+  },
+  "admin.new_tree_top_level": {
+    "en": "+ New Top Level",
+    "ja": "＋ トップレベルを追加"
+  },
+  "admin.trees": {
+    "en": "Trees",
+    "ja": "ツリー"
+  },
+  "desc.node_iframe_on": {
+    "en": "Set “{title}” to open in an iframe in {label}.",
+    "ja": "{label}で「{title}」を iframe で開くように設定しました。"
+  },
+  "desc.node_iframe_off": {
+    "en": "Set “{title}” to open in a new tab in {label}.",
+    "ja": "{label}で「{title}」を新しいタブで開くように設定しました。"
+  },
+  "desc.tree_expand_off": {
+    "en": "Stopped expanding the tree “{name}” by default in the left navbar.",
+    "ja": "ツリー「{name}」を左ナビゲーションで既定で展開しないように設定しました。"
+  },
+  "desc.tree_expand_on": {
+    "en": "Set the tree “{name}” to expand by default in the left navbar.",
+    "ja": "ツリー「{name}」を左ナビゲーションで既定で展開するように設定しました。"
+  },
+  "admin.tree_col_navbar": {
+    "en": "Show in navbar",
+    "ja": "ナビゲーションに表示"
+  },
+  "admin.tree_col_buttonboard": {
+    "en": "Show in buttonboard",
+    "ja": "ButtonBoardに表示"
+  },
+  "desc.tree_navbar_on": {
+    "en": "Showed the tree “{name}” in the navbar.",
+    "ja": "ツリー「{name}」をナビゲーションに表示しました。"
+  },
+  "desc.tree_navbar_off": {
+    "en": "Hid the tree “{name}” from the navbar.",
+    "ja": "ツリー「{name}」をナビゲーションから隠しました。"
+  },
+  "desc.tree_buttonboard_on": {
+    "en": "Showed the tree “{name}” on the ButtonBoard.",
+    "ja": "ツリー「{name}」をButtonBoardに表示しました。"
+  },
+  "desc.tree_buttonboard_off": {
+    "en": "Hid the tree “{name}” from the ButtonBoard.",
+    "ja": "ツリー「{name}」をButtonBoardから隠しました。"
+  },
+  "desc.my_navbar_on": {
+    "en": "Showed your My Bookmarks in the navbar.",
+    "ja": "マイブックマークをナビゲーションに表示しました。"
+  },
+  "desc.my_navbar_off": {
+    "en": "Hid your My Bookmarks from the navbar.",
+    "ja": "マイブックマークをナビゲーションから隠しました。"
+  },
+  "desc.my_buttonboard_on": {
+    "en": "Showed your My Bookmarks on the ButtonBoard.",
+    "ja": "マイブックマークをButtonBoardに表示しました。"
+  },
+  "desc.my_buttonboard_off": {
+    "en": "Hid your My Bookmarks from the ButtonBoard.",
+    "ja": "マイブックマークをButtonBoardから隠しました。"
+  },
+  "sync.home_banner_link": {
+    "en": "Open the Sync page",
+    "ja": "同期ページを開く"
+  },
+  "sync.heading": {
+    "en": "Sync between copies",
+    "ja": "コピー間の同期"
+  },
+  "sync.nav": {
+    "en": "Sync",
+    "ja": "同期"
+  },
+  "sync.intro": {
+    "en": "Run admindash4 on two or more machines (or two folders) and keep ONE dataset: save on any copy and the others receive it within a few seconds. Logged-in users there see a notice and their page reloads itself after a short countdown. If two copies save while they cannot see each other, nothing is overwritten — you choose the winning version here.",
+    "ja": "admindash4 を2台以上のマシン（または2つのフォルダ）で実行し、データを1つに保ちます。どのコピーで保存しても、数秒以内に他のコピーへ届きます。そちらでログイン中のユーザーには通知が出て、短いカウントダウンの後にページが自動で再読み込みされます。互いに見えない状態で両方が保存した場合は、何も上書きされません。ここで勝つバージョンを選んでください。"
+  },
+  "sync.intro_topology": {
+    "en": "Setup: give every copy the SAME token below, turn sync on everywhere, and list the other copies' dashboard addresses as peers. Listing every copy on every other copy (full mesh) is the most robust; a chain also works because versions are relayed — if A lists B and B lists C, a save on A still reaches C through B. Full guide: notes/SYNC.md.",
+    "ja": "設定: すべてのコピーに下の同じトークンを設定し、すべてで同期をオンにして、他のコピーのダッシュボードアドレスをピアとして登録します。すべてのコピーに他の全コピーを登録する（フルメッシュ）のが最も確実です。チェーンでも動作します。バージョンは中継されるため、A が B を、B が C を登録していれば、A の保存は B 経由で C に届きます。詳しいガイド: notes/SYNC.md。"
+  },
+  "sync.status_off": {
+    "en": "Sync is OFF. This copy behaves exactly like a single admindash4 — no checks, no traffic.",
+    "ja": "同期はオフです。このコピーは単独の admindash4 とまったく同じ動作をします。チェックも通信もありません。"
+  },
+  "sync.status_on": {
+    "en": "Sync is ON.",
+    "ja": "同期はオンです。"
+  },
+  "sync.status_head": {
+    "en": "Current version {vid} (content {hash}) from \"{name}\" at {at}.",
+    "ja": "現在のバージョン {vid}（内容 {hash}）、「{name}」から {at}。"
+  },
+  "sync.status_last": {
+    "en": "Last sync activity {at}: {result}",
+    "ja": "直近の同期 {at}: {result}"
+  },
+  "sync.conflict_heading": {
+    "en": "Sync conflict — your choice is needed.",
+    "ja": "同期の競合 — 選択が必要です。"
+  },
+  "sync.conflict_intro": {
+    "en": "These versions were saved on different copies while they could not see each other. Nothing has been overwritten anywhere. Pick the version to keep; it will then spread to every copy.",
+    "ja": "これらのバージョンは、互いに見えない状態で異なるコピーで保存されました。どこでも何も上書きされていません。残すバージョンを選んでください。その後すべてのコピーへ広がります。"
+  },
+  "sync.candidate_from": {
+    "en": "Version from \"{name}\"",
+    "ja": "「{name}」のバージョン"
+  },
+  "sync.candidate_this_copy": {
+    "en": "(this copy holds this one now)",
+    "ja": "（このコピーが現在保持中）"
+  },
+  "sync.candidate_meta": {
+    "en": "Version {vid} · content {hash} · saved {at} (UTC)",
+    "ja": "バージョン {vid} · 内容 {hash} · 保存 {at} (UTC)"
+  },
+  "sync.candidate_summary": {
+    "en": "Site \"{title}\" · {tree} bookmark items · {posts} board posts · {widgets} widgets",
+    "ja": "サイト「{title}」· ブックマーク {tree} 件 · 掲示板 {posts} 件 · ウィジェット {widgets} 件"
+  },
+  "sync.candidate_not_stored": {
+    "en": "(content not fetched yet — press \"Check peers now\")",
+    "ja": "（内容はまだ取得されていません。「今すぐピアをチェック」を押してください）"
+  },
+  "sync.keep_this": {
+    "en": "Keep this version",
+    "ja": "このバージョンを残す"
+  },
+  "sync.conflict_keep_note": {
+    "en": "The versions you do not keep are not deleted: they stay in History & backups, and restoring one there undoes the resolution.",
+    "ja": "残さなかったバージョンは削除されません。履歴とバックアップに残り、そこで復元すれば解決を取り消せます。"
+  },
+  "sync.enable": {
+    "en": "Enable Sync (Manage → Site settings)",
+    "ja": "Syncを有効にする（Manage → Site settings）"
+  },
+  "sync.node_name": {
+    "en": "This copy's name",
+    "ja": "このコピーの名前"
+  },
+  "sync.node_name_hint": {
+    "en": "Shown in status, logs and conflict choices — name it after the machine, for example kitchen-pc.",
+    "ja": "ステータス、ログ、競合の選択肢に表示されます。マシン名など、例えば kitchen-pc と付けてください。"
+  },
+  "sync.node_id": {
+    "en": "This copy's sync identity: {id} (generated automatically; every copy must have a different one)",
+    "ja": "このコピーの同期ID: {id}（自動生成。コピーごとに異なる必要があります）"
+  },
+  "sync.token": {
+    "en": "Shared secret token",
+    "ja": "共有シークレットトークン"
+  },
+  "sync.generate_token": {
+    "en": "Generate a token",
+    "ja": "トークンを生成"
+  },
+  "sync.token_hint": {
+    "en": "The SAME token on every copy — it is how copies prove they belong together. Treat it like a password; it is stored only in data/sync/config.json on each copy, never in admindash4.json or in backups.",
+    "ja": "すべてのコピーで同じトークンを使います。コピー同士が仲間である証明です。パスワードのように扱ってください。各コピーの data/sync/config.json にのみ保存され、admindash4.json やバックアップには入りません。"
+  },
+  "sync.poll_secs": {
+    "en": "Check peers every (seconds)",
+    "ja": "ピアをチェックする間隔（秒）"
+  },
+  "sync.reload_secs": {
+    "en": "Browser reload countdown (seconds)",
+    "ja": "ブラウザ再読み込みまでの秒数"
+  },
+  "sync.peers_heading": {
+    "en": "Other copies (peers)",
+    "ja": "他のコピー（ピア）"
+  },
+  "sync.peers_hint": {
+    "en": "Each peer is another copy's dashboard address — the same address you open in a browser, for example http://other-host:8080 or http://localhost:9998 for a second dev.sh copy. Plain http:// only for now. A name is optional and only for your own notes.",
+    "ja": "各ピアは他のコピーのダッシュボードアドレスです。ブラウザで開くアドレスと同じで、例えば http://other-host:8080、2つ目の dev.sh コピーなら http://localhost:9998 です。現在は http:// のみ対応。名前は任意で、自分のメモ用です。"
+  },
+  "sync.peer_name": {
+    "en": "Name (optional)",
+    "ja": "名前（任意）"
+  },
+  "sync.peer_url": {
+    "en": "Dashboard address",
+    "ja": "ダッシュボードアドレス"
+  },
+  "sync.test": {
+    "en": "Test",
+    "ja": "テスト"
+  },
+  "sync.add_peer": {
+    "en": "+ Add another peer",
+    "ja": "+ ピアを追加"
+  },
+  "sync.save": {
+    "en": "Save sync settings",
+    "ja": "同期設定を保存"
+  },
+  "sync.check_now": {
+    "en": "Check peers now",
+    "ja": "今すぐピアをチェック"
+  },
+  "sync.new_identity": {
+    "en": "This is a copy — give it a new identity",
+    "ja": "これはコピーです — 新しいIDを与える"
+  },
+  "sync.new_identity_title": {
+    "en": "Use after copying a whole data directory from another instance: the clone shares the original's identity and sync refuses to talk to itself.",
+    "ja": "別のインスタンスからデータディレクトリ全体をコピーした後に使います。クローンは元のIDを共有し、同期は自分自身とは通信しません。"
+  },
+  "sync.peer_status_heading": {
+    "en": "Peer status",
+    "ja": "ピアのステータス"
+  },
+  "sync.peer_seen": {
+    "en": "Seen as",
+    "ja": "確認できた相手"
+  },
+  "sync.peer_last_check": {
+    "en": "Last check (UTC)",
+    "ja": "最終チェック (UTC)"
+  },
+  "sync.peer_result": {
+    "en": "Result",
+    "ja": "結果"
+  },
+  "sync.direction_sent": {
+    "en": "last movement: sent to them",
+    "ja": "直近の動き: 送信"
+  },
+  "sync.direction_received": {
+    "en": "last movement: received from them",
+    "ja": "直近の動き: 受信"
+  },
+  "sync.what_syncs_heading": {
+    "en": "What syncs:",
+    "ja": "同期されるもの:"
+  },
+  "sync.what_syncs": {
+    "en": "the whole dataset (trees, board, widgets, kanban, users, settings, CopyPasta cards, RemoteShell, DNS/DHCP config, My Bookmarks) — in JSON mode and SQLite mode alike, and between copies in different modes. NOT synced: CopyPasta attachment files and uploads, login sessions, history snapshots, backup folders, per-user preferences, and these sync settings themselves.",
+    "ja": "データセット全体（ツリー、ボード、ウィジェット、Kanban、ユーザー、設定、CopyPastaカード、RemoteShell、DNS/DHCP設定、My Bookmarks）— JSONモードでもSQLiteモードでも、異なるモードのコピー間でも同様です。同期されないもの：CopyPastaの添付ファイルとアップロード、ログインセッション、履歴スナップショット、バックアップフォルダ、ユーザーごとの設定、そしてこの同期設定自体。"
+  },
+  "sync.log_heading": {
+    "en": "Recent sync log",
+    "ja": "最近の同期ログ"
+  },
+  "sync.docs_pointer": {
+    "en": "Full guide with 2-copy and 3-copy examples, Docker and dev.sh setups, and how conflicts look: notes/SYNC.md in the source. Database guide: notes/STORAGE.md.",
+    "ja": "2コピーと3コピーの例、Dockerとdev.shの設定、競合の見え方を含む完全なガイド：ソース内の notes/SYNC.md。データベースガイド：notes/STORAGE.md。"
+  },
+  "sync.test_needs_url": {
+    "en": "Type the other copy's dashboard address first, then press Test.",
+    "ja": "先に他のコピーのダッシュボードアドレスを入力してから、テストを押してください。"
+  },
+  "sync.test_failed": {
+    "en": "The connection test could not run.",
+    "ja": "接続テストを実行できませんでした。"
+  },
+  "sync.resolve_confirm_title": {
+    "en": "Keep this version?",
+    "ja": "このバージョンを残しますか？"
+  },
+  "sync.resolve_confirm": {
+    "en": "Every copy will converge on this version. The other version(s) stay in History & backups, so this can be undone there.",
+    "ja": "すべてのコピーがこのバージョンに統一されます。他のバージョンは履歴とバックアップに残るため、そこで取り消せます。"
+  },
+  "sync.new_identity_confirm_title": {
+    "en": "Give this copy a new identity?",
+    "ja": "このコピーに新しいIDを与えますか？"
+  },
+  "sync.new_identity_confirm": {
+    "en": "Use this only when this data directory was copied from another instance. The version tree is cleared (peers and token are kept); if this copy's data differs from the others, the next check asks you to resolve a conflict instead of overwriting anything.",
+    "ja": "データディレクトリを別のインスタンスからコピーした場合にのみ使ってください。バージョンツリーは消去されます（ピアとトークンは保持）。このコピーのデータが他と異なる場合、次のチェックで上書きではなく競合の解決を求められます。"
+  },
+  "admin.autosort_legend": {
+    "en": "Autosort (master switches)",
+    "ja": "自動ソート（マスタースイッチ）"
+  },
+  "admin.autosort_navbar_text": {
+    "en": " Autosort ON in the Navbar",
+    "ja": " ナビバーで自動ソートON"
+  },
+  "admin.autosort_buttonboard_text": {
+    "en": " Autosort ON on the ButtonBoard",
+    "ja": " ButtonBoardで自動ソートON"
+  },
+  "admin.autosort_note": {
+    "en": "A tree displays sorted in a place only when that place's master switch AND the tree's own Autosort switch (tree rename pencil, or the Autosort column in Bookmark trees below) are both on. Sorted means: URLs first, then folders, each by title, at every level. It is display only — the stored manual order is never rewritten, so turning autosort off brings your manual order straight back. Drag-reordering a tree is off while its autosort is effective there.",
+    "ja": "ツリーがその場所でソート表示されるのは、その場所のマスタースイッチとツリー自身の自動ソートスイッチ（ツリー名変更の鉛筆、または下のブックマークツリーの自動ソート列）の両方がオンのときだけです。ソートとは、すべての階層でURLが先、次にフォルダー、それぞれタイトル順という意味です。表示だけの機能で、保存された手動の順序は書き換えられないため、自動ソートをオフにすると手動の順序にすぐ戻ります。その場所で自動ソートが有効な間、そのツリーのドラッグ並べ替えはオフになります。"
+  },
+  "admin.main_host_legend": {
+    "en": "Main hostname (home link from cp / remoteshell)",
+    "ja": "メインホスト名（cp / remoteshell からのホームリンク）"
+  },
+  "admin.main_host_label": {
+    "en": "Main hostname ",
+    "ja": "メインホスト名 "
+  },
+  "admin.main_host_note": {
+    "en": "When a page is opened through a short hostname (http://cp/ or http://remoteshell/), the admindash4 home link points here instead of \"/\", which would bounce straight back to that app. Type the name you normally use for the dashboard, e.g. admindash4 or admindash4:8080. Leave empty and the home link goes to /buttonboard on a short hostname. On the main hostname itself (and in dev.sh) home is always \"/\". The AD4_MAIN_HOST environment variable overrides this per deployment, and that copy's navbar then shows the AD4_MAIN_HOST value as its site title (the Site title field above keeps the synced value).",
+    "ja": "短いホスト名（http://cp/ または http://remoteshell/）でページを開いたとき、admindash4 のホームリンクは「/」ではなくここを指します。「/」だとそのアプリへすぐ戻されてしまうためです。普段ダッシュボードに使う名前を入力してください（例: admindash4、admindash4:8080）。空のままなら、短いホスト名ではホームリンクは /buttonboard へ行きます。メインホスト名自体（および dev.sh）ではホームは常に「/」です。AD4_MAIN_HOST 環境変数がデプロイごとにこれを上書きし、そのコピーのナビゲーションバーには AD4_MAIN_HOST の値がサイトタイトルとして表示されます（上のサイトタイトル欄には同期対象の値が残ります）。"
+  },
+  "admin.err_main_host": {
+    "en": "That main hostname does not look like a hostname — type a name like admindash4 or admindash4:8080, or leave it empty.",
+    "ja": "そのメインホスト名はホスト名らしくありません — admindash4 や admindash4:8080 のような名前を入力するか、空のままにしてください。"
+  },
+  "admin.app_desc_sync": {
+    "en": "Sync: multi-copy synchronization. These four boxes ONLY show or hide the Sync entry in the navbar — the /sync page itself is always admin-only (it shows the shared sync token), whatever the boxes say, and there is no Sync section on the homepage for the Homepage boxes to show. All four off (the default): an admin still sees the entry grayed in the nav, so it can be ticked on from its eye. Tick Navbar + Logged in to show it normally to logged-in users.",
+    "ja": "Sync: 複数コピー間の同期です。この4つのチェックボックスはナビバーの Sync 項目の表示・非表示だけを制御します — /sync ページ自体は（共有同期トークンを表示するため）チェックボックスの状態にかかわらず常に管理者専用で、Homepage チェックボックスが表示する Sync セクションはホームページにありません。4つともオフ（デフォルト）: 管理者には項目がグレー表示で見えるため、目のアイコンからオンにできます。通常表示するには Navbar + Logged in をチェックしてください。"
+  },
+  "admin.tree_col_autosort": {
+    "en": "Autosort",
+    "ja": "自動ソート"
+  },
+  "admin.tree_autosort_text": {
+    "en": " Autosort ON for this tree",
+    "ja": " このツリーの自動ソートON"
+  },
+  "admin.tree_autosort_note": {
+    "en": "URLs first, then folders, each by title, at every level — in the navbar and on the ButtonBoard, while the matching master switch in Manage > Site settings is also on. Display only: your manual order is kept and returns when autosort is off.",
+    "ja": "すべての階層でURLが先、次にフォルダー、それぞれタイトル順です — Manage > サイト設定の対応するマスタースイッチもオンの間、ナビバーと ButtonBoard で表示されます。表示だけの機能で、手動の順序は保持され、自動ソートをオフにすると戻ります。"
+  },
+  "desc.tree_autosort_on": {
+    "en": "Autosort turned ON for the “{name}” tree",
+    "ja": "「{name}」ツリーの自動ソートをONにしました"
+  },
+  "desc.tree_autosort_off": {
+    "en": "Autosort turned OFF for the “{name}” tree",
+    "ja": "「{name}」ツリーの自動ソートをOFFにしました"
+  },
+  "desc.site_label_autosort_navbar": {
+    "en": "Navbar autosort",
+    "ja": "ナビバーの自動ソート"
+  },
+  "desc.site_label_canonical_host": {
+    "en": "Main hostname",
+    "ja": "メインホスト名"
+  },
+  "admin.storage_confirm": {
+    "en": "The current dataset will be copied into the other store, replacing the older copy there. A safety backup is taken first, and the store you switch away from is kept frozen. Nothing is deleted.",
+    "ja": "現在のデータセットがもう一方のストアにコピーされ、そちらの古いコピーを置き換えます。まず安全バックアップが取られ、切り替え元のストアは凍結されたまま保持されます。何も削除されません。"
+  },
+  "admin.storage_confirm_title": {
+    "en": "Switch storage mode?",
+    "ja": "ストレージモードを切り替えますか？"
+  },
+  "admin.storage_current": {
+    "en": "Current mode: {mode}. admindash4.json: {json} bytes. admindash4.sqlite3: {sqlite} bytes (last database write: {updated}).",
+    "ja": "現在のモード：{mode}。admindash4.json：{json} バイト。admindash4.sqlite3：{sqlite} バイト（最後のデータベース書き込み：{updated}）。"
+  },
+  "admin.storage_json": {
+    "en": "JSON file (default)",
+    "ja": "JSONファイル（デフォルト）"
+  },
+  "admin.storage_legend": {
+    "en": "Storage (JSON / SQLite)",
+    "ja": "ストレージ（JSON / SQLite）"
+  },
+  "admin.storage_note": {
+    "en": "JSON (data/admindash4.json) is the default and stays fully supported. SQLite (data/admindash4.sqlite3) stores the same dataset in one database file — every save is one transaction — and keeps admindash4.json updated as a readable mirror export for backups and debugging. Switching copies the current dataset into the other store, replacing the older copy there, after taking a safety backup first; the store you switch away from is kept, frozen. Sync works between copies in different modes, so switch one copy at a time and watch it. Full explanation and sqlite3 commands are at the bottom of the Sync page.",
+    "ja": "JSON（data/admindash4.json）がデフォルトで、完全にサポートされ続けます。SQLite（data/admindash4.sqlite3）は同じデータセットを1つのデータベースファイルに保存します — すべての保存が1つのトランザクションです — そして admindash4.json をバックアップとデバッグ用の読み取り可能なミラーエクスポートとして更新し続けます。切り替えると、まず安全バックアップを取った後、現在のデータセットをもう一方のストアにコピーし、そちらの古いコピーを置き換えます。切り替え元のストアは凍結されたまま保持されます。異なるモードのコピー間でも同期は動作するので、コピーを1つずつ切り替えて様子を見てください。完全な説明と sqlite3 コマンドはSyncページの下部にあります。"
+  },
+  "admin.storage_sqlite": {
+    "en": "SQLite database",
+    "ja": "SQLiteデータベース"
+  },
+  "admin.storage_switch": {
+    "en": "Switch storage mode",
+    "ja": "ストレージモードを切り替える"
+  },
+  "admin.sync_tools_enable": {
+    "en": "Enable Sync",
+    "ja": "Syncを有効にする"
+  },
+  "admin.sync_tools_legend": {
+    "en": "Sync between copies",
+    "ja": "コピー間の同期"
+  },
+  "admin.sync_tools_note": {
+    "en": "Turning this on unlocks the Sync page (/sync, greyed in the navbar while this is off), where peers and the shared token are configured. While it is off, sync sends no traffic, the /api/sync/* endpoints answer 404, and this copy behaves exactly like a single admindash4. Turning it off again keeps your peers, token and identity — nothing is deleted. The one on/off flag lives in data/sync/config.json (not in the dataset), so enabling sync here never enables it on another copy.",
+    "ja": "これをオンにするとSyncページ（/sync、これがオフの間はナビバーで灰色）が使えるようになり、そこでピアと共有トークンを設定します。オフの間、同期は通信を送らず、/api/sync/* エンドポイントは404を返し、このコピーは単独の admindash4 とまったく同じように動作します。再びオフにしてもピア、トークン、IDは保持されます — 何も削除されません。オン／オフのフラグは data/sync/config.json にあります（データセット内ではありません）。そのため、ここで同期を有効にしても別のコピーで有効になることはありません。"
+  },
+  "sync.badge_conflict": {
+    "en": "Conflict — choice needed",
+    "ja": "競合 — 選択が必要です"
+  },
+  "sync.badge_conflict_msg": {
+    "en": "Copies saved different versions while they could not see each other. Nothing was overwritten; pick the version to keep below.",
+    "ja": "コピー同士が見えない間に異なるバージョンが保存されました。何も上書きされていません。下で残すバージョンを選んでください。"
+  },
+  "sync.badge_error": {
+    "en": "Peer problem",
+    "ja": "ピアの問題"
+  },
+  "sync.badge_error_msg": {
+    "en": "At least one peer could not be checked — see Peer status below. This copy keeps working normally and catches up when the peer returns.",
+    "ja": "少なくとも1つのピアをチェックできませんでした。下のピア状態を見てください。このコピーは通常どおり動作し、ピアが戻れば追いつきます。"
+  },
+  "sync.badge_off": {
+    "en": "Sync off",
+    "ja": "同期オフ"
+  },
+  "sync.badge_off_msg": {
+    "en": "Sync is disabled. Enable it in Manage → Site settings; until then this copy works alone and sends no sync traffic.",
+    "ja": "同期は無効です。Manage → Site settings で有効にしてください。それまではこのコピーは単独で動作し、同期通信は一切行いません。"
+  },
+  "sync.badge_ok": {
+    "en": "In sync",
+    "ja": "同期済み"
+  },
+  "sync.badge_ok_msg": {
+    "en": "Enabled and the last peer checks succeeded. Saves here reach the other copies within seconds.",
+    "ja": "有効で、直近のピアチェックは成功しています。ここでの保存は数秒以内に他のコピーへ届きます。"
+  },
+  "sync.badge_setup": {
+    "en": "Needs setup",
+    "ja": "設定が必要です"
+  },
+  "sync.badge_setup_msg": {
+    "en": "Sync is enabled but not syncing yet: it still needs a shared token and at least one peer address below.",
+    "ja": "同期は有効ですが、まだ同期していません。下の共有トークンと、少なくとも1つのピアアドレスが必要です。"
+  },
+  "sync.badge_syncing": {
+    "en": "Syncing…",
+    "ja": "同期中…"
+  },
+  "sync.badge_syncing_msg": {
+    "en": "A check is running right now.",
+    "ja": "今チェックを実行しています。"
+  },
+  "sync.countdown_text": {
+    "en": "Browser reload countdowns happen ONLY when sync is enabled AND the browser is logged in: a logged-in browser shows a toast (\"data changed on copy X, reloading in 30 seconds\") with Reload now / Stay buttons, and unsaved Manage work is never yanked away. Logged-out visitors get no toast and no countdown — they simply see the new data on their next page load or F5. That is deliberate: visitors are reading, logged-in admins are editing.",
+    "ja": "ブラウザのリロードカウントダウンは、同期が有効で、かつブラウザがログイン中の場合にのみ発生します。ログイン中のブラウザにはトースト（「コピーXでデータが変更されました。30秒後にリロードします」）が Reload now / Stay ボタン付きで表示され、未保存のManage作業が奪われることはありません。ログアウト中の訪問者にはトーストもカウントダウンもありません — 次のページ読み込みやF5で新しいデータが見えるだけです。これは意図的です。訪問者は読んでいて、ログイン中の管理者は編集しているからです。"
+  },
+  "sync.disabled_heading": {
+    "en": "Sync is disabled.",
+    "ja": "同期は無効です。"
+  },
+  "sync.disabled_link": {
+    "en": "Open Manage → Site settings →",
+    "ja": "Manage → Site settings を開く →"
+  },
+  "sync.disabled_text": {
+    "en": "Tick Sync on/off above (or Enable Sync in Manage → Site settings) to use the settings below. Your peers, token and identity below are kept exactly as they are — disabling sync never deletes them.",
+    "ja": "下の設定を使うには、上の同期オン/オフ（または Manage → Site settings の Enable Sync）にチェックを入れてください。ピア、トークン、IDはそのまま保持されます — 同期を無効にしても削除されることはありません。"
+  },
+  "sync.limits_text": {
+    "en": "Honest limits: CopyPasta attachment FILES and uploads do not sync yet (the card syncs, its file does not — keep attachments on the copy where they were uploaded). Login sessions, history snapshots, backup folders and these sync settings themselves do not sync. All copies should run the same admindash4 version: data from a newer schema is refused, never mangled. Keep every copy's data directory backed up like any other server — sync is not a backup, because a delete syncs too (History & backups is your undo).",
+    "ja": "正直な限界：CopyPastaの添付ファイルとアップロードはまだ同期されません（カードは同期されますが、ファイルはされません — 添付ファイルはアップロードしたコピーに置いてください）。ログインセッション、履歴スナップショット、バックアップフォルダ、そしてこの同期設定自体は同期されません。すべてのコピーは同じ admindash4 バージョンを実行してください。新しいスキーマのデータは拒否され、壊されることはありません。各コピーのデータディレクトリは他のサーバーと同様にバックアップしてください — 削除も同期されるため、同期はバックアップではありません（History & backups が元に戻す手段です）。"
+  },
+  "sync.manage_link": {
+    "en": "Manage",
+    "ja": "Manage"
+  },
+  "sync.remove_peer": {
+    "en": "Remove",
+    "ja": "削除"
+  },
+  "sync.remove_peer_confirm": {
+    "en": "This copy will stop checking {url}. Data already received from it stays. Re-adding the address undoes this.",
+    "ja": "このコピーは {url} のチェックを止めます。すでに受信したデータは残ります。アドレスを再追加すれば元に戻ります。"
+  },
+  "sync.remove_peer_confirm_title": {
+    "en": "Remove this peer?",
+    "ja": "このピアを削除しますか？"
+  },
+  "sync.remove_peer_note": {
+    "en": "Remove stops this copy checking that peer. Versions already received from it stay — removing a peer is not an undo. The other copy is not told, so remove this copy there too if it should stop checking back. Re-adding the address undoes a removal.",
+    "ja": "Remove は、このコピーがそのピアをチェックするのを止めます。すでに受信したバージョンは残ります — ピアの削除は元に戻す操作ではありません。相手のコピーには通知されないので、相手にもチェックを止めさせたい場合は、そちらでもこのコピーを削除してください。アドレスを再追加すれば削除を取り消せます。"
+  },
+  "sync.safety_text": {
+    "en": "Is it safe? Honestly: no system is \"100% safe\", so here is exactly what is guaranteed. Every save is a version with parents and a content hash — clocks never decide, so a machine with a wrong clock cannot overwrite newer work. A received version is validated before anything changes, the current state is backed up first (History & backups shows the sync, and restoring that row undoes it), and the new dataset is applied atomically: in JSON mode one temp-file-plus-rename write, in SQLite mode one database transaction. If two copies save different things while they cannot see each other, NOTHING is overwritten anywhere — you get a conflict here and a human picks the winner; the losing version stays in History. What is NOT guaranteed: simultaneous edits to different items on different copies still fork (sync granularity is the whole dataset), so one resolution is needed; and the token travels over plain HTTP on your LAN, like the rest of this homelab app today.",
+    "ja": "安全ですか？正直に言うと、「100%安全」なシステムはありません。保証されることを正確に書きます。すべての保存は、親とコンテンツハッシュを持つバージョンです — 時計は決して判断に使われないので、時計のずれたマシンが新しい作業を上書きすることはありません。受信したバージョンは何かが変わる前に検証され、現在の状態はまずバックアップされ（History & backups に同期が表示され、その行を復元すると元に戻ります）、新しいデータセットはアトミックに適用されます。JSONモードでは一時ファイル＋リネームの1回の書き込み、SQLiteモードでは1つのデータベーストランザクションです。2つのコピーが互いに見えない間に異なるものを保存した場合、どこでも何も上書きされません — ここに競合が表示され、人間が勝者を選びます。負けたバージョンは履歴に残ります。保証されないこと：異なるコピーで異なる項目を同時に編集しても分岐します（同期の粒度はデータセット全体）ので、1回の解決が必要です。また、トークンは今日のこのホームラボアプリの他の部分と同様、LAN上の平文HTTPで送られます。"
+  },
+  "sync.sqlite_cli_commands": {
+    "en": "sqlite3 -readonly data/admindash4.sqlite3\n.tables\n.schema\nSELECT key, value FROM meta;\nSELECT name, bytes, updated_at FROM sections ORDER BY position;\nSELECT json_extract(json, '$.site_title') FROM sections WHERE name = 'site';\nPRAGMA integrity_check;\n.quit",
+    "ja": "sqlite3 -readonly data/admindash4.sqlite3\n.tables\n.schema\nSELECT key, value FROM meta;\nSELECT name, bytes, updated_at FROM sections ORDER BY position;\nSELECT json_extract(json, '$.site_title') FROM sections WHERE name = 'site';\nPRAGMA integrity_check;\n.quit"
+  },
+  "sync.sqlite_cli_intro": {
+    "en": "Looking inside admindash4.sqlite3 with the sqlite3 command-line tool (read-only, so you cannot break anything). Run these on the machine/container that holds the data directory:",
+    "ja": "sqlite3 コマンドラインツールで admindash4.sqlite3 の中を見る（読み取り専用なので、壊すことはありません）。データディレクトリがあるマシン／コンテナで実行してください："
+  },
+  "sync.sqlite_cli_warning": {
+    "en": "The database has two tables: meta (layout version, dataset schema version, app version, last write) and sections (one row per dataset section — site, tree, posts, and so on — holding that section as JSON). integrity_check should answer \"ok\". Do not edit the database by hand while admindash4 is running, and never edit it without a backup: use the dashboard or Manage instead. To look without any risk, copy the file first and open the copy. If the file is ever corrupt, admindash4 refuses to start in SQLite mode and leaves the bytes untouched — restore a backup, or set data/storage/mode.json to {\"mode\": \"json\"} to run from the JSON mirror again.",
+    "ja": "データベースには2つのテーブルがあります。meta（レイアウトバージョン、データセットスキーマバージョン、アプリバージョン、最後の書き込み）と sections（データセットのセクションごとに1行 — site、tree、posts など — そのセクションをJSONとして保持）です。integrity_check は \"ok\" と答えるはずです。admindash4 の実行中にデータベースを手で編集しないでください。バックアップなしでは決して編集しないでください。代わりにダッシュボードやManageを使ってください。リスクなく見るには、まずファイルをコピーしてコピーを開いてください。ファイルが破損した場合、admindash4 はSQLiteモードでの起動を拒否し、バイトには触れません — バックアップを復元するか、data/storage/mode.json を {\"mode\": \"json\"} に設定してJSONミラーから再び実行してください。"
+  },
+  "sync.step1_heading": {
+    "en": "Step 1 — Is this the first (primary) copy?",
+    "ja": "ステップ1 — これは最初の（プライマリ）コピーですか？"
+  },
+  "sync.step1_text": {
+    "en": "If this is the first admindash4 of the group — the one whose data everyone else should start from — set it up here first: give this copy a name, press Generate a token, add the other copy's dashboard address as a peer, and Save. Keep the token: you will paste the SAME token into every other copy. \"Primary\" only means \"first\"; after setup there is no boss copy (step 3).",
+    "ja": "これがグループで最初の admindash4 — 他の全員が始めるべきデータを持つコピー — なら、まずここで設定してください。このコピーに名前を付け、Generate a token を押し、他のコピーのダッシュボードアドレスをピアとして追加し、保存します。トークンは控えてください。同じトークンを他のすべてのコピーに貼り付けます。「プライマリ」は「最初」という意味だけです。設定後はボスのコピーはありません（ステップ3）。"
+  },
+  "sync.step2_heading": {
+    "en": "Step 2 — Is there already a first copy? (joining a group)",
+    "ja": "ステップ2 — すでに最初のコピーがありますか？（グループへの参加）"
+  },
+  "sync.step2_text": {
+    "en": "If another copy is already set up, this copy joins it: turn on Enable Sync in Manage → Site settings on THIS copy too, open this Sync page here, paste the SAME token the first copy generated, add the first copy's dashboard address as a peer, and Save. Also add THIS copy's address as a peer on the first copy, so they check each other. If this copy's data differs from the group's, you will get a conflict to resolve (below) and nothing is overwritten until you choose — for a brand-new copy, keep the group's version. If both copies still hold the identical fresh seed, they merge automatically with no choice needed.",
+    "ja": "別のコピーがすでに設定済みなら、このコピーはそれに参加します。このコピーでも Manage → Site settings で Enable Sync をオンにし、ここの同期ページを開き、最初のコピーが生成した同じトークンを貼り付け、最初のコピーのダッシュボードアドレスをピアとして追加して保存します。最初のコピーにもこのコピーのアドレスをピアとして追加し、互いにチェックし合えるようにしてください。このコピーのデータがグループと異なる場合、下に解決すべき競合が表示され、選択するまで何も上書きされません — 新しいコピーではグループのバージョンを残してください。両方が同一の新しいシードのままなら、選択なしで自動的にマージされます。"
+  },
+  "sync.step3_heading": {
+    "en": "Step 3 — After setup it is multimaster: every copy can edit",
+    "ja": "ステップ3 — 設定後はマルチマスター：すべてのコピーが編集できます"
+  },
+  "sync.step3_text": {
+    "en": "There is no permanent primary. An admin can add, edit or remove a menu item (or anything else) on ANY copy, and that save becomes a new version that the other copies pick up. List every copy on every other copy (a full mesh) when you can; copies also relay versions, so A can reach C through B.",
+    "ja": "恒久的なプライマリはありません。管理者はどのコピーでもメニュー項目（や他の何でも）を追加・編集・削除でき、その保存が新しいバージョンとなって他のコピーが取り込みます。可能なら、すべてのコピーを他のすべてのコピーに登録してください（フルメッシュ）。コピーはバージョンを中継もするので、AはB経由でCに届きます。"
+  },
+  "sync.storage_current": {
+    "en": "This copy stores its dataset in {mode} mode. admindash4.json is {json} bytes; admindash4.sqlite3 is {sqlite} bytes (last database write: {updated}). JSON is the default and stays fully supported; SQLite mode keeps the JSON file updated as a readable mirror export, so backups and debugging keep working. Copies in different modes sync with each other — the dataset syncs, not the file — so you can switch copies one at a time.",
+    "ja": "このコピーはデータセットを {mode} モードで保存しています。admindash4.json は {json} バイト、admindash4.sqlite3 は {sqlite} バイトです（最後のデータベース書き込み：{updated}）。JSONがデフォルトで、完全にサポートされ続けます。SQLiteモードではJSONファイルが読み取り可能なミラーエクスポートとして更新され続けるので、バックアップとデバッグはそのまま使えます。異なるモードのコピー同士も同期できます — 同期されるのはファイルではなくデータセットです — ので、コピーを1つずつ切り替えられます。"
+  },
+  "sync.storage_heading": {
+    "en": "Storage: JSON or SQLite, and looking inside the database",
+    "ja": "ストレージ：JSON または SQLite、データベースの中を見る"
+  },
+  "sync.storage_manage_link": {
+    "en": "Switch storage mode in Manage → Site settings →",
+    "ja": "Manage → Site settings でストレージモードを切り替える →"
+  },
+  "sync.when_text": {
+    "en": "When does a change appear on the other copies? Soon: the saving copy nudges the others immediately, and every copy also checks its peers every few seconds (the interval below, 5 seconds by default). So a menu item added here normally appears on the other copies within seconds — no F5 needed to make the data arrive; F5 (or the countdown below) is only about a browser that is already showing the old page.",
+    "ja": "変更はいつ他のコピーに現れますか？すぐに現れます。保存したコピーは他へ即座に通知し、各コピーは数秒ごと（下の間隔、デフォルト5秒）にピアもチェックします。したがって、ここで追加したメニュー項目は通常数秒以内に他のコピーに現れます — データの到着にF5は不要です。F5（または下のカウントダウン）は、古いページを表示中のブラウザのためだけです。"
+  },
+  "admin.access_heading": {
+    "en": "Role access (read-only / read-write)",
+    "ja": "ロールアクセス（読み取り専用 / 読み書き）"
+  },
+  "admin.access_intro": {
+    "en": "Ticked = the group can write to that webapp. Unticked = read only: the edit buttons hide and the server refuses writes. Admins are always read/write everywhere.",
+    "ja": "チェックあり = そのグループは書き込みできます。なし = 読み取り専用で、編集ボタンが隠れ、サーバーも書き込みを拒否します。管理者は常に全て読み書きできます。"
+  },
+  "admin.access_note": {
+    "en": "Users belong to one group — set it in the Users section below. Admin-only actions (users, backups, storage, sync settings, this table) stay admin-only whatever is ticked here. Message Board and Kanban have no admin-only layer: read/write there means full board/kanban admin (delete and protect included), read-only means view only. My Bookmarks are not in this table: your own lists stay yours to write.",
+    "ja": "ユーザーは1つのグループに属します（下のユーザー欄で設定）。ユーザー管理・バックアップ・ストレージ・同期設定・この表は、チェックに関わらず管理者のみです。メッセージボードと Kanban には管理者のみの制限はありません：読み書きはボード／Kanban の完全な管理（削除・保護を含む）、読み取り専用は閲覧のみです。マイ・ブックマークはこの表に含まれず、自分のリストは常に書き込めます。"
+  },
+  "admin.access_save": {
+    "en": "Save role access",
+    "ja": "ロールアクセスを保存"
+  },
+  "admin.access_group_admin": {
+    "en": "admin",
+    "ja": "管理者"
+  },
+  "admin.access_group_power": {
+    "en": "power user",
+    "ja": "パワーユーザー"
+  },
+  "admin.access_group_none": {
+    "en": "none",
+    "ja": "なし"
+  },
+  "admin.access_read_write": {
+    "en": "read/write",
+    "ja": "読み書き"
+  },
+  "admin.access_read_only": {
+    "en": "read only",
+    "ja": "読み取り専用"
+  },
+  "admin.access_cell_aria": {
+    "en": "{app}: {group} read/write",
+    "ja": "{app}：{group} の読み書き"
+  },
+  "admin.access_read_only_refused": {
+    "en": "Read only: your group cannot write to {app}.",
+    "ja": "読み取り専用です：あなたのグループは {app} に書き込めません。"
+  },
+  "admin.access_app_navbar": {
+    "en": "Navbar (link trees)",
+    "ja": "ナビバー（リンクツリー）"
+  },
+  "admin.access_app_buttonboard": {
+    "en": "Button Board",
+    "ja": "ボタンボード"
+  },
+  "admin.access_app_board": {
+    "en": "Message Board",
+    "ja": "メッセージボード"
+  },
+  "admin.access_app_widgets": {
+    "en": "Widgets",
+    "ja": "ウィジェット"
+  },
+  "admin.access_app_links": {
+    "en": "Links",
+    "ja": "リンク"
+  },
+  "admin.access_app_kanban": {
+    "en": "Kanban",
+    "ja": "カンバン"
+  },
+  "admin.access_app_copypasta": {
+    "en": "CopyPasta",
+    "ja": "CopyPasta"
+  },
+  "admin.access_app_remoteshell": {
+    "en": "RemoteShell",
+    "ja": "RemoteShell"
+  },
+  "admin.access_app_cleaner": {
+    "en": "DNS/DHCP Cleaner",
+    "ja": "DNS/DHCPクリーナー"
+  },
+  "admin.access_app_sync": {
+    "en": "Sync",
+    "ja": "同期"
+  },
+  "admin.access_app_manage": {
+    "en": "Manage",
+    "ja": "管理"
+  },
+  "admin.group_label": {
+    "en": "Group",
+    "ja": "グループ"
+  },
+  "admin.read_only_note": {
+    "en": "Your group is read-only for {app}, so changes here will be refused.",
+    "ja": "あなたのグループは {app} が読み取り専用のため、ここでの変更は拒否されます。"
+  },
+  "admin.tree_read_only_note": {
+    "en": "Your group is read-only for the navbar trees, so this tree cannot be edited here.",
+    "ja": "あなたのグループはナビバーツリーが読み取り専用のため、ここでは編集できません。"
+  },
+  "admin.export_tree": {
+    "en": "Export tree zip",
+    "ja": "ツリーをzipで書き出し"
+  },
+  "admin.export_tree_title": {
+    "en": "Download the “{name}” tree as a zip (includes any item secrets)",
+    "ja": "「{name}」ツリーをzipでダウンロード（アイテムのシークレットも含みます）"
+  },
+  "admin.import_tree": {
+    "en": "Import tree zip",
+    "ja": "ツリーzipを取り込み"
+  },
+  "admin.import_tree_title": {
+    "en": "Import a tree zip over the selected tree, or as a new tree",
+    "ja": "ツリーzipを選択中のツリーに上書き、または新しいツリーとして取り込み"
+  },
+  "admin.import_tree_heading": {
+    "en": "Import tree zip",
+    "ja": "ツリーzipを取り込む"
+  },
+  "admin.import_tree_note": {
+    "en": "The selected tree is “{name}” ({n} top-level items). Choose a tree zip exported from admindash4.",
+    "ja": "選択中のツリーは「{name}」（トップレベル {n} 件）です。admindash4から書き出したツリーzipを選んでください。"
+  },
+  "admin.import_tree_file": {
+    "en": "Tree zip file",
+    "ja": "ツリーzipファイル"
+  },
+  "admin.import_tree_over": {
+    "en": "Import over “{name}” — replace its contents",
+    "ja": "「{name}」に上書き — 内容を置き換える"
+  },
+  "admin.import_tree_new": {
+    "en": "Import as a new tree",
+    "ja": "新しいツリーとして取り込む"
+  },
+  "admin.import_tree_use_name_icon": {
+    "en": "Also use the file's tree name and icon (import-over only; otherwise the selected tree keeps its name, icon and display switches)",
+    "ja": "ファイルのツリー名とアイコンも使う（上書き時のみ。外すと選択中のツリーの名前・アイコン・表示設定を保持）"
+  },
+  "admin.import_tree_undo_note": {
+    "en": "Either way an Undo toast is offered, and a bad file changes nothing.",
+    "ja": "どちらも取り消しトーストが表示され、不正なファイルでは何も変わりません。"
+  },
+  "admin.import_tree_submit": {
+    "en": "Import tree",
+    "ja": "ツリーを取り込む"
+  },
+  "admin.import_err_not_zip": {
+    "en": "That file is not a readable zip — nothing was imported.",
+    "ja": "そのファイルは読み取れるzipではありません。何も取り込まれていません。"
+  },
+  "admin.import_err_no_tree_json": {
+    "en": "That zip has no tree.json — it is not an admindash4 tree export. Nothing was imported.",
+    "ja": "そのzipに tree.json がありません。admindash4のツリー書き出しではありません。何も取り込まれていません。"
+  },
+  "admin.import_err_too_big": {
+    "en": "That tree is too large to import — nothing was imported.",
+    "ja": "そのツリーは大きすぎて取り込めません。何も取り込まれていません。"
+  },
+  "admin.import_err_bad_json": {
+    "en": "tree.json is not valid JSON — nothing was imported.",
+    "ja": "tree.json が有効なJSONではありません。何も取り込まれていません。"
+  },
+  "admin.import_err_format": {
+    "en": "That is not an admindash4 tree export (format mismatch) — nothing was imported.",
+    "ja": "admindash4のツリー書き出しではありません（形式不一致）。何も取り込まれていません。"
+  },
+  "admin.import_err_schema": {
+    "en": "That tree was exported from a newer schema (v{found}; this admindash4 understands up to v{current}) — nothing was imported.",
+    "ja": "そのツリーは新しいスキーマ（v{found}）から書き出されています（このadmindash4は v{current} まで対応）。何も取り込まれていません。"
+  },
+  "admin.import_err_name": {
+    "en": "The tree in that file has no usable name — nothing was imported.",
+    "ja": "そのファイルのツリーに使える名前がありません。何も取り込まれていません。"
+  },
+  "admin.import_err_nodes": {
+    "en": "The items in that file could not be read — nothing was imported.",
+    "ja": "そのファイルのアイテムを読み取れませんでした。何も取り込まれていません。"
+  },
+  "admin.import_err_too_deep": {
+    "en": "That tree is nested too deeply — nothing was imported.",
+    "ja": "そのツリーは入れ子が深すぎます。何も取り込まれていません。"
+  },
+  "admin.import_err_no_file": {
+    "en": "No file was uploaded — nothing was imported.",
+    "ja": "ファイルがアップロードされていません。何も取り込まれていません。"
+  },
+  "admin.import_err_name_taken": {
+    "en": "There is already another tree called “{name}” — nothing was imported. Untick the name/icon box to keep the selected tree's name.",
+    "ja": "「{name}」という名前のツリーが既にあります。何も取り込まれていません。名前・アイコンのチェックを外すと選択中のツリー名を保持できます。"
+  },
+  "admin.main_host_env_invalid": {
+    "en": "Warning: AD4_MAIN_HOST is set to {host}, which is not a valid main hostname (a name like admindash4 or admindash4:8080, no path), so it is ignored: the navbar title is unchanged and the home link falls back to /buttonboard on a short hostname. Fix it in docker-compose.yml and recreate with docker compose up -d app.",
+    "ja": "警告: AD4_MAIN_HOST に {host} が設定されていますが、これは有効なメインホスト名ではありません（admindash4 や admindash4:8080 のような名前で、パスなし）。そのため無視されます: ナビゲーションバーのタイトルは変わらず、短いホスト名ではホームリンクは /buttonboard へ行きます。docker-compose.yml で修正し、docker compose up -d app で再作成してください。"
+  },
+  "admin.main_host_env_override": {
+    "en": "AD4_MAIN_HOST is set on this copy: {host}. It wins over the Main hostname field below for THIS copy only: this copy's navbar shows it as the site title, and its home link points there. It is superficial and per-deployment: it is not written into the dataset, it is not synced to other copies, and saving this form does not change it. The field below holds the synced Manage value the other copies use. To change AD4_MAIN_HOST, edit docker-compose.yml and recreate: docker compose up -d app (a plain restart reuses the old environment).",
+    "ja": "このコピーでは AD4_MAIN_HOST が設定されています: {host}。このコピーについては、下のメインホスト名フィールドよりこちらが優先されます: このコピーのナビゲーションバーにはこれがサイトタイトルとして表示され、ホームリンクもここを指します。これは表面的な、デプロイごとの設定です。データセットには書き込まれず、他のコピーへ同期されず、このフォームを保存しても変わりません。下のフィールドには、他のコピーが使う同期対象の Manage の値が入っています。AD4_MAIN_HOST を変更するには docker-compose.yml を編集して再作成してください: docker compose up -d app（通常の restart では古い環境変数が再利用されます）。"
+  },
+  "desc.restored_from_backup_folder": {
+    "en": "Restored the state saved in backup folder \"{name}\". This backup ({stamp}) holds the state from BEFORE that restore — restoring it undoes the restore.",
+    "ja": "バックアップフォルダ「{name}」に保存されていた状態を復元しました。このバックアップ（{stamp}）はその復元前の状態です。復元すると、その復元を取り消せます。"
+  },
+  "desc.restored_from_backup_zip": {
+    "en": "Restored the state saved in the uploaded backup zip. This backup ({stamp}) holds the state from BEFORE that restore — restoring it undoes the restore.",
+    "ja": "アップロードされたバックアップ zip に保存されていた状態を復元しました。このバックアップ（{stamp}）はその復元前の状態です。復元すると、その復元を取り消せます。"
+  },
+  "desc.restored_snapshot": {
+    "en": "Restored the earlier state saved in \"{snap}\" — this snapshot is the state the restore replaced.",
+    "ja": "「{snap}」に保存されていた以前の状態を復元しました — このスナップショットは、復元で置き換えられた状態です。"
+  },
+  "desc.restored_snapshot_backup": {
+    "en": "Restored the state saved in the History snapshot \"{snap}\". This backup holds the state from BEFORE that restore — restoring it undoes the restore.",
+    "ja": "履歴スナップショット「{snap}」に保存されていた状態を復元しました。このバックアップはその復元前の状態です。復元すると、その復元を取り消せます。"
+  },
+  "desc.sync_merged": {
+    "en": "Sync: identical copies merged automatically — version {version} from \"{origin}\" ({created}), content {content}. This backup holds the state from BEFORE the sync — restoring it undoes the sync.",
+    "ja": "同期: 同一のコピーを自動的にマージしました — 「{origin}」からのバージョン {version}（{created}）、内容 {content}。このバックアップは同期前の状態です。復元すると同期を取り消せます。"
+  },
+  "desc.sync_received": {
+    "en": "Sync: received by sync — version {version} from \"{origin}\" ({created}), content {content}. This backup holds the state from BEFORE the sync — restoring it undoes the sync.",
+    "ja": "同期: 同期で受信しました — 「{origin}」からのバージョン {version}（{created}）、内容 {content}。このバックアップは同期前の状態です。復元すると同期を取り消せます。"
+  },
+  "desc.sync_resolved": {
+    "en": "Sync: conflict resolved by an admin — version {version} from \"{origin}\" ({created}), content {content}. This backup holds the state from BEFORE the sync — restoring it undoes the sync.",
+    "ja": "同期: 管理者が競合を解決しました — 「{origin}」からのバージョン {version}（{created}）、内容 {content}。このバックアップは同期前の状態です。復元すると同期を取り消せます。"
+  },
+  "admin.dsb_heading": {
+    "en": "Description",
+    "ja": "説明"
+  },
+  "admin.dsb_unset": {
+    "en": "Environment override: not set — the left navbar uses the Manage tree settings below (Trees → Expanded by default), and the home-page ButtonBoard shows only the Bookmarks board. The /buttonboard page still shows every board.",
+    "ja": "環境変数の上書き: 未設定 — 左ナビゲーションは下のManageのツリー設定（Trees → 既定で展開）を使い、ホームページのButtonBoardにはBookmarksボードだけが表示されます。/buttonboardページには引き続きすべてのボードが表示されます。"
+  },
+  "admin.dsb_matched": {
+    "en": "Environment override: DEFAULT_SITE_BOARD={env} — this copy's default tree is “{name}”, from the environment, and it is exclusive: only that tree starts open and only its board shows on the home page. It is not synced, so other copies can default to a different tree.",
+    "ja": "環境変数の上書き: DEFAULT_SITE_BOARD={env} — このコピーの既定ツリーは環境変数による「{name}」で、排他的です。そのツリーだけが開いた状態で始まり、ホームページにはそのボードだけが表示されます。同期されないため、他のコピーは別のツリーを既定にできます。"
+  },
+  "admin.dsb_effective_nav": {
+    "en": "Left navbar starts expanded: {list}.",
+    "ja": "左ナビゲーションで最初に展開されるツリー: {list}。"
+  },
+  "admin.dsb_effective_bb": {
+    "en": "Home-page ButtonBoard shows only: {name}.",
+    "ja": "ホームページのButtonBoardに表示されるのは「{name}」だけです。"
+  },
+  "admin.dsb_effective_nav_exclusive": {
+    "en": "Left navbar starts with only “{name}” open — Bookmarks, Administrative, My Bookmarks and every custom tree start closed. Opening or closing trees afterwards sticks, as usual.",
+    "ja": "左ナビゲーションは「{name}」だけが開いた状態で始まります。Bookmarks、Administrative、My Bookmarks、カスタムツリーはすべて閉じた状態で始まります。その後にツリーを開閉した状態は通常どおり保持されます。"
+  },
+  "admin.dsb_none": {
+    "en": "(none)",
+    "ja": "（なし）"
+  },
+  "admin.dsb_hidden_nav": {
+    "en": "Note: “{name}” is hidden from the navbar (Trees → Show in navbar is unticked), so it cannot be the one open tree there and the left navbar falls back to the Manage expanded settings — visibility still wins. Tick that box to use it as this site's default.",
+    "ja": "注意: 「{name}」はナビゲーションから隠れている（Trees → ナビゲーションに表示が未チェック）ため、開いた状態のツリーにはできず、左ナビゲーションはManageの展開設定に戻ります — 表示設定が優先されます。このサイトの既定にするにはそのボックスにチェックしてください。"
+  },
+  "admin.dsb_hidden_bb": {
+    "en": "Note: “{name}” is hidden from the ButtonBoard (Trees → Show in buttonboard is unticked), so the home-page ButtonBoard shows no board at all — visibility still wins, and no substitute board is shown. Tick that box to use it as this site's default.",
+    "ja": "注意: 「{name}」はButtonBoardから隠れている（Trees → ButtonBoardに表示が未チェック）ため、ホームページのButtonBoardにはボードが何も表示されません — 表示設定が優先され、代わりのボードも表示されません。このサイトの既定にするにはそのボックスにチェックしてください。"
+  },
+  "admin.dsb_admin_only": {
+    "en": "“{name}” is logged-in only, so anonymous visitors still never see it: for them the left navbar uses the Manage expanded settings and the home-page ButtonBoard shows no board. The override does not change who may see a tree.",
+    "ja": "「{name}」はログイン時のみ表示されるため、匿名訪問者には表示されません。匿名訪問者の左ナビゲーションはManageの展開設定を使い、ホームページのButtonBoardにはボードが表示されません。上書きは表示権限を変更しません。"
+  },
+  "sync.force": {
+    "en": "Sync now",
+    "ja": "今すぐ同期"
+  },
+  "sync.force_title": {
+    "en": "Sync now — check peers immediately instead of waiting for the next automatic check",
+    "ja": "今すぐ同期 — 次の自動チェックを待たずにピアをすぐに確認します"
+  },
+  "sync.force_unavailable": {
+    "en": "Sync now is available once sync is on and a token and at least one peer are set",
+    "ja": "今すぐ同期は、同期がオンでトークンとピアが設定されている場合に使えます"
+  },
+  "sync.toggle": {
+    "en": "Sync on/off",
+    "ja": "同期オン/オフ"
+  },
+  "sync.toggle_title": {
+    "en": "Turn sync on or off — the same switch as Manage → Site settings → Enable Sync",
+    "ja": "同期のオン/オフ — Manage → Site settings → Enable Sync と同じスイッチです"
+  },
+  "desc.more_changes": {
+    "en": "…and {n} more change(s) — export the conflict zip for the full picture.",
+    "ja": "…他に {n} 件の変更があります。全体は競合zipをエクスポートしてご覧ください。"
+  },
+  "desc.access_matrix_changed": {
+    "en": "Changed the role access matrix.",
+    "ja": "ロールアクセス表を変更しました。"
+  },
+  "desc.access_cell_changed": {
+    "en": "Role access: {group} is now {state} for {app}.",
+    "ja": "ロールアクセス：{group} は {app} に対して{state}になりました。"
+  },
+  "desc.user_group_changed": {
+    "en": "Moved user '{name}' from group {from} to {to}.",
+    "ja": "ユーザー「{name}」をグループ {from} から {to} へ移しました。"
+  },
+  "sync.conflict_basis_ancestor": {
+    "en": "Each version below lists what it changed since version {vid} from \"{name}\" ({at} UTC) — the last version every copy agreed on.",
+    "ja": "以下の各バージョンには、全コピーが最後に一致したバージョン {vid}（「{name}」、{at} UTC）以降の変更が表示されます。"
+  },
+  "sync.conflict_basis_this_copy": {
+    "en": "The last agreed version's content is not held here, so each version below is compared with this copy's version instead.",
+    "ja": "最後に一致したバージョンの内容がここにないため、以下の各バージョンはこのコピーのバージョンと比較しています。"
+  },
+  "sync.candidate_diff_count": {
+    "en": "{n} change(s) on this side:",
+    "ja": "この側の変更 {n} 件："
+  },
+  "sync.candidate_diff_more": {
+    "en": "Show {n} more change(s)",
+    "ja": "他 {n} 件の変更を表示"
+  },
+  "sync.candidate_diff_none": {
+    "en": "No changes since the last agreed version.",
+    "ja": "最後に一致したバージョン以降、変更はありません。"
+  },
+  "sync.candidate_diff_this_copy": {
+    "en": "This is the version this copy holds now; the others are compared with it.",
+    "ja": "これはこのコピーが現在保持しているバージョンです。他はこれと比較しています。"
+  },
+  "sync.candidate_diff_unavailable": {
+    "en": "This version's content has not been fetched yet — press \"Check peers now\" to see its changes.",
+    "ja": "このバージョンの内容はまだ取得されていません。「今すぐピアをチェック」を押すと変更が見られます。"
+  },
+  "sync.conflict_export": {
+    "en": "Export all versions (zip)",
+    "ja": "全バージョンをエクスポート（zip）"
+  },
+  "sync.conflict_export_note": {
+    "en": "Every candidate dataset + metadata, for a manual JSON diff. Contains passwords and secrets — treat it like the data file.",
+    "ja": "手動でJSONを比較するための全候補データセット＋メタデータです。パスワードと秘密情報を含むため、データファイルと同様に扱ってください。"
+  }
+}

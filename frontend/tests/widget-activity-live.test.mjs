@@ -1,3 +1,5 @@
+
+
 // Live widget activity on home (v0.0.30 §2).
 //
 // Lock's report: launch a widget from the home page and "Recent
@@ -157,3 +159,7 @@ try {
 
 console.log(`\n${passes} passed, ${failures.length} failed${failures.length ? ": " + failures.join("; ") : ""}`);
 process.exit(failures.length ? 1 : 0);
+
+
+
+

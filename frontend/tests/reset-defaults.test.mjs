@@ -1,4 +1,9 @@
+
+
 // admindash4 v0.0.29 item 6 — Reset to defaults, through the real Manage UI.
+// v0.0.37: THREE resets (seed / erase-examples / empty-trees), the
+// section is the LAST on the Manage page, and every reset asks
+// TWICE (double EUConfirm) before posting.
 // Real Chromium via Puppeteer, real server on a throwaway DATA_DIR.
 //
 // Run from the project root (needs a build first):
@@ -9,10 +14,10 @@
 // What it proves:
 //   1. The Manage page has its own "Reset" section (#manage-reset,
 //      admin-only) with both forms, showing live counts.
-//   2. "Reset to #example seeded defaults": the EUConfirm modal
+//   2. "Reset to defaults (seed data)": the EUConfirm modal
 //      opens with the exact title/message (naming the backup
 //      taken first); on Confirm the page reloads with the
-//      "Reset to seeded defaults ✓" banner, the tree editor
+//      "Reset to defaults ✓" banner, the tree editor
 //      shows the seed tree again (no ZZZ marker node, no stale
 //      UI — no F5 needed), the custom site title survives, and a
 //      system backup holding the PRE-reset bytes exists.
@@ -102,7 +107,8 @@ try {
     await Promise.all([page.click('button[type="submit"]'), page.waitForNavigation({ waitUntil: "networkidle0" })]);
   }
 
-  // Confirm the modal, then wait for the plain-POST redirect.
+  // Confirm the modal — TWICE since v0.0.37 (double modal) —
+  // then wait for the plain-POST redirect. Returns both modals.
   async function confirmReset(formAction) {
     await page.click(`#manage-reset form[action="${formAction}"] button[type="submit"]`);
     await page.waitForFunction(
@@ -113,11 +119,21 @@ try {
       title: document.getElementById("confirm-title")?.textContent ?? "",
       message: document.getElementById("confirm-message")?.textContent ?? "",
     }));
+    await page.click("#confirm-ok");
+    // The second confirm replaces the first (same dialog element).
+    await page.waitForFunction(
+      () => document.getElementById("confirm-title")?.textContent === "Are you absolutely sure?",
+      { timeout: 5000 },
+    );
+    const modal2 = await page.evaluate(() => ({
+      title: document.getElementById("confirm-title")?.textContent ?? "",
+      message: document.getElementById("confirm-message")?.textContent ?? "",
+    }));
     await Promise.all([
       page.waitForNavigation({ waitUntil: "networkidle0" }),
       page.click("#confirm-ok"),
     ]);
-    return modal;
+    return { ...modal, secondTitle: modal2.title, secondMessage: modal2.message };
   }
 
   // --- Login as admin; the Reset section is there, with counts.
@@ -129,13 +145,16 @@ try {
     return {
       text: s.textContent ?? "",
       hasSeed: !!s.querySelector('form[action="/admin/reset/seed"]'),
+      hasErase: !!s.querySelector('form[action="/admin/reset/erase-examples"]'),
       hasEmpty: !!s.querySelector('form[action="/admin/reset/empty-trees"]'),
+      isLastSection: (() => { const all = [...document.querySelectorAll(".manage-section")]; return all[all.length - 1]?.id === "manage-reset"; })(),
       treeText: document.getElementById("tree")?.textContent ?? "",
       h1: document.querySelector("main h1")?.textContent ?? "",
     };
   });
   check("reset section present (admin)", !!section, JSON.stringify(section?.text.slice(0, 80)));
-  check("reset section: both forms present", !!section && section.hasSeed && section.hasEmpty);
+  check("reset section: all three forms present (v0.0.37)", !!section && section.hasSeed && section.hasErase && section.hasEmpty);
+  check("reset section: it is the LAST Manage section (v0.0.37)", !!section && section.isLastSection);
   check("reset section: shows live counts", !!section && /Bookmarks tree \d+ node/.test(section.text), section?.text.slice(0, 200));
   check("tree editor shows the marker node before reset", !!section && section.treeText.includes("ZZZ-TEST-NODE"));
   check("site title is the custom one before reset", !!section && section.h1.includes("custom-title"), section?.h1);
@@ -144,7 +163,7 @@ try {
   const seedModal = await confirmReset("/admin/reset/seed");
   check(
     "seed reset: modal title is exact",
-    seedModal.title === "Reset to seeded defaults?",
+    seedModal.title === "Reset to defaults (seed data)?",
     `title=${JSON.stringify(seedModal.title)}`,
   );
   check(
@@ -156,8 +175,9 @@ try {
     "seed reset: modal names what it replaces",
     /Bookmarks tree/.test(seedModal.message) && /message-board posts/.test(seedModal.message),
   );
+  check("seed reset: DOUBLE modal — second confirm asks again (v0.0.37)", seedModal.secondTitle === "Are you absolutely sure?" && /second confirmation/i.test(seedModal.secondMessage), seedModal.secondTitle);
   const afterSeed = await page.evaluate(() => ({
-    banner: document.body.textContent?.includes("Reset to seeded defaults ✓") ?? false,
+    banner: document.body.textContent?.includes("Reset to defaults ✓") ?? false,
     treeText: document.getElementById("tree")?.textContent ?? "",
     h1: document.querySelector("main h1")?.textContent ?? "",
     url: location.href,
@@ -171,11 +191,47 @@ try {
   check("seed reset: JSON site title still custom", dataAfterSeed.site.site_title === "custom-title");
   check("seed reset: a system backup holds the pre-reset bytes", backupHolds("ZZZ-TEST-NODE"));
 
-  // --- 2. Empty trees.
+
+  // --- 1b. Erase seeded examples (v0.0.37): only #example items go.
+  const eraseModal = await confirmReset("/admin/reset/erase-examples");
+  check("erase: modal title is exact", eraseModal.title === "Erase seeded examples?", `title=${JSON.stringify(eraseModal.title)}`);
+  check("erase: double modal second confirm", eraseModal.secondTitle === "Are you absolutely sure?");
+  const afterErase = await page.evaluate(() => ({
+    banner: document.body.textContent?.includes("Seeded examples erased ✓") ?? false,
+    h1: document.querySelector("main h1")?.textContent ?? "",
+  }));
+  check("erase: banner shown after reload", afterErase.banner);
+  check("erase: custom site title survives", afterErase.h1.includes("custom-title"), afterErase.h1);
+  const dataAfterErase = readData();
+  const treeHasExample = (nodes) => (nodes ?? []).some((n) => (n.tags ?? []).some((x) => String(x).replace(/^#/, "") === "example") || treeHasExample(n.children));
+  check("erase: no #example nodes left in Bookmarks tree", !treeHasExample(dataAfterErase.tree.nodes));
+  check("erase: no #example nodes left in Administrative tree", !treeHasExample(dataAfterErase.admin_tree.nodes));
+  check("erase: seed post (tagged #example) removed", dataAfterErase.posts.posts.length === 0, `posts=${dataAfterErase.posts.posts.length}`);
+  check("erase: kanban cards tagged #example removed", dataAfterErase.kanban.boards.every((b) => b.columns.every((c) => c.cards.every((k) => !(k.tags ?? []).includes("example")))));
+  check("erase: #example removed from the site tag list", !dataAfterErase.tags.some((x) => String(x).replace(/^#/, "") === "example"));
+  check("erase: a system backup holds the pre-erase bytes", backupHolds("Virtualization") || backupHolds("Welcome"));
+
+  // --- 2. Empty trees. v0.0.38: rename both default trees
+  // first — the reset must restore the default NAMES as well as
+  // empty the lists.
+  await page.evaluate(async () => {
+    for (const [id, name] of [["bookmarks", "Renamed Links"], ["admin", "Renamed Ops"]]) {
+      await fetch(`/admin/trees/${id}/rename`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ name }),
+      });
+    }
+  });
+  const renamedData = readData();
+  check("setup: trees renamed before the empty reset",
+    renamedData.tree.trees.find((e) => e.id === "bookmarks")?.name === "Renamed Links"
+    && renamedData.tree.trees.find((e) => e.id === "admin")?.name === "Renamed Ops",
+    JSON.stringify(renamedData.tree.trees.map((e) => e.name)));
   const emptyModal = await confirmReset("/admin/reset/empty-trees");
   check(
     "empty trees: modal title is exact",
-    emptyModal.title === "Empty all three trees?",
+    emptyModal.title === "Reset to empty trees?",
     `title=${JSON.stringify(emptyModal.title)}`,
   );
   check(
@@ -200,7 +256,11 @@ try {
   check("empty trees: JSON Administrative tree empty", dataAfterEmpty.admin_tree.nodes.length === 0);
   check("empty trees: JSON My Bookmarks empty", dataAfterEmpty.admin_bookmarks.bookmarks.length === 0);
   check("empty trees: JSON site title still custom", dataAfterEmpty.site.site_title === "custom-title");
-  check("empty trees: JSON posts untouched", dataAfterEmpty.posts.posts.length === 1 && dataAfterEmpty.posts.posts[0].title === "Welcome!");
+  check("empty trees: default tree NAMES restored (v0.0.38)",
+    dataAfterEmpty.tree.trees.find((e) => e.id === "bookmarks")?.name === "Bookmarks"
+    && dataAfterEmpty.tree.trees.find((e) => e.id === "admin")?.name === "Administrative",
+    JSON.stringify(dataAfterEmpty.tree.trees.map((e) => [e.id, e.name])));
+  check("empty trees: JSON posts untouched by THIS reset (still as the erase left them)", dataAfterEmpty.posts.posts.length === 0);
 
   // --- 3. An editor sees no Reset section (admin-only).
   // A separate browser context: the admin page above shares its
@@ -240,3 +300,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log("\nAll reset-defaults browser checks passed.");
+
+
+
+

@@ -1,3 +1,5 @@
+
+
 //! admindash4 as a library — the pieces a standalone binary needs.
 //!
 //! The server itself is the `admindash4` binary (`src/main.rs`,
@@ -18,3 +20,7 @@
 //! it here, not before.
 pub mod model;
 pub mod schema;
+
+
+
+

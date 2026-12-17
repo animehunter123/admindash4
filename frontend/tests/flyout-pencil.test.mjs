@@ -1,3 +1,5 @@
+
+
 // Regression guard for the top-navbar pencil click-to-pin bug.
 // The flyout is re-parented to <body>, but the pencil remains an edit
 // control: htmx must receive its click while the document flyout
@@ -21,6 +23,10 @@ check("document flyout click handler independently ignores pencil clicks", click
 check("edit button is still a button with hx-get", /button\.nav-edit[\s\S]{0,260}hx-get=/.test(readFileSync(join(root, "..", "..", "backend/src/layout.rs"), "utf8")));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;
+
+
+
+
 
 
 

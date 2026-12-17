@@ -1,3 +1,5 @@
+
+
 mod ad;
 mod admin;
 mod apps;
@@ -5,9 +7,11 @@ mod auth;
 mod backup;
 mod bookmarks;
 mod config;
+mod describe;
 mod disk;
 mod error;
 mod events;
+mod i18n;
 mod layout;
 mod model;
 mod pages;
@@ -15,6 +19,7 @@ mod panels;
 mod prefs;
 mod schema;
 mod store;
+mod sync;
 mod trash;
 mod uploads;
 
@@ -31,7 +36,7 @@ use std::sync::Arc;
 use tower_http::{compression::CompressionLayer, services::{ServeDir, ServeFile}, set_header::SetResponseHeader};
 
 use ad::AdFile;
-use auth::{DomainUsersFile, Sessions, UsersFile};
+use auth::{AccessFile, DomainUsersFile, Sessions, UsersFile};
 use bookmarks::UserBookmarksFile;
 use config::Config;
 use layout::Assets;
@@ -48,6 +53,8 @@ pub struct AppState {
     pub tree: Arc<JsonStore<TreeFile>>,
     pub site: Arc<JsonStore<SiteConfig>>,
     pub users: Arc<JsonStore<UsersFile>>,
+    /// v0.0.73: the role-ACL matrix section (`access`).
+    pub access: Arc<JsonStore<AccessFile>>,
     /// Hard-coded Windows/domain users (plain text, in the single file).
     pub domain: Arc<JsonStore<DomainUsersFile>>,
     /// Server-side per-user prefs.
@@ -85,6 +92,10 @@ pub struct AppState {
     pub dnsdhcp: Arc<JsonStore<DnsDhcpFile>>,
     pub sessions: Arc<Sessions>,
     pub assets: Arc<Assets>,
+    /// v0.0.65: multi-instance sync (sync.rs). Off by default;
+    /// constructing it creates no files and starts no task —
+    /// `serve` spawns the (parked, when off) poll loop.
+    pub sync: Arc<sync::SyncCore>,
 }
 
 impl AppState {
@@ -99,6 +110,7 @@ impl AppState {
             tree: Arc::new(JsonStore::section(data.clone(), "tree", |x| &x.tree, |x| &mut x.tree, model::normalize_tree)),
             site: Arc::new(JsonStore::section(data.clone(), "config", |x| &x.site, |x| &mut x.site, |_| false)),
             users: Arc::new(JsonStore::section(data.clone(), "users", |x| &x.users, |x| &mut x.users, |_| false)),
+            access: Arc::new(JsonStore::section(data.clone(), "access", |x| &x.access, |x| &mut x.access, |_| false)),
             domain: Arc::new(JsonStore::section(data.clone(), "domain-users", |x| &x.domain_users, |x| &mut x.domain_users, |_| false)),
             prefs: Arc::new(JsonStore::section(data.clone(), "user-prefs", |x| &x.user_prefs, |x| &mut x.user_prefs, |_| false)),
             posts: Arc::new(JsonStore::section(data.clone(), "posts", |x| &x.posts, |x| &mut x.posts, |_| false)),
@@ -133,6 +145,7 @@ impl AppState {
             dnsdhcp: Arc::new(JsonStore::section(data.clone(), "dns_dhcp", |x| &x.dns_dhcp, |x| &mut x.dns_dhcp, |_| false)),
             sessions: Arc::new(Sessions::default()),
             assets: Arc::new(Assets::new(cfg.static_dir.clone(), cfg.dev)),
+            sync: sync::SyncCore::open(&d, data.clone()),
             data,
             cfg: Arc::new(cfg),
         })
@@ -168,6 +181,21 @@ impl AppState {
     pub fn ad_tools_enabled(&self) -> bool {
         self.ad.get().ad_tools_enabled
     }
+
+    /// v0.0.69 (item 2): this deployment's DEFAULT_SITE_BOARD
+    /// resolution (see model::resolve_default_site_board for
+    /// the model). Read fresh from the live registry on every
+    /// call — deliberately NOT cached at startup — so renaming
+    /// or deleting the named tree (or a sync arriving with a
+    /// renamed tree) falls back cleanly on the next page load,
+    /// and creating the named tree starts applying the
+    /// override with no restart. The env value itself is read
+    /// once at startup (config.rs), like every env var.
+    pub fn default_site_board(&self) -> model::DefaultSiteBoard {
+        let mut reg = self.tree.get().trees.clone();
+        model::ensure_tree_registry(&mut reg);
+        model::resolve_default_site_board(self.cfg.default_site_board.as_deref(), &reg)
+    }
 }
 
 fn router(st: AppState) -> Router {
@@ -192,6 +220,10 @@ fn router(st: AppState) -> Router {
         .route("/board", get(pages::board_page))
         .route("/widgets", get(pages::widgets_page))
         .route("/links", get(pages::links_page))
+        // v0.0.52 (item 6): the embedded (iframe) view for a
+        // URL node with "Open in iframe" ticked — addressed
+        // by node id, never by URL (see pages::open_frame).
+        .route("/open/{id}", get(pages::open_frame))
         .route("/buttonboard", get(apps::buttonboard::buttonboard_page))
         // v0.0.28: the full DNS/DHCP Cleaner — page + API in
         // apps/dnsdhcp (router there). The v0.0.27 stub page +
@@ -203,9 +235,17 @@ fn router(st: AppState) -> Router {
         .route("/buttonboard/tags/rename", post(apps::buttonboard::buttonboard_tag_rename))
         .route("/buttonboard/tags/delete", post(apps::buttonboard::buttonboard_tag_delete))
         .route("/buttonboard/tags/add", post(apps::buttonboard::buttonboard_tag_add))
+        // v0.0.51 (item 5): the shared, scoped Tag Editor API —
+        // one editor for the tree pencil modals, Manage, My
+        // Bookmarks lists and the Button Board page.
+        .route("/tags", get(apps::buttonboard::tags_list))
+        .route("/tags/rename", post(apps::buttonboard::tags_rename))
+        .route("/tags/delete", post(apps::buttonboard::tags_delete))
+        .route("/tags/add", post(apps::buttonboard::buttonboard_tag_add))
         .route("/help", get(pages::help))
         .route("/manage", get(|| async { axum::response::Redirect::to("/admin/tree") }))
         .route("/login", get(auth::login_page).post(auth::login_submit))
+        .route("/login/fragment", get(auth::login_fragment))
         .route("/logout", post(auth::logout))
         .route("/auth/whoami", get(auth::whoami))
         .route("/prefs/theme", post(auth::set_theme))
@@ -220,6 +260,16 @@ fn router(st: AppState) -> Router {
         // (v3.6); the file is the same generated ICO build.mjs
         // copies into dist/ (BMP/DIB-encoded since v0.0.34).
         .route_service("/favicon.ico", ServeFile::new(st.cfg.static_dir.join("favicon.ico")))
+        // v0.0.45 (item 5): the visitor-help usage video, served
+        // from the server's DATA dir (DATA_DIR/usage-video.mp4) —
+        // Figa drops his real recording there under this exact
+        // name; the repo ships a 0-byte placeholder so a fresh
+        // install's data dir can be seeded with it. ServeFile
+        // answers Range requests, so a real mp4 streams/seeks;
+        // a 0-byte (or missing) file simply leaves the help
+        // modal's <video> with an empty frame — the modal itself
+        // opens cleanly either way.
+        .route_service("/usage-video.mp4", ServeFile::new(st.cfg.data_dir.join("usage-video.mp4")))
         .merge(panels::router())
         .merge(apps::kanban::router())
         .merge(bookmarks::router())
@@ -237,6 +287,10 @@ fn router(st: AppState) -> Router {
         // permission, and it is one-shot + 5-minute expiry.
         .route("/api/undo/{token}", post(trash::undo))
         .merge(apps::remoteshell::router())
+        // v0.0.65: multi-instance sync — peer endpoints (404
+        // while sync is off), the logged-in SSE notice stream,
+        // and the the Sync page actions. See sync.rs.
+        .merge(sync::router())
         .nest_service("/static", static_svc)
         .nest_service("/uploads", uploads_svc)
         // v0.0.36 §10 — the unknown-route fallback (Lock asked how
@@ -254,10 +308,21 @@ fn router(st: AppState) -> Router {
         // reach this handler at all: their nest_service matched
         // the prefix first and ServeDir answers its own 404.
         .fallback(unknown_route)
+        // v0.0.44: the styled-error safety net — innermost of the
+        // three layers, so it sees the handler's raw text body
+        // before CompressionLayer encodes it (log_requests stays
+        // outermost and logs the final status, unchanged).
+        // v0.0.73: the role-ACL write guard — innermost, so its
+        // 403 still passes through styled_errors for navigations.
+        .layer(middleware::from_fn_with_state(st.clone(), acl_guard))
+        .layer(middleware::from_fn_with_state(st.clone(), styled_errors))
         .layer(CompressionLayer::new())
         // v0.0.30: request logging, outermost so it sees the final
         // status of every request (pages, API, /static, /uploads).
         .layer(middleware::from_fn(log_requests))
+        // v0.0.44: outermost — the language scope must cover
+        // every inner layer, styled_errors included.
+        .layer(middleware::from_fn(i18n_lang))
         .with_state(st)
 }
 
@@ -284,6 +349,133 @@ async fn unknown_route(req: Request<Body>) -> Response {
 /// timed to the response head, not the last byte: the log says how
 /// long the handler took to answer, not how long the client stayed
 /// connected. No subscriber installed (tests) = no-op.
+/// v0.0.44 (Overhaul B): scope the request's language (from
+/// Accept-Language) into the i18n task-local for everything
+/// downstream — handlers, the styled-error layer, the shell.
+async fn i18n_lang(req: Request<Body>, next: Next) -> Response {
+    let lang = i18n::Lang::from_accept_language(
+        req.headers().get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()),
+    );
+    i18n::with_lang(lang, next.run(req)).await
+}
+
+/// v0.0.73 — which matrix row a write path belongs to, or None
+/// when the path is not matrix-governed (login/logout, personal
+/// prefs, My Bookmarks, undo tokens, sync peer endpoints, plain
+/// uploads). This table is the enforcement scope: every write
+/// route in the app is either listed here or deliberately exempt
+/// for the reason noted. Keep it in step with the routers.
+fn acl_app_for_path(path: &str) -> Option<&'static str> {
+    // Sync peer-to-peer endpoints authenticate with the shared
+    // sync secret, not a user session — never matrix-governed.
+    // The Sync PAGE actions (/admin/sync/*) are the "sync" row.
+    if path.starts_with("/api/sync/") {
+        return None;
+    }
+    if path.starts_with("/admin/sync/") || path == "/sync" {
+        return Some("sync");
+    }
+    // Tree item writes are navbar writes wherever they are made
+    // from (Manage tree editor, navbar pencils, ButtonBoard drag).
+    if path.starts_with("/admin/nodes") {
+        return Some("navbar");
+    }
+    // Whole-tree registry writes (rename/clone/delete/new/import)
+    // are Manage writes (and admin-only in the handlers); the
+    // expand-defaults switches likewise. Export is a GET.
+    if path.starts_with("/admin/trees") {
+        return Some("manage");
+    }
+    if path.starts_with("/admin/") {
+        return Some("manage");
+    }
+    if path.starts_with("/buttonboard") {
+        return Some("buttonboard");
+    }
+    // The shared Tag Editor writes tree node tags.
+    if path == "/tags" || path.starts_with("/tags/") {
+        return Some("navbar");
+    }
+    if path.starts_with("/panels/board") || path == "/board" {
+        return Some("board");
+    }
+    if path.starts_with("/panels/widgets") || path.starts_with("/api/widgets") {
+        return Some("widgets");
+    }
+    if path.starts_with("/kanban") {
+        return Some("kanban");
+    }
+    if path.starts_with("/copypasta") || path.starts_with("/api/copypasta") {
+        return Some("copypasta");
+    }
+    if path.starts_with("/remoteshell") || path.starts_with("/api/remoteshell") {
+        return Some("remoteshell");
+    }
+    if path.starts_with("/dns-dhcp-cleaner") {
+        return Some("cleaner");
+    }
+    // Deliberately exempt (None): /login, /logout, /prefs/* (own
+    // theme/panel prefs), /bookmarks/* (My Bookmarks — the owner's
+    // own lists; see ACCESS_APPS), /api/undo/* (the one-shot
+    // token is the authorisation — only the browser that made a
+    // change ever sees it, and a read-only group cannot have made
+    // the change it would undo), /api/uploads (plain attachments;
+    // the save that references one is governed, and icon/favicon
+    // uploads check in uploads.rs), /api/shortcuts is a GET.
+    None
+}
+
+/// v0.0.73 — the role-ACL enforcement point. One middleware, so a
+/// new write handler cannot forget the check: a LOGGED-IN viewer's
+/// write request (POST/PUT/PATCH/DELETE) to a webapp their group
+/// is read-only for is refused 403 before any handler runs.
+/// Anonymous requests pass through untouched — their access is
+/// whatever each handler already allowed, exactly as before this
+/// round. Admins always pass (the matrix stores no admin row).
+async fn acl_guard(
+    axum::extract::State(st): axum::extract::State<AppState>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    use axum::extract::FromRequestParts;
+    let is_write = matches!(
+        *req.method(),
+        axum::http::Method::POST
+            | axum::http::Method::PUT
+            | axum::http::Method::PATCH
+            | axum::http::Method::DELETE
+    );
+    if !is_write {
+        return next.run(req).await;
+    }
+    let Some(app) = acl_app_for_path(req.uri().path()) else {
+        return next.run(req).await;
+    };
+    let (mut parts, body) = req.into_parts();
+    let viewer = auth::Viewer::from_request_parts(&mut parts, &st).await;
+    let req = Request::from_parts(parts, body);
+    match viewer {
+        Ok(v) if v.logged_in() && !v.can_write(app) => {
+            tracing::warn!(
+                "[acl] refused write user={} group={} app={} path={}",
+                v.name().unwrap_or("?"),
+                v.group().map(|g| g.label()).unwrap_or("?"),
+                app,
+                req.uri().path()
+            );
+            (
+                StatusCode::FORBIDDEN,
+                i18n::tf(
+                    "admin.access_read_only_refused",
+                    &[("app", app)],
+                ),
+            )
+                .into_response()
+        }
+        _ => next.run(req).await,
+    }
+}
+
 async fn log_requests(req: Request<Body>, next: Next) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_string();
@@ -291,6 +483,109 @@ async fn log_requests(req: Request<Body>, next: Next) -> Response {
     let resp = next.run(req).await;
     tracing::debug!("[http] {} {} -> {} in {:?}", method, path, resp.status(), start.elapsed());
     resp
+}
+
+/// v0.0.44 — the no-white-page safety net (Fix 4b). AppError's
+/// body is bare plain text: right for fetch/htmx callers (app.ts
+/// toasts the text), but a BROWSER NAVIGATION that lands on it
+/// (a plain form post whose handler failed, a bookmarked URL
+/// that now 404s) showed an unstyled white page. This layer
+/// re-renders such a response INSIDE the app shell — same
+/// status code, the message, a Back/Home way out — but ONLY
+/// when all of these hold:
+///   * the request was a browser navigation: Sec-Fetch-Mode is
+///     "navigate", or (no Sec-Fetch headers at all) it accepts
+///     HTML and is not an htmx request;
+///   * the status is an error (>= 400);
+///   * the body is plain text (AppError's shape — JSON and HTML
+///     error responses pass through untouched).
+/// fetch/htmx callers keep the exact machine-readable response
+/// (status + text) they branch on today.
+async fn styled_errors(
+    axum::extract::State(st): axum::extract::State<AppState>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    let h = req.headers();
+    let is_nav = match h.get("sec-fetch-mode").and_then(|v| v.to_str().ok()) {
+        Some(mode) => mode == "navigate",
+        None => {
+            !h.contains_key("hx-request")
+                && h.get(header::ACCEPT)
+                    .and_then(|v| v.to_str().ok())
+                    .map(|a| a.contains("text/html"))
+                    .unwrap_or(false)
+        }
+    };
+    // The viewer is only needed when an error actually gets
+    // wrapped; the extractor is infallible (anonymous default).
+    let (mut parts, body) = req.into_parts();
+    let viewer = if is_nav {
+        use axum::extract::FromRequestParts;
+        Some(
+            auth::Viewer::from_request_parts(&mut parts, &st)
+                .await
+                .unwrap_or(auth::Viewer {
+                    user: None,
+                    theme: None,
+                    sso: false,
+                    domain: false, short_host: false, group: None, access: Default::default(),
+                }),
+        )
+    } else {
+        None
+    };
+    let path = parts.uri.path().to_string();
+    let req = Request::from_parts(parts, body);
+    let res = next.run(req).await;
+    if !is_nav || !res.status().is_client_error() && !res.status().is_server_error() {
+        return res;
+    }
+    let is_text = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|c| c.starts_with("text/plain"))
+        .unwrap_or(false);
+    if !is_text {
+        return res;
+    }
+    let status = res.status();
+    let bytes = match axum::body::to_bytes(res.into_body(), 64 * 1024).await {
+        Ok(b) => b,
+        Err(_) => return (status, i18n::t("error.generic")).into_response(),
+    };
+    let msg = String::from_utf8_lossy(&bytes).trim().to_string();
+    let v = viewer.unwrap_or(auth::Viewer {
+        user: None,
+        theme: None,
+        sso: false,
+        domain: false, short_host: false, group: None, access: Default::default(),
+    });
+    let body = maud::html! {
+        main.error-page {
+            h1 { (format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("Error"))) }
+            p { (msg) }
+            p {
+                a.btn href="/" { (i18n::t("error.back_home")) }
+                " "
+                button.btn type="button" onclick="history.back()" { (i18n::t("error.back_prev")) }
+            }
+        }
+    };
+    let page = layout::shell(
+        &st,
+        &v,
+        layout::Shell {
+            title: &i18n::t("error.title"),
+            current: &path,
+            search_index: None,
+            async_css: false,
+            frame_page: false,
+        },
+        body,
+    );
+    (status, page).into_response()
 }
 
 async fn shutdown_signal() {
@@ -326,6 +621,52 @@ async fn serve() -> Result<()> {
         cfg.trust_header
     );
     let st = AppState::open(cfg)?;
+    // v0.0.69 (item 2): say which DEFAULT_SITE_BOARD source won,
+    // so a sysadmin reading docker logs can see the per-site
+    // default (or why it fell back) without opening Manage.
+    // The resolution itself is live (renames apply without a
+    // restart); this line is the state at boot.
+    {
+        let dsb = st.default_site_board();
+        match (&dsb.env_name, &dsb.matched) {
+            (Some(env), Some((_, name))) => tracing::info!(
+                "[boot] DEFAULT_SITE_BOARD={env:?} — only {name:?} starts open in the left navbar and only its board shows on the home page (environment override, not synced)"
+            ),
+            (Some(env), None) => tracing::warn!(
+                "[boot] DEFAULT_SITE_BOARD={env:?} names no existing tree — falling back: Manage navbar settings, only the Bookmarks board on the home page (rename the tree or fix the variable; Manage shows this warning too)"
+            ),
+            (None, _) => tracing::info!(
+                "[boot] DEFAULT_SITE_BOARD not set — left navbar from the Manage tree settings, only the Bookmarks board on the home page"
+            ),
+        }
+    }
+    // v0.0.77: say whether AD4_MAIN_HOST is overriding the
+    // synced Manage main hostname on this copy (Lock set it on
+    // a sync copy and could not see it anywhere — Manage now
+    // shows it too, and this line proves the container really
+    // received the variable; remember a compose change needs
+    // `docker compose up -d app`, not a plain restart).
+    match &st.cfg.main_host {
+        Some(host) if crate::model::canonical_home_url(host).is_some() => {
+            tracing::info!(
+                "[boot] AD4_MAIN_HOST={host:?} — this copy's navbar title shows it and its home link from short hostnames points there (environment override, superficial: not in the dataset, not synced; Manage shows it read-only)"
+            );
+        }
+        Some(host) => {
+            tracing::warn!(
+                "[boot] AD4_MAIN_HOST={host:?} is not a valid main hostname (name or name:port, no path) — ignored; navbar title unchanged, home link falls back to /buttonboard on a short hostname"
+            );
+        }
+        None => {
+            tracing::info!(
+                "[boot] AD4_MAIN_HOST not set — main hostname from Manage > Site settings (the synced value)"
+            );
+        }
+    }
+    // v0.0.65: the sync poll loop. Parked on a notification
+    // with no timer while sync is off (off means off); see
+    // sync::SyncCore::spawn.
+    st.sync.spawn();
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("[boot] listening on http://{addr}");
     axum::serve(listener, router(st)).with_graceful_shutdown(shutdown_signal()).await?;
@@ -594,6 +935,8 @@ mod tests {
             version: "test".into(),
             cleaner_fake_winrm: false,
             log_level: "test".into(),
+            main_host: None,
+            default_site_board: None,
         };
         let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
         // Lock's state: the AD/DNS master ON, and an admin who
@@ -607,7 +950,11 @@ mod tests {
         st.data
             .update(|d| {
                 if let Some(row) = d.apps.iter_mut().find(|a| a.id == "dns-dhcp-cleaner") {
-                    row.visibility.homepage = true;
+                    // v0.0.45: the old single `homepage` tick is
+                    // now the two audience flags; ticking "the
+                    // Homepage box" in this test means both.
+                    row.visibility.homepage_anon = true;
+                    row.visibility.homepage_user = true;
                 }
                 Ok(())
             })
@@ -641,6 +988,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+
+
+
 
 
 

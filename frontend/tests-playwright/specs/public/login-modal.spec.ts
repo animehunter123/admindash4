@@ -1,3 +1,5 @@
+
+
 // Login modal — backslash key (public project, anonymous).
 //
 // The `\` key toggles the login modal everywhere (v0.0.15): from
@@ -73,3 +75,7 @@ test("\\ after other text in the search box types a backslash, no modal", async 
   await expect(page.locator("#login-modal")).toHaveJSProperty("open", false);
   await expect(page.locator("#q")).toHaveValue("ab\\");
 });
+
+
+
+

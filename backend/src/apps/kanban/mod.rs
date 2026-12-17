@@ -1,13 +1,30 @@
+
+
 //! Kanban board page (`/kanban`, SPEC §8).
 //!
 //! PUBLIC READ-ONLY: anonymous visitors can SEE the board (the page and
-//! the `GET /kanban/board` fragment need no login). Mutations
-//! (add/edit/move/delete/columns) still require login (403 otherwise)
-//! and the add/edit/drag handles are only rendered when logged in.
+//! the `GET /kanban/board` fragment need no login). Two modes
+//! (v0.0.75, same as the Message Board): kanban read/write in
+//! Manage -> Role access may do everything here, column delete
+//! included; read-only/anonymous may only look (writes 403/401,
+//! no edit handles rendered).
 //!
-//! Storage: `data/kanban.json` (`JsonStore<KanbanFile>`, opened by the
-//! coordinator in `main.rs` from `backend/seed/kanban.json` — the store
-//! field this module expects on `AppState` is `kanban`).
+//! Storage (corrected in v0.0.37): the kanban data lives in the
+//! SINGLE data file (`data/admindash4.json`, its `kanban` section)
+//! via `JsonStore::section` — there is no separate `kanban.json`
+//! file at runtime (the old doc comment claiming one was stale).
+//! The store field this module expects on `AppState` is `kanban`.
+//!
+//! v0.0.37: MULTIPLE BOARDS. `KanbanFile.boards` holds one
+//! `KanbanBoard` per board (own columns/cards); the page shows a
+//! subnav with one tab per board, like CopyPasta's. Board
+//! create/clone/delete live at `/kanban/boards…`; card/column
+//! handlers take an optional `board` query / `board_id` form field
+//! and default to the FIRST board, so every pre-v0.0.37 URL and
+//! form keeps working on the first board. The v22 -> v23 schema
+//! step wraps a legacy single board (`kanban.columns`) as
+//! boards[0] ("Main Board"); `KanbanFile::effective_boards` does
+//! the same fold on read for an un-migrated file.
 //!
 //! Drag-and-drop lives in `frontend/src/apps/kanban.ts` (its own bundle,
 //! wired by the coordinator in `build.mjs`). It follows the board's
@@ -64,7 +81,7 @@ use crate::{
     auth::Viewer,
     error::AppError,
     layout::{self, Shell, icon},
-    model::{AttachmentKind, CardAttachment, KanbanCard, KanbanColumn, KanbanFile, new_id, now_iso, short_time},
+    model::{AttachmentKind, CardAttachment, KanbanBoard, KanbanCard, KanbanColumn, KanbanFile, new_id, now_iso, short_time},
 };
 
 
@@ -88,6 +105,11 @@ pub fn router() -> Router<AppState> {
         .route("/kanban/columns/{id}", post(update_column).delete(delete_column))
         .route("/kanban/columns/{id}/clone", post(clone_column))
         .route("/kanban/columns/{id}/move", post(move_column))
+        // v0.0.37: multiple boards.
+        .route("/kanban/boards", post(create_board))
+        .route("/kanban/boards/{id}/edit", get(edit_board_form))
+        .route("/kanban/boards/{id}", post(update_board).delete(delete_board))
+        .route("/kanban/boards/{id}/clone", post(clone_board))
 }
 
 /// The card/column colour palette (v0.0.30): (label, hex). The
@@ -121,7 +143,7 @@ fn normalise_color(raw: &str) -> Result<String, AppError> {
         Ok(c)
     } else {
         Err(AppError::bad(
-            "That colour is not a valid #rrggbb colour — pick one from the palette or the colour picker.",
+            crate::i18n::t("kanban.err_bad_color"),
         ))
     }
 }
@@ -232,14 +254,14 @@ fn parse_tags(s: &str) -> Vec<String> {
 /// upload URLs are accepted.
 fn parse_attachments(raw: &[String]) -> Result<Vec<CardAttachment>, AppError> {
     if raw.len() > 20 {
-        return Err(AppError::bad("Too many attachments (max 20 per card)."));
+        return Err(AppError::bad(crate::i18n::t("kanban.err_too_many_attachments")));
     }
     let mut out = Vec::with_capacity(raw.len());
     for s in raw {
         let a: CardAttachment =
-            serde_json::from_str(s).map_err(|_| AppError::bad("Bad attachment data — please re-add the file."))?;
+            serde_json::from_str(s).map_err(|_| AppError::bad(crate::i18n::t("kanban.err_bad_attachment")))?;
         if !a.url.starts_with("/uploads/") || a.url.contains("..") || a.name.trim().is_empty() || a.name.len() > 200 {
-            return Err(AppError::bad("Bad attachment data — please re-add the file."));
+            return Err(AppError::bad(crate::i18n::t("kanban.err_bad_attachment")));
         }
         out.push(a);
     }
@@ -247,21 +269,62 @@ fn parse_attachments(raw: &[String]) -> Result<Vec<CardAttachment>, AppError> {
 }
 
 fn require_login(v: &Viewer) -> Result<(), AppError> {
-    if v.logged_in() {
+    // v0.0.73: logged in AND the kanban row is read/write.
+    if v.can_write("kanban") {
         Ok(())
     } else {
         Err(AppError::forbidden())
     }
 }
 
-/// Locate a card: (column index, card index). `None` when it does not exist.
-fn find_card(file: &KanbanFile, id: &str) -> Option<(usize, usize)> {
-    for (ci, col) in file.columns.iter().enumerate() {
+/// Locate a card in ONE board: (column index, card index).
+fn find_card(board: &KanbanBoard, id: &str) -> Option<(usize, usize)> {
+    for (ci, col) in board.columns.iter().enumerate() {
         if let Some(ri) = col.cards.iter().position(|c| c.id == id) {
             return Some((ci, ri));
         }
     }
     None
+}
+
+/// v0.0.37: the board a request means — the one named by `want`
+/// when it exists, otherwise the FIRST board. Returns a clone.
+fn selected_board(file: &KanbanFile, want: Option<&str>) -> KanbanBoard {
+    let boards = file.effective_boards();
+    if let Some(w) = want {
+        if let Some(b) = boards.iter().find(|b| b.id == w) {
+            return b.clone();
+        }
+    }
+    boards.into_iter().next().unwrap_or_default()
+}
+
+/// v0.0.37: mutable access to the selected board inside an
+/// update closure (normalises legacy columns into boards first).
+/// v0.0.41: returns None when the file has NO boards at all
+/// (the user deleted the last one) — callers bail with
+/// "board not found" instead of panicking on `boards[0]` or
+/// resurrecting a phantom board.
+fn board_mut<'a>(file: &'a mut KanbanFile, want: Option<&str>) -> Option<&'a mut KanbanBoard> {
+    file.normalise_boards();
+    if file.boards.is_empty() {
+        return None;
+    }
+    let idx = want
+        .and_then(|w| file.boards.iter().position(|b| b.id == w))
+        .unwrap_or(0);
+    file.boards.get_mut(idx)
+}
+
+/// v0.0.37: re-render the selected board fragment.
+/// v0.0.41: with no boards at all, the fragment is the empty
+/// state (a default board must never be rendered as a phantom).
+fn render_board(st: &AppState, v: &Viewer, want: Option<&str>) -> Markup {
+    let file = st.kanban.get();
+    match selected_board_opt(&file, want) {
+        Some(board) => board_markup(&board, v),
+        None => no_boards_markup(v),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -274,6 +337,23 @@ fn find_card(file: &KanbanFile, id: &str) -> Option<(usize, usize)> {
 /// their own — kanban.ts keeps them and the hidden input in sync
 /// — so the form can never post two competing values. `current`
 /// is the stored colour ("" = none).
+/// v0.0.44: the palette names are swatch tooltips — translated
+/// here (the name itself still keys the CSS class in the markup
+/// below, so it is never translated there).
+fn color_title(name: &str) -> String {
+    match name {
+        "None" => crate::i18n::t("kanban.color_none"),
+        "Red" => crate::i18n::t("kanban.color_red"),
+        "Orange" => crate::i18n::t("kanban.color_orange"),
+        "Yellow" => crate::i18n::t("kanban.color_yellow"),
+        "Green" => crate::i18n::t("kanban.color_green"),
+        "Blue" => crate::i18n::t("kanban.color_blue"),
+        "Purple" => crate::i18n::t("kanban.color_purple"),
+        "Pink" => crate::i18n::t("kanban.color_pink"),
+        _ => name.to_string(),
+    }
+}
+
 fn color_field(label: &str, field: &str, current: &str) -> Markup {
     // The native picker always needs a valid colour value, even
     // when no accent is set — fall back to blue for the picker
@@ -290,7 +370,7 @@ fn color_field(label: &str, field: &str, current: &str) -> Markup {
             input type="hidden" name=(field) value=(current);
             div.kanban-palette {
                 @for (name, hex) in KANBAN_COLORS {
-                    label.kanban-swatch title=(name) {
+                    label.kanban-swatch title=(color_title(name)) {
                         input type="radio" data-color-swatch value=(hex) checked[*hex == current];
                         @if hex.is_empty() {
                             span.kanban-swatch-none { "✕" }
@@ -301,13 +381,13 @@ fn color_field(label: &str, field: &str, current: &str) -> Markup {
                 }
             }
             label.kanban-custom {
-                "Custom" input type="color" data-color-picker value=(picker_value) title="Pick any colour";
+                (crate::i18n::t("kanban.custom_color")) input type="color" data-color-picker value=(picker_value) title=(crate::i18n::t("kanban.pick_color"));
             }
         }
     }
 }
 
-fn card_markup(c: &KanbanCard, can_edit: bool) -> Markup {
+fn card_markup(c: &KanbanCard, can_edit: bool, board_id: &str) -> Markup {
     let due = c.due.as_deref().unwrap_or("").trim();
     // The colour is a CSS *variable*, not a presentational inline
     // style: kanban.css turns it into the left border + tint, in
@@ -328,12 +408,12 @@ fn card_markup(c: &KanbanCard, can_edit: bool) -> Markup {
         // gives the card its grab cursor + hover lift.
         article.kanban-card.kanban-draggable[can_edit] id=(format!("kanban-card-{}", c.id)) data-card-id=(c.id) style=[color_style] {
             @if can_edit {
-                span.kanban-grip title="Drag to move this card" { (icon("grip-vertical")) }
+                span.kanban-grip title=(crate::i18n::t("kanban.drag_card")) { (icon("grip-vertical")) }
             }
             // Clicking the body opens the edit form in #modal — logged
             // in only; anonymous visitors get a plain, inert body.
             div.kanban-card-body.editable[can_edit]
-                hx-get=[can_edit.then(|| format!("/kanban/cards/{}/edit", c.id))]
+                hx-get=[can_edit.then(|| format!("/kanban/cards/{}/edit?board={}", c.id, board_id))]
                 hx-target=[can_edit.then_some("#modal-body")] {
                 h3.kanban-card-title { (c.title) }
                 @if !c.contents.is_empty() {
@@ -347,8 +427,8 @@ fn card_markup(c: &KanbanCard, can_edit: bool) -> Markup {
                 }
                 @if !due.is_empty() || !c.assignee.is_empty() {
                     div.kanban-meta {
-                        @if !due.is_empty() { span.kanban-due title="Due date" { "Due " (due) } }
-                        @if !c.assignee.is_empty() { span.kanban-assignee title="Assignee" { (c.assignee) } }
+                        @if !due.is_empty() { span.kanban-due title=(crate::i18n::t("kanban.due_date_title")) { (crate::i18n::tf("kanban.due", &[("date", due)])) } }
+                        @if !c.assignee.is_empty() { span.kanban-assignee title=(crate::i18n::t("kanban.assignee")) { (c.assignee) } }
                     }
                 }
                 @if !c.attachments.is_empty() {
@@ -359,7 +439,7 @@ fn card_markup(c: &KanbanCard, can_edit: bool) -> Markup {
                                     img.kanban-thumb src=(a.url) alt=(a.name) loading="lazy";
                                 }
                             } @else {
-                                a.kanban-file href=(a.url) download=(a.name) title=(format!("Download {}", a.name)) {
+                                a.kanban-file href=(a.url) download=(a.name) title=(crate::i18n::tf("kanban.download_file", &[("name", &a.name)])) {
                                     (icon("external-link")) " " (a.name)
                                 }
                             }
@@ -373,9 +453,9 @@ fn card_markup(c: &KanbanCard, can_edit: bool) -> Markup {
                     // window.EUConfirm first, then DELETEs via fetch.
                     button.icon-btn.danger type="button"
                         data-kanban-delete-card=(c.id)
-                        data-confirm-title="Delete card?"
-                        data-confirm-message=(format!("Delete “{}”?", c.title))
-                        title="Delete this card" { (icon("x")) }
+                        data-confirm-title=(crate::i18n::t("kanban.delete_card_q"))
+                        data-confirm-message=(crate::i18n::tf("kanban.delete_card_msg", &[("title", &c.title)]))
+                        title=(crate::i18n::t("kanban.delete_card")) { (icon("x")) }
                 }
             }
         }
@@ -386,51 +466,61 @@ fn card_markup(c: &KanbanCard, can_edit: bool) -> Markup {
 /// content of `#kanban-board` on the full page and the `GET
 /// /kanban/board` fragment (kanban.ts swaps it in after a drag-move or
 /// a save, preserving the board's horizontal scroll).
-fn board_markup(file: &KanbanFile, v: &Viewer) -> Markup {
-    let can_edit = v.logged_in();
+fn board_markup(board: &KanbanBoard, v: &Viewer) -> Markup {
+    let can_edit = v.can_write("kanban");
+    let board_id = board.id.clone();
     html! {
-        div.kanban-board {
-            @for col in &file.columns {
+        div.kanban-board data-board-id=(board_id) {
+            @for col in &board.columns {
                 // Column colour: same CSS-variable pattern as the
                 // card (kanban.css turns it into the header accent).
                 @let col_style = if col.color.is_empty() { None } else { Some(format!("--kanban-column-color:{};", col.color)) };
                 section.kanban-column data-column-id=(col.id) style=[col_style] {
+                    // v0.0.49 (item 3): title on its OWN full-width line
+                    // BELOW the grip/actions toolbar row — previously
+                    // grip | H2 | actions shared one flex row and the
+                    // H2 was crushed/ellipsised between them.
                     header.kanban-column-head {
+                        div.kanban-column-toolbar {
                         @if can_edit {
-                            span.kanban-column-grip title="Drag to move this column" { (icon("grip-vertical")) }
+                            span.kanban-column-grip title=(crate::i18n::t("kanban.drag_column")) { (icon("grip-vertical")) }
                         }
-                        h2 { (col.title) " " span.kanban-count { "(" (col.cards.len()) ")" } }
                         span.kanban-column-actions {
                             @if can_edit {
                                 button.btn.small.kanban-add type="button"
-                                    hx-get=(format!("/kanban/cards/new?column_id={}", col.id))
+                                    hx-get=(format!("/kanban/cards/new?column_id={}&board={}", col.id, board_id))
                                     hx-target="#modal-body"
-                                    title=(format!("Add a card to “{}”", col.title)) { (icon("plus")) " Add card" }
+                                    title=(crate::i18n::tf("kanban.add_card_to", &[("title", &col.title)])) { (icon("plus")) (crate::i18n::t("kanban.add_card")) }
                                 // v0.0.30: edit the column (rename,
                                 // colour, clone). A button, so the
                                 // column-drag mousedown (which
                                 // refuses drags starting on a button)
                                 // never swallows the click.
                                 button.btn.small type="button"
-                                    hx-get=(format!("/kanban/columns/{}/edit", col.id))
+                                    hx-get=(format!("/kanban/columns/{}/edit?board={}", col.id, board_id))
                                     hx-target="#modal-body"
                                     data-kanban-edit-column=(col.id)
-                                    title=(format!("Edit the “{}” column — rename, colour, clone", col.title)) { (icon("pencil")) }
+                                    title=(crate::i18n::tf("kanban.edit_column_title", &[("title", &col.title)])) { (icon("pencil")) }
                             }
-                            @if v.is_admin() {
+                            @if can_edit {
+                                // v0.0.75: column delete follows the
+                                // kanban matrix row, like card/board
+                                // delete already did (was admin-only).
                                 // No htmx delete/confirm attributes: kanban.ts asks
                                 // window.EUConfirm first, then DELETEs.
                                 button.btn.small type="button"
                                     data-kanban-delete-column=(col.id)
-                                    data-confirm-title="Delete column?"
-                                    data-confirm-message=(format!("Delete the “{}” column and all its cards?", col.title))
-                                    title="Delete this column (admin only)" { (icon("x")) }
+                                    data-confirm-title=(crate::i18n::t("kanban.delete_column_q"))
+                                    data-confirm-message=(crate::i18n::tf("kanban.delete_column_msg", &[("title", &col.title)]))
+                                    title=(crate::i18n::t("kanban.delete_column")) { (icon("x")) }
                             }
                         }
+                        }
+                        h2.kanban-column-title { (col.title) " " span.kanban-count { "(" (col.cards.len()) ")" } }
                     }
                     div.kanban-cards data-column-id=(col.id) {
-                        @for card in &col.cards { (card_markup(card, can_edit)) }
-                        @if col.cards.is_empty() { p.kanban-empty.muted { "No cards yet — drop one here." } }
+                        @for card in &col.cards { (card_markup(card, can_edit, &board_id)) }
+                        @if col.cards.is_empty() { p.kanban-empty.muted { (crate::i18n::t("kanban.no_cards")) } }
                     }
                 }
             }
@@ -438,16 +528,21 @@ fn board_markup(file: &KanbanFile, v: &Viewer) -> Markup {
                 // Plain form, submitted by kanban.ts via fetch (see the
                 // module docs: an htmx save from #modal would reload
                 // the page, and the fragment swap must preserve scroll).
+                // v0.0.57 (item 1): column names are unique within
+                // the board — the live check flags a duplicate in red
+                // as you type; the server refuses it as the backstop.
+                @let col_dup_titles = column_dup_titles_json(board, None);
                 form.kanban-add-column data-kanban-add-column method="post" action="/kanban/columns" {
-                    input name="title" placeholder="New column…" maxlength="80" required aria-label="New column title";
-                    button.btn.small type="submit" { (icon("plus")) " Add column" }
+                    input type="hidden" name="board_id" value=(board_id);
+                    input name="title" placeholder=(crate::i18n::t("kanban.new_column_placeholder")) maxlength="80" required data-dup-titles=(col_dup_titles) aria-label=(crate::i18n::t("kanban.new_column_title"));
+                    button.btn.small type="submit" { (icon("plus")) (crate::i18n::t("kanban.add_column")) }
                 }
             }
         }
     }
 }
 
-fn card_form(action: &str, column_id: &str, card: Option<&KanbanCard>, heading: &str) -> Markup {
+fn card_form(action: &str, column_id: &str, card: Option<&KanbanCard>, heading: &str, board_id: &str) -> Markup {
     let (title, contents, color, tags, due, assignee, attachments) = match card {
         Some(c) => (
             c.title.clone(),
@@ -480,17 +575,18 @@ fn card_form(action: &str, column_id: &str, card: Option<&KanbanCard>, heading: 
             // editing a card that has a stamp).
             @if let Some(c) = card {
                 @if !c.updated_at.is_empty() {
-                    p.muted { "Last changed: " (short_time(&c.updated_at)) }
+                    p.muted { (crate::i18n::t("kanban.last_changed")) (short_time(&c.updated_at)) }
                 }
             }
             input type="hidden" name="column_id" value=(column_id);
+            input type="hidden" name="board_id" value=(board_id);
             // v0.0.33 autofocus sweep: Title carries `autofocus` so
             // the #modal first-field focus (app.ts
             // focusDialogFirstField) lands here, not on the first
             // button — the new-card modal used to open focused on a
             // button. (The attribute alone would not do it: it only
             // fires on page load, and this form arrives by htmx.)
-            label { "Title" input name="title" maxlength="200" required autofocus value=(title); }
+            label { (crate::i18n::t("kanban.field_title")) input name="title" maxlength="200" required autofocus data-select-all value=(title); }
             // v0.0.30: Contents is rich text — the SAME Tiptap
             // island the board composer uses (editor.ts). The div
             // is what app.ts/kanban.ts mount the editor into; the
@@ -501,15 +597,15 @@ fn card_form(action: &str, column_id: &str, card: Option<&KanbanCard>, heading: 
             // other editor). If the editor bundle fails to load,
             // kanban.ts swaps in a plain textarea instead, so the
             // card is still editable.
-            label { "Contents"
+            label { (crate::i18n::t("kanban.contents"))
                 div.editor data-editor data-kanban="1" data-hidden-name="contents"
-                    data-upload-url="/api/uploads" data-initial-html=(sanitize_html(&contents)) { "Loading editor…" }
+                    data-upload-url="/api/uploads" data-initial-html=(sanitize_html(&contents)) { (crate::i18n::t("kanban.loading_editor")) }
                 input type="hidden" name="contents" value=(contents);
             }
-            (color_field("Colour", "color", &color))
-            label { "Tags (comma-separated)" input name="tags" value=(tags) placeholder="e.g. servers, urgent"; }
-            label { "Due date" input type="date" name="due" value=(due); }
-            label { "Assignee" input name="assignee" maxlength="80" value=(assignee) placeholder="username (optional)"; }
+            (color_field(&crate::i18n::t("kanban.color_label"), "color", &color))
+            label { (crate::i18n::t("kanban.tags_label")) input name="tags" value=(tags) placeholder="e.g. servers, urgent"; }
+            label { (crate::i18n::t("kanban.due_date")) input type="date" name="due" value=(due); }
+            label { (crate::i18n::t("kanban.assignee")) input name="assignee" maxlength="80" value=(assignee) placeholder=(crate::i18n::t("kanban.assignee_placeholder")); }
             // Existing attachments: one hidden JSON input each, so a
             // save round-trips them unchanged. The ✕ removes the row
             // (and its hidden input) — kanban.ts handles the click.
@@ -519,26 +615,30 @@ fn card_form(action: &str, column_id: &str, card: Option<&KanbanCard>, heading: 
                         input type="hidden" name="attachments" value=(serde_json::to_string(a).unwrap_or_default());
                         span.kanban-attachment-name { (a.name) }
                         span.muted { "(" (a.kind.label()) ")" }
-                        button.icon-btn type="button" data-remove-attachment title="Remove this attachment" { (icon("x")) }
+                        button.icon-btn type="button" data-remove-attachment title=(crate::i18n::t("kanban.remove_attachment")) { (icon("x")) }
                     }
                 }
             }
             label {
-                "Attachments"
+                (crate::i18n::t("kanban.attachments"))
                 input type="file" name="files" multiple accept="image/*,.pdf,.txt,.md,.csv,.zip";
             }
-            p.muted { "Images and documents, up to 50 MB each. Files are uploaded when you save the card." }
+            p.muted { (crate::i18n::t("kanban.attachments_hint")) }
             p.error data-form-error hidden {}
             div.actions {
                 span.actions-left {
                     @if let Some(c) = card {
-                        button.btn type="button" data-action="clone-item" data-url=(format!("/kanban/cards/{}/clone", c.id)) data-method="post" title="Clone this card (clones the saved card; unsaved edits in this form are not included)" { (icon("copy")) " Clone" }
-                        button.btn.danger type="button" data-action="delete-item" data-url=(format!("/kanban/cards/{}", c.id)) data-method="delete" title="Delete this card" { (icon("trash-2")) " Delete" }
+                        button.btn type="button" data-action="clone-item" data-url=(format!("/kanban/cards/{}/clone?board={}", c.id, board_id)) data-method="post" title=(crate::i18n::t("kanban.clone_card_title")) { (icon("copy")) (crate::i18n::t("kanban.clone")) }
+                        // v0.0.51 (item 1): carry ?board= like Clone
+                        // above — without it delete_card looked the
+                        // card up on the FIRST board and 400'd on
+                        // every other board.
+                        button.btn.danger type="button" data-action="delete-item" data-url=(format!("/kanban/cards/{}?board={}", c.id, board_id)) data-method="delete" title=(crate::i18n::t("kanban.delete_card")) { (icon("trash-2")) (crate::i18n::t("kanban.delete")) }
                     }
                 }
                 span.actions-right {
-                    button.btn.primary type="submit" { "Save" }
-                    button.btn type="button" data-action="close-dialog" { "Cancel" }
+                    button.btn.primary type="submit" { (crate::i18n::t("kanban.save")) }
+                    button.btn type="button" data-action="close-dialog" { (crate::i18n::t("kanban.cancel")) }
                 }
             }
         }
@@ -549,7 +649,10 @@ fn card_form(action: &str, column_id: &str, card: Option<&KanbanCard>, heading: 
 /// plain-form-via-fetch shape as the card form, so a save swaps
 /// the board fragment in and closes #modal itself — kanban.ts
 /// listens for `data-kanban-column-form`.
-fn column_form(action: &str, col: Option<&KanbanColumn>, heading: &str) -> Markup {
+/// v0.0.57 (item 1): `dup_titles` is the board's other column
+/// names as JSON (the column being edited excluded) for the live
+/// duplicate check; the server refuses it too (update_column).
+fn column_form(action: &str, col: Option<&KanbanColumn>, heading: &str, board_id: &str, dup_titles: &str) -> Markup {
     let (title, color) = match col {
         Some(c) => (c.title.clone(), c.color.clone()),
         None => (String::new(), String::new()),
@@ -557,16 +660,21 @@ fn column_form(action: &str, col: Option<&KanbanColumn>, heading: &str) -> Marku
     html! {
         form.kanban-form data-kanban-column-form method="post" action=(action) {
             h2.modal-title { (heading) }
+            input type="hidden" name="board_id" value=(board_id);
             @if let Some(c) = col {
                 @if !c.updated_at.is_empty() {
-                    p.muted { "Last changed: " (short_time(&c.updated_at)) }
+                    p.muted { (crate::i18n::t("kanban.last_changed")) (short_time(&c.updated_at)) }
                 }
             }
             // v0.0.33 autofocus sweep: same `autofocus` on Title as
             // the card form (see above) — the column edit form
             // opens in #modal too.
-            label { "Title" input name="title" maxlength="80" required autofocus value=(title); }
-            (color_field("Colour", "color", &color))
+            // v0.0.41: data-select-all when EDITING (an existing
+            // column's name is selected whole, like the board
+            // rename); a NEW column's empty field has nothing to
+            // select, so the attribute is only rendered then.
+            label { (crate::i18n::t("kanban.field_title")) input name="title" maxlength="80" required autofocus data-select-all=[col.is_some().then_some("")] data-dup-titles=(dup_titles) value=(title); }
+            (color_field(&crate::i18n::t("kanban.color_label"), "color", &color))
             p.error data-form-error hidden {}
             div.actions {
                 span.actions-left {
@@ -577,12 +685,12 @@ fn column_form(action: &str, col: Option<&KanbanColumn>, heading: &str) -> Marku
                         // the cards too would duplicate every card
                         // in the column. kanban.ts handles the
                         // click (POST + board swap + close).
-                        button.btn type="button" data-kanban-clone-column=(c.id) title="Clone this column (name + colour only — its cards are not cloned)" { (icon("copy")) " Clone column" }
+                        button.btn type="button" data-kanban-clone-column=(c.id) title=(crate::i18n::t("kanban.clone_column_title")) { (icon("copy")) (crate::i18n::t("kanban.clone_column")) }
                     }
                 }
                 span.actions-right {
-                    button.btn.primary type="submit" { "Save" }
-                    button.btn type="button" data-action="close-dialog" { "Cancel" }
+                    button.btn.primary type="submit" { (crate::i18n::t("kanban.save")) }
+                    button.btn type="button" data-action="close-dialog" { (crate::i18n::t("kanban.cancel")) }
                 }
             }
         }
@@ -593,7 +701,142 @@ fn column_form(action: &str, col: Option<&KanbanColumn>, heading: &str) -> Marku
 // page + fragment
 // ---------------------------------------------------------------------------
 
-async fn page(State(st): State<AppState>, v: Viewer) -> Response {
+#[derive(Deserialize, Default)]
+struct BoardQuery {
+    board: Option<String>,
+}
+
+/// v0.0.41: the board a request means, as an Option — None
+/// when the file has no boards at all (the user deleted the
+/// last one; the page then shows the empty state instead of a
+/// board). `selected_board` below keeps the old never-None
+/// shape for the form handlers that 404 on an id mismatch.
+fn selected_board_opt(file: &KanbanFile, want: Option<&str>) -> Option<KanbanBoard> {
+    let boards = file.effective_boards();
+    if let Some(w) = want {
+        if let Some(b) = boards.iter().find(|b| b.id == w) {
+            return Some(b.clone());
+        }
+    }
+    boards.into_iter().next()
+}
+
+/// v0.0.41: the zero-boards empty state — the friendly
+/// starting point after the last board is deleted (or on a
+/// file that never had one). The New board form in the
+/// toolbar above is the way out for logged-in users.
+/// v0.0.42: this renders INSIDE the #kanban-board wrapper
+/// (page() and boards_page_fragment both) — the wrapper's
+/// presence is what lets kanban.ts bind its submit handler,
+/// which is the whole fix for the empty-state white screen.
+fn no_boards_markup(v: &Viewer) -> Markup {
+    html! {
+        div.kanban-empty {
+            h2 { (crate::i18n::t("kanban.no_boards")) }
+            p.muted {
+                @if v.can_write("kanban") {
+                    (crate::i18n::t("kanban.no_boards_login"))
+                } @else {
+                    (crate::i18n::t("kanban.no_boards_anon"))
+                }
+            }
+        }
+    }
+}
+
+/// v0.0.37: the boards subnav. v0.0.39 layout (Figa's ask): the
+/// board CONTROL toolbar (New board / Rename / Clone / Delete)
+/// is the FIRST row; the board LIST is a SECOND row below it,
+/// centred, one tab per board — and the SELECTED board's tab is
+/// highlighted yellow so it is unmistakable which board the
+/// toolbar acts on.
+/// v0.0.41: `current` is an Option — with zero boards the
+/// toolbar keeps only the New board form (there is nothing to
+/// rename/clone/delete) and the tab row is omitted. The Delete
+/// button is NO LONGER hidden for a single board: until this
+/// version `boards.len() > 1` gated it (mirroring the old
+/// last-board refusal in `delete_board`), so a one-board
+/// kanban appeared to have no Delete board button anywhere —
+/// Figa's report. Deleting the last board is allowed now and
+/// lands on the empty state above.
+/// v0.0.56 (item 1) — the board names the live duplicate check
+/// compares against, as a JSON array for the form's
+/// `data-dup-titles` attribute. `exclude` is the board being
+/// renamed (its own name never counts against it).
+fn dup_titles_json(file: &KanbanFile, exclude: Option<&str>) -> String {
+    let titles: Vec<&str> = file
+        .boards
+        .iter()
+        .filter(|b| exclude.map(|x| b.id != x).unwrap_or(true))
+        .map(|b| b.title.as_str())
+        .collect();
+    serde_json::to_string(&titles).unwrap_or_else(|_| "[]".to_string())
+}
+
+/// v0.0.57 (item 1) — the same shape for COLUMN names, scoped to
+/// one board: two columns called "Doing" on the same board are one
+/// too many (cards may still share names — that rule is unchanged).
+/// `exclude` is the column being edited (its own title never
+/// counts against it).
+fn column_dup_titles_json(board: &KanbanBoard, exclude: Option<&str>) -> String {
+    let titles: Vec<&str> = board
+        .columns
+        .iter()
+        .filter(|c| exclude.map(|x| c.id != x).unwrap_or(true))
+        .map(|c| c.title.as_str())
+        .collect();
+    serde_json::to_string(&titles).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn boards_subnav(file: &KanbanFile, current: Option<&KanbanBoard>, v: &Viewer) -> Markup {
+    let boards = file.effective_boards();
+    // v0.0.56 (item 1): board names are unique — the live check
+    // (app.ts `data-dup-titles`) flags a duplicate in red as you
+    // type; the server refuses it as the backstop.
+    let dup_titles = dup_titles_json(file, None);
+    html! {
+        div.cp-subnav.kanban-subnav data-kanban-subnav {
+            @if v.can_write("kanban") {
+                // Row 1: the control toolbar (v0.0.38: the four
+                // board actions in ONE no-wrap row with its own
+                // tinted box; v0.0.39: the row now comes FIRST).
+                div.kanban-board-toolbar {
+                    span.cp-nav-group.kanban-board-actions {
+                        form.kanban-new-board method="post" action="/kanban/boards" data-kanban-new-board {
+                            input name="title" placeholder=(crate::i18n::t("kanban.new_board_placeholder")) maxlength="80" required data-dup-titles=(dup_titles) aria-label=(crate::i18n::t("kanban.new_board_title"));
+                            button.btn.small.primary type="submit" { (icon("plus")) (crate::i18n::t("kanban.new_board")) }
+                        }
+                        @if let Some(current) = current {
+                            button.btn.small type="button" hx-get=(format!("/kanban/boards/{}/edit", current.id)) hx-target="#modal-body" title=(crate::i18n::t("kanban.rename_board_title")) { (icon("pencil")) (crate::i18n::t("kanban.rename")) }
+                            button.btn.small type="button" data-kanban-clone-board=(current.id) title=(crate::i18n::t("kanban.clone_board_title")) { (icon("copy")) (crate::i18n::t("kanban.clone_board")) }
+                            button.btn.small.danger type="button" data-kanban-delete-board=(current.id)
+                                data-confirm-title=(crate::i18n::t("kanban.delete_board_q"))
+                                data-confirm-message=(crate::i18n::tf("kanban.delete_board_msg", &[("title", &current.title)]))
+                                title=(crate::i18n::t("kanban.delete_board_title")) { (icon("x")) (crate::i18n::t("kanban.delete_board")) }
+                        }
+                    }
+                }
+            }
+            // Row 2: the board list, centred. The current board's
+            // tab carries .kanban-board-tab.active (the yellow
+            // highlight in kanban.css). (No .btn.small shorthand
+            // on the tab: maud emits a shorthand class AND a
+            // class= attribute as TWO class attributes, and
+            // browsers honour only the first — the active tab
+            // silently lost its styling in v0.0.37, found by the
+            // v0.0.38 kanban-boards-browser suite.)
+            @if !boards.is_empty() {
+                div.kanban-board-list role="tablist" aria-label=(crate::i18n::t("kanban.boards_label")) {
+                    @for b in &boards {
+                        a href=(format!("/kanban?board={}", b.id)) class=(if Some(&b.id) == current.map(|c| &c.id) { "btn small kanban-board-tab active" } else { "btn small kanban-board-tab" }) data-kanban-board-tab=(b.id) aria-current=[(Some(&b.id) == current.map(|c| &c.id)).then_some("page")] { (b.title) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+async fn page(State(st): State<AppState>, v: Viewer, Query(q): Query<BoardQuery>) -> Response {
     // v0.0.5: all-off (every visibility box unchecked — see
     // `AppVisibility` in model.rs) or not reachable for this
     // viewer (the route rule: home serves everyone, a navbar flag
@@ -605,32 +848,53 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
         return crate::pages::hidden_app_redirect("kanban", &v);
     }
     let file = st.kanban.get();
+    // v0.0.41: Option — a file with no boards renders the
+    // subnav (New board form) + the empty state, not a board.
+    let current_board = selected_board_opt(&file, q.board.as_deref());
     let ver = &st.cfg.version;
+    let page_title = crate::i18n::t("kanban.title");
     layout::shell(
         &st,
         &v,
-        Shell { title: "Kanban", current: "/kanban", search_index: None, async_css: false },
+        Shell { title: &page_title, current: "/kanban", search_index: None, async_css: false, frame_page: false },
         html! {
             // `main.wide`: the kanban page uses the full width of the
             // main column (kanban.css lifts the 900px cap for this
             // page only — the shell CSS in app.css is untouched).
             main.wide {
                 div.panel-head {
-                    h1 { "Kanban" }
-                    span.actions { a.btn.small href="/" { "← Home" } }
+                    h1 { (crate::i18n::t("kanban.title")) }
+                    span.actions { a.btn.small href="/" { (crate::i18n::t("kanban.home")) } }
                 }
                 p.muted {
-                    "A shared board, like the message board: any logged-in user can add, edit, move and delete cards "
-                    "and add columns; only admins can delete a column. Drag a card from anywhere on the card, drag a column by its "
-                    "header, and click a card to edit it."
+                    (crate::i18n::t("kanban.intro_1"))
+                    (crate::i18n::t("kanban.intro_2"))
+                    (crate::i18n::t("kanban.intro_3"))
                 }
                 @if !v.logged_in() {
-                    p.muted { "You are viewing the public board — log in to add, move or edit cards." }
+                    p.muted { (crate::i18n::t("kanban.intro_anon")) }
                 }
-                @if !vis.navbar_anon && v.can_edit() {
-                    div.banner { "Kanban is not shown in the navbar to visitors right now — only logged-in users see the link. Change it from “Pages & sections” on /admin/tree." }
+                // v0.0.52 (item 1): the shared 2×2-accurate
+                // visibility notice (layout::vis_banner).
+                @if v.can_edit() { (crate::layout::vis_banner(&vis, "Kanban")) }
+                (boards_subnav(&file, current_board.as_ref(), &v))
+                // v0.0.42: the #kanban-board wrapper is ALWAYS
+                // rendered, even with zero boards — kanban.ts
+                // initKanban() early-returns when the element is
+                // absent, and that early return used to skip the
+                // document-level New-board submit handler too, so
+                // creating the first board from the empty state
+                // fell back to a plain form navigation onto the
+                // POST's fragment response (an unstyled white
+                // page — Figa's report). The empty state now
+                // renders INSIDE the wrapper.
+                div id="kanban-board" {
+                    @if let Some(current) = &current_board {
+                        (board_markup(current, &v))
+                    } @else {
+                        (no_boards_markup(&v))
+                    }
                 }
-                div id="kanban-board" { (board_markup(&file, &v)) }
             }
             // kanban.css / kanban.js are their own build entries
             // (frontend/build.mjs, wired by the coordinator).
@@ -645,23 +909,23 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
 /// see the same read-only board as the full page). All-off, or not
 /// reachable for this viewer, answers 404, like the page itself
 /// (v0.0.5).
-async fn board_fragment(State(st): State<AppState>, v: Viewer) -> Response {
+async fn board_fragment(State(st): State<AppState>, v: Viewer, Query(q): Query<BoardQuery>) -> Response {
     let vis = st.app_visibility("kanban");
     if vis.is_off() {
         return (
             StatusCode::NOT_FOUND,
-            "Kanban is off — turn on at least one visibility box on Manage (/admin/tree), in the Pages & sections section.",
+            crate::i18n::t("kanban.err_off"),
         )
             .into_response();
     }
     if !vis.reachable_for(v.logged_in()) {
         return (
             StatusCode::NOT_FOUND,
-            "Kanban is not available to you right now — its visibility settings do not include this login state. An admin can change them on Manage (/admin/tree), in the Pages & sections section.",
+            crate::i18n::t("kanban.err_unavailable"),
         )
             .into_response();
     }
-    board_markup(&st.kanban.get(), &v).into_response()
+    render_board(&st, &v, q.board.as_deref()).into_response()
 }
 
 // ---------------------------------------------------------------------------
@@ -671,6 +935,7 @@ async fn board_fragment(State(st): State<AppState>, v: Viewer) -> Response {
 #[derive(Deserialize, Default)]
 struct NewCardQuery {
     column_id: Option<String>,
+    board: Option<String>,
 }
 
 async fn new_card_form(
@@ -680,16 +945,18 @@ async fn new_card_form(
 ) -> Result<Markup, AppError> {
     require_login(&v)?;
     let file = st.kanban.get();
+    let board = selected_board(&file, q.board.as_deref());
     let column_id = q
         .column_id
-        .filter(|id| file.columns.iter().any(|c| &c.id == id))
-        .or_else(|| file.columns.first().map(|c| c.id.clone()))
-        .ok_or_else(|| AppError::bad("There are no columns yet — add one first."))?;
-    Ok(card_form("/kanban/cards", &column_id, None, "New card"))
+        .filter(|id| board.columns.iter().any(|c| &c.id == id))
+        .or_else(|| board.columns.first().map(|c| c.id.clone()))
+        .ok_or_else(|| AppError::bad(crate::i18n::t("kanban.err_no_columns")))?;
+    Ok(card_form("/kanban/cards", &column_id, None, &crate::i18n::t("kanban.new_card"), &board.id))
 }
 
 #[derive(Deserialize)]
 struct CardForm {
+    board_id: Option<String>,
     column_id: Option<String>,
     title: Option<String>,
     contents: Option<String>,
@@ -705,11 +972,12 @@ async fn create_card(
     State(st): State<AppState>,
     v: Viewer,
     Form(f): Form<CardForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     require_login(&v)?;
+    let want_board = f.board_id.clone();
     let title = f.title.unwrap_or_default().trim().to_string();
     if title.is_empty() {
-        return Err(AppError::bad("The card needs a title."));
+        return Err(AppError::bad(crate::i18n::t("kanban.err_card_title")));
     }
     let column_id = f.column_id.unwrap_or_default();
     // Contents is sanitised on save (and again on render): the
@@ -723,48 +991,67 @@ async fn create_card(
         .map(|d| d.trim().to_string());
     let assignee = f.assignee.unwrap_or_default().trim().to_string();
     let attachments = parse_attachments(&f.attachments)?;
+    // v0.0.39: card CREATE gets an undo like everything else —
+    // build the card first so its id can be stashed, then insert.
+    let now = now_iso();
+    let card = KanbanCard {
+        id: new_id(),
+        title: title.clone(),
+        contents,
+        color,
+        tags,
+        due,
+        assignee,
+        attachments,
+        created_at: now.clone(),
+        updated_at: now.clone(),
+    };
+    let board_id = {
+        let file = st.kanban.get();
+        selected_board(&file, want_board.as_deref()).id.clone()
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-card-new",
+        &title,
+        serde_json::to_value(&card)?,
+        serde_json::json!({ "board_id": board_id, "column_id": column_id }),
+    )?;
     st.kanban.update(|file| {
-        let col = file
+        let board = board_mut(file, want_board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let col = board
             .columns
             .iter_mut()
             .find(|c| c.id == column_id)
-            .ok_or_else(|| anyhow::anyhow!("column not found"))?;
-        // One timestamp for both fields: a new card was just changed.
-        // The column gains a card, so its stamp moves too.
-        let now = now_iso();
-        col.cards.push(KanbanCard {
-            id: new_id(),
-            title,
-            contents,
-            color,
-            tags,
-            due,
-            assignee,
-            attachments,
-            created_at: now.clone(),
-            updated_at: now.clone(),
-        });
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.column_not_found")))?;
+        col.cards.push(card);
         col.updated_at = now;
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "add"),
+        render_board(&st, &v, want_board.as_deref()),
+    ))
 }
 
 async fn edit_card_form(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
+    Query(q): Query<BoardQuery>,
 ) -> Result<Markup, AppError> {
     require_login(&v)?;
     let file = st.kanban.get();
-    let (ci, ri) = find_card(&file, &id).ok_or_else(|| AppError::not_found("card not found"))?;
-    let col_id = file.columns[ci].id.clone();
-    let card = file.columns[ci].cards[ri].clone();
+    let board = selected_board(&file, q.board.as_deref());
+    let (ci, ri) = find_card(&board, &id).ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.card_not_found")))?;
+    let col_id = board.columns[ci].id.clone();
+    let card = board.columns[ci].cards[ri].clone();
     Ok(card_form(
         &format!("/kanban/cards/{id}"),
         &col_id,
         Some(&card),
-        "Edit card",
+        &crate::i18n::t("kanban.edit_card"),
+        &board.id,
     ))
 }
 
@@ -773,12 +1060,32 @@ async fn update_card(
     v: Viewer,
     Path(id): Path<String>,
     Form(f): Form<CardForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
+    let want_board = f.board_id.clone();
     let title = f.title.unwrap_or_default().trim().to_string();
     if title.is_empty() {
-        return Err(AppError::bad("The card needs a title."));
+        return Err(AppError::bad(crate::i18n::t("kanban.err_card_title")));
     }
+    // v0.0.40: card EDIT gets an undo too — stash the WHOLE
+    // previous card before touching it (the v0.0.39 sweep added
+    // the create stash but missed this handler, and kanban.ts
+    // never surfaced either — Figa's "second card saved with no
+    // Undo" report). Restore puts the previous card back in
+    // place of the edited one (trash.rs "kanban-card-edited").
+    let (prev_card, prev_column_id, board_id) = {
+        let file = st.kanban.get();
+        let board = selected_board(&file, want_board.as_deref());
+        let (ci, ri) = find_card(&board, &id).ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.card_not_found")))?;
+        (board.columns[ci].cards[ri].clone(), board.columns[ci].id.clone(), board.id.clone())
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-card-edited",
+        &prev_card.title,
+        serde_json::to_value(&prev_card)?,
+        serde_json::json!({ "board_id": board_id, "column_id": prev_column_id }),
+    )?;
     let contents = sanitize_html(&f.contents.unwrap_or_default());
     let color = normalise_color(f.color.as_deref().unwrap_or(""))?;
     let tags = parse_tags(&f.tags.unwrap_or_default());
@@ -789,9 +1096,10 @@ async fn update_card(
     let assignee = f.assignee.unwrap_or_default().trim().to_string();
     let attachments = parse_attachments(&f.attachments)?;
     st.kanban.update(|file| {
-        let (ci, ri) = find_card(file, &id).ok_or_else(|| anyhow::anyhow!("card not found"))?;
-        let c = &mut file.columns[ci].cards[ri];
-        c.title = title;
+        let board = board_mut(file, want_board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let (ci, ri) = find_card(board, &id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.card_not_found")))?;
+        let c = &mut board.columns[ci].cards[ri];
+        c.title = title.clone();
         c.contents = contents;
         c.color = color;
         c.tags = tags;
@@ -801,16 +1109,20 @@ async fn update_card(
         // One timestamp for the card and its column: both changed.
         let now = now_iso();
         c.updated_at = now.clone();
-        file.columns[ci].updated_at = now;
+        board.columns[ci].updated_at = now;
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "edit"),
+        render_board(&st, &v, want_board.as_deref()),
+    ))
 }
 
 async fn delete_card(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
+    Query(q): Query<BoardQuery>,
 ) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
     // v0.0.30 §undo-delete: stash the WHOLE card (contents, colour,
@@ -819,25 +1131,28 @@ async fn delete_card(
     // The stash happens before the mutation on purpose — a failed
     // delete leaves an orphan entry that expires in 5 minutes and
     // nobody ever sees the token for.
-    let (card, column_id, index) = {
+    let (card, column_id, index, board_id) = {
         let file = st.kanban.get();
-        let (ci, ri) = find_card(&file, &id).ok_or_else(|| anyhow::anyhow!("card not found"))?;
-        (file.columns[ci].cards[ri].clone(), file.columns[ci].id.clone(), ri)
+        let board = selected_board(&file, q.board.as_deref());
+        let (ci, ri) = find_card(&board, &id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.card_not_found")))?;
+        let bid = board.id.clone();
+        (board.columns[ci].cards[ri].clone(), board.columns[ci].id.clone(), ri, bid)
     };
     let token = crate::trash::stash(
         &st,
         "kanban-card",
         &card.title,
         serde_json::to_value(&card)?,
-        serde_json::json!({ "column_id": column_id, "index": index }),
+        serde_json::json!({ "column_id": column_id, "index": index, "board_id": board_id }),
     )?;
     st.kanban.update(|file| {
-        let (ci, ri) = find_card(file, &id).ok_or_else(|| anyhow::anyhow!("card not found"))?;
-        file.columns[ci].cards.remove(ri);
-        file.columns[ci].updated_at = now_iso();
+        let board = board_mut(file, q.board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let (ci, ri) = find_card(board, &id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.card_not_found")))?;
+        board.columns[ci].cards.remove(ri);
+        board.columns[ci].updated_at = now_iso();
         Ok(())
     })?;
-    Ok((crate::trash::undo_headers(&token, &card.title), board_markup(&st.kanban.get(), &v)))
+    Ok((crate::trash::undo_headers(&token, &card.title), render_board(&st, &v, q.board.as_deref())))
 }
 
 /// POST /kanban/cards/{id}/clone — duplicate a card into the same
@@ -851,26 +1166,54 @@ async fn clone_card(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
-) -> Result<Markup, AppError> {
+    Query(q): Query<BoardQuery>,
+) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
-    st.kanban.update(|file| {
-        let (ci, ri) = find_card(file, &id).ok_or_else(|| anyhow::anyhow!("card not found"))?;
-        let mut copy = file.columns[ci].cards[ri].clone();
+    // v0.0.40: card CLONE gets an undo — the copy is built first
+    // (fresh id) and stashed as "kanban-card-new", whose restore
+    // removes exactly that copy; the header action is "clone".
+    let (copy, column_id, board_id, at) = {
+        let file = st.kanban.get();
+        let board = selected_board(&file, q.board.as_deref());
+        let (ci, ri) = find_card(&board, &id).ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.card_not_found")))?;
+        let mut copy = board.columns[ci].cards[ri].clone();
         copy.id = new_id();
         copy.title = format!("{} (copy)", copy.title);
-        // The copy is a new card: fresh created AND updated stamps.
         let now = now_iso();
         copy.created_at = now.clone();
-        copy.updated_at = now.clone();
-        file.columns[ci].cards.insert(ri + 1, copy);
-        file.columns[ci].updated_at = now;
+        copy.updated_at = now;
+        (copy, board.columns[ci].id.clone(), board.id.clone(), ri + 1)
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-card-new",
+        &copy.title,
+        serde_json::to_value(&copy)?,
+        serde_json::json!({ "board_id": board_id, "column_id": column_id }),
+    )?;
+    let label = copy.title.clone();
+    st.kanban.update(|file| {
+        let board = board_mut(file, q.board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let col = board
+            .columns
+            .iter_mut()
+            .find(|c| c.id == column_id)
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.column_not_found")))?;
+        let at = at.min(col.cards.len());
+        col.cards.insert(at, copy);
+        col.updated_at = now_iso();
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "clone"),
+        render_board(&st, &v, q.board.as_deref()),
+    ))
 }
 
 #[derive(Deserialize)]
 struct MoveForm {
+    #[serde(default)]
+    board: Option<String>,
     column_id: String,
     /// Insert the card immediately before this card (in the destination
     /// column), or at the end of the column when null. Same shape as
@@ -886,30 +1229,52 @@ async fn move_card(
     v: Viewer,
     Path(id): Path<String>,
     Json(f): Json<MoveForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
+    let want_board = f.board.clone();
+    // v0.0.40: card MOVE (drag) gets an undo — remember exactly
+    // where the card came from (board, column, index) before the
+    // move; the restore (trash.rs "kanban-card-moved") puts it
+    // back there from wherever it landed.
+    let (card_title, from_column_id, from_index, board_id) = {
+        let file = st.kanban.get();
+        let board = selected_board(&file, want_board.as_deref());
+        let (ci, ri) = find_card(&board, &id).ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.card_not_found")))?;
+        (board.columns[ci].cards[ri].title.clone(), board.columns[ci].id.clone(), ri, board.id.clone())
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-card-moved",
+        &card_title,
+        serde_json::json!({ "card_id": id }),
+        serde_json::json!({ "board_id": board_id, "from_column_id": from_column_id, "from_index": from_index }),
+    )?;
     st.kanban.update(|file| {
+        let board = board_mut(file, want_board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
         let mut card = None;
         let mut src_col: Option<usize> = None;
-        for (idx, col) in file.columns.iter_mut().enumerate() {
+        for (idx, col) in board.columns.iter_mut().enumerate() {
             if let Some(i) = col.cards.iter().position(|c| c.id == id) {
                 card = Some(col.cards.remove(i));
                 src_col = Some(idx);
                 break;
             }
         }
-        let mut card = card.ok_or_else(|| anyhow::anyhow!("card not found"))?;
+        let mut card = card.ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.card_not_found")))?;
         // A drag is a change to the card and to both columns it touches.
         let now = now_iso();
         card.updated_at = now.clone();
         if let Some(s) = src_col {
-            file.columns[s].updated_at = now.clone();
+            board.columns[s].updated_at = now.clone();
         }
-        let dest = file
+        // (v0.0.37 fix: the destination column lives in the
+        // selected BOARD's columns — the legacy file-level
+        // `columns` list is always empty since the boards fold.)
+        let dest = board
             .columns
             .iter_mut()
             .find(|c| c.id == f.column_id)
-            .ok_or_else(|| anyhow::anyhow!("column not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.column_not_found")))?;
         let at = match &f.before {
             Some(b) => dest
                 .cards
@@ -922,7 +1287,10 @@ async fn move_card(
         dest.updated_at = now;
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &card_title, "drag"),
+        render_board(&st, &v, want_board.as_deref()),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -934,30 +1302,66 @@ struct ColumnForm {
     title: String,
     #[serde(default)]
     color: Option<String>,
+    #[serde(default)]
+    board_id: Option<String>,
 }
 
 async fn create_column(
     State(st): State<AppState>,
     v: Viewer,
     Form(f): Form<ColumnForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(axum::http::HeaderMap, Markup), AppError> {
     require_login(&v)?;
+    let want_board = f.board_id.clone();
     let title = f.title.trim().to_string();
     if title.is_empty() {
-        return Err(AppError::bad("The column needs a title."));
+        return Err(AppError::bad(crate::i18n::t("kanban.err_column_title")));
     }
     let color = normalise_color(f.color.as_deref().unwrap_or(""))?;
+    // v0.0.57 (item 1): column names are unique within the board
+    // — the form flags it live while typing; this is the backstop.
+    // (CARD names are deliberately NOT checked: two cards in a
+    // board may share a name.) Checked BEFORE the undo stash, so a
+    // rejected add leaves no orphan trash entry behind.
+    {
+        let file = st.kanban.get();
+        let board = selected_board(&file, want_board.as_deref());
+        let existing: Vec<String> = board.columns.iter().map(|c| c.title.clone()).collect();
+        if crate::model::dup_found(&existing, &title) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "kanban.err_column_duplicate",
+                &[("title", &title)],
+            )));
+        }
+    }
+    // v0.0.39: column CREATE gets an undo too.
+    let column = KanbanColumn {
+        id: new_id(),
+        title: title.clone(),
+        cards: vec![],
+        color,
+        updated_at: now_iso(),
+    };
+    let board_id = {
+        let file = st.kanban.get();
+        selected_board(&file, want_board.as_deref()).id.clone()
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-column-new",
+        &title,
+        serde_json::to_value(&column)?,
+        serde_json::json!({ "board_id": board_id }),
+    )?;
     st.kanban.update(|file| {
-        file.columns.push(KanbanColumn {
-            id: new_id(),
-            title,
-            cards: vec![],
-            color,
-            updated_at: now_iso(),
-        });
+        let board = board_mut(file, want_board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        board.columns.push(column);
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "add"),
+        render_board(&st, &v, want_board.as_deref()),
+    ))
 }
 
 /// GET /kanban/columns/{id}/edit — the column edit form in #modal.
@@ -965,18 +1369,22 @@ async fn edit_column_form(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
+    Query(q): Query<BoardQuery>,
 ) -> Result<Markup, AppError> {
     require_login(&v)?;
     let file = st.kanban.get();
-    let col = file
+    let board = selected_board(&file, q.board.as_deref());
+    let col = board
         .columns
         .iter()
         .find(|c| c.id == id)
-        .ok_or_else(|| AppError::not_found("column not found"))?;
+        .ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.column_not_found")))?;
     Ok(column_form(
         &format!("/kanban/columns/{id}"),
         Some(col),
-        "Edit column",
+        &crate::i18n::t("kanban.edit_column"),
+        &board.id,
+        &column_dup_titles_json(&board, Some(&id)),
     ))
 }
 
@@ -987,25 +1395,70 @@ async fn update_column(
     v: Viewer,
     Path(id): Path<String>,
     Form(f): Form<ColumnForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
+    let want_board = f.board_id.clone();
     let title = f.title.trim().to_string();
     if title.is_empty() {
-        return Err(AppError::bad("The column needs a title."));
+        return Err(AppError::bad(crate::i18n::t("kanban.err_column_title")));
     }
     let color = normalise_color(f.color.as_deref().unwrap_or(""))?;
+    // v0.0.57 (item 1): same column-name rule as create — unique
+    // within the board, the column itself excluded so saving an
+    // unchanged name passes. Checked BEFORE the undo stash below.
+    {
+        let file = st.kanban.get();
+        let board = selected_board(&file, want_board.as_deref());
+        let existing: Vec<String> = board
+            .columns
+            .iter()
+            .filter(|c| c.id != id)
+            .map(|c| c.title.clone())
+            .collect();
+        if crate::model::dup_found(&existing, &title) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "kanban.err_column_duplicate",
+                &[("title", &title)],
+            )));
+        }
+    }
+    // v0.0.40: column EDIT (rename and/or COLOUR change) gets an
+    // undo — stash the previous title + colour before the save
+    // (trash.rs "kanban-column-edited").
+    let (prev, board_id) = {
+        let file = st.kanban.get();
+        let board = selected_board(&file, want_board.as_deref());
+        let col = board
+            .columns
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.column_not_found")))?;
+        (serde_json::json!({ "id": col.id, "title": col.title, "color": col.color }), board.id.clone())
+    };
+    let prev_title = prev.get("title").and_then(|t| t.as_str()).unwrap_or("Column").to_string();
+    let token = crate::trash::stash(
+        &st,
+        "kanban-column-edited",
+        &prev_title,
+        prev,
+        serde_json::json!({ "board_id": board_id }),
+    )?;
     st.kanban.update(|file| {
-        let col = file
+        let board = board_mut(file, want_board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let col = board
             .columns
             .iter_mut()
             .find(|c| c.id == id)
-            .ok_or_else(|| anyhow::anyhow!("column not found"))?;
-        col.title = title;
+            .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.column_not_found")))?;
+        col.title = title.clone();
         col.color = color;
         col.updated_at = now_iso();
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "edit"),
+        render_board(&st, &v, want_board.as_deref()),
+    ))
 }
 
 /// POST /kanban/columns/{id}/clone — duplicate a column
@@ -1020,71 +1473,102 @@ async fn clone_column(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
-) -> Result<Markup, AppError> {
+    Query(q): Query<BoardQuery>,
+) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
-    st.kanban.update(|file| {
-        let i = file
+    // v0.0.40: column CLONE gets an undo — the copy is built
+    // first and stashed as "kanban-column-new" (restore removes
+    // exactly that copy); the header action is "clone".
+    let (copy, board_id, at) = {
+        let file = st.kanban.get();
+        let board = selected_board(&file, q.board.as_deref());
+        let i = board
             .columns
             .iter()
             .position(|c| c.id == id)
-            .ok_or_else(|| anyhow::anyhow!("column not found"))?;
-        let mut copy = file.columns[i].clone();
+            .ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.column_not_found")))?;
+        let mut copy = board.columns[i].clone();
         copy.id = new_id();
         copy.cards = vec![];
         let base = copy.title.clone();
+        // v0.0.57 (item 1): the "(copy)" name must be unique under
+        // the SAME rule as everywhere else (trim +
+        // case-insensitive, model.rs `dup_norm`) — the old exact
+        // `==` let "Todo (copy)" collide with "todo (copy)".
+        let existing: Vec<String> = board.columns.iter().map(|c| c.title.clone()).collect();
         let first = format!("{base} (copy)");
-        copy.title = if !file.columns.iter().any(|c| c.title == first) {
+        copy.title = if !crate::model::dup_found(&existing, &first) {
             first
         } else {
             let mut n = 2;
             loop {
                 let cand = format!("{base} (copy {n})");
-                if !file.columns.iter().any(|c| c.title == cand) {
+                if !crate::model::dup_found(&existing, &cand) {
                     break cand;
                 }
                 n += 1;
             }
         };
         copy.updated_at = now_iso();
-        file.columns.insert(i + 1, copy);
+        (copy, board.id.clone(), i + 1)
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-column-new",
+        &copy.title,
+        serde_json::to_value(&copy)?,
+        serde_json::json!({ "board_id": board_id }),
+    )?;
+    let label = copy.title.clone();
+    st.kanban.update(|file| {
+        let board = board_mut(file, q.board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let at = at.min(board.columns.len());
+        board.columns.insert(at, copy);
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &label, "clone"),
+        render_board(&st, &v, q.board.as_deref()),
+    ))
 }
 
 async fn delete_column(
     State(st): State<AppState>,
     v: Viewer,
     Path(id): Path<String>,
+    Query(q): Query<BoardQuery>,
 ) -> Result<(HeaderMap, Markup), AppError> {
-    if !v.is_admin() {
-        return Err(AppError::forbidden());
-    }
+    // v0.0.75: kanban read/write may delete a column (the old
+    // admin-only check was the same leftover as board delete).
+    require_login(&v)?;
     // v0.0.30 §undo-delete: a column delete takes its cards with
     // it, so the stash is the whole column struct (cards included)
     // + its slot — one Undo brings the column AND its cards back.
-    let (column, index) = {
+    let (column, index, board_id) = {
         let file = st.kanban.get();
-        let Some(i) = file.columns.iter().position(|c| c.id == id) else {
-            return Err(AppError::not_found("column not found"));
+        let board = selected_board(&file, q.board.as_deref());
+        let Some(i) = board.columns.iter().position(|c| c.id == id) else {
+            return Err(AppError::not_found(crate::i18n::t("kanban.column_not_found")));
         };
-        (file.columns[i].clone(), i)
+        let bid = board.id.clone();
+        (board.columns[i].clone(), i, bid)
     };
     let token = crate::trash::stash(
         &st,
         "kanban-column",
         &column.title,
         serde_json::to_value(&column)?,
-        serde_json::json!({ "index": index }),
+        serde_json::json!({ "index": index, "board_id": board_id }),
     )?;
     st.kanban.update(|file| {
-        let Some(i) = file.columns.iter().position(|c| c.id == id) else {
-            anyhow::bail!("column not found");
+        let board = board_mut(file, q.board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let Some(i) = board.columns.iter().position(|c| c.id == id) else {
+            anyhow::bail!(crate::i18n::t("kanban.column_not_found"));
         };
-        file.columns.remove(i);
+        board.columns.remove(i);
         Ok(())
     })?;
-    Ok((crate::trash::undo_headers(&token, &column.title), board_markup(&st.kanban.get(), &v)))
+    Ok((crate::trash::undo_headers(&token, &column.title), render_board(&st, &v, q.board.as_deref())))
 }
 
 #[derive(Deserialize)]
@@ -1092,6 +1576,8 @@ struct ColumnMoveForm {
     /// Insert the column immediately before this column, or at the end
     /// when null. Same shape as the card move.
     before: Option<String>,
+    #[serde(default)]
+    board: Option<String>,
 }
 
 /// POST /kanban/columns/{id}/move — drag-and-drop target for columns.
@@ -1101,32 +1587,393 @@ async fn move_column(
     v: Viewer,
     Path(id): Path<String>,
     Json(f): Json<ColumnMoveForm>,
-) -> Result<Markup, AppError> {
+) -> Result<(HeaderMap, Markup), AppError> {
     require_login(&v)?;
+    let want_board = f.board.clone();
     // Dropping a column on itself is a no-op (kanban.ts never sends
     // it, but a stray request must not move the column to the end).
     if f.before.as_deref() == Some(id.as_str()) {
-        return Ok(board_markup(&st.kanban.get(), &v));
+        return Ok((HeaderMap::new(), render_board(&st, &v, want_board.as_deref())));
     }
+    // v0.0.40: column MOVE (drag) gets an undo — stash the
+    // original index (trash.rs "kanban-column-moved").
+    let (col_title, from_index, board_id) = {
+        let file = st.kanban.get();
+        let board = selected_board(&file, want_board.as_deref());
+        let i = board
+            .columns
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or_else(|| AppError::not_found(crate::i18n::t("kanban.column_not_found")))?;
+        (board.columns[i].title.clone(), i, board.id.clone())
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-column-moved",
+        &col_title,
+        serde_json::json!({ "column_id": id }),
+        serde_json::json!({ "board_id": board_id, "from_index": from_index }),
+    )?;
     st.kanban.update(|file| {
-        let Some(i) = file.columns.iter().position(|c| c.id == id) else {
-            anyhow::bail!("column not found");
+        let board = board_mut(file, want_board.as_deref()).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        let Some(i) = board.columns.iter().position(|c| c.id == id) else {
+            anyhow::bail!(crate::i18n::t("kanban.column_not_found"));
         };
-        let mut col = file.columns.remove(i);
+        let mut col = board.columns.remove(i);
         // A drag is a change to the column itself.
         col.updated_at = now_iso();
         let at = match &f.before {
-            Some(b) => file
+            Some(b) => board
                 .columns
                 .iter()
                 .position(|c| &c.id == b)
-                .unwrap_or(file.columns.len()),
-            None => file.columns.len(),
+                .unwrap_or(board.columns.len()),
+            None => board.columns.len(),
         };
-        file.columns.insert(at, col);
+        board.columns.insert(at, col);
         Ok(())
     })?;
-    Ok(board_markup(&st.kanban.get(), &v))
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &col_title, "drag"),
+        render_board(&st, &v, want_board.as_deref()),
+    ))
+}
+
+
+// ---------------------------------------------------------------------------
+// boards (v0.0.37: multiple kanban boards)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct BoardForm {
+    title: String,
+}
+
+/// The page fragment after a board-level change: the subnav plus
+/// the selected board, so kanban.ts can swap both in.
+/// v0.0.41: after deleting the LAST board there is no board to
+/// show — the fragment carries the empty state instead (and no
+/// `data-board-id`, so kanban.ts's goBoard lands on plain
+/// /kanban, which renders the same empty state).
+fn boards_page_fragment(st: &AppState, v: &Viewer, want: Option<&str>) -> Markup {
+    let file = st.kanban.get();
+    let current = selected_board_opt(&file, want);
+    html! {
+        (boards_subnav(&file, current.as_ref(), v))
+        // v0.0.42: the #kanban-board wrapper wraps the empty
+        // state too (see page() — one wrapper, always).
+        div id="kanban-board" {
+            @if let Some(current) = &current {
+                (board_markup(current, v))
+            } @else {
+                (no_boards_markup(v))
+            }
+        }
+    }
+}
+
+/// v0.0.42: is this request a plain browser form NAVIGATION
+/// (as opposed to one of kanban.ts's fetches)? Browsers send
+/// `Sec-Fetch-Mode: navigate` for a form post that will replace
+/// the page and `cors` for fetch(); when the header is absent
+/// (old browser) the fetch behaviour is assumed — kanban.ts is
+/// the app's own client and always sends it.
+fn is_navigate(headers: &HeaderMap) -> bool {
+    headers.get("sec-fetch-mode").and_then(|h| h.to_str().ok()) == Some("navigate")
+}
+
+/// POST /kanban/boards — create a new, empty board (one starter
+/// column). Logged-in only. The new board is stashed as a
+/// "kanban-board-new" trash entry BEFORE it exists, so the Undo
+/// toast can remove it again (see trash.rs).
+async fn create_board(
+    State(st): State<AppState>,
+    v: Viewer,
+    headers: HeaderMap,
+    Form(f): Form<BoardForm>,
+) -> Result<Response, AppError> {
+    require_login(&v)?;
+    let title = f.title.trim().to_string();
+    if title.is_empty() {
+        return Err(AppError::bad(crate::i18n::t("kanban.err_board_title")));
+    }
+    // v0.0.56 (item 1): board names are unique — a second board
+    // with the same name (trimmed, case-insensitive) cannot be
+    // created. (CARD names are deliberately NOT checked: two
+    // cards in a board may share a name.) The form flags it live
+    // while typing; this is the backstop.
+    {
+        let existing: Vec<String> = st.kanban.get().boards.iter().map(|b| b.title.clone()).collect();
+        if crate::model::dup_found(&existing, &title) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "kanban.err_board_duplicate",
+                &[("title", &title)],
+            )));
+        }
+    }
+    let board = KanbanBoard {
+        id: new_id(),
+        title: title.clone(),
+        columns: vec![KanbanColumn {
+            id: new_id(),
+            title: "To do".to_string(),
+            cards: vec![],
+            color: String::new(),
+            updated_at: now_iso(),
+        }],
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-board-new",
+        &board.title,
+        serde_json::to_value(&board)?,
+        serde_json::json!({}),
+    )?;
+    let bid = board.id.clone();
+    st.kanban.update(|file| {
+        file.normalise_boards();
+        file.boards.push(board);
+        Ok(())
+    })?;
+    // v0.0.42: a plain form submit (JS off / handler unbound)
+    // must never LAND on the fragment — redirect to the real
+    // page, undo params riding along so the toast still offers.
+    if is_navigate(&headers) {
+        return Ok(axum::response::Redirect::to(&crate::trash::undo_redirect_with_action(
+            &format!("/kanban?board={bid}"),
+            &token,
+            &title,
+            "add",
+        ))
+        .into_response());
+    }
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "add"),
+        boards_page_fragment(&st, &v, Some(&bid)),
+    )
+        .into_response())
+}
+
+/// GET /kanban/boards/{id}/edit — rename form in #modal.
+async fn edit_board_form(
+    State(st): State<AppState>,
+    v: Viewer,
+    Path(id): Path<String>,
+) -> Result<Markup, AppError> {
+    require_login(&v)?;
+    let file = st.kanban.get();
+    let board = selected_board(&file, Some(&id));
+    if board.id != id {
+        return Err(AppError::not_found(crate::i18n::t("kanban.board_not_found")));
+    }
+    // v0.0.56 (item 1): same unique-name rule as the new-board
+    // form — this board itself is filtered out first, so saving
+    // an unchanged name always passes.
+    let dup_titles = dup_titles_json(&file, Some(&id));
+    Ok(html! {
+        form.kanban-form data-kanban-board-form method="post" action=(format!("/kanban/boards/{id}")) {
+            h2.modal-title { (crate::i18n::t("kanban.rename_board")) }
+            // v0.0.41: data-select-all — the shared modal focus
+            // helper in app.ts selects the whole current name
+            // after focusing, so typing immediately replaces it
+            // (the rename-quick-type behaviour Figa asked for).
+            label { (crate::i18n::t("kanban.field_title")) input name="title" maxlength="80" required autofocus data-select-all data-dup-titles=(dup_titles) value=(board.title); }
+            p.error data-form-error hidden {}
+            div.actions {
+                span.actions-left {}
+                span.actions-right {
+                    button.btn.primary type="submit" { (crate::i18n::t("kanban.save")) }
+                    button.btn type="button" data-action="close-dialog" { (crate::i18n::t("kanban.cancel")) }
+                }
+            }
+        }
+    })
+}
+
+/// POST /kanban/boards/{id} — rename a board. v0.0.39: the
+/// rename is undoable (the stash carries the previous title).
+async fn update_board(
+    State(st): State<AppState>,
+    v: Viewer,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Form(f): Form<BoardForm>,
+) -> Result<Response, AppError> {
+    require_login(&v)?;
+    let title = f.title.trim().to_string();
+    if title.is_empty() {
+        return Err(AppError::bad(crate::i18n::t("kanban.err_board_title")));
+    }
+    // v0.0.56 (item 1): same unique-name rule as create — this
+    // board itself is filtered out first, so saving an unchanged
+    // name always passes.
+    {
+        let existing: Vec<String> = st
+            .kanban
+            .get()
+            .boards
+            .iter()
+            .filter(|b| b.id != id)
+            .map(|b| b.title.clone())
+            .collect();
+        if crate::model::dup_found(&existing, &title) {
+            return Err(AppError::bad(crate::i18n::tf(
+                "kanban.err_board_duplicate",
+                &[("title", &title)],
+            )));
+        }
+    }
+    let old_title = {
+        let file = st.kanban.get();
+        let b = selected_board(&file, Some(&id));
+        if b.id != id {
+            return Err(AppError::not_found(crate::i18n::t("kanban.board_not_found")));
+        }
+        b.title.clone()
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-board-renamed",
+        &title,
+        serde_json::json!({ "id": id, "title": old_title }),
+        serde_json::json!({}),
+    )?;
+    st.kanban.update(|file| {
+        let b = board_mut(file, Some(&id)).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("kanban.board_not_found")))?;
+        if b.id != id {
+            anyhow::bail!(crate::i18n::t("kanban.board_not_found"));
+        }
+        b.title = title.clone();
+        Ok(())
+    })?;
+    // v0.0.42: plain-submit degrade (see create_board).
+    if is_navigate(&headers) {
+        return Ok(axum::response::Redirect::to(&crate::trash::undo_redirect_with_action(
+            &format!("/kanban?board={id}"),
+            &token,
+            &title,
+            "rename",
+        ))
+        .into_response());
+    }
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "rename"),
+        boards_page_fragment(&st, &v, Some(&id)),
+    )
+        .into_response())
+}
+
+/// POST /kanban/boards/{id}/clone — TRUE CLONE: every column and
+/// card is copied with fresh ids, so the clone is fully
+/// independent of the original. Stashed as "kanban-board-new" so
+/// Undo removes the clone.
+async fn clone_board(
+    State(st): State<AppState>,
+    v: Viewer,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    require_login(&v)?;
+    let file = st.kanban.get();
+    let orig = selected_board(&file, Some(&id));
+    if orig.id != id {
+        return Err(AppError::not_found(crate::i18n::t("kanban.board_not_found")));
+    }
+    let mut copy = orig.clone();
+    copy.id = new_id();
+    copy.title = format!("{} (copy)", orig.title);
+    for col in &mut copy.columns {
+        col.id = new_id();
+        for card in &mut col.cards {
+            card.id = new_id();
+        }
+    }
+    let token = crate::trash::stash(
+        &st,
+        "kanban-board-new",
+        &copy.title,
+        serde_json::to_value(&copy)?,
+        serde_json::json!({}),
+    )?;
+    let title = copy.title.clone();
+    let bid = copy.id.clone();
+    st.kanban.update(|file| {
+        file.normalise_boards();
+        let at = file.boards.iter().position(|b| b.id == id).map(|i| i + 1).unwrap_or(file.boards.len());
+        file.boards.insert(at, copy);
+        Ok(())
+    })?;
+    // v0.0.42: plain-submit degrade (see create_board).
+    if is_navigate(&headers) {
+        return Ok(axum::response::Redirect::to(&crate::trash::undo_redirect_with_action(
+            &format!("/kanban?board={bid}"),
+            &token,
+            &title,
+            "clone",
+        ))
+        .into_response());
+    }
+    Ok((
+        crate::trash::undo_headers_with_action(&token, &title, "clone"),
+        boards_page_fragment(&st, &v, Some(&bid)),
+    )
+        .into_response())
+}
+
+/// DELETE /kanban/boards/{id} — delete a whole board. The board
+/// is stashed whole ("kanban-board") so Undo restores it at its
+/// original slot. v0.0.41: deleting the LAST board is allowed
+/// (Figa's ask) — the kanban then shows the empty state with a
+/// working New board form, so a fresh start is one click away;
+/// the pre-v0.0.41 refusal ("You cannot delete the only board")
+/// also hid the Delete button in the subnav for one-board
+/// files, which read as "there is no delete".
+async fn delete_board(
+    State(st): State<AppState>,
+    v: Viewer,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    require_login(&v)?;
+    let (board, index) = {
+        let file = st.kanban.get();
+        let boards = file.effective_boards();
+        let Some(i) = boards.iter().position(|b| b.id == id) else {
+            return Err(AppError::not_found(crate::i18n::t("kanban.board_not_found")));
+        };
+        (boards[i].clone(), i)
+    };
+    let token = crate::trash::stash(
+        &st,
+        "kanban-board",
+        &board.title,
+        serde_json::to_value(&board)?,
+        serde_json::json!({ "index": index }),
+    )?;
+    st.kanban.update(|file| {
+        file.normalise_boards();
+        let Some(i) = file.boards.iter().position(|b| b.id == id) else {
+            anyhow::bail!(crate::i18n::t("kanban.board_not_found"));
+        };
+        file.boards.remove(i);
+        Ok(())
+    })?;
+    // v0.0.42: plain-submit degrade (see create_board) — a
+    // DELETE can't be a plain form post, but a non-JS client
+    // still gets the page, not the fragment.
+    if is_navigate(&headers) {
+        return Ok(axum::response::Redirect::to(&crate::trash::undo_redirect(
+            "/kanban",
+            &token,
+            &board.title,
+        ))
+        .into_response());
+    }
+    Ok((
+        crate::trash::undo_headers(&token, &board.title),
+        boards_page_fragment(&st, &v, None),
+    )
+        .into_response())
 }
 
 #[cfg(test)]
@@ -1169,3 +2016,7 @@ mod tests {
         assert_eq!(empty, "");
     }
 }
+
+
+
+

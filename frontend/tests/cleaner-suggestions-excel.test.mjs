@@ -1,3 +1,5 @@
+
+
 // DNS/DHCP Cleaner — suggestions Excel (v0.0.33, item 4b).
 // End-to-end in real headless Chromium against the TEST-ONLY fake
 // WinRM executor (AD4_CLEANER_FAKE_WINRM=1):
@@ -108,7 +110,7 @@ async function loginAndEnable(page) {
   await page.evaluate(async () => {
     const form = document.querySelector("#manage-apps-form");
     if (!form) return;
-    form.querySelector('input[name="nav_loggedin_dns-dhcp-cleaner"]').checked = true;
+    form.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_user"]').checked = true;
     await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
   });
   await page.evaluate(async () => {
@@ -411,3 +413,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

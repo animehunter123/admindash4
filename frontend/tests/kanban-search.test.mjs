@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the Kanban search filter (v0.0.34 §3a).
 //
 // DESIGN (kanban.ts): a filter box above the board (a sibling of
@@ -167,3 +169,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

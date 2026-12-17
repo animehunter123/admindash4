@@ -1,3 +1,5 @@
+
+
 // Cleaner gates as an anonymous visitor (public project) — v0.0.29 §1/§3.
 //
 // The page gate order is master → apps row → per-viewer rule → AD
@@ -67,3 +69,7 @@ test("anon, master on + own switch off → login + why=own-switch", async ({ pag
   expect(r.status).toBe(303);
   expect(r.location).toBe("/?denied=dns-dhcp-cleaner&reason=login&why=own-switch");
 });
+
+
+
+

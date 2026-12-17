@@ -1,3 +1,5 @@
+
+
 //! POST /api/uploads (multipart "file") -> {"url": "/uploads/<random>.<ext>", "name": "<original filename>", "kind": "image" | "file"}
 //! Used by the Tiptap editor for pasted / dropped / picked images, and by the
 //! kanban card form for image/file attachments. Logged-in users only.
@@ -172,6 +174,9 @@ async fn upload(State(st): State<AppState>, v: Viewer, mut mp: Multipart) -> Res
         // does not open them. Executables/scripts/HTML are still
         // refused for everyone by the allow-list above.
         if icon_upload && !v.logged_in() { return Err(AppError::forbidden()); }
+        // v0.0.73: an icon upload lands in the navbar/widgets, so a
+        // logged-in viewer read-only for both may not upload one.
+        if icon_upload && !v.can_write("navbar") && !v.can_write("widgets") && !v.is_admin() { return Err(AppError::forbidden()); }
         if favicon_upload && !v.is_admin() { return Err(AppError::forbidden()); }
         let bytes = field.bytes().await.map_err(|e| AppError::bad(e.to_string()))?;
         if (icon_upload || favicon_upload) && bytes.len() > MAX_ICON_BYTES {
@@ -194,6 +199,10 @@ async fn upload(State(st): State<AppState>, v: Viewer, mut mp: Multipart) -> Res
     }
     Err(AppError::bad("No 'file' field in the upload."))
 }
+
+
+
+
 
 
 

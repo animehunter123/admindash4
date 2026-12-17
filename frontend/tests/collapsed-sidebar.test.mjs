@@ -1,3 +1,5 @@
+
+
 // Collapsed sidebar (v0.0.28; v0.0.29 §7 rail login icon): in left
 // mode, collapsing the rail must (a) keep the .side-user block as
 // the rail's login entry — logged out, the log-in icon; logged in,
@@ -88,6 +90,19 @@ try {
     page.waitForNavigation({ waitUntil: "domcontentloaded" }),
     page.keyboard.press("Enter"),
   ]);
+  // v0.0.63: Administrative + My Bookmarks start hidden from
+  // navbar + buttonboard. This harness predates that and
+  // assumes both visible, so tick them back on (both
+  // switches) through the real Manage form endpoint.
+  await page.evaluate(async () => {
+    const body = new URLSearchParams({
+      show_navbar_admin_present: "1", show_navbar_admin: "1",
+      show_buttonboard_admin_present: "1", show_buttonboard_admin: "1",
+      "show_navbar_my-bookmarks_present": "1", "show_navbar_my-bookmarks": "1",
+      "show_buttonboard_my-bookmarks_present": "1", "show_buttonboard_my-bookmarks": "1",
+    });
+    await fetch("/admin/trees/expand-defaults", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  });
 
   // Force left mode via the stored nav choice, then load home.
   await page.evaluate(() => localStorage.setItem("ad4_nav_position", "left"));
@@ -96,11 +111,14 @@ try {
 
   // Seed 20 extra Bookmarks nodes so the rail has many item icons
   // to (not) show and the nav scrolls at this viewport height.
+  // v0.0.56 (item 1): node URLs are unique by value among
+  // siblings, so each probe gets its own query string — twenty
+  // identical "/board" links are now refused with a 400.
   await page.evaluate(async () => {
     for (let i = 0; i < 20; i++) {
       const fd = new URLSearchParams();
       fd.set("title", `Rail Probe ${i}`);
-      fd.set("url", `/board`);
+      fd.set("url", `/board?probe=${i}`);
       fd.set("in_navbar", "on");
       fd.set("in_cards", "on");
       const r = await fetch("/admin/nodes", { method: "POST", body: fd });
@@ -316,3 +334,7 @@ try {
 
 console.log(failures === 0 ? "collapsed-sidebar: all passed" : `collapsed-sidebar: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

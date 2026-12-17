@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.4 §2 shared modal drag/resize helper.
 //
 // Run from the repo root (no build needed, it reads the source):
@@ -56,6 +58,15 @@ if (START < 0 || END < 0 || END <= START) {
   process.exit(1);
 }
 const HELPER_SRC = transformSync(SRC.slice(START, END), { loader: "ts" }).code;
+// v0.0.44 harness repair (same as the manage suites): the extracted
+// helpers resolve the resize grip's title through the i18n catalog;
+// the sandbox supplies t() backed by the catalog's English values.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let v = __catalog[key]?.en ?? key;
+  if (args) for (const [k, val] of Object.entries(args)) v = v.replaceAll(`{${k}}`, String(val));
+  return v;
+}
 
 // ---- minimal fake DOM --------------------------------------------
 class ClassList {
@@ -124,6 +135,15 @@ function freshContext() {
       },
     },
     HTMLDialogElement: FakeDialog,
+    // v0.0.44 harness repair: the extracted helpers now convert
+    // rect->style px through UI_ZOOM/toLayoutPx (Overhaul A). This
+    // harness's fake geometry is unzoomed, so the probe's result
+    // here is 1 and the conversion is the identity — the zoomed
+    // behaviour itself is proven in real Chromium by
+    // v044-scale-browser.test.mjs.
+    UI_ZOOM: 1,
+    toLayoutPx: (v) => v,
+    t: __t,
   });
   ctx.__created = created;
   vm.runInContext(HELPER_SRC, ctx);
@@ -241,8 +261,12 @@ const targetButton = { closest: (sel) => (sel.includes("button") ? {} : null) };
   modal.style.top = "120px";
   vm.runInContext(`window.Ad4Modal.makeDraggable(__modal, ".cp-modal-head")`, Object.assign(ctx, { __modal: modal }));
   fire(head, "dblclick", {});
-  check("div modal: double-click maximises (96vw)", modal.style.width, "96vw");
-  check("div modal: double-click maximises (92vh)", modal.style.height, "92vh");
+  // v0.0.51 (item 4): maximise writes computed layout px, not
+  // vw/vh — under the app's 90% CSS zoom 96vw renders at
+  // 86.4% of the visual width. The fake viewport is
+  // 1280x800 at zoom 1, so 96%/92% are 1228.8px/736px.
+  check("div modal: double-click maximises (96% of viewport width)", modal.style.width, "1228.8px");
+  check("div modal: double-click maximises (92% of viewport height)", modal.style.height, "736px");
   fire(head, "dblclick", {});
   check("div modal: second double-click restores left", modal.style.left, "200px");
   check("div modal: second double-click restores top", modal.style.top, "120px");
@@ -286,6 +310,10 @@ const targetButton = { closest: (sel) => (sel.includes("button") ? {} : null) };
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+
+
+
+
 
 
 

@@ -1,3 +1,5 @@
+
+
 /* Kanban board page (/kanban, SPEC §8). Own build entry (frontend/build.mjs,
    wired by the coordinator); uses only the theme custom properties from
    app.css, so all 8 themes restyle it for free. No inline styles.
@@ -9,6 +11,120 @@
 
 /* The board below uses the standard `main.wide` width from app.css
    (95%, max 1600px) — no local width rule needed. */
+
+/* v0.0.39: the kanban subnav stacks TWO rows — the control
+   toolbar FIRST, the board list below it, centred. The flex
+   column overrides .cp-subnav's row flow for this box only.
+   v0.0.40: Figa's screenshot — the two rows TOUCHED (the .45rem
+   gap read as no gap at all next to the tinted toolbar box), so
+   the row gap is now a full .9rem and the box breathes a little
+   more top and bottom, matching the rhythm CopyPasta's subnav
+   keeps with the content around it. The browser suite asserts
+   list-top − toolbar-bottom ≥ 10px. */
+.kanban-subnav {
+  /* v0.0.40 root cause, found by the spacing assertion: this
+     rule previously relied on .cp-subnav's display:flex from
+     pages.css — a stylesheet the kanban page never loads — so
+     the subnav was display:block, the flex column + gap never
+     applied, and the two rows rendered touching (Figa's photo).
+     The rule now carries its own display:flex. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .9rem;
+  padding: .6rem .65rem;
+  /* v0.0.41: the FLOATER box, same values as CopyPasta's
+     .cp-subnav and RemoteShell's .rs-subnav (pages.css): the
+     subnav sticks under the top bar as a floating surface
+     card while the board scrolls beneath it. The values are
+     duplicated here on purpose — pages.css is not loaded on
+     this page (the v0.0.40 lesson), so kanban.css carries its
+     own copy, like it carries the flex above. */
+  position: sticky;
+  top: 52px;
+  z-index: 30;
+  margin-bottom: .85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+/* v0.0.41: LEFT mode has no live top bar — stick 8px from the
+   viewport top, the same fallback pages.css gives .cp-subnav
+   and .rs-subnav. */
+body.nav-left .kanban-subnav { top: 8px; }
+/* v0.0.41: the zero-boards empty state — a quiet centred panel
+   where the board would be, so deleting the last board lands
+   somewhere friendly (with the New board form in the toolbar
+   above as the way out). */
+.kanban-empty {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 2rem 1.5rem;
+  text-align: center;
+  background: var(--surface);
+}
+.kanban-empty h2 { margin-top: 0; }
+.kanban-board-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+.kanban-board-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+}
+/* v0.0.39: the SELECTED board is unmistakable — a yellow/amber
+   tab with dark text (readable on every theme, light or dark),
+   so it is obvious which board Rename / Clone / Delete act on. */
+.kanban-board-tab.active {
+  background: #ffd23f;
+  border-color: #b8860b;
+  color: #241a00;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #ffd23f 55%, transparent);
+}
+.kanban-board-tab.active:hover {
+  background: #ffda5c;
+  color: #241a00;
+}
+
+/* v0.0.38: the board actions (New board / Rename / Clone board /
+   Delete board) form ONE toolbar row that stands out from the tab
+   row: a tinted, bordered cluster that never wraps internally (the
+   subnav itself may wrap around it on narrow screens, and the row
+   scrolls sideways rather than breaking). */
+.kanban-board-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .4rem;
+  padding: .3rem .45rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius);
+  overflow-x: auto;
+  max-width: 100%;
+  /* v0.0.51 (item 1): stretch to fill the toolbar row. As an
+     inline-flex flex item with the default flex: 0 1 auto the
+     tinted box shrink-wrapped its buttons and sat left-shifted
+     in the row; flex-grow makes the box take the row's width
+     (contents stay left-aligned, the row still scrolls sideways
+     on narrow screens instead of wrapping). */
+  flex: 1 1 auto;
+}
+.kanban-board-actions .kanban-new-board {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+}
+.kanban-board-actions .kanban-new-board input { width: 10rem; }
+.kanban-board-actions .btn { white-space: nowrap; }
 
 .kanban-board {
   display: flex;
@@ -49,11 +165,14 @@
   box-shadow: 3px 0 0 var(--accent);
 }
 
+/* v0.0.49 (item 3): header is now a COLUMN: a toolbar row
+   (grip left, actions right) on top, then the title on its own
+   full-width line below. Previously grip | H2 | actions shared
+   one row and the title was crushed with an ellipsis. */
 .kanban-column-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: 0.35rem;
   margin-bottom: 0.75rem;
   /* The header is the column drag handle (except its buttons). */
   cursor: grab;
@@ -63,12 +182,27 @@
   cursor: grabbing;
 }
 
-.kanban-column-head h2 {
+.kanban-column-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+  width: 100%;
+}
+
+.kanban-column-head h2,
+.kanban-column-title {
   margin: 0;
   font-size: 1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .kanban-column-grip {
@@ -522,3 +656,7 @@
 .kanban-form .editor[data-editor] .tt-content {
   min-height: 7rem;
 }
+
+
+
+

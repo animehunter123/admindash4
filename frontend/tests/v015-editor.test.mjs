@@ -1,3 +1,5 @@
+
+
 // v0.0.15 — the editor submit gate (the paste-then-save fix), in
 // jsdom with the REAL Tiptap bundle:
 //   1. Paste an image whose upload takes 400 ms, then submit the
@@ -93,6 +95,10 @@ check("the refusal toast names the 50 MB limit", toasts.some((t) => t.includes("
 
 console.log(failures === 0 ? "v015-editor: all passed" : `${failures} failure(s)`);
 process.exit(failures ? 1 : 0);
+
+
+
+
 
 
 

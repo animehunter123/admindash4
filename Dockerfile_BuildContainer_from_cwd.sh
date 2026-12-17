@@ -1,3 +1,5 @@
+
+
 #!/bin/bash
 # Dockerfile_BuildContainer_from_cwd.sh — build admindash4 and stage
 # everything the offline homelab VM needs to upgrade, in /tmp.
@@ -61,15 +63,31 @@ fi
 # offline build works before anything is packaged.
 # v0.0.2: the backend now also builds C code on the host —
 # RemoteShell's ssh2 transport vendors libssh2 (compiled with cc
-# from build-essential) against the system OpenSSL, so the host
-# needs libssl-dev (in the apt line below) and pkg-config; the
-# runtime image needs only libssl3 + zlib1g (see the Dockerfile).
+# from build-essential) against OpenSSL, so the host needs
+# libssl-dev (in the apt line below) and pkg-config.
 # cmake is NOT needed. No libssh2-1-dev is needed anywhere:
 # libssh2-sys vendors the library and links it statically.
+# (v0.0.62: the runtime image no longer installs libssl3 +
+# zlib1g — the musl binary is static; see the Dockerfile.)
+# v0.0.62 (items 1+2): the backend now builds for musl with
+# VENDORED OpenSSL (backend/Cargo.toml: ssh2 vendored-openssl),
+# so the binary is static — no system libssl at runtime. The
+# host still needs the musl C compiler (musl-gcc: the vendored
+# OpenSSL, libssh2 and zlib are C code) and perl + make (the
+# vendored OpenSSL build runs ./Configure + make), plus the
+# OpenSSL headers + pkg-config as belt-and-braces (the vendored
+# build itself never probes the system — openssl-sys builds its
+# own sources — but libz-sys still probes pkg-config, and a
+# future non-vendored build would need the headers). The apt
+# line below installs them for Debian; the unconditional block
+# after this step installs the same set on dnf / pacman when
+# the host has those instead (the prompt above is Debian-only
+# because this script grew up on the Debian VM — the block
+# below is not).
 read -p "INSTALL: Do you need to install Rust/Node on this Debian host? (y/N): " user_choice
 if [[ "$user_choice" =~ ^[Yy]$ ]]; then
   # 1. Update and install packages cleanly.
-  apt-get update && apt-get install -y curl git build-essential pkg-config libssl-dev nodejs npm
+  apt-get update && apt-get install -y curl git build-essential pkg-config libssl-dev musl-tools musl-dev perl make nodejs npm
   # 2. Install Rustup safely.
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
   # 3. Source the environment instead of hardcoding a broken tilde path.
@@ -84,6 +102,72 @@ if [[ "$user_choice" =~ ^[Yy]$ ]]; then
       echo "WARNING: node $(node -v) is older than 20 — install a newer Node before building the frontend."
     fi
   fi
+fi
+
+# v0.0.62 (items 2+3): musl build dependencies — UNCONDITIONAL
+# but idempotent (nothing is installed twice, nothing prompts):
+# this runs whether or not the INSTALL prompt above was taken,
+# because the BUILD step below needs these even on a host whose
+# Rust/Node are already installed. Package names per manager:
+#   dnf:     musl-gcc openssl-devel pkgconf-pkg-config perl make
+#            (musl-gcc: Fedora / EPEL 10 only — Rocky 9 / EL9 has
+#            no musl-gcc in its repos, see the COPR fallback below)
+#   apt:     musl-tools musl-dev libssl-dev pkg-config perl make
+#   pacman:  musl openssl pkgconf perl make
+#            (Arch ships the OpenSSL headers in `openssl` itself —
+#            there is no -devel split — and pkg-config comes from
+#            `pkgconf`.)
+# Each check looks for the actual tool/file first and installs
+# only what is missing. Anything that cannot be installed stops
+# the script with the command to run by hand — a musl build
+# without musl-gcc fails much later and much more confusingly.
+if ! command -v musl-gcc >/dev/null 2>&1; then
+  echo "MUSL: musl-gcc not found — installing the musl C compiler…"
+  if command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y musl-gcc || {
+      echo "ERROR: dnf could not install musl-gcc." >&2
+      echo "Rocky 9 / EL9 has no musl-gcc in its repos (Fedora and EPEL 10 do) — enable the COPR and retry:" >&2
+      echo "  sudo dnf copr enable taocris/musl && sudo dnf install -y musl-gcc" >&2
+      exit 1
+    }
+  elif command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y musl-tools musl-dev || { echo "ERROR: apt install failed (musl-tools musl-dev)." >&2; exit 1; }
+  elif command -v pacman >/dev/null 2>&1; then
+    sudo pacman -S --noconfirm musl || { echo "ERROR: pacman install failed (musl)." >&2; exit 1; }
+  else
+    echo "ERROR: no supported package manager found (dnf, apt-get or pacman) — install musl-gcc by hand, then re-run this script." >&2
+    exit 1
+  fi
+  command -v musl-gcc >/dev/null 2>&1 || { echo "ERROR: musl-gcc is still not available after the install." >&2; exit 1; }
+else
+  echo "MUSL: musl-gcc already installed — skipping."
+fi
+if [ -f /usr/include/openssl/ssl.h ] && command -v pkg-config >/dev/null 2>&1 && command -v perl >/dev/null 2>&1 && command -v make >/dev/null 2>&1; then
+  echo "MUSL: OpenSSL headers + pkg-config + perl + make already present — skipping."
+elif command -v dnf >/dev/null 2>&1; then
+  echo "MUSL: installing openssl-devel pkgconf-pkg-config perl make (dnf)…"
+  sudo dnf install -y openssl-devel pkgconf-pkg-config perl make || { echo "ERROR: dnf install failed (openssl-devel pkgconf-pkg-config perl make)." >&2; exit 1; }
+elif command -v apt-get >/dev/null 2>&1; then
+  echo "MUSL: installing libssl-dev pkg-config perl make (apt)…"
+  sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config perl make || { echo "ERROR: apt install failed (libssl-dev pkg-config perl make)." >&2; exit 1; }
+elif command -v pacman >/dev/null 2>&1; then
+  echo "MUSL: installing openssl pkgconf perl make (pacman)…"
+  sudo pacman -S --noconfirm openssl pkgconf perl make || { echo "ERROR: pacman install failed (openssl pkgconf perl make)." >&2; exit 1; }
+else
+  echo "ERROR: no supported package manager found (dnf, apt-get or pacman) — install the OpenSSL headers + pkg-config + perl + make by hand, then re-run this script." >&2
+  exit 1
+fi
+# The musl Rust target (idempotent — rustup skips it when installed).
+if ! command -v rustup >/dev/null 2>&1; then
+  echo "ERROR: rustup is not installed, so the musl target cannot be added (cargo here did not come from rustup)." >&2
+  echo "Install Rust with rustup (https://rustup.rs), then re-run this script." >&2
+  exit 1
+fi
+if rustup target list --installed 2>/dev/null | grep -q 'x86_64-unknown-linux-musl'; then
+  echo "MUSL: target x86_64-unknown-linux-musl already installed — skipping."
+else
+  echo "MUSL: adding the musl target x86_64-unknown-linux-musl (needs the network once)…"
+  rustup target add x86_64-unknown-linux-musl || { echo "ERROR: rustup target add failed — try it by hand: rustup target add x86_64-unknown-linux-musl" >&2; exit 1; }
 fi
 
 # RUSTENV: deliberately NOT done (the old admindash3 script did this):
@@ -134,8 +218,32 @@ if [[ ! -f backend/Cargo.lock ]]; then
   echo "WARNING: backend/Cargo.lock is missing; generating one from the local Cargo cache (offline)."
   (cd backend && cargo generate-lockfile --offline)
 fi
-(cd backend && cargo build --locked --offline --release)
-echo "BUILD: host artifacts ready (backend/target/release/admindash4 + frontend/dist/)."
+# v0.0.62 (items 1+2) — MUSL + vendored OpenSSL: the backend
+# builds for x86_64-unknown-linux-musl (see the block above for
+# the toolchain setup), so the binary is STATIC — no system
+# libssl, no system libc at runtime. That replaces the v0.0.61
+# REMEMBER reminder (recompile on Rocky): the check below proves
+# the binary has no libssl NEEDED entries instead of hoping.
+# The musl binary lands at
+# backend/target/x86_64-unknown-linux-musl/release/admindash4
+# (NOT backend/target/release/admindash4) — the Dockerfile COPY,
+# .dockerignore and the notes below all use that path. (If you
+# ever build WITHOUT the musl target — plain `cargo build` — the
+# old rule comes back: that binary links this host's libssl, so
+# recompile on the target before deploying it elsewhere.)
+(cd backend && cargo build --locked --offline --release --target x86_64-unknown-linux-musl)
+if command -v readelf >/dev/null 2>&1; then
+  musl_linked=$(readelf -d backend/target/x86_64-unknown-linux-musl/release/admindash4 2>/dev/null | grep -i 'libssl\|libcrypto' || true)
+  if [ -n "$musl_linked" ]; then
+    echo "BUILD: WARNING — the musl binary still links a system OpenSSL: $musl_linked" >&2
+    echo "BUILD: the vendored-OpenSSL build broke somewhere — check backend/Cargo.toml (ssh2 vendored-openssl) before deploying." >&2
+  else
+    echo "BUILD: musl binary: no libssl/libcrypto linked (static, vendored OpenSSL) — runs on any x86_64 Linux, Rocky 9 included. No recompile-on-target needed."
+  fi
+else
+  echo "BUILD: (no readelf here — check the musl binary by hand: readelf -d backend/target/x86_64-unknown-linux-musl/release/admindash4 | grep -i libssl)"
+fi
+echo "BUILD: host artifacts ready (backend/target/x86_64-unknown-linux-musl/release/admindash4 + frontend/dist/)."
 
 # DOCKER: the image only packages the host-built artifacts (see the
 # Dockerfile header), so there are no host file handles to clear —
@@ -274,6 +382,34 @@ fi
 printf 'Bash integration enabled. Open a new Bash shell or run: . "$HOME/.local/admindash4-toolchain/env.sh"\n'
 ENABLE_BASH
   chmod +x "$toolchain/enable-bash.sh"
+  # v0.0.60 (item 4b): enable-fish.sh, mirroring enable-bash.sh
+  # for Fish. The notes used to name this file, but it was never
+  # generated — only env.fish and the conf.d file existed, so a
+  # Fish user following the notes hit a missing file. This one
+  # appends the same kind of managed source block to
+  # ~/.config/fish/config.fish (once only — re-running it adds
+  # nothing). The archive ALSO installs the conf.d file, so a
+  # fresh Fish shell usually has the toolchain already; this
+  # script is the explicit once-only step, exactly like
+  # enable-bash.sh is for Bash.
+  cat >"$toolchain/enable-fish.sh" <<'ENABLE_FISH'
+#!/bin/sh
+set -eu
+config="$HOME/.config/fish/config.fish"
+marker='# >>> admindash4 offline toolchain >>>'
+if ! grep -Fq "$marker" "$config" 2>/dev/null; then
+  mkdir -p "$(dirname "$config")"
+  {
+    printf '\n%s\n' "$marker"
+    printf 'if test -f "$HOME/.local/admindash4-toolchain/env.fish"\n'
+    printf '    source "$HOME/.local/admindash4-toolchain/env.fish"\n'
+    printf 'end\n'
+    printf '%s\n' '# <<< admindash4 offline toolchain <<<'
+  } >> "$config"
+fi
+printf 'Fish integration enabled. Open a new Fish shell or run: source "$HOME/.local/admindash4-toolchain/env.fish"\n'
+ENABLE_FISH
+  chmod +x "$toolchain/enable-fish.sh"
   if command -v ldd >/dev/null 2>&1; then
     if ldd "$node_real" 2>/dev/null | grep -q 'not found'; then
       echo "EXPORT FAILED: the source Node binary has unresolved shared libraries."
@@ -301,46 +437,135 @@ fi
 # EXPORT: docker image + source code + load notes, all to /tmp.
 read -p "EXPORT: Do you want to export the docker image + source code of admindash4:$version to /tmp? (y/N): " export_choice
 if [[ "$export_choice" =~ ^[Yy]$ ]]; then
+  # v0.0.78 (item 2): name the toolchain tar that ACTUALLY
+  # exists in /tmp, not one derived from $version. The
+  # toolchain export is its own prompt, often answered in
+  # a different run than the image/source export, and
+  # $version embeds the git hash of the run that computed
+  # it — so runs straddling a commit produce a toolchain
+  # tar whose hash differs from the notes/image hash
+  # (Lock's paste: every line 0.0.77-69aea6d except the
+  # toolchain line, 0.0.77-2760f3b). Deriving the name from
+  # $version can therefore name a file that does not
+  # exist. Newest admindash4_rustnpmenviron_*.tar in /tmp
+  # wins; if
+  # none exists, fall back to this build's name (the notes
+  # already say "if exported").
+  toolchain_file="admindash4_rustnpmenviron_${version}.tar"
+  toolchain_count=$(ls /tmp/admindash4_rustnpmenviron_*.tar 2>/dev/null | wc -l || true)
+  newest_toolchain=$(ls -t /tmp/admindash4_rustnpmenviron_*.tar 2>/dev/null | head -n 1 || true)
+  if [ -n "$newest_toolchain" ]; then
+    toolchain_file=$(basename "$newest_toolchain")
+    if [ "$toolchain_count" -gt 1 ]; then
+      echo "WARNING: $toolchain_count toolchain tars in /tmp — the load notes name the newest ($toolchain_file). Delete the older ones if that is not the one you mean to copy."
+      ls -lt /tmp/admindash4_rustnpmenviron_*.tar
+    elif [ "$toolchain_file" != "admindash4_rustnpmenviron_${version}.tar" ]; then
+      echo "NOTE: toolchain tar in /tmp is $toolchain_file (exported in an earlier run) — the load notes name that actual file."
+    fi
+  else
+    echo "WARNING: no admindash4_rustnpmenviron_*.tar in /tmp — the load notes name $toolchain_file, which does not exist yet. Export the compile environment first if you want step 3 to work."
+  fi
   echo "Saving load notes..."
   rm -f "/tmp/admindash4_loadnotes_${version}.txt"
   {
     echo "admindash4 $version — offline upgrade notes"
     echo ""
+    echo "How to use this file: copy the files below to the VM first"
+    echo "(scp, USB, whatever you use), then run 'cat' on this file,"
+    echo "highlight a numbered block (they are at the BOTTOM of"
+    echo "this file), and paste it into bash. Every"
+    echo "command is ready to paste as-is; run the blocks from the"
+    echo "folder you copied the files to."
+    echo ""
     echo "Files in /tmp on the build machine:"
     echo "  admindash4_dockerimage_${version}.tar.bz2  (the image)"
     echo "  admindash4_sourcecode_${version}.tar.gz     (the source, NO ./data inside)"
-    echo "  admindash4_rustnpmenviron_${version}.tar     (optional Rust + Node/npm toolchain, if exported)"
-    echo ""
-    echo "1. Copy the image + source tarballs to the VM (scp, USB, whatever you use)."
-    echo "2. Load the image, tag it:  
-	           bzcat admindash4_dockerimage_${version}.tar.bz2 | docker load
-	           docker image tag admindash4:latest admindash4:${version}
-	           bzcat admindash4_dockerimage_nginx_alpine_${version}.tar.bz2 | docker load
-	           docker image tag nginx:alpine nginx:latest	     
-	     "
-    echo "3. Extract the source:  mkdir -p /opt/admindash4 && tar xzf admindash4_sourcecode_${version}.tar.gz -C /opt/admindash4"
-    echo "4. DATA — THE IMPORTANT ONE: the source tarball contains NO ./data."
-    echo "   Keep the VM's LIVE ./data (or copy the live ./data from the old host) next to"
-    echo "   docker-compose.yml in /opt/admindash4. The container mounts ./data:/data"
-    echo "   and loads whatever is there on startup. Never unpack an old ./data over it."
-    echo "   (When the backend moves to SQLite, the .db file lives in ./data too — same"
-    echo "   mount, same steps, nothing changes here.)"
-    echo "5. Start it:  cd /opt/admindash4 && docker compose up -d"
-    echo "   Confirm the port in docker-compose.yml (8080 by default — change the left"
-    echo "   side, e.g. \"80:8080\", to publish on another port) and the admin login"
-    echo "   (ADMIN_USERNAME / ADMIN_PASSWORD in docker-compose.yml, default admin/admin)."
-    echo "6. Keep it running after a reboot, e.g. in crontab -e:"
-    echo "     @reboot cd /opt/admindash4 && /usr/bin/docker compose up -d"
-    echo "7. To restore the Rust + Node environment (if exported): from your HOME directory run:"
-    echo "     tar xf /path/to/admindash4_rustnpmenviron_${version}.tar -C \$HOME"
-    echo "     . \$HOME/.local/admindash4-toolchain/env.sh"
-    echo "     \$HOME/.local/admindash4-toolchain/enable-bash.sh   # once, for future Bash shells"
+    echo "  ${toolchain_file:-admindash4_rustnpmenviron_${version}.tar}     (optional Rust + Node/npm toolchain, if exported)"
+    echo "Copy the image + source tarballs to the VM. If you exported"
+    echo "the toolchain tarball too, copy that as well — it unpacks"
+    echo "into your HOME directory on the VM, not /opt/admindash4."
+    echo "Notes:"
+    echo "(bzcat needs bzip2 installed — ./dev.sh installs it for you.)"
+    echo "Step 1's first line runs BEFORE anything is overwritten:"
+    echo "it tags the current image admindash4:prev-YYYYMMDD-HHMM and"
+    echo "copies the whole /opt/admindash4 to"
+    echo "/opt/admindash4.bak.YYYYMMDD-HHMM (skipped on first install),"
+    echo "because docker load replaces admindash4:latest and the tar"
+    echo "overwrites docker-compose.yml with your AD4_MAIN_HOST /"
+    echo "DEFAULT_SITE_BOARD / port edits. The marker file it leaves"
+    echo "tells step 2's upgrade script to reuse that backup."
+    echo "Step 2, the 'or...' line: ./docker-upgrade-inplace.sh is the"
+    echo "safer start for an UPGRADE — it reuses that pre-overwrite"
+    echo "backup, diffs docker-compose.yml against it and warns if"
+    echo "your edits were overwritten, reminds you to upgrade ALL"
+    echo "sync servers simultaneously, then does docker compose down"
+    echo "+ up -d, waits 5 seconds and greps the startup logs for"
+    echo "errors, shouting if it finds any. Use plain"
+    echo "'docker compose up -d' for a first install."
+    echo "Step 3 is only if you exported the toolchain tarball; the"
+    echo "./ in front of it means 'the file right here', and -C ~"
+    echo "unpacks it into your HOME directory. The first time, also"
+    echo "make the toolchain permanent — once only, for your shell:"
+    echo "     ~/.local/admindash4-toolchain/enable-bash.sh   # once, for Bash"
+    echo "     ~/.local/admindash4-toolchain/enable-fish.sh   # once, for Fish"
+    echo "(Fish also gets the tools automatically from the conf.d file"
+    echo "the archive installs, so new Fish shells usually need"
+    echo "nothing at all; for a one-off Fish session without enabling"
+    echo "anything, paste:)"
+    echo "     source ~/.local/admindash4-toolchain/env.fish"
+    echo "Check the toolchain worked:"
     echo "     cargo --version && rustc --version && node --version && npm --version"
-    echo "   The archive includes the Rust/Cargo caches, npm cache and Node/npm runtime."
-    echo "   The source archive still excludes frontend/node_modules; run npm ci"
-    echo "   there if project dependencies are not already cached (try npm ci --offline when the cache is complete)."
-    echo "   Bash: run enable-bash.sh once; Fish: the archive installs a conf.d startup file."
-    echo "   For a one-off Fish session: source \$HOME/.local/admindash4-toolchain/env.fish"
+    echo "The archive includes the Rust/Cargo caches, npm cache and"
+    echo "Node/npm runtime. The source archive still excludes"
+    echo "frontend/node_modules; run npm ci there if project"
+    echo "dependencies are not already cached (try npm ci --offline"
+    echo "when the cache is complete)."
+    echo "Confirm the port in docker-compose.yml (8080 by default —"
+    echo "change the left side, e.g. \"80:8080\", to publish on"
+    echo "another port) and the admin login (ADMIN_USERNAME /"
+    echo "ADMIN_PASSWORD in docker-compose.yml, default admin/admin)."
+    echo ""
+    echo "DATA — THE IMPORTANT ONE: the source tarball contains NO ./data."
+    echo "Keep the VM's LIVE ./data (or copy the live ./data from the"
+    echo "old host) next to docker-compose.yml in /opt/admindash4. The"
+    echo "container mounts ./data:/data and loads whatever is there on"
+    echo "startup. Never unpack an old ./data over it. (In SQLite mode"
+    echo "the .db file lives in ./data too — same mount, same steps.)"
+    echo ""
+    echo "Keep it running after a reboot — paste into crontab -e:"
+    echo "     @reboot cd /opt/admindash4 && /usr/bin/docker compose up -d"
+    echo ""
+    echo "REMEMBER — NO RECOMPILE NEEDED (v0.0.62): this image's"
+    echo "binary is STATIC — built for musl with vendored OpenSSL,"
+    echo "so it links no system libssl and no system libc at all."
+    echo "It runs on any x86_64 Linux, Rocky 9 included, whichever"
+    echo "host built it. The old v0.0.61 rule (recompile on the"
+    echo "target, because the binary linked the build host's"
+    echo "libssl.so.3 or .so.4) no longer applies — only if you"
+    echo "build WITHOUT the musl target (plain 'cargo build') does a"
+    echo "binary link the host's libssl again."
+    # v0.0.78 (item 2): the numbered paste blocks live at
+    # the BOTTOM of the notes file now (Lock's ask) — the
+    # explanation above them, the highlight-and-paste
+    # commands last, still blank-line separated.
+    echo ""
+    echo "     # 1. Load it"
+    echo "     TS=\$(date +%Y%m%d-%H%M); docker image tag admindash4:latest admindash4:prev-\$TS 2>/dev/null; [ -d /opt/admindash4 ] && [ ! -e /opt/admindash4.bak.\$TS ] && cp -rpv /opt/admindash4 /opt/admindash4.bak.\$TS && printf '%s\\n%s\\n' /opt/admindash4.bak.\$TS admindash4:prev-\$TS > /opt/admindash4/.ad4-upgrade-backup; echo prev-image-and-backup-saved-or-first-install"
+    echo "     bzcat admindash4_dockerimage_${version}.tar.bz2 | docker load"
+    echo "     docker image tag admindash4:latest admindash4:${version}"
+    echo "     bzcat admindash4_dockerimage_nginx_alpine_${version}.tar.bz2 | docker load"
+    echo "     docker image tag nginx:alpine nginx:latest"
+    echo "     mkdir -p /opt/admindash4 && tar xzf admindash4_sourcecode_${version}.tar.gz -C /opt/admindash4"
+    echo ""
+    echo "     # 2. Start it"
+    echo "     cd /opt/admindash4 && docker compose up -d"
+    echo "     or..."
+    echo "     cd /opt/admindash4 && ./docker-upgrade-inplace.sh"
+    echo ""
+    echo "     # 3. Optionally install compile environment"
+    echo "     tar xf ./${toolchain_file:-admindash4_rustnpmenviron_${version}.tar} -C ~"
+    echo "     . ~/.local/admindash4-toolchain/env.sh"
+    echo ""
   } >"/tmp/admindash4_loadnotes_${version}.txt"
   echo "Saving source code (excluding target/, node_modules/, dist/, and ./data)..."
   tar czf "/tmp/admindash4_sourcecode_${version}.tar.gz" \
@@ -348,6 +573,7 @@ if [[ "$export_choice" =~ ^[Yy]$ ]]; then
     --exclude="./frontend/node_modules" \
     --exclude="./frontend/dist" \
     --exclude="./data" \
+    --exclude="./logs" \
     .
   echo "admindash4 currently also requires image: nginx:alpine, so pulling..."
   docker pull nginx:alpine
@@ -366,21 +592,36 @@ if [[ "$export_choice" =~ ^[Yy]$ ]]; then
   fi
   echo "Here is /tmp now of *admindash4*..."
   ls -lrtha /tmp/*admindash4*
-  echo "Finished."
-  echo "1. On the VM, load the image: 
-           bzcat admindash4_dockerimage_${version}.tar.bz2 | docker load
-           bzcat admindash4_dockerimage_nginx_alpine_${version}.tar.bz2 | docker load
-           docker image tag admindash4:latest admindash4:${version}
-           docker image tag nginx:alpine nginx:latest
-	   
-	   "
-  echo "2. Keep the VM's LIVE ./data next to docker-compose.yml — the source tarball has NO ./data in it."
-  echo "3. Confirm the port (8080) and admin creds in docker-compose.yml, then: docker compose up -d"
-  echo "4. To keep it running after a reboot, add to crontab -e: @reboot cd /opt/admindash4 && /usr/bin/docker compose up -d"
-  echo "5. Full steps are in /tmp/admindash4_loadnotes_${version}.txt"
+  echo "Finished. On the VM (full steps in /tmp/admindash4_loadnotes_${version}.txt):"
+  echo ""
+  echo "     # 1. Load it"
+  echo "     TS=\$(date +%Y%m%d-%H%M); docker image tag admindash4:latest admindash4:prev-\$TS 2>/dev/null; [ -d /opt/admindash4 ] && [ ! -e /opt/admindash4.bak.\$TS ] && cp -rpv /opt/admindash4 /opt/admindash4.bak.\$TS && printf '%s\\n%s\\n' /opt/admindash4.bak.\$TS admindash4:prev-\$TS > /opt/admindash4/.ad4-upgrade-backup; echo prev-image-and-backup-saved-or-first-install"
+  echo "     bzcat admindash4_dockerimage_${version}.tar.bz2 | docker load"
+  echo "     docker image tag admindash4:latest admindash4:${version}"
+  echo "     bzcat admindash4_dockerimage_nginx_alpine_${version}.tar.bz2 | docker load"
+  echo "     docker image tag nginx:alpine nginx:latest"
+  echo "     mkdir -p /opt/admindash4 && tar xzf admindash4_sourcecode_${version}.tar.gz -C /opt/admindash4"
+  echo ""
+  echo "     # 2. Start it"
+  echo "     cd /opt/admindash4 && docker compose up -d"
+  echo "     or..."
+  echo "     cd /opt/admindash4 && ./docker-upgrade-inplace.sh"
+  echo ""
+  echo "     # 3. Optionally install compile environment"
+  echo "     tar xf ./${toolchain_file:-admindash4_rustnpmenviron_${version}.tar} -C ~"
+  echo "     . ~/.local/admindash4-toolchain/env.sh"
+  echo ""
+  echo "Keep the VM's LIVE ./data next to docker-compose.yml — the source tarball has NO ./data in it."
+  echo "Confirm the port (8080) and admin creds in docker-compose.yml."
+  echo "To keep it running after a reboot, add to crontab -e: @reboot cd /opt/admindash4 && /usr/bin/docker compose up -d"
+  echo "The binary is static (musl + vendored OpenSSL) — no libssl linked, no recompile-on-target needed."
 fi
 
 echo "Script complete."
+
+
+
+
 
 
 

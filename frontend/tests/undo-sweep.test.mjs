@@ -1,5 +1,9 @@
+
+
 // Undo-delete sweep (v0.0.30 §undo-delete): EVERY delete surface
 // offers an Undo toast for 20 s, and Undo restores the item with
+// (v0.0.38: EVERY Undo click first opens the EUConfirm modal —
+// clickUndo below confirms it for every flow in this suite.)
 // ALL its data (same id, same slot, same fields — the true-clone
 // rule applied to restores). One shared server-side trash
 // (backend/src/trash.rs) backs them all; this harness drives the
@@ -116,12 +120,17 @@ const waitUndoToast = (page) => page.waitForFunction(
 const undoToastText = (page) => page.evaluate(() =>
   document.querySelector(".toast.undo .undo-msg")?.textContent ?? "");
 const undoToastPresent = (page) => page.evaluate(() => !!document.querySelector(".toast.undo"));
-// Click Undo, wait for the reload the undo handler does, and let
-// the fresh page settle.
+// Click Undo, CONFIRM the modal (v0.0.38: every undo asks first
+// via EUConfirm — before v0.0.38 only + add / drag undos did),
+// wait for the reload the undo handler does, and let the fresh
+// page settle. The confirm assertion is folded in here so every
+// one of the ~15 undo flows below proves the modal path.
 async function clickUndo(page) {
+  await page.click(".toast.undo .undo-btn");
+  await confirmOpen(page);
   await Promise.all([
     page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 10000 }),
-    page.click(".toast.undo .undo-btn"),
+    page.click("#confirm-ok"),
   ]);
   await sleep(600);
 }
@@ -503,6 +512,11 @@ try {
       (b.getAttribute("title") || "").includes("“z”"));
     btn?.click();
   });
+  // v0.0.57 (item 5 audit): the shortcut Delete asks the shared
+  // confirm modal first now — confirm it, then the fetch-submit
+  // reloads as before.
+  await page.waitForSelector("#confirm-modal[open]", { timeout: 5000 });
+  await page.click("#confirm-ok");
   // The fetch-submit reloads after 900 ms; the toast is recorded
   // in sessionStorage first, so it re-appears on the fresh page.
   await page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 10000 }).catch(() => {});
@@ -561,7 +575,10 @@ try {
       li.textContent.includes("Undo bookmark"));
     row?.querySelector('button[title="Delete"]')?.click();
   });
-  await confirmTitleIs(page, "Delete bookmark?");
+  // v0.0.39: My Bookmarks rows are the unified tree rows — the
+  // delete confirm carries the shared "Delete item?" wording,
+  // exactly like the site trees' Manage rows.
+  await confirmTitleIs(page, "Delete item?");
   await confirmOk(page);
   await waitUndoToast(page);
   check("bookmark: undo toast appears", (await undoToastText(page)).includes("Undo bookmark"));
@@ -617,9 +634,13 @@ try {
 
   // ================= 14. Backup =================
   const backupName = await page.evaluate(async () => {
+    // v0.0.42: a fetch caller gets JSON {ok, name, next} from
+    // backup_now (the v0.0.41 code read ?backed_up= off the
+    // followed redirect's URL — the same mechanism whose
+    // manage.ts twin produced the dead-page bug).
     const r = await fetch("/admin/backups/now", { method: "POST" });
-    const u = new URL(r.url);
-    return u.searchParams.get("backed_up") ?? "";
+    const j = await r.json().catch(() => null);
+    return j?.name ?? "";
   });
   check("backup setup: backup made", backupName.length > 0, backupName);
   await page.goto(`${BASE}/admin/backups`, { waitUntil: "networkidle0" });
@@ -650,16 +671,24 @@ try {
     return JSON.stringify(list).includes("example");
   });
   check("tag setup: #example is in the tag list", await tagListed());
-  await page.click("#bb-tags-open");
-  await page.waitForFunction(() =>
-    document.getElementById("bb-tags")?.open === true || !!document.querySelector(".bb-tag-row"),
-  { timeout: 5000 }).catch(() => {});
-  await sleep(400);
+  // v0.0.51 (item 5): the ButtonBoard tag editor is the
+  // shared scoped modal now — the head button opens the
+  // all-trees scope (the old native confirm + reload are
+  // gone). v0.0.52 (item 2): Delete STAGES the deletion and
+  // Save commits it (the pre-delete confirm guarded an
+  // immediate apply; Save + the undo toast guard it now).
+  await page.click('[data-tag-editor][data-tag-scope="all"]');
+  await page.waitForSelector('#tag-editor[open] .tag-editor-row[data-tag="example"]', { timeout: 5000 });
   await page.evaluate(() => {
-    const row = document.querySelector('.bb-tag-row[data-tag="example"]');
+    const row = document.querySelector('.tag-editor-row[data-tag="example"]');
     row?.querySelector("[data-tag-delete]")?.click();
   });
-  await page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector("#tag-editor-save")?.disabled, { timeout: 5000 });
+  await page.click("#tag-editor-save");
+  // v0.0.53 (item 4): Save opens the review-confirm
+  // modal first; confirming applies the staged delete.
+  await page.waitForSelector("#confirm-modal[open]", { timeout: 5000 });
+  await page.click("#confirm-ok");
   await sleep(600);
   await waitUndoToast(page);
   check("tag: undo toast appears", (await undoToastText(page)).includes("example"));
@@ -704,3 +733,7 @@ try {
 
 console.log(`\n${passes} passed, ${failures.length} failed${failures.length ? ": " + failures.join("; ") : ""}`);
 process.exit(failures.length ? 1 : 0);
+
+
+
+

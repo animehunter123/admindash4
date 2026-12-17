@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the Message Board composer autofocus
 // (v0.0.33 §7).
 //
@@ -150,3 +152,7 @@ try {
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

@@ -1,3 +1,5 @@
+
+
 // Bundles the frontend into ./dist. The backend serves ./dist as /static and
 // INLINES dist/app.css + dist/search.js into the first HTML response.
 import * as esbuild from "esbuild";
@@ -24,7 +26,7 @@ if (existsSync("static")) cpSync("static", "dist", { recursive: true });
 
 const common = { bundle: true, minify: true, target: "es2019", logLevel: "info", define: { EU_VERSION: JSON.stringify(EU_VERSION) } };
 const jobs = [
-  { ...common, entryPoints: { search: "src/search.ts", app: "src/app.ts", editor: "src/editor.ts", kanban: "src/apps/kanban.ts", copypasta: "src/apps/copypasta.ts", remoteshell: "src/apps/remoteshell.ts", dnsdhcp: "src/apps/dnsdhcp.ts", manage: "src/pages/manage.ts" }, outdir: "dist", format: "iife" },
+  { ...common, entryPoints: { search: "src/search.ts", app: "src/app.ts", editor: "src/editor.ts", kanban: "src/apps/kanban.ts", copypasta: "src/apps/copypasta.ts", remoteshell: "src/apps/remoteshell.ts", dnsdhcp: "src/apps/dnsdhcp.ts", manage: "src/pages/manage.ts", sync: "src/pages/sync.ts" }, outdir: "dist", format: "iife" },
   { ...common, entryPoints: { app: "src/styles/app.css", panels: "src/styles/panels.css", kanban: "src/styles/kanban.css", pages: "src/styles/pages.css" }, outdir: "dist" },
 ];
 
@@ -34,6 +36,10 @@ if (watch) {
 } else {
   for (const j of jobs) await esbuild.build(j);
 }
+
+
+
+
 
 
 

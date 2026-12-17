@@ -1,3 +1,5 @@
+
+
 // Manage > Pages & sections order — ButtonBoard first by default,
 // saved order kept (v0.0.36 §6). End to end in real headless
 // Chromium against a fresh seed:
@@ -54,7 +56,9 @@ function check(name, cond, extra = "") {
   if (!cond) failures++;
 }
 
-const DEFAULT_ORDER = ["buttonboard", "copypasta", "remoteshell", "board", "widgets", "kanban", "links", "dns-dhcp-cleaner"];
+// v0.0.68 default: Button Board, CopyPasta, Message Board,
+// Widgets, Kanban, RemoteShell, Links, Cleaner, Sync.
+const DEFAULT_ORDER = ["buttonboard", "copypasta", "board", "widgets", "kanban", "remoteshell", "links", "dns-dhcp-cleaner", "sync"];
 
 let server;
 async function startServer() {
@@ -121,7 +125,7 @@ try {
     JSON.stringify(storedOrder()) === JSON.stringify(DEFAULT_ORDER), JSON.stringify(storedOrder()));
 
   // ---- save a different order: it sticks ---------------------------
-  const shuffled = ["kanban", "links", "board", "widgets", "copypasta", "remoteshell", "dns-dhcp-cleaner", "buttonboard"];
+  const shuffled = ["kanban", "links", "board", "widgets", "copypasta", "remoteshell", "dns-dhcp-cleaner", "buttonboard", "sync"];
   const status = await saveOrder(shuffled);
   check("pages-sections-order: saving the shuffled order answers ok", status === 200 || status === 303, `got ${status}`);
   await page.goto(`${BASE}/admin/tree`, { waitUntil: "domcontentloaded" });
@@ -151,3 +155,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

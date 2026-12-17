@@ -1,432 +1,242 @@
-# Operator Guide — admindash4 v0.0.31
 
-How to use the dashboard in the browser. No code knowledge needed.
+# Operator Guide — day-to-day use of admindash4 (v0.0.38)
 
-## The nav (top bar or left sidebar)
+For the person *using* the dashboard, not developing it. For
+installing, deploying and fixing it, see RUNBOOK.md. For the
+security/AD setup, see SYSTEM-ADMINISTRATOR.md and
+WINDOWS-ACTIVE-DIRECTORY.md.
 
-The nav defaults to the **left sidebar** (since v0.0.13). There
-is a **toggle button** in the nav itself (layout icon, hover it
-for a hint) that switches top/left immediately, without a reload,
-even before you log in. Your choice is remembered in this browser
-(localStorage `ad4_nav_position`); if you never chose, the server
-default from Manage is used. Manage → Site settings can also set
-a different position for logged-in users
-(`navbar_position_user`).
+## 1. Getting in
 
-**Top mode, left to right:** **Bookmarks ▾** (the public
-navigation tree as a dropdown; the root menu drops downward,
-nested items open as flyouts to the **right**), **Administrative
-▾** (logged in only — the admindash3 links, red-tinted, with
-add/edit/delete/pin), **enabled apps** (CopyPasta, RemoteShell,
-Message Board, Widgets, Kanban, Links, Button Board in registry
-order — there is no "Home" link; the admindash4 brand at the far
-left is the home link), each with its own icon — on a narrow
-window the apps shrink to icons only (hover an icon for its
-name) — then a filler, the **search** box at the **right end**
-of the bar, close to Login (home page only, see below),
-**Manage** (editors/admins, logged in), and **Login** / your user
-chip. On a narrow window (below ~860 px) the apps and bookmark
-menus collapse into a single **Menu** (hamburger) button and the
-bar stays one row tall. Every icon button in the bar has a
-mouse-over hint explaining what it does.
+- Open the dashboard URL (dev: `http://localhost:9999`; Docker:
+  port 8080 by default). Much of it — home, board reading, the
+  Bookmarks tree — is visible without logging in.
+- Click the user icon (or press `\` — on a Japanese keyboard the
+  `¥` key counts) to open the login modal. Roles: **user** (own
+  bookmarks, prefs, posting where allowed), **editor** (plus tree /
+  content editing), **admin** (plus Manage, users, backups, resets).
+- If your site runs the SSO proxy, a listed Windows user is logged
+  in automatically as a plain user — no password, and no editor
+  powers. `GET /auth/whoami` (or the account panel) tells you which
+  one you are.
+- The account panel ("Logged in as …") closes itself on page load
+  and on logout — if it looks stale, reload.
 
-**Left mode:** the sidebar holds, in order: the brand on the
-first row and the **Toggle** button (labelled, with the collapse
-button at the right end of its row) on the second row, the
-Bookmarks list (auto-expanded), the Administrative list when
-logged in, **My Bookmarks** (your own bookmarks, same styling as
-the other two trees), all enabled apps with icons, a Search
-button on the home page only (it scrolls the hero search at the
-top of the main content into view and focuses it — the search
-itself lives in `<main>`, not in the sidebar), and Login / your
-user chip at the bottom. Clicking the collapse button shrinks
-the sidebar to a 64px icon rail in which every icon sits on one
-straight vertical line. The sidebar can also be dragged wider
-from its right edge (v0.0.27). Whether the sidebar is collapsed,
-and which trees were expanded, is remembered in localStorage
-and restored on the next visit (v0.0.27).
+## 2. The shell
 
-There is no clock, theme picker, `?` button, or AD link in the
-top bar any more: the clock lives in the Server time widget, the
-theme picker and the shortcuts table live on the Manage page,
-and AD is configuration in Manage only.
+- **Nav position** is a site setting (left sidebar or top bar), and
+  can differ for logged-in users. Your **theme** pick is remembered
+  per user (cookie + server prefs) unless the site disables saved
+  themes, in which case the OS setting wins.
+- **Search** is the big box on home / in the nav. It searches
+  exactly what the navbar shows for your login state (see
+  ADMIN-BOOKMARKS.md §5). Since v0.0.40 the optional "Searching:
+  …" scope label sits UNDER the box and is hidden unless an
+  admin enables it in Manage → Site settings ("Show the
+  'Searching:' scope label…"); it never covers the results.
+  Multi-word searches must match all words; `#tag` searches tags.
+  Hovering a result (logged in, with edit rights) shows a **pencil**
+  that opens that item's editor; saving refreshes the open results.
+- **Hover icons in the navbar:** only **✎ pencil** (edit — delete
+  lives inside that modal) and **+ plus** (add: inside a folder,
+  after a link, or at the tree root, as the modal states).
+- **Drag in the navbar:** drag a Bookmarks/Administrative row by
+  its padding — a blue line shows before/after, the middle of a
+  folder highlights for drop-into, Alt-drag clones, and a confirm
+  modal names the move before it happens. My Bookmarks rows drag
+  within their own list only. After any navbar change the nav
+  keeps your scroll position and open folders, scrolls the
+  changed item to the center, and flashes it briefly (v0.0.40).
+- **Undo:** EVERY edit shows an **Undo** toast for ~20 seconds —
+  adds, edits, clones, drags, deletes, and (since v0.0.40) Manage
+  saves too (site settings, Pages & sections, shortcuts, users).
+  Clicking Undo always asks "are you sure?" first, naming the
+  change. The deliberate exceptions are the Manage resets (they
+  take a full backup first — restore that instead), the shortcut
+  reset, and tag renames; Manage → History (whole-file snapshots
+  with plain-language descriptions) is the backstop for those.
+  The History page refreshes itself in place when you change
+  something from the navbar while sitting on it.
 
-The nav highlights the page you are on: the matching link gets
-an accent background in both top and left modes — home, Board,
-Widgets, Links, Kanban, CopyPasta, RemoteShell, Button Board,
-and Manage. The brand itself is the exception: on the home page
-it gets only the soft tint, never the blue underline — the
-underline belongs to the nav links. `/help` has no nav link, so
-nothing is highlighted there; that is correct.
+## 3. The pages
 
-Only apps that are enabled appear in the nav. If an app is
-missing, an admin has probably disabled it — see "Pages &
-sections" under Manage below. A disabled app's URL redirects
-you home with a toast naming the app (since v0.0.29 — no more
-bare 404). An app hidden from visitors shows to a logged-in
-user in muted grey with a "Hidden from visitors" tooltip —
-never a "hidden" pill.
+### Home (`/`)
+Search plus the panels an admin enabled in Manage → Page &
+sections, in that section's order (your own dragged order, if you
+set one, wins for you): Message Board, Widgets, Links, Button
+Board, DNS/DHCP Cleaner status card.
 
-> How to test: open `/` logged out and logged in; check the
-> Bookmarks dropdown opens nested flyouts to the right,
-> Administrative only appears when logged in, My Bookmarks
-> appears in both nav modes, and every enabled app is in the
-> bar; click the toggle button and watch the nav move left
-> immediately, then back. (Real pointer/hover check still open —
-> see [TODO.md](TODO.md).)
+### Message Board (`/board`, home panel `/panels/board`)
+- Reading, filtering (`?q=` matches title/content) and the Excel
+  export (`/panels/board/export.xlsx` — text + HTML columns, images
+  embedded) are public. Writing has **two modes only**
+  (v0.0.75): Message Board **read/write** in Manage → Role
+  access = full board admin (post, edit/delete ANY post, pin,
+  protect, clone, drag — sas/editor by default); **read-only**
+  (and logged out) = view only, writes refused.
+- Posts can be pinned (sort first), protected (deleting a
+  protected post asks twice), cloned (asks first), and dragged
+  to reorder (asks "Put 'X' above 'Y'?" first).
+- Page size defaults to 20 (5/10/20/50/100/200/300/All).
+- Attachments: images inline; files up to the server limit — the
+  editor refuses files over 50 MB *before* uploading. Max **5 file
+  attachments per post**. Deleting a post deletes its orphaned
+  upload files; clones share files safely.
 
-## Navbar position (top / left)
+### Kanban (`/kanban`)
+- **Multiple boards** since v0.0.37: tabs in the subnav switch
+  boards; **New / Rename / Clone / Delete board** are in the subnav
+  area. Each board has its own columns and cards — a card on board
+  2 never appears on board 1. Board delete is undoable (toast).
+  Since v0.0.41 the subnav floats (sticky) like the other apps',
+  the rename dialogs pre-select the whole name (just type to
+  replace it), and the LAST board can be deleted too — the page
+  then shows a "No boards yet" empty state with the New board
+  form as the way back.
+- Columns and cards drag to reorder/move; cards have rich-text
+  contents (the shared editor), a color, tags, due date, assignee
+  and attachments. Column colors tint the header; card colors
+  tint the left border.
 
-Manage → Site settings → **Navigation position**: two cards,
-**Top** or **Left** (the default). Selecting a card saves the
-system default **and** applies it immediately in this browser
-(no reload). The toggle button in the bar (or in the sidebar,
-in left mode) does the same thing for this browser only.
-Toggling is **silent** — no toast appears (a failed save still
-shows an error toast).
+### Widgets (`/widgets`, home panel `/panels/widgets`)
+- A widget is a small HTML/CSS/JS snippet that runs in a sandboxed
+  iframe; launching from the list, a nav item (`widget_id`), or the
+  home panel all run the same code. Its console output is captured
+  into the widget history (newest 500 kept).
+- Widgets can be **login-only** (hidden from anonymous lists, nav
+  and search; launching one logged-out 404s), **pinned**,
+  **protected** (admin-only management), cloned (asks first) and
+  drag-reordered — board parity.
 
-## Home — Message Board, Widgets, Links
+### CopyPasta (`/copypasta`)
+- Shared notes/snippets/files: create, favorite, protect,
+  duplicate, delete (all undoable), remove-all, expiry cleanup.
+- Open pages update **live** (SSE) when anyone changes something.
+- File items download from `/copypasta/files/{id}`; the disk-usage
+  readout comes from `/api/copypasta/disk`.
 
-The home page (`/`) shows the **Message Board** panel and the
-**Widgets** panel by default. Links is one Manage tick away
-("Shown on Homepage"). There is no ButtonBoard section on the
-home page any more — the old ButtonBoard data became the
-Administrative tree, and the ButtonBoard is now its own page
-(`/buttonboard`, see below).
+### Links (`/links`)
+The card view of the bookmark trees (`in_cards` nodes), with a
+hide/show toggle that also exists as the home Links panel.
 
-## Button Board (`/buttonboard`)
+### Button Board (`/buttonboard`)
+The two trees as big tiles — same data as the navbar (see
+ADMIN-BOOKMARKS.md §6). Extras: **Autosort** toggle (display sort;
+drag disabled while on), tile drag (same `/admin/nodes/{id}/drag`
+endpoint as the navbar), and the **Tag Editor**
+(`/buttonboard/tags`) for renaming/deleting/adding tags across
+both trees at once.
 
-The ButtonBoard page visualises the **Bookmarks** and
-**Administrative** trees as groups of button cards (title +
-`#tags`, long titles truncate with an ellipsis, full title in a
-tooltip). Clicking a button opens its link **in a new tab**.
-Clicking a button's title opens a modal with the full metadata
-— Title, URL, Comments, and secrets (shown only when logged
-in, in **red** since v0.0.36) — matching the admindash3
-ButtonBoard; the modal is draggable and resizable in both
-directions (v0.0.27). The item editor reads Title, URL,
-**Comments, Secret, Icon picker, Launch widget** (v0.0.30 —
-comments/secrets moved up above the launch-widget field, which
-now sits below the icon picker). By default the board shows the
-full board; Manage has a setting "Open full Board by default"
-(v0.0.27). Since v0.0.36 the home page shows the full board by
-default too — one grid, every button, in the same order as the
-navbar shows them — instead of a subset behind "Show all".
-The page also has a Tag Editor (`/buttonboard/tags`) and an
-autosort toggle (`/buttonboard/autosort`).
+### RemoteShell (`/remoteshell`)
+Run commands on saved hosts. Full model in REMOTESHELL-MODEL.md.
+Operator essentials: passwords are typed per run and never saved;
+`bash` means *this server*, not the host you named; every run lands
+in the 50-entry job history.
 
-## Message Board (`/board`)
+### DNS/DHCP Cleaner (`/dns-dhcp-cleaner`)
+Admin tool, off by default (Manage → Site settings → AD/DNS
+tools). Work top-to-bottom: Step 0 Connect → Fetch DNS/DHCP →
+steps. Only step 3 writes anything, and only after dry-run +
+typed-scope confirm + backup checkbox. Full guide:
+DNS-DHCP-CLEANER.md.
 
-One welcome post ships in the seed. Reading the board is public.
-**Posting, editing, pinning, deleting and dragging need a login**
-(since v0.0.16) — logged out, the New Post button sends you to
-the login page. Press `n` for a new post; Tab goes Author →
-Title → message; Ctrl+Enter saves. Drag a post to re-order it;
-pinned posts stay at the top (dragging an unpinned post above a
-pinned one is refused with a toast). Dragging was audited across
-every board in v0.0.27 (MessageBoard, widget board, ButtonBoard)
-so a drop on another post lands where you dropped it.
-**Cloning a post clones it truly** (v0.0.30): pin and lock
-(protect) survive on the copy, as do tags and the body — only
-the id and the timestamp are fresh. The view controls —
-single-line, posts per page, sort — stick in your browser
-(localStorage when logged out, your server prefs when logged
-in, v0.0.36), so a refresh keeps the board the way you left it.
-Deleting a **protected** post asks twice: the normal delete confirm, then "Are you really
-sure? It was marked as protected." **Undo:** every delete
-shows an Undo toast for 20 s — click it and the post comes back
-whole (v0.0.30, see "Undo" under Manage).
+### Help (`/help`)
+The in-app shortcut and feature help — the authoritative list of
+keyboard shortcuts (they are also data: admins can edit the
+shortcut table in Manage).
 
-## Search
+## 4. Manage (`/manage` → `/admin/tree`)
 
-The search box is autofocused on the home page (both nav modes).
-Type and the listbox opens instantly from a server-built index;
-↑/↓ move, Enter opens the selected result in a new tab, Esc
-closes. Your past searches are remembered in this browser
-(`eu_freq` / `eu_recent`).
+The Manage page's sections (its left subnav is "On this page"):
 
-**Which list is searched** is a Manage setting per login state:
-visitors search **Bookmarks** by default; logged-in users also
-search **Bookmarks** by default (changed in v0.0.20 — it used
-to be Administrative). A logged-in user can flip the scope from
-the search box itself (Bookmarks / Administrative / Both);
-Manage → Site settings can hide that toggle
-(`search_scope_toggle`). When the scope is Administrative, the
-logged-in search box turns **red** to say so. The scope label
-("Searching: Administrative") sits next to the box and no
-longer overlaps it (v0.0.27). When logged in, the search box
-also appears in the navbar on the ButtonBoard page (v0.0.27).
+- **Tree editor** — edit Bookmarks / Administrative (tab per tree,
+  `?tree=admin`), plus cloned trees: rename, clone, delete
+  (built-ins rename only). Node editor: title, URL, icon picker,
+  tags (autocomplete), keywords, comments, secret, new-window /
+  in-navbar / in-cards, launch-widget, JS-item code fields, the
+  manual "New!" flag (72 h / 1 week / 2 weeks).
+- **Site settings** — title, favicon, search placeholder + history
+  limit, search match toggles (label/URL/tags — at least one must
+  stay on), search scopes, navbar position (visitors / logged-in),
+  AD/DNS master switch, autosort.
+- **Page & sections** (apps) — per app: ONE visibility grid
+  (since v0.0.45): rows are the place (Homepage / Navbar),
+  columns the audience (Logged out / Logged in) — tick exactly
+  where each app appears and for whom. All four boxes off means
+  the app appears nowhere: its URL stops working for everyone,
+  it drops out of search, and admins see its navbar row grayed
+  out (any box on = normal color) so it can be found and
+  switched back on. The same grid lives in the navbar's eye
+  button on each app row — one control, two places, same
+  settings. **Drag rows by the row body** (not just the grip) to
+  reorder; the order is written on Save and drives the homepage
+  and navbar. Hiding ButtonBoard here is how you hide it
+  everywhere (each visitor also has a per-browser "Button
+  Board" toggle in the navbar that shows/hides its homepage
+  section for their browser only — it never changes these
+  settings).
+- **Users** — create/edit/delete local users and roles; renaming a
+  user keeps their live sessions working under the new name.
+- **Shortcuts** — the keyboard-shortcut table (`/admin/shortcuts`),
+  with a reset-to-defaults (no undo toast — history is the way
+  back).
+- **Active Directory** (`/admin/ad`) — domain + service account,
+  cleaner switch, connection test (DNS + TCP 389/636 only — this
+  app does not speak LDAP; see WINDOWS-ACTIVE-DIRECTORY.md).
+- **Backups** (`/admin/backups`) — Backup now (the button lives
+  here AND in Manage → Backup; both land back on this page with
+  the new backup highlighted), download, restore, delete
+  (deleting a backup is itself undoable). A restore snapshots
+  the current state first. Since v0.0.42 the backup is complete
+  by construction: every page's data — including the trash/undo
+  entries — lives in the one `admindash4.json` the backup
+  copies (only uploaded file *bytes* live outside it).
+- **History** (`/admin/history`) — whole-file snapshots taken
+  before every mutation (50 kept). Restoring one reverts
+  *everything* since that moment. The system-backup rows work
+  the same way since v0.0.41: each backup holds the state
+  from BEFORE the change its description names, so
+  **Restore folder undoes that change**. (Before v0.0.41 the
+  backup was taken after the change, and restoring it put
+  the change back — the bug behind the "restore does
+  nothing" report.) A restore also leaves its own described
+  entry ("Restored the state saved in …"), whose backup
+  holds the pre-restore state — restoring THAT undoes the
+  restore. Changed lines in each row's diff are highlighted
+  light yellow.
+- **Disk** — the data-directory usage fragment (`/admin/disk`).
 
-**Returning from a result (v0.0.27):** open a result in a new
-tab and come back, and the listbox is still open with your query
-in it — and the query is fully re-highlighted, so you can just
-start typing to replace it.
+### The three resets (Manage → Reset, the LAST section)
 
-## Widgets (`/widgets`)
+Each asks **twice**, takes a **full system backup first** (if the
+backup fails, nothing is reset), and reloads the page:
 
-Three example widgets ship: **Server time** (`clock001`),
-**Alert demo** (`alert001`) and **Async demo** (`async001`).
-Each widget is a card with a **▶ Open Widger Launcher** button
-(Lock's spelling, v0.0.17) that opens the JavaScript launcher
-modal directly, and **▶ Run in sandbox...** — in v0.0.27
-renamed **▶ Render view in sandbox iframe...** — which opens a
-wider sandbox launcher modal. In that modal, **Preview** and
-**Console** are at the top for everyone; logged out, those are
-the only tabs; logged in, all tabs show.
+1. **Reset to seed** — trees (and seeded content) back to the
+   shipped seed.
+2. **Erase seeded examples** — removes seed content marked with the
+   `#example` tag; keeps everything you created.
+3. **Reset to empty trees** — both trees emptied.
 
-A widget can be marked **"Only show when logged in"** (checkbox
-in the widget modal). Such a widget is hidden from visitors
-everywhere — list, navigation and search. Logged in as admin,
-hidden widget cards show as **Disabled** with a disable/enable
-icon to toggle them.
+The backup each one takes is its undo path: Manage → Backups →
+Restore.
 
-The widget workbench ("Run" area) lets you try widget HTML/CSS/JS
-and see the console output. The **▶ Run** button runs the code
-with real `alert`/`confirm`/`prompt`; typing in the editor only
-logs (otherwise a popup would fire on every keystroke).
+## 5. Housekeeping habits
 
-**+New widget from template** (v0.0.30): next to "+New widget"
-there is "+New widget from template" — pick one of the three
-shipped templates (Server time, Alert demo, Async demo) and the
-New-widget form opens pre-filled from it (name, code, settings)
-for you to edit and save. The templates come from the same seed
-the shipped widgets do, so they cannot drift.
+- Take a **Backup now** before big tree edits, imports, or a
+  cleaner step-3 session. Backups are cheap (the dataset is one
+  small JSON file) and keep 100 deep automatically.
+- After an import (see `notes/importing/IMPORTING.md`), check the
+  counts the script printed against Manage.
+- Watch the server log's `[backup]` / `[store]` lines after a
+  restore; the Manage history page shows what changed (minidiff).
 
-## Kanban (`/kanban`, v0.0.30)
+## Where to look in the code
 
-Three columns ship (To do / Doing / Done) with four cards.
-**Drag anywhere:** the whole card is the drag handle — grab
-any part of a card (it lifts a little to show it) and drag it
-up/down in its column or into another column. Buttons and links
-inside a card still work as clicks; the ⠿ grip stays as a
-visual hint. **Contents** replaces Description: a rich-text
-field (bold, colour, …) in the same editor the board uses, and
-the formatting shows on the card. **Colour:** every card and
-every column can have a colour — pick from the palette or use
-the colour picker; it shows as the card's left border + tint,
-or the column header's top accent, in both themes. **Columns:**
-each header has a pencil — rename, recolour, or clone the
-column (cloning copies the column only, never its cards).
-**Ctrl+Enter** in the card editor saves + closes. Every change
-is in history, and a deleted card restores from Manage →
-History. Deleting a card offers Undo for 20 s like everywhere
-else.
+| Surface | File |
+|---|---|
+| Home + panels | `backend/src/pages.rs`, `backend/src/panels/mod.rs` |
+| Board / Kanban / Widgets / CopyPasta | `backend/src/apps/{board,kanban,widgets,copypasta}/mod.rs` |
+| Manage | `backend/src/admin.rs`, `frontend/src/pages/manage.ts` |
+| Shell, nav, account panel | `backend/src/layout.rs`, `frontend/src/app.ts` |
 
-## CopyPasta (`/copypasta`)
 
-Notes and file sharing. Paste a note or an image (Ctrl+V), star
-a card (gold star), protect one (lock), duplicate or delete it.
-`c` copies the newest card (and the card that was copied gets a
-soft highlight for ~2.5 s, v0.0.30); `n` opens a new card; `d`
-opens the delete-all confirm. **"Open note content in a new
-tab"** (v0.0.30) opens the note's *content* as a URL — a note
-containing `google.com` opens a new tab at
-`https://google.com/`; a note whose content is not a URL shows
-a toast and opens nothing. (A URL *inside* the content still
-has its own link button.) Cards update live between computers
-(SSE — open it on two machines and watch a paste appear on the
-other). Upload progress goes to 100% + "Ready"; Ctrl+Enter saves
-and closes. Deleting a **protected** card asks twice (normal
-confirm, then "Are you really sure? It was marked as
-protected."); every delete offers **Undo for 20 s**.
-`http://cp/` is a shortcut hostname for it (nginx). The
-status lines — Total Size, Disk space, Live updates — sit in
-the instructions paragraph below the subnav, not in the subnav
-itself (v0.0.36); the All/Files/Notes filter you pick sticks in
-your browser (localStorage), like the grid/list view and the
-preview toggle already did.
-
-## RemoteShell (`/remoteshell`)
-
-Run commands on other machines. The wizard is three steps —
-Where / What / Run — with Output on the first screen; Saved
-hosts, Commands & scripts and Job history are collapsed sections
-below. The seed has two example groups (Example Linux, Example
-Windows) with 8 saved commands and no real hosts — replace them
-with your own. Commands run over SSH (key or password) or
-PowerShell/WinRM, with a 15-second timeout. **Ctrl+Enter**
-(v0.0.30) asks first — a confirm modal naming the command AND
-the host — and validates first when fields are missing (same
-message as the ▶ Run button). **The Script block is typeable
-only when "Run as a script (multi-line, one session)" is
-checked**; otherwise the command is a one-line input you Tab
-through (host → command → ▶ Run). `http://remoteshell/`
-is a shortcut hostname. See [REMOTESHELL-MODEL.md](REMOTESHELL-MODEL.md)
-for the model and the password rule.
-
-## DNS/DHCP Cleaner (`/dns-dhcp-cleaner`, v0.0.30)
-
-Logged-in only. The web version of the PowerShell cleanup
-script: 11 steps in order, each with a Run button and results
-rendered in place (filterable tables). Steps 1, 2 and 4–10 only
-read. **Step 3 is the only step that writes** — it creates stub
-DHCP reservations for DNS entries that have none — and it only
-writes after a **dry-run you review**, a confirmation modal
-where you **type the scope** and check **"I have a
-backup/snapshot of DHCP & DNS"**, and then creates items one by
-one (a failure stops the batch; the failover replication runs
-once at the end, only if everything applied). **Before step 3
-creates anything it takes a real snapshot** (a fresh DNS + DHCP
-export plus a system backup), and the browser downloads a
-backup **before and after** the change — two zip files in your
-Downloads, and the run record keeps both backup stamps.
-**Back up / snapshot DHCP & DNS before proceeding.** Step 11 is
-information only (DHCP re-import + ADSI-Edit notes, never a
-button).
-
-Since v0.0.29 the page opens with **Step 0 · Connect** (domain,
-admin test account, DC/DNS/DHCP servers, subnet to ping — all
-marked required in red), then **Fetch DNS / Fetch DHCP**, and
-only then do the steps unlock — each Run button is disabled with
-a reason until its prerequisites are fetched. Fetch DNS
-enumerates **every forward zone** on the server (v0.0.32 — it
-used to query only the two configured zones, so a zone whose
-name did not match them returned 0 A records while PTR found
-every reverse zone); the status line shows the total **and**
-the per-zone breakdown ("13 A records (example.local: 8,
-other.local: 3, branch.local: 2)"), and a configured zone that
-does not exist on the server is named in plain words instead of
-silently returning 0. Running a step shows a **spinner on the
-step row** until it finishes (run-all spins every runnable
-step); a spinner can never stick — every exit path clears it.
-Since v0.0.33 the spinner is a **rotating ring** (not the old
-⟳ glyph) plus a **run-all progress bar** ("Batch step N of 9
-running — … · N%"); with reduced motion on, the ring pulses
-and the bar + text carry the progress. **Step 1 ping is
-parallel** (v0.0.34): a PowerShell runspace pool pings up to
-`ping_concurrency` (default 20) IPs at once, one probe per
-distinct IP, batches of 25, with a WinRM budget computed
-from the settings (25 s at the defaults) — a batch with dead
-hosts no longer dies at 15 s, and if one ever is killed the
-finished batches are saved and the next run pings only the
-remainder. Before step 3 writes anything, download the
-**Excel backup (.xlsx)** — the button sits next to the Fetch
-buttons (DNS A / PTR / DHCP reservations / leases / Summary
-sheets, from the stored baseline) and the step-3 confirm stays
-blocked until that download has happened, so you always have
-the records in hand — for the GUI cleanups too — before the
-first write. Since v0.0.33 that button **pulses amber** with a
-"★ Save this first" badge once the tests have passed and the
-settings are saved, until you download it. Since v0.0.34 there
-are **two Excel buttons, Phase 1 and Phase 2**, in the page
-and in the floating "On this page:" navbar: Phase 1 is the
-backup before starting; Phase 2 is the recommendations after
-running, disabled until a step has run, and it says which
-steps it covers ("Covers steps 1, 2, 4"). And after the steps
-have run, a second button appears — **"Download Suggestions
-(.xlsx)"** — Summary first, then one sheet per step with
-findings, each row with hostname, IP, MAC, record type,
-zone/scope, current value, what is wrong, the exact value to
-create/fix, and a Reviewed column, with action cells coloured
-red = delete, green = create, blue = fix, amber = review
-manually — so the spreadsheet is your working list. A sticky
-mini-navbar (Step 0 · Connect / Fetch data / Steps / Run history
-/ Settings) follows you down the page. The "subnet to ping"
-default is `192.168.0.0/24` (v0.0.30).
-
-Settings live on the page itself (domain, sites, DNS/DHCP
-servers with a Test connection button each, scan ranges,
-scopes, WinRM credentials — the cleaner's own typed
-username/password by default; check "Use the AD service
-account from /admin/ad" to reuse the account from
-`/admin/ad` instead, opt-in since v0.0.35). **Test connection uses the credentials
-currently on the page** (v0.0.30): type a username + password
-in Step 0 and click Test — no save needed, and the test never
-saves. If a field is empty, the error names it ("Username is
-empty — enter it in Step 0 · Connect") and stays in a red banner
-until you dismiss it. Everything ships as a placeholder
-(`example.local`, `dc01.example.local`, `192.168.0.0/24`) — replace
-it with your real servers first. The page is off unless the
-**AD/DNS master flag** (Manage → Site settings, "Active
-Directory / DNS tools", off by default even for admins) AND the
-apps row (which ships all off — check at least one box) AND the
-AD page's "Enable DNS/DHCP Cleaner" switch AND its own "Enable
-cleaner" switch all allow — a denial redirects home with a
-toast naming the blocker. Full guide, including Lock's live-AD
-test steps: [DNS-DHCP-CLEANER.md](DNS-DHCP-CLEANER.md).
-
-## Manage (`/admin/tree`, also `/manage`)
-
-Admins and editors only. Sections: **Site settings** (title,
-favicon/brand icon, theme default, nav position, search scope
-and scope toggle, flyout close delay, **Active Directory / DNS
-tools** master switch — off by default, unlocks `/admin/ad`
-and `/dns-dhcp-cleaner`), **Pages & sections** (the three
-visibility columns per app — ButtonBoard is first by default
-on a fresh install, v0.0.36; your saved order is never
-re-sorted). While the master switch is off, the cleaner row's
-three checkboxes are greyed out — clicking one tells you to
-save the master switch first (v0.0.36), instead of silently
-doing nothing. **Link tree** (the Bookmarks and
-Administrative trees — drag nodes, move them between folders
-with the Move button, rename or clone a whole tree, v0.0.27),
-**My Bookmarks** (your tree, same editor), **Users**,
-**Keyboard shortcuts**, **Theme**, **Backups / History**,
-**Reset** (reset to #example seeded defaults, or empty the
-three trees — each behind a confirm modal, backup taken first,
-v0.0.29), **AD** (domain login), **Disk**.
-
-- **Trees:** a tree can be renamed with its pencil icon and in
-  Manage, and cloned whole (cloning "Bookmarks" makes
-  "Bookmarks2", which appears as another tree in Manage).
-  The tree editor has drag-to-move with a landing indicator and
-  an "are you sure?" confirm (v0.0.27). The Edit Items dialog
-  has a **Move** button to move a bookmark between folders
-  (v0.0.27).
-- **"New!" flags (v0.0.27):** a bookmark URL can be flagged
-  "New!" by hand (a checkbox — editing a URL never flags it
-  automatically). The flag lasts 72 hours, 1 week or 2 weeks
-  from when it was saved, then unflags itself. The tiny "new"
-  icon shows in the navbar and on the ButtonBoard.
-- **Cleanup (v0.0.27):** the tree views have a search/filter
-  for name / description / URL / hashtag. Seed data carries the
-  hashtag `#example`, so filtering `#example` selects the seed
-  rows and you can delete them all from a confirm modal.
-- **Backups:** "Backup now" writes a timestamped folder; a
-  download gives a zip; Restore (Manage path or a zip upload)
-  snapshots the current state first, so a restore can itself be
-  undone. Restoring an old schema file re-runs the migration on
-  next load.
-- **Undo (v0.0.30):** deleting anything — a tree node, a board
-  post, a widget, a CopyPasta card, a kanban card or column, a
-  shortcut, a RemoteShell host, a user, a backup — shows an
-  **Undo** toast for 20 s (top right, with a draining bar).
-  Click Undo and the item comes back whole: same id, same
-  place, same data. Two quick deletes stack two toasts;
-  refreshing inside the window brings the toast back with the
-  time left. After 20 s the item stays deleted (the full
-  history/backup restore is still there in Manage → History).
-  Manage reset has no Undo toast — its undo path is the full
-  system backup it takes first.
-- **Unsaved changes:** clicking outside a modal with unsaved
-  changes asks whether to discard them, and shows what changed
-  (v0.0.27). **Escape** closes all modals, including the logout
-  modal and the widget modal (v0.0.17).
-
-## Login and AD
-
-Log in at `/login` (seed accounts: `admin`/`admin`,
-`editor`/`editor`, `sas`/`operator` — change these before
-exposing the dashboard). Windows domain users can log in
-automatically when the dashboard sits behind an authenticating
-reverse proxy — see
-[WINDOWS-ACTIVE-DIRECTORY.md](WINDOWS-ACTIVE-DIRECTORY.md).
-That path is untested against a real domain controller; report
-exactly what you see.
-
-## Themes
-
-One Theme section on Manage: one control applies live in this
-browser **and** saves the site default. Visitors follow the OS
-until they pick a theme; the saved theme never silently wins
-over the site default.
-
-## Keyboard shortcuts
-
-Manage → Keyboard shortcuts lists every shortcut (key, action,
-label, on/off). Shortcuts are editable by admins; a duplicate
-key shows the error inline under the Key field. Keys are
-case-sensitive (`G` fires on Shift+G, plain `g` does nothing).
-On the CopyPasta page, the page-local keys win (`c` copies,
-`n` new card, `d` delete-all) over any global shortcut on the
-same key.

@@ -1,5 +1,34 @@
+
+
 /* CRITICAL CSS - inlined into every page's <head>. Keep it small: shell, search, basics. */
 /* System font stack only — no web fonts, no CDN (the app works offline). */
+
+/* v0.0.44 (Overhaul A) — the built-in scale, v0.0.45: 90%.
+ * Figa: at browser zoom the whole app "looks perfect", so that
+ * zoom is the default, applied as CSS `zoom` on the root element
+ * — px, rem and % all scale uniformly, and Chromium reports
+ * rects and pointer coordinates in zoomed space, so
+ * sticky/fixed/drag geometry stays consistent. Engines without
+ * `zoom` (older Firefox) fall back to a root font-size of 90%,
+ * which scales every rem-based size (most of the layout) as an
+ * approximation.
+ * NOTE for future pixel work: getBoundingClientRect() values are
+ * POST-zoom (a 100px-wide element measures 90 at 0.9), while
+ * offsetWidth/clientWidth are pre-zoom layout px in Chromium —
+ * assertions comparing two rects or two clientWidths stay valid;
+ * assertions against absolute numbers must account for the 0.9.
+ * WARNING (v0.0.45 root cause): viewport UNITS are not
+ * zoom-safe in Chromium — 100dvh/100vh resolve to the VISUAL
+ * viewport's number but are then treated as layout px, so a
+ * height: calc(100dvh - 32px) sidebar rendered ~20% short at
+ * 0.8 (213px of page background below it in Figa's photo).
+ * Anything that must reach a viewport edge must anchor by
+ * INSET (position: fixed + top/bottom), never by a vh/dvh
+ * height — see .sidebar below. */
+html { zoom: 0.9; }
+@supports not (zoom: 1) {
+  html { font-size: 90%; }
+}
 
 /* ---- themes (v3 §3 + v3.1 §1): 10 themes, CSS custom properties only ---- */
 /* Tokens every theme defines: bg, surface, border, text, muted, accent,
@@ -141,7 +170,12 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+/* v0.0.49 (item 5): full-height chain via PERCENTAGES (not vh/dvh,
+ * which mis-resolve under the 0.9 CSS zoom — see the zoom warning
+ * at the top of this file). html/body at 100% resolve against the
+ * layout viewport, so the footer can reach the real bottom. */
+html { height: 100%; }
+body { margin: 0; min-height: 100%; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: inherit; text-decoration: none; }
 /* List markers are reset ONLY on navigation/menu lists. Content
  * lists (board posts, the editor) keep their markers — the old
@@ -170,10 +204,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
  * nav-left, layout.rs). LEFT keeps the 220px sidebar + 1fr main;
  * TOP is a single column — there is no sidebar element at all, so
  * the grid must not reserve a column for one. */
-.shell { display: grid; gap: 16px; padding: 16px; align-items: start; }
+/* v0.0.49 (item 5): .shell stretches to fill the body (flex:1) and
+ * its grid rows stretch, so .shell-main is full-height; the footer
+ * inside it uses margin-top:auto. No absolute/fixed, no vh units.
+ * The sidebar is position:fixed inset-anchored (v0.0.45) and is
+ * unaffected by the align change — it is out of flow. */
+.shell { display: grid; gap: 16px; padding: 16px 16px 0; align-items: stretch; flex: 1 1 auto; min-height: 0; width: 100%; }
 body.nav-left .shell { grid-template-columns: var(--sidebar-width, 220px) minmax(0, 1fr); }
 body.nav-top .shell { grid-template-columns: minmax(0, 1fr); }
-.shell-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.shell-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
 /* One centred column (900px) inside the main column: hero search,
  * message board, links cards, optional widgets. A dashboard, not a
  * wall of panels. */
@@ -222,7 +261,21 @@ body.nav-left .topnav-menu-btn { display: none; }
  * neighbours did not — the "some icons shift up, others don't" Lock
  * reported. With an integer rhythm every row shares the sidebar's
  * one fractional offset, so they all round the same way.) */
-.sidebar { position: sticky; top: 16px; height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; z-index: 20; line-height: 22px; }
+/* v0.0.45: the sidebar is FIXED and anchored by INSET (top +
+ * bottom), never sized by a viewport-unit height — under CSS
+ * zoom Chromium mis-resolves dvh/vh (see the zoom note at the
+ * top of this file), which left the old sticky sidebar
+ * `height: calc(100dvh - 32px)` ~20% short of the viewport
+ * bottom. Inset anchoring resolves against the initial
+ * containing block in layout px, so the card reaches its
+ * designed 16px-from-the-bottom at ANY zoom factor (0.9 today,
+ * and it would have held at 0.8). The shell grid still reserves
+ * column 1 (the fixed card overlays it exactly: same 16px inset
+ * as the shell padding) and .shell-main is pinned to column 2 in
+ * left mode below. In top mode the sidebar is display:none, so
+ * the fixed positioning never shows. */
+.sidebar { position: fixed; top: 16px; bottom: 16px; left: 16px; width: var(--sidebar-width, 220px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; z-index: 20; line-height: 22px; }
+body.nav-left .shell-main { grid-column: 2; }
 .sidebar-resizer { position: absolute; z-index: 30; top: 0; right: 0; width: 7px; height: 100%; cursor: ew-resize; touch-action: none; background: transparent; }
 .sidebar-resizer:hover, .sidebar-resizer:active { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .side-head { display: flex; align-items: center; gap: .5rem; padding: 10px .75rem; border-bottom: 1px solid var(--border); flex: none; }
@@ -259,10 +312,93 @@ body.nav-left .topnav-menu-btn { display: none; }
  * hand-set title wraps instead of truncating. */
 @media (min-width: 861px) {
   body.nav-left:not(.sidebar-collapsed) .side-head { flex-wrap: wrap; row-gap: 6px; }
-  body.nav-left:not(.sidebar-collapsed) .side-head .side-home { order: 1; flex: 1 1 auto; }
+  /* v0.0.43: the brand's basis is the row minus the collapse
+     button (40px as rendered) and one gap (.5rem), with a
+     few px of slack, so row 1 is always exactly brand +
+     collapse and the Open-all/Toggle pair always wraps to
+     row 2 together, at any sidebar width. */
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-home { order: 1; flex: 1 1 calc(100% - 3.25rem); }
   body.nav-left:not(.sidebar-collapsed) .side-head .side-collapse { order: 2; margin-left: auto; }
-  body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle { order: 3; flex: 1 1 100%; width: 100%; height: 36px; justify-content: flex-start; padding: 6px .55rem; gap: .5rem; border-radius: 6px; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle { order: 5; flex: 1 1 0; min-width: 0; height: 36px; justify-content: flex-start; padding: 6px .55rem; gap: .5rem; border-radius: 6px; }
+  /* v0.0.45: the Button Board quick toggle sits BETWEEN Open
+     all (order 3) and Toggle navbar (order 5) on the same row —
+     order 4, same row shape as Open all. */
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle { order: 4; flex: 0 1 auto; width: auto; min-width: 0; height: 36px; justify-content: flex-start; padding: 6px .55rem; gap: .5rem; border-radius: 6px; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle .ic { width: 16px; height: 16px; }
   body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle .ic { width: 16px; height: 16px; }
+  /* v0.0.43: Open all / Close all SHARES the toggle's row, to
+     its LEFT (order 3, the toggle is order 4 with a 0 flex
+     basis so the pair always fits on the one line and the
+     toggle grows into whatever room is left; its label
+     ellipsises at the narrowest sidebar widths). The head
+     becomes a size container (its width comes from the sidebar
+     grid column, never from its contents, so containment is
+     safe) and below ~250px of head content width — the point
+     where the two labels stop fitting side by side — the
+     Open-all label hides and the button degrades to its
+     state-aware icon alone (chevrons point DOWN for "Open
+     all", UP for "Close all"; app.ts keeps .all-open in sync).
+     The title/aria-label always carry the full words. */
+  body.nav-left:not(.sidebar-collapsed) .side-head { container-type: inline-size; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all { order: 3; flex: 0 1 auto; width: auto; min-width: 0; height: 36px; justify-content: flex-start; padding: 6px .55rem; gap: .5rem; border-radius: 6px; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all .ic { width: 16px; height: 16px; transform: rotate(90deg); transition: transform .15s ease; }
+  body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all.all-open .ic { transform: rotate(-90deg); }
+  @container (max-width: 250px) {
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all .side-label { display: none; }
+    /* v0.0.45: the Button Board toggle degrades to icon-only at
+       the same container width as Open all, so the row of three
+       never wraps. */
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle .side-label { display: none; }
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle { gap: 0; padding-left: .35rem; padding-right: .35rem; }
+    /* Icon-only also slims the button's own padding and the
+       pair gap, so the Toggle navbar label (143px all-in)
+       still fits whole beside it down to a ~200px sidebar;
+       at the 180px resizer minimum it ellipsises instead —
+       the words stay in its title/aria-label. */
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all { gap: 0; padding-left: .35rem; padding-right: .35rem; }
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle { margin-left: -.5rem; gap: .35rem; }
+  }
+  /* v0.0.45: at the narrowest sidebar widths the row cannot
+     hold three controls AND the Toggle navbar label (the
+     v0.0.43 budget: the 143px label + the icon-only Open all
+     just fit at a 200px sidebar, whose head content box is
+     ~176px), so below ~185px of head content width the Button
+     Board toggle steps out entirely — the same treatment as
+     the collapsed rail. At the DEFAULT 220px sidebar the head
+     content box is ~196px: the toggle stays, icon-only (the
+     250px rule above). The homepage section state is
+     untouched; the toggle is also in the topbar, and it
+     returns when the sidebar widens. */
+  @container (max-width: 185px) {
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle { display: none; }
+  }
+  /* v0.0.64 (item 1): the row of three must NEVER wrap. Measured
+     in Chromium (sidebar widths swept 180–440px): at a 280px
+     sidebar the head content box is ~254px, the labels have
+     just reappeared (the 250px container rule above), and the
+     three controls' hypothetical flex sizes — Close all ~100px
+     + Button Board ~137px (both flex-basis: auto = max-content)
+     + Toggle navbar's padding ~18px (basis 0) + two gaps —
+     total ~271px, so Toggle navbar wrapped to its own line
+     (Lock's photo); at 300px it stayed on the line squeezed to
+     18px. Flex line-breaking uses the hypothetical size, not
+     the shrunk size, so flex-shrink alone cannot save the row.
+     Fix: while the labels are showing (> 250px), all three
+     controls get a 0 flex basis and share the row in proportion
+     (Toggle navbar a little wider — its label is the longest),
+     and each label may ellipsise (min-width: 0 on the label,
+     without which a flex item refuses to shrink below its text).
+     The row is then one line at every sidebar width; below
+     250px the icon-only rules above are untouched, so the
+     default 220px sidebar looks exactly as before. */
+  @container (min-width: 251px) {
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all,
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle { flex: 1 1 0; }
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle { flex: 1.35 1 0; }
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-expand-all .side-label,
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-bb-toggle .side-label,
+    body.nav-left:not(.sidebar-collapsed) .side-head .side-toggle .side-label { min-width: 0; }
+  }
   body.nav-left:not(.sidebar-collapsed) .side-head .side-home .side-label { overflow: visible; text-overflow: clip; white-space: normal; }
 }
 /* v3.9 §5: reserve the scrollbar gutter even when the sidebar has
@@ -318,6 +454,69 @@ body.nav-left .topnav-menu-btn { display: none; }
 .side-user .user-chip .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .user-menu-body { top: auto; bottom: calc(100% + .4rem); left: 0; right: 0; min-width: 0; }
 
+/* ---- v0.0.45: Button Board quick toggle states ---- */
+/* Pressed = the homepage Button Board section is currently
+ * shown for THIS browser (the local override, or the Manage
+ * default when no override exists — app.ts keeps aria-pressed
+ * truthful). Same treatment in the sidebar row and the topbar. */
+.side-bb-toggle[aria-pressed="true"],
+.bb-local-toggle[aria-pressed="true"] { background: var(--hover); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bb-local-toggle { display: inline-flex; align-items: center; gap: .4rem; }
+
+/* ---- v0.0.45: the shared 2x2 visibility grid ---- */
+/* One control, two surfaces (Manage Pages & sections + the
+ * navbar eye modal): a mini table — rows Homepage / Navbar,
+ * columns Logged out / Logged in. */
+.vis-grid-table { border-collapse: collapse; }
+.vis-grid-table th, .vis-grid-table td { padding: .15rem .45rem; text-align: center; font-weight: 400; }
+.vis-grid-table th { color: var(--muted); font-size: .85em; white-space: nowrap; }
+.vis-grid-table td label.inline { justify-content: center; }
+.vis-grid-note { margin: .35rem 0 0; max-width: 26rem; font-size: .85em; }
+/* The Manage list applies the navbar graying rule: a row whose
+ * four boxes are ALL off is grayed; any box on = normal color. */
+tr.app-row-off { opacity: .55; }
+/* v0.0.63 (item 2): a tree hidden from BOTH the navbar and
+ * the ButtonBoard is greyed in the Manage table, like a
+ * disabled webapp row above. :has() reads the two live
+ * checkboxes, so the row greys/ungreys as you tick, before
+ * Save — no JS needed. */
+tr.tree-vis-row:has(.show-navbar:not(:checked)):has(.show-buttonboard:not(:checked)) { opacity: .55; }
+
+/* ---- v0.0.45: visitor help button + modal ---- */
+/* v0.0.49 (item 4): hover SIMPLIFIED radically. Audit found,
+ * all in this file: (1) .help-fab base + .help-fab:hover{color}
+ * (2) .help-fab-halo conic-gradient + -webkit-mask/mask ring,
+ * (3) hover/focus scale(1.12) + help-fab-glow pulsing shadow,
+ * (4) halo opacity + help-fab-spin rotation, (5) both keyframes,
+ * (6) reduced-motion overrides re-painting a static glow, and
+ * (7) the generic `button` element had no hover rule, but
+ * .btn:hover does NOT apply (fab has no .btn class) — the
+ * uneven half-blue face came from the conic halo/disc layers,
+ * not a generic rule. ALL conic/halo/mask/spin/scale/glow is
+ * REMOVED. Hover is now one flat solid accent fill, uniform
+ * across the whole face in both themes. */
+.help-fab { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 60; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 1.15rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow); transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.help-fab:hover, .help-fab:focus-visible { background: var(--accent); background-color: var(--accent); color: var(--accent-text); border-color: var(--accent); box-shadow: var(--shadow); }
+/* v0.0.47 (item 3): the delayed tooltip — "Help for visitors"
+ * (the data-tip attribute, help.button_aria) appears only after
+ * the pointer has rested on the button for a continuous 3 s:
+ * the hover rule's transition carries a 3 s delay, so a shorter
+ * hover never shows it (leaving cancels the pending transition),
+ * and the rest rule hides it promptly on leave. CSS-only: no
+ * timer to wedge, and it re-arms on every hover. */
+.help-fab::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); right: -2px; white-space: nowrap; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: .35rem .6rem; font-size: .8rem; font-weight: 500; opacity: 0; visibility: hidden; transform: translateY(3px); pointer-events: none; transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s; }
+.help-fab:hover::after, .help-fab:focus-visible::after { opacity: 1; visibility: visible; transform: none; transition: opacity .25s ease 3s, transform .25s ease 3s, visibility 0s linear 3s; }
+@media (prefers-reduced-motion: reduce) {
+  /* v0.0.49 (item 4): no animation to disable any more — the
+   * plain hover fill applies unchanged; only the tooltip's
+   * slide is suppressed. */
+  .help-fab { transition: none; }
+  .help-fab::after { transform: none; }
+}
+#help-modal { max-width: min(620px, 92vw); }
+#help-modal h1 { margin-top: 0; }
+.help-video { width: 100%; max-height: 50vh; background: #000; border-radius: 8px; }
+
 /* ---- System Bookmarks accordion tree ---- */
 .tree { display: flex; flex-direction: column; gap: 2px; }
 .tree-row { display: flex; align-items: center; gap: .15rem; }
@@ -330,9 +529,16 @@ body.nav-left .topnav-menu-btn { display: none; }
  * squished circle that reads as a dot) because its very long label
  * squeezed it. Every sidebar icon is now a fixed 16px box (the
  * same as the flyout chevron) that never shrinks; the label is the
- * only thing that truncates. */
+ * only thing that truncates. v0.0.62 (item 5): the same squeeze
+ * came back inside the flyouts — a flyout panel is moved to
+ * <body> when it opens, so `.sidebar .ic` never reached it, and
+ * the long-title row's icon measured 7.9px wide in the collapsed
+ * rail's flyout while its siblings measured 14.4px, pulling its
+ * label 6.5px left of the column. The rule covers `.tree-flyout`
+ * too now, so the icon holds its 16px box in a panel exactly as
+ * in the sidebar. */
 .tree-row .ic, .side-link .ic, .sidebar .user-bookmark .ic { width: 16px; height: 16px; }
-.sidebar .ic { flex: none; }
+.sidebar .ic, .tree-flyout .ic { flex: none; }
 /* v3.12 §3 — the empty icon slot (layout.rs icon_or_custom): a node
  * or bookmark with no icon still renders this 16px box, so its label
  * lines up with rows that have icons. Invisible — it only holds the
@@ -374,6 +580,22 @@ body.nav-left .topnav-menu-btn { display: none; }
 .tree-node.flyout-open > .tree-row > .tree-toggle .ic { transform: rotate(90deg); }
 .tree-node.has-sub > .tree-row { cursor: pointer; }
 .tree-node.has-sub > .tree-row > a { cursor: pointer; }
+/* v0.0.71 (item 4): a divider is a real row now (layout.rs
+ * menu_item / bookmarks.rs my_menu_item) — the old bare
+ * `li.sep` 1px line had no id, no hover pencil and no drag
+ * identity, and autosort sorted it among the links (the
+ * stacked-lines photo). The row is a compact 18px strip:
+ * line, optional section label, line — with the same hover
+ * cluster (pencil / + / clone) and drag stamps as a URL
+ * row, so every existing mechanism just works on it.
+ * Anonymous viewers get the same line, no actions. */
+.sep-row { min-height: 18px; padding: 0 .5rem; border-radius: 6px; gap: .5rem; }
+.sep-row:hover { background: var(--hover); }
+.sep-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--hover); }
+.sep-line { flex: 1; min-width: 12px; height: 1px; background: var(--border); }
+.sep-label { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+/* The Links panel divider keeps the li.sep shell (panels.css
+ * lays it out); this is only its resting line. */
 .sep { height: 1px; margin: .25rem .4rem; background: var(--border); }
 
 /* ---- flyout menus (v3.3 §1) ---- */
@@ -387,6 +609,12 @@ body.nav-left .topnav-menu-btn { display: none; }
  * clip it, and opening one never changes the sidebar width (no
  * reflow). Rows inside a flyout reuse the sidebar .tree-row rules. */
 .tree-flyout { display: none; position: fixed; z-index: 60; min-width: 200px; max-width: 260px; max-height: min(70vh, 560px); overflow-y: auto; padding: .35rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+/* v0.0.58 (item 5): a rail tree flyout carries the tree's own
+ * <ul class="side-bookmarks-list"> (app.ts moves it in on open,
+ * back out on close) — inside the panel it is a flyout list, not
+ * a sidebar list, so it loses the sidebar's .75rem left indent
+ * and takes the flyout list's column layout instead. */
+.tree-flyout > ul.side-bookmarks-list, .tree-flyout > section.user-bookmarks > ul.side-bookmarks-list { padding: 0; display: flex; flex-direction: column; gap: .1rem; }
 .tree-flyout.open { display: block; }
 .tree-flyout-list { display: flex; flex-direction: column; gap: .1rem; }
 
@@ -414,11 +642,17 @@ body.nav-left .topnav-menu-btn { display: none; }
 .side-collapse { width: 32px; height: 32px; flex: none; }
 @media (min-width: 861px) {
   body.nav-left.sidebar-collapsed .shell { grid-template-columns: 64px minmax(0, 1fr); }
+  /* v0.0.45: the fixed sidebar takes the rail width directly
+   * (it no longer inherits it from the grid column). */
+  body.nav-left.sidebar-collapsed .sidebar { width: 64px; }
   body.nav-left.sidebar-collapsed .sidebar .side-label,
   body.nav-left.sidebar-collapsed .sidebar .tree-label,
   body.nav-left.sidebar-collapsed .sidebar .side-h,
   body.nav-left.sidebar-collapsed .sidebar .tree-toggle,
+  body.nav-left.sidebar-collapsed .sidebar .side-bookmarks summary.side-bookmarks-head .tree-toggle,
   body.nav-left.sidebar-collapsed .sidebar .nav-edit,
+  body.nav-left.sidebar-collapsed .sidebar .nav-clone,
+  body.nav-left.sidebar-collapsed .sidebar .nav-add,
   body.nav-left.sidebar-collapsed .sidebar .user-bookmarks,
   body.nav-left.sidebar-collapsed .sidebar .side-foot span:last-child { display: none; }
   body.nav-left.sidebar-collapsed .side-foot { justify-content: center; padding: 0; }
@@ -441,9 +675,21 @@ body.nav-left .topnav-menu-btn { display: none; }
   body.nav-left.sidebar-collapsed .side-user .user-chip .who,
   body.nav-left.sidebar-collapsed .side-user .user-chip > .ic { display: none; }
   body.nav-left.sidebar-collapsed .sidebar .user-menu-body { left: calc(100% + .5rem); right: auto; top: auto; bottom: 0; min-width: 15rem; }
-  body.nav-left.sidebar-collapsed .side-link,
-  body.nav-left.sidebar-collapsed .tree-row > a,
-  body.nav-left.sidebar-collapsed .tree-row > .menu-btn { justify-content: center; padding: .4rem 0; }
+  /* v0.0.62 (item 5) — these three rules are scoped to `.sidebar`
+   * on purpose. They used to be body-scoped (`body.nav-left.
+   * sidebar-collapsed .tree-row …`), and a flyout panel is moved
+   * to <body> when it opens (app.ts openFlyout), so the rules
+   * leaked into the open panel: every flyout row centred itself
+   * (icon/label left edges all over the place — Lock's right
+   * photo) and the lists lost their indent. The rail itself is
+   * `.sidebar`, so scoping the rules to it keeps the rail
+   * centred and leaves the flyout rows on the expanded-mode
+   * rules (left-aligned, one icon column, one label column).
+   * The <= 860px block below was already .sidebar-scoped,
+   * which is why the same flyout measured correct at 360px. */
+  body.nav-left.sidebar-collapsed .sidebar .side-link,
+  body.nav-left.sidebar-collapsed .sidebar .tree-row > a,
+  body.nav-left.sidebar-collapsed .sidebar .tree-row > .menu-btn { justify-content: center; padding: .4rem 0; }
   /* v3.14 §4 — the collapsed rail was NOT centred: the rows are
    * only as wide as .side-nav's CONTENT box, and that box is
    * 64px − 2px border − 24px padding − ~13px vertical scrollbar
@@ -479,8 +725,17 @@ body.nav-left .topnav-menu-btn { display: none; }
    * across the full rail width. Every icon in the rail now sits
    * on the one centre line (rail 64px → centre 32px). */
   body.nav-left.sidebar-collapsed .side-head .side-toggle { flex: none; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  /* v0.0.42: no Open-all row in the collapsed rail (icon-only). */
+  body.nav-left.sidebar-collapsed .side-head .side-expand-all { display: none; }
+  /* v0.0.45: no Button Board toggle in the collapsed rail
+   * either — the rail has no room for a third head control, and
+   * the homepage section state is one click of the chevron away. */
+  body.nav-left.sidebar-collapsed .side-head .side-bb-toggle { display: none; }
   body.nav-left.sidebar-collapsed .side-bookmarks-head { justify-content: center; padding: .4rem 0; }
-  body.nav-left.sidebar-collapsed .side-bookmarks-list { padding-left: 0; }
+  /* v0.0.62 (item 5) — .sidebar-scoped like the rule above it:
+   * body-scoped, this zeroed the indent of the lists inside an
+   * open rail flyout too (the panel lives in <body>). */
+  body.nav-left.sidebar-collapsed .sidebar .side-bookmarks-list { padding-left: 0; }
   /* v0.0.28 collapsed sidebar — TREES SHOW CLOSED: the expanded
    * tree lists used to spill every bookmark as a centred icon
    * down the 64px rail (the v0.0.9 straight-line fix only centred
@@ -496,7 +751,12 @@ body.nav-left .topnav-menu-btn { display: none; }
   body.nav-left.sidebar-collapsed .sidebar .side-bookmarks-list,
   body.nav-left.sidebar-collapsed .sidebar .my-bookmarks-add,
   body.nav-left.sidebar-collapsed .sidebar .side-bookmarks > .user-bookmarks { display: none; }
-  body.nav-left.sidebar-collapsed .tree-row { justify-content: center; }
+  /* v0.0.62 (item 5) — .sidebar-scoped: body-scoped, this centred
+   * every row of an open rail flyout (the panel lives in <body>),
+   * which is the centred/weird look in Lock's photo. The rail rows
+   * are inside .sidebar, so they stay centred; the flyout rows
+   * keep the expanded-mode left alignment. */
+  body.nav-left.sidebar-collapsed .sidebar .tree-row { justify-content: center; }
 }
 
 /* ---- sidebar: icon-only rail on mobile (v3.1 §6) ---- */
@@ -505,13 +765,18 @@ body.nav-left .topnav-menu-btn { display: none; }
  * sidebar), so the collapse chevron next to Home is always reachable
  * — tap it to expand the sidebar to full width. */
 @media (max-width: 860px) {
-  body.nav-left .shell { grid-template-columns: 64px minmax(0, 1fr); padding: 12px; gap: 12px; }
-  .sidebar { position: sticky; top: 12px; height: calc(100dvh - 24px); }
+  body.nav-left .shell { grid-template-columns: 64px minmax(0, 1fr); padding: 12px 12px 0; gap: 12px; }
+  /* v0.0.45: inset-anchored like the desktop sidebar (the old
+   * calc(100dvh - 24px) height had the same zoom shortfall). */
+  .sidebar { position: fixed; top: 12px; bottom: 12px; left: 12px; width: 64px; }
   .sidebar .side-label,
   .sidebar .tree-label,
   .sidebar .side-h,
   .sidebar .tree-toggle,
+  .sidebar .side-bookmarks summary.side-bookmarks-head .tree-toggle,
   .sidebar .nav-edit,
+  .sidebar .nav-clone,
+  .sidebar .nav-add,
   .sidebar .user-bookmarks,
   .sidebar .side-foot span:last-child { display: none; }
   .sidebar .side-foot { justify-content: center; padding: 0; }
@@ -561,20 +826,36 @@ body.nav-left .topnav-menu-btn { display: none; }
    * bookmark list's expanded indent, collapse the toggle row to
    * the 40px box, centre tree rows across the full rail. */
   .sidebar .side-head .side-toggle { flex: none; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  /* v0.0.42: no Open-all row on the mobile rail either. */
+  .sidebar .side-head .side-expand-all { display: none; }
   .sidebar .side-bookmarks-head { justify-content: center; padding: .4rem 0; }
   .sidebar .side-bookmarks-list { padding-left: 0; }
   .sidebar .tree-row { justify-content: center; }
-  /* v0.0.28 collapsed sidebar — MOBILE DECISION: the tree lists
-   * are deliberately NOT hidden on the mobile rail, unlike the
-   * desktop collapsed rail above. The mobile rail is permanent —
-   * it can never expand — and tapping a tree header only toggles
-   * its native <details> open/closed: there is no flyout or
-   * panel for a top-level tree header (flyouts exist only for
-   * .tree-node rows WITHIN a list, app.ts openFlyout), so a
-   * hidden list would have no way back in. Hiding the lists
-   * here would remove tree access entirely on mobile. The
-   * lists stay visible (centred icons, as before); only the
-   * logged-in user chip above is hidden. */
+  /* v0.0.61 (item 4) — the mobile rail hides the tree lists too,
+   * exactly like the desktop collapsed rail above, so the rail
+   * shows the SAME small icon set at every width. Mechanism of
+   * the bug in Lock's photo: at >= 861px the collapsed rail hides
+   * .side-bookmarks-list (one icon per tree — the header), but
+   * this <= 860px block never had that rule, so every OPEN tree
+   * spilled all of its nodes down the rail as icons (bookmark,
+   * storage, docs, wiki, server time, JS demo, …) — the right
+   * photo. The v0.0.28 comment this replaces said the lists had
+   * to stay visible because a tree header had no flyout on the
+   * mobile rail — true then, but v0.0.58 gave the rail header its
+   * own flyout at EVERY width (app.ts railFlyoutFor / railActive:
+   * click or hover the tree icon and the tree's OWN list opens
+   * as a panel beside the rail, with its rows, child flyouts and
+   * edit flows working unchanged), so hiding the in-flow list
+   * removes no access. The <details> itself stays open, so
+   * un-collapsing / widening restores the exact tree state. */
+  .sidebar .side-bookmarks-list,
+  .sidebar .my-bookmarks-add,
+  .sidebar .side-bookmarks > .user-bookmarks { display: none; }
+  /* v0.0.61 (item 4): no Button Board toggle in the mobile rail
+   * either — the desktop collapsed rail hides it, and the rail
+   * must show the same icons at every width; the homepage section
+   * state is one click of the chevron away. */
+  .sidebar .side-head .side-bb-toggle { display: none; }
 }
 
 /* ---- top bar (slim) ---- */
@@ -657,14 +938,29 @@ body.nav-left .topnav-menu-btn { display: none; }
    the dropdown used, so their flyouts, hover and pin rules are
    unchanged — only the container changed. The Admin section's own
    header (with its ＋ Add button) keeps its own styling inside. */
-.side-bookmarks { margin: .25rem 0; }
-.side-bookmarks summary.side-bookmarks-head { display: flex; align-items: center; gap: .5rem; padding: .4rem .55rem; cursor: pointer; list-style: none; border-radius: 6px; font-weight: 600; }
+/* v0.0.74 (item 4): tree heads sit on the SAME rhythm as the
+ * webapp rows below them. Before, each tree section carried
+ * .25rem top+bottom margin on top of .side-nav's 2px gap and
+ * the head padded .4rem (6.4px) vertically where .side-link
+ * pads 6px — so collapsed trees pitched ~10px further apart
+ * than Button Board / CopyPasta / … (Lock's photo). Now: no
+ * section margin (the nav's 2px gap is the only spacing,
+ * exactly like .side-apps), and the head pads 6px .55rem,
+ * byte-identical to .side-link. The section break before the
+ * webapps (.side-apps margin-top) is unchanged. */
+.side-bookmarks { margin: 0; }
+.side-bookmarks summary.side-bookmarks-head { display: flex; align-items: center; gap: .5rem; padding: 6px .55rem; cursor: pointer; list-style: none; border-radius: 6px; font-weight: 600; }
 .side-bookmarks summary.side-bookmarks-head::-webkit-details-marker { display: none; }
 .side-bookmarks summary.side-bookmarks-head:hover { background: var(--hover); }
 .side-bookmarks summary.side-bookmarks-head .tree-toggle { margin-left: auto; display: flex; }
 .side-bookmarks summary.side-bookmarks-head .tree-toggle svg { transition: transform .15s ease; }
 .side-bookmarks:not([open]) summary.side-bookmarks-head .tree-toggle svg { transform: rotate(-90deg); }
-.side-bookmarks-list { list-style: none; margin: 0; padding: .125rem 0 .125rem .75rem; }
+/* v0.0.74 (item 4): expanded children pitch like webapp rows
+ * too — flex column with the same 2px gap (.side-nav /
+ * .side-apps), instead of rows stacked flush. The 2px top/
+ * bottom padding (.125rem, unchanged) separates the list
+ * from its head and from the next tree head. */
+.side-bookmarks-list { list-style: none; margin: 0; padding: .125rem 0 .125rem .75rem; display: flex; flex-direction: column; gap: 2px; }
 /* v0.0.27 §12 — the two indent bugs, both specificity, both
  * measured in the browser (see the mybookmarks-topnav harness):
  * (a) the shared reset `ul.user-bookmarks-list { padding: 0 }`
@@ -716,11 +1012,12 @@ ul.user-bookmarks-list.side-bookmarks-list { padding: .125rem 0 .125rem .75rem; 
  * hard against the chevron at the right edge, like the child
  * rows (whose link is `flex: 1`, so their pencil never had a
  * second auto margin to split with). */
-.side-bookmarks-head:hover > .nav-edit,
-.side-bookmarks-head:focus-within > .nav-edit,
-.side-bookmarks-head > .nav-edit:focus { display: inline-flex; }
-.side-bookmarks-head > .nav-edit { margin-left: auto; }
-.side-bookmarks summary.side-bookmarks-head:has(> .nav-edit) > .tree-toggle { margin-left: 0; }
+/* v0.0.52 (item 3): the head's pencil/clone/+ no longer reveal
+   in-flow on hover — they ride the `.sidenav-actions` cluster
+   (see the cluster block below), which costs the head zero
+   layout space, so the chevron's own margin-left:auto (line
+   ~846) once again owns the right edge alone and the whole
+   auto-margin split problem above is moot. */
 .spacer { flex: 1; }
 /* v0.0.8 §2 — TOP-BAR SPACER: the flexible filler that pushes the
  * search slot + Manage / Login to the right edge of the bar. It
@@ -856,7 +1153,13 @@ body.nav-top.topnav-fit-chip .user-chip { padding: .2rem; }
 .tree-flyout .user-bookmarks-note { font-size: .85em; color: var(--muted); padding: .2rem .3rem; }
 
 /* ---- footer (every page, bottom of the main column) ---- */
-.site-footer { width: 95%; max-width: 1600px; margin: 0 auto; padding: .5rem 1rem 1.5rem; color: var(--muted); font-size: .85em; text-align: center; }
+/* v0.0.49 (item 5): margin-top:auto (via the auto top margin in
+ * the shorthand) pins the footer to the bottom of the full-height
+ * .shell-main on short pages; on long pages it follows content.
+ * The shell's bottom padding is 0 so the footer's own bottom
+ * padding (.5rem/1.5rem above/below the text) is the only inset
+ * and its bottom edge lands on the viewport/page bottom. */
+.site-footer { width: 95%; max-width: 1600px; margin: auto auto 0; padding: .5rem 1rem 1.5rem; color: var(--muted); font-size: .85em; text-align: center; flex: none; }
 
 /* ---- cards (shared .card layer, like xdcode2's tiny semantic layer) ---- */
 /* .card is the single shared card layer; panels.css no longer redefines it. */
@@ -917,38 +1220,42 @@ body.nav-top.topnav-fit-chip .user-chip { padding: .2rem; }
 .search-scope-label svg { width: 14px; height: 14px; }
 #search-wrap.search-scope-admin .search-scope-label { background: color-mix(in srgb, #d43a2f 14%, transparent); color: #d43a2f; }
 #search-wrap.in-topbar .search-scope-label { margin-top: .3rem; font-size: .72rem; }
-/* v0.0.15: in TOP mode the scope label sits to the LEFT of the
- * search box (Lock's photo: under the box it crowds the bar's
- * second row). Absolutely positioned off the wrap's left edge,
- * vertically centred on the pill; #results keeps anchoring to
- * the wrap (= the pill) untouched. Below 1100px the bar is too
- * crowded for a side label, so it falls back to under the box. */
-@media (min-width: 1101px) {
-  /* Keep the scope pill above the search input. Placing it to the
-     left of #search-wrap made it overlap the separate magnifier
-     button in the topbar (the left-nav hero has no such button).
-     v0.0.24: this is ONLY for the static label (a <span>). The
-     scope TOGGLE's summary carries the same class, and the rule
-     was ripping it out of the flex row and floating it above the
-     bar (Lock: "the toggle still appears too far upwards") — the
-     toggle is a normal flex item of the wrap, centred like its
-     neighbours. */
-  #search-wrap.in-topbar span.search-scope-label {
-    position: absolute; right: 0; left: auto; top: auto;
-    bottom: calc(100% + .2rem); transform: none;
-    margin-top: 0; white-space: nowrap;
-  }
+/* v0.0.40: the scope label lives UNDER the search box (Figa:
+ * beside/above the box it cluttered the bar). The label renders
+ * inside .search-scope-label-row (layout.rs) and only when the
+ * site setting show_search_scope_label is on (default OFF).
+ * TOP mode: the row is absolutely positioned in the same slot
+ * the results popup anchors to (top: 100% + .5rem) — the
+ * results list has z-index 20 and a solid background, so when
+ * results open they cover the label completely: it is never
+ * visible through them, and being out of flow it never pushes
+ * them. pointer-events: none so the label can never intercept a
+ * click meant for the page below the bar.
+ * (History: v0.0.15 put the label left of the box, v0.0.24 moved
+ * it above the box at ≥1101px — both superseded by this.) */
+#search-wrap.in-topbar .search-scope-label-row {
+  position: absolute; top: calc(100% + .5rem); right: 0; left: auto;
+  z-index: 1; pointer-events: none; white-space: nowrap;
 }
+#search-wrap.in-topbar .search-scope-label-row .search-scope-label { margin-top: 0; }
+/* HERO / LEFT mode: the row is an ordinary full-width flex row
+ * under the input (same trick as #results below); the results
+ * list is in-flow after it, so nothing overlaps anything. */
+#search-wrap:not(.in-topbar) .search-scope-label-row { flex: 1 1 100%; min-width: 0; }
 /* v0.0.15: the search-result pencil (admindash3 parity). The row
  * is position:relative; the pencil is a span (the result is a
  * link — no nested buttons), invisible until the row is hovered
  * or focused, sitting on the right like admindash3's. */
 #results li { position: relative; }
-#results li.has-edit .res { padding-right: 2.4rem; }
-.res-edit { position: absolute; right: .45rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 6px; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s ease, background .12s ease, color .12s ease; z-index: 2; }
+/* v0.0.68 (item 5): no extra right padding for the pencil any
+   more — it overlays the fixed .res-icon end slot on hover. */
+/* right offset centres the 1.7rem pencil on the .res-icon slot
+   (1rem row padding + half the 1.25rem slot = 1.625rem). */
+.res-edit { position: absolute; right: .775rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 6px; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s ease, background .12s ease, color .12s ease; z-index: 2; }
 .res-edit svg { width: 15px; height: 15px; }
 #results li:hover .res-edit, #results li:focus-within .res-edit { opacity: 1; }
-.res-edit:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.res-edit { background: var(--hover); }
+.res-edit:hover { background: color-mix(in srgb, var(--accent) 14%, var(--hover)); color: var(--accent); }
 #search-wrap input { width: 100%; padding: 1rem 1.2rem; font-size: 1.25rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); outline: none; }
 #search-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow); }
 /* ---- search slot in the top bar (v0.0.4 §5 — EXPANDABLE) ----
@@ -1093,7 +1400,47 @@ html.js .topbar-search-slot.search-collapsed #search-wrap { width: 0; min-width:
 .res-header { display: flex; justify-content: space-between; align-items: baseline; padding: .55rem 1rem .3rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .res-clear { background: none; border: none; padding: 0; font: inherit; text-transform: none; letter-spacing: normal; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .res-clear:hover { color: var(--danger); }
-.res { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; padding: .6rem 1rem; border-bottom: 1px solid var(--border); }
+/* v0.0.71 (item 1): the filter pill row — ALL + one pill per
+ * searchable tree, sticky at the top of the scrolling list.
+ * It is INSIDE #results in both navbar modes, so in top mode
+ * it only grows the dropdown downwards (the bar never
+ * changes height) and in left mode it is the first row of
+ * the in-flow hero panel; the result rows below keep their
+ * exact heights, highlight and icon slot. Many trees scroll
+ * the row sideways instead of wrapping it taller. */
+.res-filter { position: sticky; top: 0; z-index: 3; display: flex; gap: .35rem; padding: .5rem .75rem; overflow-x: auto; scrollbar-width: none; background: color-mix(in srgb, var(--surface) 92%, var(--bg)); border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0; }
+.res-filter::-webkit-scrollbar { display: none; }
+.res-filter-pill { flex: none; display: inline-flex; align-items: center; gap: .35rem; padding: .22rem .6rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap; }
+.res-filter-pill:hover { color: var(--text); border-color: var(--accent); }
+.res-filter-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.res-filter-pill.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.res-filter-count { padding: 0 .35rem; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: .72rem; font-weight: 600; line-height: 1.5; }
+.res-filter-pill.on .res-filter-count { background: var(--accent); color: var(--accent-text); }
+.res-empty { padding: .8rem 1rem; color: var(--muted); font-size: .9rem; }
+/* Arrow-key scrolling must not park the selected row under
+ * the sticky pill row. */
+#results:has(.res-filter) li { scroll-margin-top: 2.7rem; }
+/* v0.0.71 (item 2): the rename modal's icon editor toggle —
+ * button left-aligned, editor full width under it. */
+.tree-icon-edit { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+#tree-icon-editor { width: 100%; }
+/* v0.0.68 (item 5): a result row is [ .res-main | .res-icon ].
+   .res-main wraps exactly as .res used to (same gap, same
+   baseline alignment, URL/comment lines still flex-basis:100%
+   of the content column); .res-icon is a FIXED-width slot at
+   the end of the line, present on every row — empty when the
+   item has no icon — so icon and no-icon rows share the same
+   right edge, the same content width and the same height.
+   The slot is vertically centred, so on a two-line row the
+   icon sits beside the middle, not stranded on line two.
+   The hover pencil (.res-edit) overlays this same end slot
+   (it has a background now, below), so editable rows need no
+   extra right padding and nothing shifts on hover. */
+.res { display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; border-bottom: 1px solid var(--border); }
+.res-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; flex: 1 1 auto; min-width: 0; }
+.res-icon { flex: none; width: 1.25rem; height: 1.25rem; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.res-icon svg { width: 18px; height: 18px; }
+.res-icon img.nav-icon-img { width: 18px; height: 18px; object-fit: contain; }
 .res.sel, .res:hover { background: var(--hover); }
 .res-t { font-weight: 600; }
 .res-p { color: var(--muted); font-size: .85em; }
@@ -1105,6 +1452,19 @@ html.js .topbar-search-slot.search-collapsed #search-wrap { width: 0; min-width:
 mark { background: var(--mark); color: inherit; border-radius: 3px; }
 .chip { display: inline-block; padding: 0 .5rem; border-radius: 999px; background: var(--hover); color: var(--accent); font-size: .78em; }
 code.secret { background: #f5d36a33; border-radius: 4px; padding: 0 .35rem; font-size: .85em; }
+/* v0.0.47 (item 4): the key chip + secret pill are ONE flex item
+ * of the .res row, with no gap inside the pair — the secret text
+ * starts right at the key icon's right edge (Figa: "the secret
+ * stuff appearing right after the key icon"). */
+.res .secret-pair { display: inline-flex; align-items: baseline; gap: 0; }
+/* v0.0.47 (item 4, Links page): the revealed-secret wrap is an
+   inline-flex unit for the same reason — as plain inline
+   content the key icon could be stranded at the end of one
+   line with the secret text wrapping to the next (measured in
+   a real browser: the icon sat on the tags line, the text
+   below it). As one flex item the pair moves together and the
+   text starts at the icon's right edge. */
+.secret-revealed { display: inline-flex; align-items: center; gap: 0; vertical-align: middle; }
 .skeleton, .muted { color: var(--muted); }
 .panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .panel { min-height: 4rem; min-width: 0; }
@@ -1135,6 +1495,33 @@ code.secret { background: #f5d36a33; border-radius: 4px; padding: 0 .35rem; font
  * (the preview flex-shrinks via its `min-width: 0`). */
 .banner { padding: .6rem .9rem; border-radius: 8px; margin: 1rem 0; }
 .banner.error { background: #d63b3b22; border: 1px solid var(--danger); }
+/* v0.0.50 (item 2): the node editor's inline URL-required error
+   (app.ts unhides [data-url-error] on a blocked submit; the
+   generic .error color lives in panels.css, which the modal's
+   pages do not all load — this rule keeps the message red and
+   the field outlined everywhere the editor opens). */
+form[data-node-form] [data-url-error] { color: var(--danger); margin: .25rem 0 0; }
+form[data-node-form] input[aria-invalid="true"] { outline: 2px solid var(--danger); outline-offset: 1px; }
+/* v0.0.54 (item 3): the node editor's Secret input types in red —
+ * the secret itself is already shown red elsewhere (v0.0.36), but
+ * the input typed in the editor's own colour. Scoped to
+ * .secret-input (admin.rs NodeForm only — the My Bookmarks editor
+ * has no secret field) so no other input turns red. --bad is
+ * per-theme (app.css :root / [data-theme]) so dark and light both
+ * get their own red. */
+form[data-node-form] input.secret-input { color: var(--bad); }
+/* v0.0.72 (item 1): a DIVIDERnn title in the node editor is a
+ * hidden name — it renders as a plain line with no label, so
+ * the field itself types in the muted colour to say "this
+ * name will not show". app.ts toggles the class while the
+ * Type is Divider and the title matches the pattern; typing
+ * a real label brings the normal text colour back. --muted
+ * is per-theme, so light and dark both grey correctly. The
+ * clone modal's copy-name field uses the same class. */
+/* dialog-scoped: panels.css `input:not([type=checkbox])`
+ * would otherwise win on load order at equal specificity. */
+dialog input.divider-placeholder { color: var(--muted); }
+form[data-node-form] [data-divider-hint] { margin: .25rem 0 0; font-size: .85em; }
 
 
 
@@ -1143,7 +1530,7 @@ code.secret { background: #f5d36a33; border-radius: 4px; padding: 0 .35rem; font
    and are shown when you hover (or keyboard-focus) the tree row,
    Dioxus-style. There is no Manage mode any more: no toggle is needed
    to see them — editors/admins always get them. */
-.nav-edit {
+.nav-edit, .nav-clone {
   display: none;
   background: none;
   border: 0;
@@ -1156,12 +1543,14 @@ code.secret { background: #f5d36a33; border-radius: 4px; padding: 0 .35rem; font
   flex: none;
   align-items: center;
 }
-.tree-row:hover > .nav-edit,
-.tree-row:focus-within > .nav-edit,
-.tree-row > .nav-edit:focus {
-  display: inline-flex;
-}
-.nav-edit:hover { background: var(--accent); color: var(--accent-text); }
+/* v0.0.52 (item 3): the in-flow hover reveal is retired in
+   LEFT mode — the buttons live in the `.sidenav-actions`
+   cluster (portaled to <body> by app.ts after a short hover
+   delay, stacked vertically at the row's right edge), so a
+   hover never grows the row or covers the label. TOP mode
+   keeps its own overlay/strip rules below (the span is
+   display:contents there). */
+.nav-edit:hover, .nav-clone:hover { background: var(--accent); color: var(--accent-text); }
 /* v0.0.27 §10 — the tiny "new" badge on a flagged item (nav
  * rows in layout.rs, Manage tree rows in admin.rs): a small
  * accent-tinted pill, lowercase, so it reads as a marker, not a
@@ -1174,6 +1563,34 @@ code.secret { background: #f5d36a33; border-radius: 4px; padding: 0 .35rem; font
  * (v0.0.8 §3): nav items use the muted `.nav-hidden` treatment
  * below instead, which costs no navbar width. */
 .hidden-badge { display: inline-flex; align-items: center; flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: .72em; font-weight: 400; letter-spacing: normal; text-transform: none; white-space: nowrap; }
+/* v0.0.52 (item 6): the "opens embedded" cue on an iframe-mode
+   node's row/tile/card — a small muted monitor glyph after the
+   label (layout.rs iframe_badge). */
+.iframe-badge { display: inline-flex; align-items: center; flex: none; margin-left: .3rem; color: var(--muted); opacity: .8; }
+.iframe-badge .ic { width: 13px; height: 13px; }
+/* v0.0.52 (item 6): the /open/{id} frame view — the iframe
+   fills the main area (percentage-height flex chain, no
+   vh/dvh under the 0.9 zoom), navbar untouched in both modes.
+   v0.0.53 (item 5): maximised — the body is pinned to the
+   viewport height and the page itself never scrolls (the
+   framed site scrolls internally); a subnav bar sits on
+   top (Back // title + URL // Open in new tab, the refusal
+   note as its second line so it never steals iframe
+   height); below it the iframe takes every remaining pixel
+   of the main area — full width (no .wide cap), full
+   height to the viewport bottom. The shell omits the
+   footer on this page (layout.rs frame_page). */
+body.frame-page { height: 100%; overflow: hidden; }
+body.frame-page .shell { min-height: 0; }
+main.frame-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; }
+.frame-head { display: flex; flex-direction: column; gap: .3rem; padding: .5rem .6rem; margin-bottom: .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.frame-head-row { display: flex; align-items: center; gap: .75rem; }
+.frame-head-row .btn { flex: none; }
+.frame-title { flex: 1 1 auto; min-width: 0; }
+.frame-title h1 { margin: 0; font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frame-url { display: block; color: var(--muted); font-size: .82em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frame-note { margin: 0; font-size: .82em; }
+iframe.frame-view { flex: 1 1 auto; min-height: 0; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
 /* v0.0.8 §3 — HIDDEN FROM VISITORS, NO BADGE: a nav item (top-bar
  * app link, sidebar app link, or widget row) that anonymous
  * visitors never see renders in a lighter grey while a logged-in
@@ -1255,12 +1672,24 @@ dialog {
 dialog.maximized {
   width: 96vw;
   height: 92vh;
+  /* v0.0.51 (item 4): state the caps here too — the ID-scoped
+     max-width rules (#bb-modal 56rem, #help-modal 620px) beat
+     this class on specificity, so app.ts also writes inline
+     max-width/max-height on maximise; these lines keep the
+     intent true for any dialog whose inline caps are absent. */
+  max-width: 96vw;
+  max-height: 92vh;
   margin: 0;
   left: 2vw;
   top: 4vh;
 }
 /* The title is the drag handle: grab cursor, no text selection. */
 .modal-title { cursor: grab; user-select: none; touch-action: none; padding-right: 2.2rem; }
+/* v0.0.53 (item 4): the shared confirm message renders
+   line breaks (the Tag Editor's Save review lists one
+   change per line) and scrolls instead of growing the
+   dialog past the viewport on a long list. */
+#confirm-message { white-space: pre-line; max-height: 24rem; overflow-y: auto; }
 .modal-title:active { cursor: grabbing; }
 /* v0.0.4 §2 — the shared resize grip (app.ts makeResizable): a
  * 16px bottom-right corner handle, the JS twin of the native CSS
@@ -1379,6 +1808,19 @@ dialog .actions {
 .bb-tag { margin-right: .3rem; }
 .bb-secret { font-size: .8rem; overflow-wrap: anywhere; }
 hr.bb-divider { grid-column: 1 / -1; border: none; border-top: 1px solid var(--border); margin: .25rem 0; }
+/* v0.0.71 (item 4): the board divider row — full grid width,
+ * the same line+label as the navbar, hover pencil + drag
+ * grip overlaying the line ends exactly as they overlay a
+ * tile's corners. */
+.bb-divider-row { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: .5rem; min-height: 22px; padding: 0 .5rem; border-radius: 8px; }
+.bb-divider-row:hover { background: var(--hover); }
+.bb-divider-row:hover .bb-edit, .bb-divider-row .bb-edit:focus { opacity: 1; }
+.bb-divider-row .bb-drag { top: 50%; transform: translateY(-50%); }
+.bb-divider-row .bb-edit { top: 50%; transform: translateY(-50%); }
+/* The folder-modal divider row: same line, row height kept
+ * compact so a folder of dividers cannot balloon the modal. */
+.bb-modal-divider { min-height: 28px; }
+.bb-row-divider { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; padding: .25rem .2rem; }
 
 /* ---- Radio inputs in .stack forms (v0.0.3 §8a, the root cause) ---- */
 /* panels.css (another worker's file) has
@@ -1447,6 +1889,42 @@ form.stack label input[type="radio"] { width: auto; flex: none; }
  * slot, and the bar stays one row — the icon-only rule above is
  * what keeps it fitting at 861–1100px instead of wrapping. */
 body.nav-top .topbar { flex-wrap: nowrap; }
+/* v0.0.42 responsive fixes (found by the responsive-viewports
+ * suite — every one was document-level horizontal overflow):
+ * (a) TOP mode at phone widths: the bar's FIXED items alone
+ * (brand + toggles + theme + Manage + user chip) are ~520px of
+ * min-content, so the user chip sat entirely off-screen
+ * (left=407 at a 360px viewport — Logout unreachable). The fit
+ * stages' own answer is icon-only: at <= 560px the brand text
+ * and the chip's name hide (tooltips keep the names), and the
+ * bar's gaps/padding tighten — the bar stays one nowrap row,
+ * as designed, and everything fits.
+ * (c) CopyPasta's subnav groups are flex:none children of the
+ * sticky subnav, so a 404px group could not shrink OR wrap at
+ * 360px and pushed the page sideways; at <= 560px the groups
+ * may shrink (their buttons already wrap inside them). */
+@media (max-width: 560px) {
+  body.nav-top .topbar { gap: .35rem; padding: .45rem .5rem; }
+  body.nav-top .topbar .brand > span { display: none; }
+  body.nav-top .topbar .user-chip .who { display: none; }
+  .cp-subnav .cp-nav-group { flex: 1 1 auto; }
+}
+/* (b) the wide listing tables (table.history — Manage's Pages
+ * & sections, History, Backups) have a ~490-660px intrinsic
+ * width and were not wrapped in any scroller, so at tablet and
+ * phone widths they pushed the DOCUMENT sideways (Manage
+ * leaked even at 768px). At <= 1024px the table itself becomes
+ * the internal scroller; desktop rendering is untouched. */
+@media (max-width: 1024px) {
+  /* position: relative matters too: the apps table's .sr-only
+     labels are absolutely positioned, and with no positioned
+     ancestor their static spots (inside the table's full-width
+     layout) landed on the ROOT's scrollable overflow — the
+     document still measured 608px wide at a 360px viewport
+     even with the table itself scrolling. As their containing
+     block, the table keeps them in its own scroll area. */
+  table.history { display: block; overflow-x: auto; position: relative; }
+}
 @media (max-width: 860px) {
   body.nav-top .topnav-menu-btn { display: inline-flex; }
   body.nav-top .topnav { display: none; }
@@ -1583,7 +2061,14 @@ body.nav-left .side-foot .nav-theme-menu {
 /* Collapse "Theme" label when the sidebar is tight or topbar is crowded */
 @media (max-width: 1100px) {
   .topbar .nav-theme-label { display: none; }
+  /* v0.0.45: the Button Board toggle's label collapses on the
+     same budget (and in the fit-icons stage below) — at 360px
+     the labelled button pushed the account chip off the bar's
+     right edge (responsive-viewports). */
+  .topbar .bb-local-toggle .bb-toggle-label { display: none; }
 }
+body.nav-top.topnav-fit-icons .bb-local-toggle .bb-toggle-label { display: none; }
+body.nav-top.topnav-fit-icons .bb-local-toggle { padding: .3rem .45rem; }
 body.nav-left .sidebar:not(.sidebar-wide) .nav-theme-label,
 body.nav-left .sidebar.collapsed .nav-theme-label { display: none; }
 /* Prefer icon-only in the side foot always if site title is long */
@@ -1623,15 +2108,68 @@ body.nav-left .sidebar.collapsed .nav-theme-label { display: none; }
 [data-bb-tile].bb-drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
 [data-bb-tile].bb-drop-after { box-shadow: 0 3px 0 0 var(--accent); }
 [data-bb-tile].bb-drop-into { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 8px; }
-/* v0.0.23: Tag Editor rows */
-.bb-tag-row {
+/* v0.0.23: Tag Editor rows. v0.0.51 (item 5): the shared
+ * scoped editor (app.ts) reuses these row styles under its
+ * own class names; the dialog itself is a flex column whose
+ * LIST scrolls (bounded, min-height 0) between the fixed
+ * header and the fixed add-row footer — the old editor
+ * scrolled the whole dialog as one block, which is the
+ * scrollbar Figa said "isn't working well". */
+.bb-tag-row, .tag-editor-row {
   display: flex; align-items: center; gap: .5rem; padding: .3rem 0;
   border-bottom: 1px solid var(--border);
 }
-.bb-tag-row .bb-tag-name { font-weight: 600; min-width: 7rem; }
-.bb-tag-row input { flex: 1; min-width: 0; }
-.bb-tag-add { display: flex; gap: .5rem; margin-top: .75rem; }
-.bb-tag-add input { flex: 1; }
+.bb-tag-row .bb-tag-name, .tag-editor-row .tag-editor-name { font-weight: 600; min-width: 7rem; }
+.bb-tag-row input, .tag-editor-row input { flex: 1; min-width: 0; }
+.bb-tag-add, .tag-editor-add { display: flex; gap: .5rem; margin-top: .75rem; align-items: end; }
+.bb-tag-add input, .tag-editor-add input { flex: 1; }
+.tag-editor-add label { flex: 1; display: flex; flex-direction: column; gap: .25rem; }
+dialog.tag-editor[open] {
+  display: flex; flex-direction: column; overflow: hidden;
+  width: min(640px, 94vw);
+}
+dialog.tag-editor h2, dialog.tag-editor #tag-editor-intro,
+dialog.tag-editor .tag-editor-note, dialog.tag-editor .tag-editor-add,
+dialog.tag-editor .tag-editor-footer { flex: none; }
+.tag-editor-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding-right: .25rem;
+}
+.tag-editor-count { min-width: 4.5rem; }
+/* v0.0.52 (item 2): Save/Cancel staging. The footer sits
+ * fixed under the add row (the list above it still scrolls);
+ * staged rows tint, staged deletes strike through, an
+ * invalid name field gets the danger border, and each staged
+ * row carries a small badge naming its staged state. */
+.tag-editor-footer {
+  display: flex; align-items: center; gap: .5rem;
+  margin-top: .75rem; padding-top: .75rem;
+  border-top: 1px solid var(--border);
+}
+.tag-editor-footer .tag-editor-staged { flex: 1; min-width: 0; }
+.tag-editor-row.is-staged-rename, .tag-editor-row.is-staged-add {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.tag-editor-row.is-staged-delete { opacity: .65; }
+.tag-editor-row.is-staged-delete .tag-editor-name { text-decoration: line-through; }
+.tag-editor-row.is-invalid input { border-color: var(--danger); }
+.tag-editor-badge {
+  flex: none; white-space: nowrap;
+  font-size: .75rem; font-weight: 600;
+  padding: .1rem .45rem; border-radius: 999px;
+  border: 1px solid var(--accent); color: var(--accent);
+}
+.tag-editor-row.is-staged-delete .tag-editor-badge {
+  border-color: var(--danger); color: var(--danger);
+}
+/* Per-section editor buttons on the Button Board sit at the
+ * right end of the section heading. */
+.bb-section-tags { margin-left: auto; }
+/* Manage > Tags rows. */
+.tags-manage-list { display: flex; flex-direction: column; gap: .4rem; }
+.tags-manage-row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.tags-manage-name { flex: 1 1 10rem; min-width: 0; font-weight: 600; }
+.tags-manage-row .btn { flex: 0 1 auto; min-width: 0; white-space: normal; }
 /* v0.0.23: Manage Pages & sections row grip */
 .app-drag { color: var(--muted); cursor: grab; padding: 0 .2rem; }
 .app-drag:active { cursor: grabbing; }
@@ -1655,9 +2193,20 @@ body.nav-left .sidebar.collapsed .nav-theme-label { display: none; }
  * beside the row already says the same thing in words.) */
 #manage-apps-form label.master-gated > input[type="checkbox"]:disabled { pointer-events: none; }
 .bb-page > .muted { margin: 0 0 1rem; }
+/* v0.0.59 (item 3): the gap between ButtonBoard sections was
+ * 0px — a .bb-section had no margin at all, its h2 has no top
+ * margin (0 0 .55rem above) and the grid has no bottom margin,
+ * so one section ended and the next began on the next pixel
+ * (measured in the browser at 1440px and 360px). 1.75rem
+ * (28px) between sections. Scoped to .bb-page (the
+ * /buttonboard wrapper) on purpose: the home-page panel renders
+ * the same sections through the same bb_sections but outside
+ * .bb-page, so the home panel is pixel-for-pixel unchanged. The
+ * tile grid itself (.bb-grid) is untouched. */
+.bb-page .bb-section:not(:last-child) { margin-bottom: 1.75rem; }
 .bb-section h2 {
   margin: 0 0 .55rem; font-size: 1rem; font-weight: 600;
-  display: flex; align-items: center; gap: .4rem;
+  display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
 }
 .bb-grid {
   display: grid;
@@ -1859,6 +2408,12 @@ html[data-theme="system"] #site-favicon-grid .icon-picker-item img {
 .ad4-page-search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .35rem 0 .8rem; }
 .ad4-page-search input[type="search"] { flex: 1 1 260px; min-width: 0; max-width: 420px; padding: .45rem .65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .92rem; }
 .ad4-page-search input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* v0.0.53 (item 1): the widgets filter lives in the panel
+   head's actions span now (the Message Board header
+   pattern, .board-search label); the input keeps the boxed
+   look its old below-head row had. */
+#ad4-widget-search { flex: 1 1 auto; min-width: 0; padding: .45rem .65rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .92rem; }
+#ad4-widget-search:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ad4-search-count { font-size: .85rem; white-space: nowrap; }
 /* The CopyPasta search input is a POPOVER anchored to the
  * magnifier button's .cp-nav-group (v0.0.35) — same look as the
@@ -1880,5 +2435,403 @@ html[data-theme="system"] #site-favicon-grid .icon-picker-item img {
 /* Shared tag autocomplete (app.ts attachTagAutocomplete): the
  * dropdown is absolutely positioned against the input's parent. */
 .ad4-tag-suggest { position: absolute; left: 0; top: calc(100% + 4px); z-index: 80; min-width: 180px; max-width: 320px; max-height: 220px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: .25rem; }
+/* v0.0.55 (item 8): the flipped-up list — used when the
+ * input sits near the bottom of a dialog (the tag editor's
+ * Add row) and the list would otherwise be clipped by the
+ * dialog's overflow:hidden. app.ts adds/removes the class
+ * after measuring the room below vs above. */
+.ad4-tag-suggest.drop-up { top: auto; bottom: calc(100% + 4px); }
 .ad4-tag-option { display: block; width: 100%; text-align: left; padding: .35rem .55rem; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
 .ad4-tag-option.active, .ad4-tag-option:hover { background: var(--hover); }
+
+
+
+/* v0.0.37: the navbar "+" (add) button — same hover-reveal pattern
+   as the pencil (.nav-edit), so a navbar row shows ONLY pencil +
+   plus on hover. No trash icon anywhere in the navbar. */
+.nav-add {
+  display: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: .1rem .3rem;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: .85em;
+  line-height: 1;
+  flex: none;
+  align-items: center;
+}
+/* v0.0.52 (item 3): the "+" reveals with the rest of the
+   cluster now (see .sidenav-actions below) — no in-flow
+   hover reveal in left mode. */
+.nav-add:hover { background: var(--accent); color: var(--accent-text); }
+/* v0.0.42 — HOVER BUTTONS MUST NOT CHANGE ANY SIZE (Figa's photo:
+ * hovering the pencil on a topbar tree dropdown sprouted a weird
+ * horizontal scrollbar on the topbar and shifted the layout).
+ * Root cause: .nav-edit / .nav-clone / .nav-add are `display: none`
+ * until their row is hovered, so revealing them GROWS the row.
+ * In a fixed-width container (the sidebar) the label just
+ * truncates and nothing moves — but two nav containers size to
+ * their content:
+ *   1. .topnav (TOP mode): a flex row with `overflow-x: auto`
+ *      that checkTopNavFit trims to JUST fit without the buttons.
+ *      A trigger row carries THREE of them (tree pencil + clone
+ *      + plus, layout.rs topnav_dropdown): hover grew the row
+ *      55px -> 139px and .topnav's scrollWidth 362 -> 446, so at
+ *      any near-saturated width the extra ~84px became a real
+ *      horizontal scrollbar inside the topbar (and everywhere
+ *      else it shoved the apps strip ~84px right).
+ *   2. .tree-flyout: the panel is shrink-to-fit (max-width
+ *      260px), so a hovered row's larger max-content recomputed
+ *      the PANEL width (measured 220px -> 260px in the sidebar
+ *      Bookmarks flyout) — the panel visibly widened/jumped.
+ * v0.0.42's fix kept the buttons' layout box in those two
+ * contexts and revealed with `visibility` — correct for the
+ * LEFT sidebar's flyouts (fixed-width panel, invisible buttons
+ * are unobtrusive there), but in TOP mode it made every tree
+ * trigger permanently reserve ~84px of dead icon space: the
+ * logged-in topbar looked bloated and STILL scrolled at rest.
+ * v0.0.43 therefore SPLITS the two modes:
+ *   - LEFT mode (this block): unchanged from v0.0.42 — flyout
+ *     rows keep their box, reveal via visibility. Figa: the
+ *     left navbar is perfect; do not touch it.
+ *   - TOP mode (the body.nav-top block below): the buttons take
+ *     ZERO layout space — absolutely positioned as an overlay
+ *     at the row's right edge. A trigger's resting width is its
+ *     icon + label + chevron, exactly as if the buttons did not
+ *     exist, so checkTopNavFit measures the TRUE content width
+ *     again and no scrollbar can sprout at rest or on hover.
+ * visibility:hidden is not hit-testable, and the :focus-within
+ * reveal keeps the buttons reachable by keyboard (tabbing into
+ * the row shows them, then they can be tabbed to). */
+/* v0.0.52 (item 3): the shared flyout visibility-reveal is
+   retired. LEFT-mode flyout rows use the `.sidenav-actions`
+   cluster (portaled, so the panel never widens and nothing
+   clips); TOP-mode flyouts keep the body.nav-top overlay
+   block below, which restates display/visibility itself. */
+/* v0.0.43 — TOP MODE: hover buttons are an OVERLAY, not layout.
+ * Scoped to body.nav-top so left mode is untouched (in left mode
+ * the topbar rides in an inert <template>, so these rules can
+ * never fire there anyway). The row becomes the positioning
+ * context; the three buttons float at its right edge, vertically
+ * centred, in front of the row (z-index) with a solid surface
+ * background so they read as one clean cluster over the label /
+ * chevron they cover. The DOM order is edit, clone, add, then
+ * the in-flow chevron (~22px at the right edge), so the `right`
+ * offsets step leftwards in ~28px strides (a button is ~26px:
+ * 16px icon + .3rem padding each side): add sits one stride
+ * from the chevron, clone two, edit three. Flyout LEAF rows
+ * have no chevron, so their cluster hugs the right edge
+ * instead (the :not(:has(...)) stride set). The buttons keep
+ * the visibility reveal (never display), so a keyboard user
+ * tabbing into the row reveals them exactly as in v0.0.42,
+ * and their hover accent is restated here because this block's
+ * specificity would otherwise beat the shared :hover rule. */
+body.nav-top .topnav-root > .tree-row,
+body.nav-top .tree-flyout .tree-row { position: relative; }
+body.nav-top .topnav-root > .tree-row > .nav-edit,
+body.nav-top .topnav-root > .tree-row > .nav-clone,
+body.nav-top .topnav-root > .tree-row > .nav-add,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-edit,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-clone,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-add {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: inline-flex;
+  visibility: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+body.nav-top .topnav-root > .tree-row > .nav-add,
+body.nav-top .tree-flyout .tree-row:has(> .tree-toggle) > .sidenav-actions > .nav-add { right: 26px; }
+body.nav-top .topnav-root > .tree-row > .nav-clone,
+body.nav-top .tree-flyout .tree-row:has(> .tree-toggle) > .sidenav-actions > .nav-clone { right: 54px; }
+body.nav-top .topnav-root > .tree-row > .nav-edit,
+body.nav-top .tree-flyout .tree-row:has(> .tree-toggle) > .sidenav-actions > .nav-edit { right: 82px; }
+body.nav-top .tree-flyout .tree-row:not(:has(> .tree-toggle)) > .sidenav-actions > .nav-add { right: 2px; }
+body.nav-top .tree-flyout .tree-row:not(:has(> .tree-toggle)) > .sidenav-actions > .nav-clone { right: 30px; }
+body.nav-top .tree-flyout .tree-row:not(:has(> .tree-toggle)) > .sidenav-actions > .nav-edit { right: 58px; }
+body.nav-top .topnav-root > .tree-row:hover > .nav-edit,
+body.nav-top .topnav-root > .tree-row:focus-within > .nav-edit,
+body.nav-top .topnav-root > .tree-row > .nav-edit:focus,
+body.nav-top .topnav-root > .tree-row:hover > .nav-clone,
+body.nav-top .topnav-root > .tree-row:focus-within > .nav-clone,
+body.nav-top .topnav-root > .tree-row > .nav-clone:focus,
+body.nav-top .topnav-root > .tree-row:hover > .nav-add,
+body.nav-top .topnav-root > .tree-row:focus-within > .nav-add,
+body.nav-top .topnav-root > .tree-row > .nav-add:focus,
+body.nav-top .tree-flyout .tree-row:hover > .sidenav-actions > .nav-edit,
+body.nav-top .tree-flyout .tree-row:focus-within > .sidenav-actions > .nav-edit,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-edit:focus,
+body.nav-top .tree-flyout .tree-row:hover > .sidenav-actions > .nav-clone,
+body.nav-top .tree-flyout .tree-row:focus-within > .sidenav-actions > .nav-clone,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-clone:focus,
+body.nav-top .tree-flyout .tree-row:hover > .sidenav-actions > .nav-add,
+body.nav-top .tree-flyout .tree-row:focus-within > .sidenav-actions > .nav-add,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-add:focus {
+  visibility: visible;
+}
+body.nav-top .topnav-root > .tree-row > .nav-edit:hover,
+body.nav-top .topnav-root > .tree-row > .nav-clone:hover,
+body.nav-top .topnav-root > .tree-row > .nav-add:hover,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-edit:hover,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-clone:hover,
+body.nav-top .tree-flyout .tree-row > .sidenav-actions > .nav-add:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--accent);
+}
+/* v0.0.44 (Fix 1) — the fit-icons in-flow fallback is ABOLISHED.
+ * v0.0.43 reserved the trigger buttons' box in that stage, which
+ * left a row of BLANK slots on every trigger (Figa's photo: the
+ * logged-in topbar still sprouted a horizontal scrollbar and the
+ * triggers looked bloated). The trigger buttons now live in a
+ * `.topnav-actions` strip inside the row (layout.rs
+ * topnav_dropdown), display:none at rest — a trigger is exactly
+ * icon + label + chevron in EVERY fit stage — and app.ts
+ * (openTopnavStrip) portals the strip to <body> on hover/focus
+ * and hangs it directly below the trigger, flyout-styled. The
+ * strip rules: */
+.topnav-actions { display: none; }
+.topnav-actions.open {
+  display: inline-flex;
+  align-items: center;
+  gap: .15rem;
+  position: fixed;
+  z-index: 60;
+  padding: .25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+}
+.topnav-actions.open > .nav-edit,
+.topnav-actions.open > .nav-clone,
+.topnav-actions.open > .nav-add {
+  display: inline-flex;
+  visibility: visible;
+  position: static;
+}
+/* v0.0.46 (item 8): the app visibility eye inside its strip —
+ * the eye's own rule positions it absolutely over its .app-item;
+ * inside the portaled strip it must sit in flow like the other
+ * strip buttons (the strip hangs BELOW the app item, so the eye
+ * never covers the link it belongs to). */
+.topnav-actions.open > .nav-vis {
+  display: inline-flex;
+  visibility: visible;
+  position: static;
+  transform: none;
+  box-shadow: none;
+}
+
+/* v0.0.52 (item 3) — LEFT MODE hover cluster. A row's action
+ * buttons (tree rows: pencil/+ /clone; My Bookmarks rows:
+ * pin/pencil/+/clone; tree heads: pencil/clone/+; webapp
+ * rows: the visibility eye) ride in a `.sidenav-actions`
+ * span, display:none at rest so the row is exactly icon +
+ * label + chevron and a hover can never grow it, cover the
+ * label, or sprout a scrollbar. app.ts mirrors the topnav
+ * strip's machinery with Figa's timing: after a short hover
+ * delay it portals the span to <body> and hangs it as a
+ * VERTICAL stack just OUTSIDE the row's right edge (clear
+ * of the label and the chevron), vertically centred,
+ * flyout-styled; a 250ms grace lets the mouse travel from
+ * row to icons without losing them. TOP mode renders the
+ * span display:contents — the flyout overlay rules above
+ * style the buttons exactly as before this change. */
+body.nav-top .sidenav-actions { display: contents; }
+.sidenav-actions { display: none; }
+body.nav-left .sidenav-actions.open {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .15rem;
+  position: fixed;
+  z-index: 70;
+  padding: .25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+}
+body.nav-left .sidenav-actions.open > .nav-edit,
+body.nav-left .sidenav-actions.open > .nav-clone,
+body.nav-left .sidenav-actions.open > .nav-add,
+body.nav-left .sidenav-actions.open > .nav-pin,
+body.nav-left .sidenav-actions.open > .nav-vis {
+  display: inline-flex;
+  visibility: visible;
+  position: static;
+  transform: none;
+  box-shadow: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: .35rem;
+  border-radius: 6px;
+  color: var(--muted);
+}
+body.nav-left .sidenav-actions.open > .nav-edit:hover,
+body.nav-left .sidenav-actions.open > .nav-clone:hover,
+body.nav-left .sidenav-actions.open > .nav-add:hover,
+body.nav-left .sidenav-actions.open > .nav-pin:hover,
+body.nav-left .sidenav-actions.open > .nav-vis:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+/* v0.0.44 (Fix 6) — the webapp visibility eye. The app link rides
+ * in a `.app-item` wrapper (both navs); the eye is a
+ * zero-layout-space overlay at the row's right edge, revealed on
+ * hover/focus exactly like the other nav action buttons, with
+ * the same surface backing as the v0.0.43 overlay cluster. It
+ * renders for admins only (layout.rs vis_eye), so anonymous and
+ * plain-user bars are untouched. The collapsed sidebar rail has
+ * no room for it — hidden there. */
+.app-item { position: relative; display: inline-flex; }
+.side-apps .app-item { display: flex; }
+.side-apps .app-item > .side-link { flex: 1 1 auto; min-width: 0; }
+.nav-vis {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: inline-flex;
+  visibility: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--surface);
+  border: 0;
+  border-radius: 6px;
+  padding: .3rem;
+  cursor: pointer;
+  color: var(--muted);
+}
+/* v0.0.52 (item 3): the eye no longer reveals as an overlay
+   on the app link — in left mode it rides the
+   `.sidenav-actions` cluster, in top mode the
+   `.topnav-actions` strip (both restate its positioning).
+   v0.0.54 (item 2): the SIDEBAR eye is back in-row (layout.rs
+   renders vis_eye directly in .app-item again) — the cluster
+   sat fixed on the scrollbar and never scrolled with its row.
+   The v0.0.44 overlay rule above positions it; this reveal
+   rule restores the hover/focus-within show that the cluster
+   rules used to provide. Top mode is untouched: there the eye
+   still rides the .topnav-actions strip below the item. */
+body.nav-left .side-apps .app-item:hover > .nav-vis,
+body.nav-left .side-apps .app-item:focus-within > .nav-vis,
+body.nav-left .side-apps .app-item > .nav-vis:focus { visibility: visible; }
+/* v0.0.54 (item 2) — the flyout action row: a left-nav parent
+ * row's Edit / Add / Clone ride at the TOP of its own flyout
+ * (layout.rs menu_item), so hovering the row opens ONE popup
+ * instead of two. The buttons are the same .nav-edit / .nav-add
+ * / .nav-clone the row cluster used — but they are display:none
+ * by default, so this rule shows them in-flow here (the
+ * .sidenav-actions.open rule cannot apply: the row is inside
+ * the flyout, not in a cluster). The bottom border is the
+ * separator between the actions and the child rows. Top mode
+ * renders no action row (layout.rs in_topnav gate); the
+ * display:none below is belt-and-braces so a stray one can
+ * never show there. */
+body.nav-top .tree-flyout-actions { display: none; }
+body.nav-left .tree-flyout-actions {
+  display: flex; align-items: center; gap: .15rem;
+  padding: .1rem .15rem .4rem; margin-bottom: .35rem;
+  border-bottom: 1px solid var(--border);
+}
+body.nav-left .tree-flyout-actions > .nav-edit,
+body.nav-left .tree-flyout-actions > .nav-clone,
+body.nav-left .tree-flyout-actions > .nav-add,
+body.nav-left .tree-flyout-actions > .nav-pin {
+  display: inline-flex; visibility: visible; position: static;
+  transform: none; box-shadow: none;
+  background: none; border: 0; cursor: pointer;
+  padding: .35rem; border-radius: 6px; color: var(--muted);
+}
+body.nav-left .tree-flyout-actions > .nav-edit:hover,
+body.nav-left .tree-flyout-actions > .nav-clone:hover,
+body.nav-left .tree-flyout-actions > .nav-add:hover,
+body.nav-left .tree-flyout-actions > .nav-pin:hover { background: var(--accent); color: var(--accent-text); }
+.nav-vis:hover { background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent); }
+body.nav-left.sidebar-collapsed .nav-vis { display: none; }
+/* v0.0.37: navbar tree drag-and-drop — blue insertion lines like
+   the Message Board's, plus a folder highlight for drop-INTO. */
+.tree-node.nav-drop-before > .tree-row { box-shadow: inset 0 2px 0 0 var(--accent, #3e63dd); }
+.tree-node.nav-drop-after > .tree-row { box-shadow: inset 0 -2px 0 0 var(--accent, #3e63dd); }
+.tree-node.nav-drop-into > .tree-row { outline: 2px solid var(--accent, #3e63dd); outline-offset: -2px; border-radius: 6px; }
+.tree-node.nav-dragging { opacity: .45; }
+
+/* v0.0.42: section/app drag (initNavSectionDrag) — the same blue
+   insertion line on the units that drag: sidebar tree sections
+   and app links mark top/bottom; the horizontal topnav marks
+   left/right edges instead. */
+details.side-bookmarks.nav-drop-before > summary { box-shadow: inset 0 2px 0 0 var(--accent, #3e63dd); }
+details.side-bookmarks.nav-drop-after > summary { box-shadow: inset 0 -2px 0 0 var(--accent, #3e63dd); }
+details.side-bookmarks.nav-dragging, a[data-nav-app].nav-dragging { opacity: .45; }
+.side-apps a.side-link.nav-drop-before { box-shadow: inset 0 2px 0 0 var(--accent, #3e63dd); }
+.side-apps a.side-link.nav-drop-after { box-shadow: inset 0 -2px 0 0 var(--accent, #3e63dd); }
+.topnav-root.nav-drop-before { box-shadow: inset 2px 0 0 0 var(--accent, #3e63dd); }
+.topnav-root.nav-drop-after { box-shadow: inset -2px 0 0 0 var(--accent, #3e63dd); }
+.topnav-apps a.topnav-app.nav-drop-before { box-shadow: inset 2px 0 0 0 var(--accent, #3e63dd); }
+.topnav-apps a.topnav-app.nav-drop-after { box-shadow: inset -2px 0 0 0 var(--accent, #3e63dd); }
+
+/* v0.0.42: the separator between My Bookmarks and the webapps
+   in the expanded sidebar — a faint border-colour rule with
+   minimal vertical space; the collapsed rail hides it. */
+.side-sep { border: 0; border-top: 1px solid var(--border); margin: .35rem .25rem .1rem; }
+body.nav-left.sidebar-collapsed .side-sep { display: none; }
+
+/* v0.0.48 (item 5): the top-mode twin of .side-sep — a faint
+   vertical var(--border) rule between the bookmark-tree dropdowns
+   (My Bookmarks last) and the webapps in nav.topnav. It costs
+   1px + .3rem of margins and never grows the bar's height; in
+   the narrow menu-open column layout it turns horizontal, like
+   its sidebar twin. Theme-safe: var(--border) is defined per
+   theme, exactly as .side-sep uses it. */
+.topnav-sep { flex: none; align-self: stretch; width: 0; border-left: 1px solid var(--border); margin: .3rem .15rem; }
+@media (max-width: 860px) {
+  body.nav-top.topnav-menu-open .topnav-sep { align-self: auto; width: auto; border-left: 0; border-top: 1px solid var(--border); margin: .15rem .25rem; }
+}
+
+/* v0.0.42: the just-written backup's row on /admin/backups. */
+tr.backup-fresh td { background: rgba(255, 213, 79, .16); }
+
+/* v0.0.40: the changed-row flash — after a navbar CRUD the
+   refreshed nav scrolls the changed row (or tree header) to the
+   centre and pulses it with this ~3 s fading highlight, so the
+   user SEES what changed (app.ts flashNavRow; the class is
+   removed after the animation). Applied to .tree-row and to
+   .side-bookmarks-head summaries alike. */
+@keyframes nav-changed-fade {
+  0% { background: color-mix(in srgb, var(--accent, #3e63dd) 45%, transparent); }
+  70% { background: color-mix(in srgb, var(--accent, #3e63dd) 22%, transparent); }
+  100% { background: transparent; }
+}
+.nav-changed { animation: nav-changed-fade 3s ease-out forwards; border-radius: 8px; }
+
+/* v0.0.41: the delete flash — when a navbar item is deleted via
+   the shared modal delete flow, app.ts adds .nav-deleting to
+   its row(s) (the nav's li.tree-node and the Manage #tree row)
+   and waits ~600 ms before issuing the delete, so the row
+   flashes RED and fades before it disappears. The class is
+   applied to the <li> and its .tree-row / .row child alike;
+   the keyframes animate whichever element carries it. */
+@keyframes nav-deleting-flash {
+  0% { background: color-mix(in srgb, #d33 0%, transparent); }
+  25% { background: color-mix(in srgb, #d33 55%, transparent); }
+  60% { background: color-mix(in srgb, #d33 35%, transparent); }
+  100% { background: color-mix(in srgb, #d33 65%, transparent); opacity: .35; }
+}
+.nav-deleting { animation: nav-deleting-flash .6s ease-in forwards; border-radius: 8px; }
+
+/* v0.0.38: My Bookmarks list header buttons (rename pencil +
+   clone) inside the top bar's "Mine" dropdown head — the panel
+   is transient, so the buttons are simply always visible there
+   (the sidebar summaries use the hover-reveal rules above). */
+.my-bookmarks-head .nav-edit, .my-bookmarks-head .nav-clone { display: inline-flex; }
+
+

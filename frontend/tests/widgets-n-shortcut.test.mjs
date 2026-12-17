@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the Widgets `n` shortcut (v0.0.34 §2).
 //
 // THE ASK: pressing `n` on the Widgets page opens the New Widget
@@ -157,3 +159,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

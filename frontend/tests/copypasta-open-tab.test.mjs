@@ -1,3 +1,5 @@
+
+
 // Real-browser test for CopyPasta "open note content in a new tab" (v0.0.30).
 //
 // Puppeteer + headless Chromium against the real server on a temp data
@@ -175,3 +177,7 @@ try {
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

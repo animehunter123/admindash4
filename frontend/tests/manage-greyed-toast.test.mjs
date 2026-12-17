@@ -1,3 +1,5 @@
+
+
 // Manage — greyed-out cleaner checkboxes toast why (v0.0.36 §1).
 // End to end in real headless Chromium against a fresh seed:
 //
@@ -107,12 +109,18 @@ try {
       .map((el) => el.name || el.id || el.tagName);
     return { disabled, gated, allDisabled };
   });
-  check("greyed-toast: cleaner row's three boxes are the disabled ones",
-    JSON.stringify(audit.disabled) === JSON.stringify(["home_dns-dhcp-cleaner", "nav_anon_dns-dhcp-cleaner", "nav_loggedin_dns-dhcp-cleaner"]),
+  // v0.0.45: the row's boxes are the shared 2x2 grid's FOUR cells.
+  check("greyed-toast: cleaner row's four grid boxes are the disabled ones",
+    JSON.stringify(audit.disabled) === JSON.stringify(["vis_dns-dhcp-cleaner_homepage_anon", "vis_dns-dhcp-cleaner_homepage_user", "vis_dns-dhcp-cleaner_navbar_anon", "vis_dns-dhcp-cleaner_navbar_user"]),
     JSON.stringify(audit.disabled));
-  check("greyed-toast: exactly three .master-gated labels (one per box)", audit.gated === 3, `got ${audit.gated}`);
+  check("greyed-toast: exactly four .master-gated labels (one per box)", audit.gated === 4, `got ${audit.gated}`);
+  // v0.0.73: the Role access matrix's admin column is 11 more
+  // disabled boxes (access_admin_*), checked + disabled by
+  // design — admin is always read/write and cannot be unticked.
   check("greyed-toast: no other disabled control anywhere on the Manage page",
-    audit.allDisabled.length === 3, JSON.stringify(audit.allDisabled));
+    audit.allDisabled.filter((n) => !n.startsWith("access_admin_")).length === 4 &&
+    audit.allDisabled.filter((n) => n.startsWith("access_admin_")).length === 11,
+    JSON.stringify(audit.allDisabled));
 
   // A real mouse click on a greyed box: scroll it into the
   // viewport first (it sits below the fold at 900px height) and
@@ -141,12 +149,12 @@ try {
   // ---- an enabled box toasts nothing -------------------------------
   const beforeEnabled = await toastCount();
   await page.evaluate(() => {
-    const c = document.querySelector('tr[data-app-row="board"] input[name="home_board"]');
+    const c = document.querySelector('tr[data-app-row="board"] input[name="vis_board_homepage_anon"]');
     c.scrollIntoView({ block: "center" });
   });
   await sleep(200);
   const boardPt = await page.evaluate(() => {
-    const c = document.querySelector('tr[data-app-row="board"] input[name="home_board"]');
+    const c = document.querySelector('tr[data-app-row="board"] input[name="vis_board_homepage_anon"]');
     const b = c.getBoundingClientRect();
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   });
@@ -202,3 +210,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

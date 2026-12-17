@@ -1,3 +1,5 @@
+
+
 //! CopyPasta — quick copy/paste notes and files (admindash4 v0.0.2).
 //!
 //! Re-implemented from the Meteor original (`old/copypasta2/app`)
@@ -76,6 +78,14 @@ const MAX_PREVIEW_CHARS: usize = 500;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/copypasta", get(page))
+        // v0.0.63 (item 6): the cp/ short hostname redirected
+        // to /copypasta/ (trailing slash), which was NOT a
+        // route — the unknown-URL fallback 303'd to / and
+        // nginx redirected / again: the redirect loop Lock
+        // saw. nginx now redirects to /copypasta (no slash)
+        // AND the app accepts the slash form, so either
+        // spelling lands on the page.
+        .route("/copypasta/", get(page))
         .route("/copypasta/notes", post(create_note))
         .route("/copypasta/{id}", post(update_item))
         .route("/copypasta/{id}/favorite", post(toggle_favorite))
@@ -121,8 +131,29 @@ fn safe_filename(name: &str) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' ') { c } else { '_' })
         .collect();
-    let clean = clean.trim();
-    if clean.is_empty() { "file".to_string() } else { clean.to_string() }
+    let clean = clean.trim().trim_matches('.');
+    // v0.0.64 (item 6 audit): cap the length. The stored name is
+    // "<id>-<safe>" on disk; a 300-char upload name used to fail
+    // the write with ENAMETOOLONG. 120 chars keeps the extension
+    // in almost every real case and stays far under the 255-byte
+    // filesystem limit. A name of only dots ("..", "...") trims
+    // to empty and becomes "file" — it can never be a path part.
+    let capped: String = clean.chars().take(120).collect();
+    let capped = capped.trim_end();
+    if capped.is_empty() { "file".to_string() } else { capped.to_string() }
+}
+
+/// v0.0.64 (item 6 audit): the expiry choices the UI offers, in
+/// hours (Never / 1 / 7 / 14 / 30 days). Anything else posted to
+/// the API reads as the 14-day default. Before this, the raw
+/// posted u64 went through `as i64` into chrono::Duration::hours:
+/// a huge value (expires_hours=999999999999) overflowed/panicked
+/// the handler task instead of being refused or clamped.
+fn valid_expires_hours(hours: u64) -> u64 {
+    match hours {
+        0 | 24 | 168 | 336 | 720 => hours,
+        _ => 336,
+    }
 }
 
 /// Expiry timestamp EXPIRATION_DAYS from now (RFC 3339, UTC).
@@ -375,6 +406,7 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
     let file = st.copypasta.get();
     let items = visible(&file.items);
     let ver = &st.cfg.version;
+    let page_title = crate::i18n::t("copypasta.title");
     let notes = items.iter().filter(|i| i.kind == CopyKind::Note).count();
     let files = items.len() - notes;
     let total_size: u64 = file.items.iter().map(|i| {
@@ -383,22 +415,19 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
     layout::shell(
         &st,
         &v,
-        Shell { title: "CopyPasta", current: "/copypasta", search_index: None, async_css: false },
+        Shell { title: &page_title, current: "/copypasta", search_index: None, async_css: false, frame_page: false },
         html! {
             main.wide {
-                @if !vis.navbar_anon && v.can_edit() {
-                    div.banner { "CopyPasta is not shown in the navbar to visitors right now — only logged-in users see the link. Change it from “Pages & sections” on /admin/tree." }
-                }
                 // Floating sticky subnavbar, directly under the top nav,
                 // in the dashboard theme (Meteor navbar rebuilt as a
                 // dashboard subnav — the global theme toggle lives in
                 // the top bar, so there is no theme button here).
                 div.cp-subnav #cp-subnav {
                     div.cp-nav-group {
-                        h1.cp-title #cp-title title="Click to refresh page" { "CopyPasta" }
+                        h1.cp-title #cp-title title=(crate::i18n::t("copypasta.refresh_title")) { (crate::i18n::t("copypasta.title")) }
                         div.cp-filter #cp-filter-dd {
                             button.cp-filter-btn #cp-filter-btn type="button" aria-haspopup="true" aria-expanded="false" {
-                                span #cp-filter-label { "All" }
+                                span #cp-filter-label { (crate::i18n::t("copypasta.all")) }
                                 (ms("expand_more"))
                             }
                             div.cp-filter-menu #cp-filter-menu role="menu" hidden {
@@ -412,20 +441,38 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // button never looked active until JS
                                 // toggled it; same bug the star /
                                 // protect buttons had).
-                                button.cp-filter-option.active type="button" data-cp-filter="all" { "All (" (items.len()) ")" }
-                                button.cp-filter-option type="button" data-cp-filter="files" { "Files (" (files) ")" }
-                                button.cp-filter-option type="button" data-cp-filter="notes" { "Notes (" (notes) ")" }
+                                button.cp-filter-option.active type="button" data-cp-filter="all" { (crate::i18n::tf("copypasta.filter_all", &[("count", &items.len().to_string())])) }
+                                button.cp-filter-option type="button" data-cp-filter="files" { (crate::i18n::tf("copypasta.filter_files", &[("count", &files.to_string())])) }
+                                button.cp-filter-option type="button" data-cp-filter="notes" { (crate::i18n::tf("copypasta.filter_notes", &[("count", &notes.to_string())])) }
                             }
                         }
                     }
                     div.cp-nav-group {
-                        button.cp-icon-btn #cp-help-btn type="button" aria-label="Help" title="Help (Press '?' key)" { (ms("help")) }
-                        button.cp-icon-btn.cp-danger #cp-delete-all-btn type="button" title="Delete All Items (Press 'D' key)" { (ms("delete_forever")) }
-                        button.cp-icon-btn #cp-view-btn type="button" title="Switch to grid view" aria-label="Switch view" { (ms("grid_view")) }
-                        button.cp-btn #cp-copy-recent-btn type="button" title="Copy Recent Text Card (Press 'C' key)" { (ms("content_copy")) span { "Copy Recent" } }
-                        button.cp-btn.cp-primary #cp-new-btn type="button" autofocus aria-label="Create New Item" title="Create New Item (Press 'N' key)" { (ms("add")) span { "New Item" } }
+                        button.cp-icon-btn #cp-help-btn type="button" aria-label=(crate::i18n::t("copypasta.help")) title=(crate::i18n::t("copypasta.help_title")) { (ms("help")) }
+                        button.cp-icon-btn.cp-danger #cp-delete-all-btn type="button" title=(crate::i18n::t("copypasta.delete_all_title")) { (ms("delete_forever")) }
+                        button.cp-icon-btn #cp-view-btn type="button" title=(crate::i18n::t("copypasta.switch_grid")) aria-label=(crate::i18n::t("copypasta.switch_view")) { (ms("grid_view")) }
+                        button.cp-btn #cp-copy-recent-btn type="button" title=(crate::i18n::t("copypasta.copy_recent_title")) { (ms("content_copy")) span { (crate::i18n::t("copypasta.copy_recent")) } }
+                        button.cp-btn.cp-primary #cp-new-btn type="button" autofocus aria-label=(crate::i18n::t("copypasta.create_new")) title=(crate::i18n::t("copypasta.create_new_title")) { (ms("add")) span { (crate::i18n::t("copypasta.new_item")) } }
                     }
                 }
+                // v0.0.60 (item 5): the age-off warning — BOLD RED,
+                // at the top of the page, for everyone (logged in
+                // and anonymous, no toggle, no collapse). The rule
+                // it states is the real one: new cards expire after
+                // EXPIRATION_DAYS (14) by default — Never / 1 / 7 /
+                // 14 / 30 days at creation — and only favourites
+                // never expire (see is_expired / the expiry select
+                // below). Attachments are file cards, so they age
+                // off with the card that holds them.
+                div.cp-age-warning #cp-age-warning role="alert" {
+                    (crate::i18n::t("copypasta.age_warning"))
+                }
+                // v0.0.52 (item 1): the shared 2×2-accurate
+                // visibility notice (layout::vis_banner),
+                // below the subnav's h1 — it used to sit above
+                // the subnav entirely.
+                @if v.can_edit() { (crate::layout::vis_banner(&vis, "CopyPasta")) }
+                @if v.logged_in() && !v.can_write("copypasta") { p.muted role="note" { (crate::i18n::tf("admin.read_only_note", &[("app", "CopyPasta")])) } }
                 // v0.0.36 item 4: the status badges (size / disk /
                 // live) used to live in the subnav above, which
                 // made it wrap and broke the one-row subnav other
@@ -435,13 +482,13 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                 // instructions — with the same ids, so copypasta.ts
                 // keeps updating their values live.
                 p.muted #cp-instructions {
-                    "Quick copy/paste: notes and files, newest first, favourites on top. "
-                    "Press " code { "c" } " to copy the selected card — or the most recent text card when nothing is selected. "
-                    "Favourites never expire; other items expire after 14 days."
+                    (crate::i18n::t("copypasta.intro_1"))
+                    (crate::i18n::t("copypasta.intro_press")) code { "c" } (crate::i18n::t("copypasta.intro_copy"))
+                    (crate::i18n::t("copypasta.intro_expiry"))
                     br;
-                    span.cp-badge #cp-size-badge title="Total size of all CopyPasta items" { "Total Size: " (disk::human_bytes(total_size)) }
+                    span.cp-badge #cp-size-badge title=(crate::i18n::t("copypasta.total_size_title")) { (crate::i18n::tf("copypasta.total_size", &[("size", &disk::human_bytes(total_size))])) }
                     " "
-                    span.cp-badge #cp-disk-badge title="Free space on the data partition" { "Disk: loading…" }
+                    span.cp-badge #cp-disk-badge title=(crate::i18n::t("copypasta.disk_title")) { (crate::i18n::t("copypasta.disk_loading")) }
                     " "
                     // v0.0.6 §live: the SSE indicator — copypasta.ts
                     // flips the text between "Live updates on" /
@@ -449,7 +496,7 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                     // connects and drops. It is a plain .cp-badge
                     // (no new CSS): a dropped stream is silent,
                     // never a toast.
-                    span.cp-badge #cp-live-badge title="Live updates from other tabs and users" { "Live updates: connecting…" }
+                    span.cp-badge #cp-live-badge title=(crate::i18n::t("copypasta.live_title")) { (crate::i18n::t("copypasta.live_connecting")) }
                 }
                 div #cp-list class="cp-list-view" {
                     @for it in &items {
@@ -487,7 +534,7 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                     // afterwards, via classList,
                                     // showed gold). The smoke test
                                     // caught it.
-                                    button type="button" data-cp-fav=(it.id) class=(if it.favorite { "cp-card-btn is-favorite" } else { "cp-card-btn" }) title=(if it.favorite { "Unfavorite — automatic 14-day cleanup will apply again" } else { "Favorite — protect from automatic 14-day cleanup" }) aria-label=(if it.favorite { "Remove favorite" } else { "Add favorite" }) aria-pressed=(it.favorite) { (ms(if it.favorite { "star" } else { "star_border" })) }
+                                    button type="button" data-cp-fav=(it.id) class=(if it.favorite { "cp-card-btn is-favorite" } else { "cp-card-btn" }) title=(if it.favorite { crate::i18n::t("copypasta.unfavorite_title") } else { crate::i18n::t("copypasta.favorite_title") }) aria-label=(if it.favorite { crate::i18n::t("copypasta.remove_favorite") } else { crate::i18n::t("copypasta.add_favorite") }) aria-pressed=(it.favorite) { (ms(if it.favorite { "star" } else { "star_border" })) }
                                     // v0.0.3 §a: every card gets the same seven
                                     // actions. Protect is editors-only (same
                                     // rule as the toggle_protect handler —
@@ -501,7 +548,7 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                         // beside `.cp-card-btn`
                                         // was dropped by the parser
                                         // on fresh load).
-                                        button type="button" data-cp-protect=(it.id) class=(if it.protected { "cp-card-btn is-protected" } else { "cp-card-btn" }) title=(if it.protected { "Unprotect — allow anonymous edits/deletes again" } else { "Protect — only logged-in users can edit or delete" }) aria-label=(if it.protected { "Unprotect item" } else { "Protect item" }) aria-pressed=(it.protected) { (ms(if it.protected { "lock" } else { "lock_open" })) }
+                                        button type="button" data-cp-protect=(it.id) class=(if it.protected { "cp-card-btn is-protected" } else { "cp-card-btn" }) title=(if it.protected { crate::i18n::t("copypasta.unprotect_title") } else { crate::i18n::t("copypasta.protect_title") }) aria-label=(if it.protected { crate::i18n::t("copypasta.unprotect_item") } else { crate::i18n::t("copypasta.protect_item") }) aria-pressed=(it.protected) { (ms(if it.protected { "lock" } else { "lock_open" })) }
                                     }
                                     // Open in new window: the item itself —
                                     // the download URL for files. For notes the
@@ -516,31 +563,31 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                     // icon); the click delegation handles it,
                                     // files fall through to the plain link.
                                     @if it.kind == CopyKind::File {
-                                        a.cp-card-btn data-cp-open=(it.id) href=(format!("/copypasta/files/{}", it.id)) target="_blank" rel="noopener noreferrer" title="Open file in a new tab" aria-label="Open file in a new tab" { (ms("open_in_new")) }
+                                        a.cp-card-btn data-cp-open=(it.id) href=(format!("/copypasta/files/{}", it.id)) target="_blank" rel="noopener noreferrer" title=(crate::i18n::t("copypasta.open_file_tab")) aria-label=(crate::i18n::t("copypasta.open_file_tab")) { (ms("open_in_new")) }
                                     } @else {
-                                        a.cp-card-btn data-cp-open=(it.id) href=(format!("/api/copypasta/{}/content", it.id)) target="_blank" rel="noopener noreferrer" title="Open note content in a new tab" aria-label="Open note content in a new tab" { (ms("open_in_new")) }
+                                        a.cp-card-btn data-cp-open=(it.id) href=(format!("/api/copypasta/{}/content", it.id)) target="_blank" rel="noopener noreferrer" title=(crate::i18n::t("copypasta.open_note_tab")) aria-label=(crate::i18n::t("copypasta.open_note_tab")) { (ms("open_in_new")) }
                                     }
                                     // A URL *inside* the content (the old
                                     // open-in-new button) is a different
                                     // thing from opening the item — it keeps
                                     // its place, with the "link" icon now.
                                     @if let Some(u) = &url {
-                                        a.cp-card-btn data-cp-link=(u) href=(u) target="_blank" rel="noopener noreferrer" title="Open link from the content in a new tab" aria-label="Open link from the content in a new tab" { (ms("link")) }
+                                        a.cp-card-btn data-cp-link=(u) href=(u) target="_blank" rel="noopener noreferrer" title=(crate::i18n::t("copypasta.open_link_tab")) aria-label=(crate::i18n::t("copypasta.open_link_tab")) { (ms("link")) }
                                     }
-                                    button.cp-card-btn type="button" data-cp-copy=(it.id) title="Copy content" aria-label="Copy content" { (ms("content_copy")) }
-                                    button.cp-card-btn type="button" data-cp-edit=(it.id) title=(if it.kind == CopyKind::File { "Rename file" } else { "Edit content" }) aria-label=(if it.kind == CopyKind::File { "Rename file" } else { "Edit content" }) { (ms("edit")) }
+                                    button.cp-card-btn type="button" data-cp-copy=(it.id) title=(crate::i18n::t("copypasta.copy_content")) aria-label=(crate::i18n::t("copypasta.copy_content")) { (ms("content_copy")) }
+                                    button.cp-card-btn type="button" data-cp-edit=(it.id) title=(if it.kind == CopyKind::File { crate::i18n::t("copypasta.rename_file") } else { crate::i18n::t("copypasta.edit_content") }) aria-label=(if it.kind == CopyKind::File { crate::i18n::t("copypasta.rename_file") } else { crate::i18n::t("copypasta.edit_content") }) { (ms("edit")) }
                                     @if it.kind == CopyKind::File {
-                                        a.cp-card-btn href=(format!("/copypasta/files/{}", it.id)) download title="Download file" aria-label="Download file" { (ms("download")) }
+                                        a.cp-card-btn href=(format!("/copypasta/files/{}", it.id)) download title=(crate::i18n::t("copypasta.download_file")) aria-label=(crate::i18n::t("copypasta.download_file")) { (ms("download")) }
                                     } @else {
-                                        button.cp-card-btn type="button" data-cp-download=(it.id) title="Download content" aria-label="Download content" { (ms("download")) }
+                                        button.cp-card-btn type="button" data-cp-download=(it.id) title=(crate::i18n::t("copypasta.download_content")) aria-label=(crate::i18n::t("copypasta.download_content")) { (ms("download")) }
                                     }
-                                    button.cp-card-btn type="button" data-cp-duplicate=(it.id) title="Duplicate — creates a copy titled “X (copy)”" aria-label="Duplicate item" { (ms("file_copy")) }
-                                    button.cp-card-btn type="button" data-cp-delete=(it.id) title="Delete" aria-label="Delete" { (ms("delete")) }
+                                    button.cp-card-btn type="button" data-cp-duplicate=(it.id) title=(crate::i18n::t("copypasta.duplicate_title")) aria-label=(crate::i18n::t("copypasta.duplicate_item")) { (ms("file_copy")) }
+                                    button.cp-card-btn type="button" data-cp-delete=(it.id) title=(crate::i18n::t("copypasta.delete")) aria-label=(crate::i18n::t("copypasta.delete")) { (ms("delete")) }
                                 }
                             }
                             @if it.favorite {
-                                div.cp-fav-line title="Favorites are excluded from automatic expiration cleanup" {
-                                    (ms("verified")) span { "FAVORITE · Protected from automatic 14-day cleanup" }
+                                div.cp-fav-line title=(crate::i18n::t("copypasta.favorites_excluded_title")) {
+                                    (ms("verified")) span { (crate::i18n::t("copypasta.favorite_line")) }
                                 }
                             }
                             @match it.kind {
@@ -583,34 +630,38 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                             }
                             div.cp-foot {
                                 span.cp-info { (ms("folder")) span { (disk::human_bytes(it.size.unwrap_or_else(|| it.content.len() as u64))) } }
-                                span.cp-info class=(if expiring { "cp-expiring-text" } else { "" }) {
+                                // (Single merged class= — shorthand +
+                                // class= would emit two class attributes
+                                // and the expiring style would never
+                                // apply; same fix as the kanban tab.)
+                                span class=(if expiring { "cp-info cp-expiring-text" } else { "cp-info" }) {
                                     (ms(if it.favorite { "shield" } else { "timer" }))
                                     span {
-                                        @if it.favorite { "Protected" }
+                                        @if it.favorite { (crate::i18n::t("copypasta.protected_label")) }
                                         @else if let Some(d) = days {
-                                            @if d > 0 { (d) " day" @if d != 1 { "s" } " left · expires " (fmt_ts(it.expires_at.as_deref().unwrap_or(""))) }
-                                            @else { "Expiring soon · expires " (fmt_ts(it.expires_at.as_deref().unwrap_or(""))) }
-                                        } @else { "Never expires" }
+                                            @if d > 0 { @if d == 1 { (crate::i18n::tf("copypasta.days_left_one", &[("days", &d.to_string()), ("date", &fmt_ts(it.expires_at.as_deref().unwrap_or_default()))])) } @else { (crate::i18n::tf("copypasta.days_left_many", &[("days", &d.to_string()), ("date", &fmt_ts(it.expires_at.as_deref().unwrap_or_default()))])) } }
+                                            @else { (crate::i18n::tf("copypasta.expiring_soon", &[("date", &fmt_ts(it.expires_at.as_deref().unwrap_or_default()))])) }
+                                        } @else { (crate::i18n::t("copypasta.never_expires")) }
                                     }
                                 }
-                                span.cp-info.cp-timestamp title=(format!("Created {}", it.created_at)) {
+                                span.cp-info.cp-timestamp title=(crate::i18n::tf("copypasta.created", &[("date", &it.created_at)])) {
                                     (ms("schedule"))
                                     time datetime=(it.created_at) { (fmt_ts(&it.created_at)) }
                                 }
-                                @if it.protected { span.cp-info { "🔒 protected" } }
+                                @if it.protected { span.cp-info { (crate::i18n::t("copypasta.protected_lock")) } }
                             }
                         }
                     }
-                    @if items.is_empty() { p.muted { "Nothing here yet — add a note or upload a file." } }
+                    @if items.is_empty() { p.muted { (crate::i18n::t("copypasta.empty")) } }
                 }
                 // Toasts (filled by copypasta.js).
                 div #cp-toasts class="cp-toasts" aria-live="polite" {}
                 // --- New Item modal (draggable by title, resizable) ---
                 div.cp-overlay #cp-new-modal hidden {
-                    div.cp-modal role="dialog" aria-modal="true" aria-label="New Card" {
+                    div.cp-modal role="dialog" aria-modal="true" aria-label=(crate::i18n::t("copypasta.new_card")) {
                         div.cp-modal-head {
-                            h2 { "New Card" }
-                            button.cp-icon-btn type="button" data-cp-close="new" aria-label="Close New Card" { (ms("close")) }
+                            h2 { (crate::i18n::t("copypasta.new_card")) }
+                            button.cp-icon-btn type="button" data-cp-close="new" aria-label=(crate::i18n::t("copypasta.close_new_card")) { (ms("close")) }
                         }
                         div.cp-tabs role="tablist" {
                             // v0.0.6 §3 — same duplicate-class fix as
@@ -619,24 +670,24 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                             // attribute (Maud would emit two, and the
                             // parser keeps only the first — the tab
                             // never looked active on first paint).
-                            button.cp-tab.active #cp-tab-text type="button" title="Text Note (Alt+1)" { (ms("edit_note")) span { "Text Note" } }
-                            button.cp-tab #cp-tab-upload type="button" title="Upload File (Alt+2)" { (ms("upload_file")) span { "Upload File" } }
+                            button.cp-tab.active #cp-tab-text type="button" title=(crate::i18n::t("copypasta.text_note_title")) { (ms("edit_note")) span { (crate::i18n::t("copypasta.text_note")) } }
+                            button.cp-tab #cp-tab-upload type="button" title=(crate::i18n::t("copypasta.upload_file_title")) { (ms("upload_file")) span { (crate::i18n::t("copypasta.upload_file")) } }
                         }
                         div.cp-modal-body {
                             div #cp-new-text-pane {
-                                div.cp-field { label for="cp-new-title" { "Title" } input #cp-new-title type="text" maxlength="200" placeholder="Title (defaults to the first line)" autocomplete="off"; }
+                                div.cp-field { label for="cp-new-title" { (crate::i18n::t("copypasta.field_title")) } input #cp-new-title type="text" maxlength="200" placeholder=(crate::i18n::t("copypasta.title_placeholder")) autocomplete="off"; }
                                 div.cp-field-row {
-                                    div.cp-field { label for="cp-new-lang" { "Language" } select #cp-new-lang {
+                                    div.cp-field { label for="cp-new-lang" { (crate::i18n::t("copypasta.field_language")) } select #cp-new-lang {
                                         @for lang in LANGUAGES {
                                             option value=(lang) { (lang) }
                                         }
                                     } }
-                                    div.cp-field { label for="cp-new-expiry" { "Expires" } select #cp-new-expiry {
-                                        option value="0" { "never expires" }
-                                        option value="24" { "expires in 1 day" }
-                                        option value="168" { "expires in 7 days" }
-                                        option value="336" selected { "expires in 14 days" }
-                                        option value="720" { "expires in 30 days" }
+                                    div.cp-field { label for="cp-new-expiry" { (crate::i18n::t("copypasta.field_expires")) } select #cp-new-expiry {
+                                        option value="0" { (crate::i18n::t("copypasta.expires_never")) }
+                                        option value="24" { (crate::i18n::t("copypasta.expires_1_day")) }
+                                        option value="168" { (crate::i18n::t("copypasta.expires_7_days")) }
+                                        option value="336" selected { (crate::i18n::t("copypasta.expires_14_days")) }
+                                        option value="720" { (crate::i18n::t("copypasta.expires_30_days")) }
                                     } }
                                 }
                                 // No Monaco here, on purpose: the Meteor
@@ -646,20 +697,20 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // tiny regex highlighter in
                                 // frontend/src/highlight.ts (live preview
                                 // below) gives colour without the weight.
-                                textarea #cp-new-content rows="10" placeholder="Type or paste text…" {}
+                                textarea #cp-new-content rows="10" placeholder=(crate::i18n::t("copypasta.content_placeholder")) {}
                                 // v0.0.3 §d: the live preview is hidden by
                                 // default — the toggle persists per browser
                                 // in localStorage ("cp_preview": "show" |
                                 // "hide"), wired in copypasta.ts.
-                                button.cp-btn.cp-preview-toggle #cp-new-preview-toggle type="button" aria-expanded="false" { "Show preview" }
+                                button.cp-btn.cp-preview-toggle #cp-new-preview-toggle type="button" aria-expanded="false" { (crate::i18n::t("copypasta.show_preview")) }
                                 pre.cp-live-preview #cp-new-preview data-cp-lang="plaintext" hidden {}
-                                p.cp-hint { (ms("info")) span { "Click Save to create your text note · paste an image (Ctrl+V) to attach it as a file · Ctrl+Shift+P lists every editor trick" } }
+                                p.cp-hint { (ms("info")) span { (crate::i18n::t("copypasta.hint_new")) } }
                             }
                             div #cp-new-upload-pane hidden {
                                 input #cp-new-file type="file" hidden;
-                                div.cp-upload-area #cp-upload-area tabindex="0" role="button" aria-label="Choose a file to upload" {
+                                div.cp-upload-area #cp-upload-area tabindex="0" role="button" aria-label=(crate::i18n::t("copypasta.choose_file")) {
                                     (ms("upload_file"))
-                                    div.cp-upload-text { span.cp-upload-main { "Click to select a file" } span.cp-upload-sub { "Maximum file size: 50MB · expires after 14 days" } }
+                                    div.cp-upload-text { span.cp-upload-main { (crate::i18n::t("copypasta.click_select_file")) } span.cp-upload-sub { (crate::i18n::t("copypasta.upload_sub")) } }
                                 }
                                 div.cp-file-info #cp-new-file-info hidden {
                                     (ms("description")) span #cp-new-file-name {} span #cp-new-file-size class="muted" {}
@@ -667,8 +718,8 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // v0.0.3 §g: an attached/pasted image shows
                                 // here immediately (set by pickFile in
                                 // copypasta.ts); other files show no preview.
-                                img #cp-new-file-preview alt="Attached image preview" hidden style="max-height:180px;max-width:100%;object-fit:contain;display:block;border-radius:6px;margin-top:.6rem;" {}
-                                p.cp-hint { (ms("info")) span { "Click Upload to save this file" } }
+                                img #cp-new-file-preview alt=(crate::i18n::t("copypasta.attached_image_preview")) hidden style="max-height:180px;max-width:100%;object-fit:contain;display:block;border-radius:6px;margin-top:.6rem;" {}
+                                p.cp-hint { (ms("info")) span { (crate::i18n::t("copypasta.hint_upload")) } }
                             }
                         }
                         div.cp-modal-foot {
@@ -678,24 +729,24 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                                 // "Ready" when the upload finishes (before,
                                 // it was an anonymous span nothing could
                                 // update, so the bar could never show done).
-                                span #cp-upload-label { "Uploading…" } progress #cp-upload-bar value="0" max="100" {} span #cp-upload-pct { "0%" }
+                                span #cp-upload-label { (crate::i18n::t("copypasta.uploading")) } progress #cp-upload-bar value="0" max="100" {} span #cp-upload-pct { "0%" }
                             }
                             span.cp-foot-spacer {}
-                            button.cp-btn type="button" data-cp-close="new" { "Cancel" }
-                            button.cp-btn.cp-primary #cp-new-save type="button" disabled { (ms("save")) span { "Save" } }
+                            button.cp-btn type="button" data-cp-close="new" { (crate::i18n::t("copypasta.cancel")) }
+                            button.cp-btn.cp-primary #cp-new-save type="button" disabled { (ms("save")) span { (crate::i18n::t("copypasta.save")) } }
                         }
                     }
                 }
                 // --- Edit modal (same editor as New) ---
                 div.cp-overlay #cp-edit-modal hidden {
-                    div.cp-modal role="dialog" aria-modal="true" aria-label="Edit content" {
+                    div.cp-modal role="dialog" aria-modal="true" aria-label=(crate::i18n::t("copypasta.edit_content")) {
                         div.cp-modal-head {
-                            h2 { (ms("edit_note")) span { "Edit Note" } }
-                            button.cp-icon-btn type="button" data-cp-close="edit" aria-label="Close" { (ms("close")) }
+                            h2 { (ms("edit_note")) span { (crate::i18n::t("copypasta.edit_note")) } }
+                            button.cp-icon-btn type="button" data-cp-close="edit" aria-label=(crate::i18n::t("copypasta.close")) { (ms("close")) }
                         }
                         div.cp-modal-body {
-                            div.cp-field { label for="cp-edit-title" { "Title" } input #cp-edit-title type="text" maxlength="200" autocomplete="off"; }
-                            div.cp-field { label for="cp-edit-lang" { "Language" } select #cp-edit-lang {
+                            div.cp-field { label for="cp-edit-title" { (crate::i18n::t("copypasta.field_title")) } input #cp-edit-title type="text" maxlength="200" autocomplete="off"; }
+                            div.cp-field { label for="cp-edit-lang" { (crate::i18n::t("copypasta.field_language")) } select #cp-edit-lang {
                                 @for lang in LANGUAGES {
                                     option value=(lang) { (lang) }
                                 }
@@ -703,29 +754,29 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                             textarea #cp-edit-content rows="10" {}
                             // v0.0.3 §d: same collapsed-by-default preview
                             // as the New modal (localStorage "cp_preview").
-                            button.cp-btn.cp-preview-toggle #cp-edit-preview-toggle type="button" aria-expanded="false" { "Show preview" }
+                            button.cp-btn.cp-preview-toggle #cp-edit-preview-toggle type="button" aria-expanded="false" { (crate::i18n::t("copypasta.show_preview")) }
                             pre.cp-live-preview #cp-edit-preview data-cp-lang="plaintext" hidden {}
-                            p.cp-hint { "Ctrl+Enter to Save · Esc to Cancel · Ctrl+Shift+P lists every editor trick" }
+                            p.cp-hint { (crate::i18n::t("copypasta.hint_edit")) }
                         }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            button.cp-btn type="button" data-cp-close="edit" { "Cancel" }
-                            button.cp-btn.cp-primary #cp-edit-save type="button" { (ms("save")) span { "Save Changes" } }
+                            button.cp-btn type="button" data-cp-close="edit" { (crate::i18n::t("copypasta.cancel")) }
+                            button.cp-btn.cp-primary #cp-edit-save type="button" { (ms("save")) span { (crate::i18n::t("copypasta.save_changes")) } }
                         }
                     }
                 }
                 // --- Delete confirm (shows the note content) ---
                 div.cp-overlay #cp-delete-modal hidden {
                     div.cp-modal.cp-modal-small role="alertdialog" aria-modal="true" aria-labelledby="cp-delete-title" {
-                        div.cp-modal-head { h2 #cp-delete-title { "Delete this item?" } button.cp-icon-btn type="button" data-cp-close="delete" aria-label="Close" { (ms("close")) } }
+                        div.cp-modal-head { h2 #cp-delete-title { (crate::i18n::t("copypasta.delete_item_q")) } button.cp-icon-btn type="button" data-cp-close="delete" aria-label=(crate::i18n::t("copypasta.close")) { (ms("close")) } }
                         div.cp-modal-body {
                             p #cp-delete-name class="muted" {}
                             pre.cp-delete-content #cp-delete-content {}
                         }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            button.cp-btn type="button" data-cp-close="delete" { "Cancel" }
-                            button.cp-btn.cp-danger #cp-delete-confirm type="button" { (ms("delete")) span { "Delete" } }
+                            button.cp-btn type="button" data-cp-close="delete" { (crate::i18n::t("copypasta.cancel")) }
+                            button.cp-btn.cp-danger #cp-delete-confirm type="button" { (ms("delete")) span { (crate::i18n::t("copypasta.delete")) } }
                         }
                     }
                 }
@@ -739,61 +790,61 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                 // delete; only "Yes, delete it" carries it out.
                 div.cp-overlay #cp-delete-protected-modal hidden {
                     div.cp-modal.cp-modal-small role="alertdialog" aria-modal="true" aria-labelledby="cp-delete-protected-title" {
-                        div.cp-modal-head { h2 #cp-delete-protected-title { "Delete a protected item?" } button.cp-icon-btn type="button" data-cp-close="delete-protected" aria-label="Close" { (ms("close")) } }
+                        div.cp-modal-head { h2 #cp-delete-protected-title { (crate::i18n::t("copypasta.delete_protected_q")) } button.cp-icon-btn type="button" data-cp-close="delete-protected" aria-label=(crate::i18n::t("copypasta.close")) { (ms("close")) } }
                         div.cp-modal-body {
                             p #cp-delete-protected-text {}
                         }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            button.cp-btn type="button" data-cp-close="delete-protected" { "Cancel" }
-                            button.cp-btn.cp-danger #cp-delete-protected-confirm type="button" { (ms("delete")) span { "Yes, delete it" } }
+                            button.cp-btn type="button" data-cp-close="delete-protected" { (crate::i18n::t("copypasta.cancel")) }
+                            button.cp-btn.cp-danger #cp-delete-protected-confirm type="button" { (ms("delete")) span { (crate::i18n::t("copypasta.yes_delete")) } }
                         }
                     }
                 }
                 // --- Delete-all confirm ---
                 div.cp-overlay #cp-delete-all-modal hidden {
                     div.cp-modal.cp-modal-small role="alertdialog" aria-modal="true" aria-labelledby="cp-delete-all-title" {
-                        div.cp-modal-head { h2 #cp-delete-all-title { "Delete all items?" } button.cp-icon-btn type="button" data-cp-close="delete-all" aria-label="Close" { (ms("close")) } }
-                        div.cp-modal-body { p { "This deletes every CopyPasta item (" span #cp-delete-all-count {} ") — including favourites. This cannot be undone." } }
+                        div.cp-modal-head { h2 #cp-delete-all-title { (crate::i18n::t("copypasta.delete_all_q")) } button.cp-icon-btn type="button" data-cp-close="delete-all" aria-label=(crate::i18n::t("copypasta.close")) { (ms("close")) } }
+                        div.cp-modal-body { p { (crate::i18n::t("copypasta.delete_all_body_1")) span #cp-delete-all-count {} (crate::i18n::t("copypasta.delete_all_body_2")) } }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            button.cp-btn type="button" data-cp-close="delete-all" { "Cancel" }
-                            button.cp-btn.cp-danger #cp-delete-all-confirm type="button" { (ms("delete_forever")) span { "Delete All" } }
+                            button.cp-btn type="button" data-cp-close="delete-all" { (crate::i18n::t("copypasta.cancel")) }
+                            button.cp-btn.cp-danger #cp-delete-all-confirm type="button" { (ms("delete_forever")) span { (crate::i18n::t("copypasta.delete_all")) } }
                         }
                     }
                 }
                 // --- Help modal ---
                 div.cp-overlay #cp-help-modal hidden {
-                    div.cp-modal role="dialog" aria-modal="true" aria-label="Help" {
-                        div.cp-modal-head { h2 { "Need help on using CopyPasta?" } button.cp-icon-btn type="button" data-cp-close="help" aria-label="Close Help" { (ms("close")) } }
+                    div.cp-modal role="dialog" aria-modal="true" aria-label=(crate::i18n::t("copypasta.help")) {
+                        div.cp-modal-head { h2 { (crate::i18n::t("copypasta.help_heading")) } button.cp-icon-btn type="button" data-cp-close="help" aria-label=(crate::i18n::t("copypasta.close_help")) { (ms("close")) } }
                         div.cp-modal-body {
-                            div.cp-help-section { h3 { "Main Screen" } ul {
-                                li { "Drag & drop is not available in this version — cards are favourites-first, newest-first." }
-                                li { kbd { "d" } " Delete all cards" }
-                                li { kbd { "n" } " Create a new card" }
-                                li { kbd { "c" } " Copy the selected card — or the most recent text card when nothing is selected" }
-                                li { kbd { "↑" } " / " kbd { "↓" } " (or " kbd { "j" } " / " kbd { "k" } ") Move the selection between cards" }
+                            div.cp-help-section { h3 { (crate::i18n::t("copypasta.help_main_screen")) } ul {
+                                li { (crate::i18n::t("copypasta.help_main_1")) }
+                                li { kbd { "d" } (crate::i18n::t("copypasta.help_delete_all_cards")) }
+                                li { kbd { "n" } (crate::i18n::t("copypasta.help_new_card")) }
+                                li { kbd { "c" } (crate::i18n::t("copypasta.help_copy_card")) }
+                                li { kbd { "↑" } " / " kbd { "↓" } (crate::i18n::t("copypasta.help_move_or")) kbd { "j" } " / " kbd { "k" } (crate::i18n::t("copypasta.help_move_sel")) }
                             } }
-                            div.cp-help-section { h3 { "Card Edit Screen" } ul {
-                                li { "Type in the text area code or paste text." }
-                                li { kbd { "Ctrl" } " + " kbd { "Enter" } " Save" }
-                                li { kbd { "Alt" } " + " kbd { "1" } " Switch to Text Note" }
-                                li { kbd { "Alt" } " + " kbd { "2" } " Switch to File Upload" }
-                                li { kbd { "Esc" } " Cancel editing" }
-                                li { "Paste an image (Ctrl+V) in the editor to attach it as a file — it uploads when you save." }
+                            div.cp-help-section { h3 { (crate::i18n::t("copypasta.help_edit_screen")) } ul {
+                                li { (crate::i18n::t("copypasta.help_edit_1")) }
+                                li { kbd { "Ctrl" } " + " kbd { "Enter" } (crate::i18n::t("copypasta.help_save")) }
+                                li { kbd { "Alt" } " + " kbd { "1" } (crate::i18n::t("copypasta.help_switch_text")) }
+                                li { kbd { "Alt" } " + " kbd { "2" } (crate::i18n::t("copypasta.help_switch_file")) }
+                                li { kbd { "Esc" } (crate::i18n::t("copypasta.help_cancel_editing")) }
+                                li { (crate::i18n::t("copypasta.help_paste_image")) }
                             } }
-                            div.cp-help-section { h3 { "Keyboard tricks (in the code editor)" } ul {
-                                li { kbd { "Alt" } " + " kbd { "Shift" } " + " kbd { "↑" } " / " kbd { "↓" } " Duplicate the current line (or selection) up / down" }
-                                li { kbd { "Alt" } " + " kbd { "↑" } " / " kbd { "↓" } " Move the current line (or selection) up / down" }
-                                li { kbd { "Ctrl" } " + " kbd { "Shift" } " + " kbd { "K" } " Delete the current line" }
-                                li { kbd { "Ctrl" } " + " kbd { "/" } " Toggle a line comment (//, #, -- or <!-- --> depending on the language)" }
-                                li { kbd { "Tab" } " / " kbd { "Shift" } " + " kbd { "Tab" } " Indent / outdent the selection (two spaces)" }
-                                li { kbd { "Ctrl" } " + " kbd { "Shift" } " + " kbd { "P" } " Command palette — every trick plus the page shortcuts, filterable by typing" }
+                            div.cp-help-section { h3 { (crate::i18n::t("copypasta.help_keyboard")) } ul {
+                                li { kbd { "Alt" } " + " kbd { "Shift" } " + " kbd { "↑" } " / " kbd { "↓" } (crate::i18n::t("copypasta.help_dup_line")) }
+                                li { kbd { "Alt" } " + " kbd { "↑" } " / " kbd { "↓" } (crate::i18n::t("copypasta.help_move_line")) }
+                                li { kbd { "Ctrl" } " + " kbd { "Shift" } " + " kbd { "K" } (crate::i18n::t("copypasta.help_delete_line")) }
+                                li { kbd { "Ctrl" } " + " kbd { "/" } (crate::i18n::t("copypasta.help_toggle_comment")) }
+                                li { kbd { "Tab" } " / " kbd { "Shift" } " + " kbd { "Tab" } (crate::i18n::t("copypasta.help_indent")) }
+                                li { kbd { "Ctrl" } " + " kbd { "Shift" } " + " kbd { "P" } (crate::i18n::t("copypasta.help_palette")) }
                             } }
                         }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            button.cp-btn type="button" data-cp-close="help" { "Close" }
+                            button.cp-btn type="button" data-cp-close="help" { (crate::i18n::t("copypasta.close")) }
                         }
                     }
                 }
@@ -819,30 +870,30 @@ async fn page(State(st): State<AppState>, v: Viewer) -> Response {
                 // ?inline=1 URL so the image displays in the tab
                 // instead of downloading.
                 div.cp-overlay #cp-lightbox-modal hidden {
-                    div.cp-modal.cp-lightbox role="dialog" aria-modal="true" aria-label="Image preview" {
+                    div.cp-modal.cp-lightbox role="dialog" aria-modal="true" aria-label=(crate::i18n::t("copypasta.image_preview")) {
                         div.cp-modal-head.cp-modal-title {
-                            h2 #cp-lightbox-title { "Image" }
-                            button.cp-icon-btn type="button" data-cp-close="lightbox" aria-label="Close image preview" { (ms("close")) }
+                            h2 #cp-lightbox-title { (crate::i18n::t("copypasta.image")) }
+                            button.cp-icon-btn type="button" data-cp-close="lightbox" aria-label=(crate::i18n::t("copypasta.close_image_preview")) { (ms("close")) }
                         }
                         div.cp-modal-body {
                             img #cp-lightbox-img alt="" {}
                         }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            a.cp-btn #cp-lightbox-download href="#" download { (ms("download")) span { "Download" } }
-                            a.cp-btn.cp-primary #cp-lightbox-open href="#" target="_blank" rel="noopener noreferrer" { (ms("open_in_new")) span { "Open in new tab" } }
+                            a.cp-btn #cp-lightbox-download href="#" download { (ms("download")) span { (crate::i18n::t("copypasta.download")) } }
+                            a.cp-btn.cp-primary #cp-lightbox-open href="#" target="_blank" rel="noopener noreferrer" { (ms("open_in_new")) span { (crate::i18n::t("copypasta.open_new_tab")) } }
                         }
                     }
                 }
                 // --- Discard-changes confirm (dirty guard) ---
                 div.cp-overlay #cp-discard-modal hidden {
                     div.cp-modal.cp-modal-small role="alertdialog" aria-modal="true" aria-labelledby="cp-discard-title" {
-                        div.cp-modal-head { h2 #cp-discard-title { "Discard unsaved changes?" } }
-                        div.cp-modal-body { p #cp-discard-text { "You have work in this modal that has not been saved. Close it and lose those changes?" } }
+                        div.cp-modal-head { h2 #cp-discard-title { (crate::i18n::t("copypasta.discard_q")) } }
+                        div.cp-modal-body { p #cp-discard-text { (crate::i18n::t("copypasta.discard_body")) } }
                         div.cp-modal-foot {
                             span.cp-foot-spacer {}
-                            button.cp-btn #cp-discard-keep type="button" autofocus { "Keep Editing" }
-                            button.cp-btn.cp-danger #cp-discard-confirm type="button" { "Discard Changes" }
+                            button.cp-btn #cp-discard-keep type="button" autofocus { (crate::i18n::t("copypasta.keep_editing")) }
+                            button.cp-btn.cp-danger #cp-discard-confirm type="button" { (crate::i18n::t("copypasta.discard_changes")) }
                         }
                     }
                 }
@@ -867,7 +918,7 @@ struct NoteForm {
 /// notes.insert
 async fn create_note(State(st): State<AppState>, v: Viewer, axum::Form(f): axum::Form<NoteForm>) -> Result<Redirect, AppError> {
     if !st.app_reachable("copypasta") {
-        return Err(AppError::not_found("CopyPasta is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("copypasta.err_disabled")));
     }
     let title = f.title.trim().to_string();
     // v0.0.4 §whitespace — THE LEAK (found by byte-compare, not
@@ -882,12 +933,13 @@ async fn create_note(State(st): State<AppState>, v: Viewer, axum::Form(f): axum:
     // stored content verbatim, so edits never had this leak.
     let content = f.content;
     if title.is_empty() || content.trim().is_empty() {
-        return Err(AppError::bad("Title and content are both required."));
+        return Err(AppError::bad(crate::i18n::t("copypasta.err_title_content_required")));
     }
-    let expires_at = if f.expires_hours == 0 {
+    let expires_hours = valid_expires_hours(f.expires_hours);
+    let expires_at = if expires_hours == 0 {
         None
     } else {
-        Some((chrono::Utc::now() + chrono::Duration::hours(f.expires_hours as i64)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+        Some((chrono::Utc::now() + chrono::Duration::hours(expires_hours as i64)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
     };
     // v0.0.6 §live: the id is made here (not inside the closure)
     // so the event below can name the item the write just created.
@@ -896,20 +948,30 @@ async fn create_note(State(st): State<AppState>, v: Viewer, axum::Form(f): axum:
     let id = new_id();
     let created_at = now_iso();
     let event_title = title.clone();
+    // v0.0.39: note CREATE gets an undo ("copypasta-item-new" —
+    // undo removes the new item).
+    let item = CopyItem {
+        id: id.clone(),
+        kind: CopyKind::Note,
+        title,
+        content,
+        language: f.language,
+        favorite: false,
+        protected: false,
+        created_at: created_at.clone(),
+        expires_at,
+        filename: None,
+        size: None,
+    };
+    let token = crate::trash::stash(
+        &st,
+        "copypasta-item-new",
+        &event_title,
+        serde_json::to_value(&item)?,
+        serde_json::json!({}),
+    )?;
     st.copypasta.update(|file| {
-        file.items.insert(0, CopyItem {
-            id: id.clone(),
-            kind: CopyKind::Note,
-            title,
-            content,
-            language: f.language,
-            favorite: false,
-            protected: false,
-            created_at: created_at.clone(),
-            expires_at,
-            filename: None,
-            size: None,
-        });
+        file.items.insert(0, item);
         Ok(())
     })?;
     st.copypasta_events.publish(CopyPastaEvent::created(
@@ -920,39 +982,44 @@ async fn create_note(State(st): State<AppState>, v: Viewer, axum::Form(f): axum:
         &created_at,
         v.name(),
     ));
-    Ok(Redirect::to("/copypasta"))
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action(
+        "/copypasta",
+        &token,
+        &event_title,
+        "add",
+    )))
 }
 
 /// files.insert (multipart "file" + optional "title", 50 MB limit).
 /// Files get the same 14-day expiry as notes in the Meteor original.
 async fn upload_file(State(st): State<AppState>, v: Viewer, mut mp: Multipart) -> Result<Redirect, AppError> {
     if !st.app_reachable("copypasta") {
-        return Err(AppError::not_found("CopyPasta is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("copypasta.err_disabled")));
     }
     let mut title = String::new();
     let mut filename = String::new();
     let mut bytes: Vec<u8> = vec![];
-    while let Some(field) = mp.next_field().await.map_err(|e| AppError::bad(format!("upload failed: {e}")))? {
+    while let Some(field) = mp.next_field().await.map_err(|e| AppError::bad(crate::i18n::tf("copypasta.err_upload_failed", &[("error", &e.to_string())])))? {
         match field.name() {
             Some("title") => title = field.text().await.unwrap_or_default(),
             Some("file") => {
                 filename = field.file_name().unwrap_or("file").to_string();
-                bytes = field.bytes().await.map_err(|e| AppError::bad(format!("upload failed: {e}")))?.to_vec();
+                bytes = field.bytes().await.map_err(|e| AppError::bad(crate::i18n::tf("copypasta.err_upload_failed", &[("error", &e.to_string())])))?.to_vec();
             }
             _ => {}
         }
     }
     if bytes.is_empty() {
-        return Err(AppError::bad("No file was uploaded."));
+        return Err(AppError::bad(crate::i18n::t("copypasta.err_no_file")));
     }
     if bytes.len() > MAX_FILE_BYTES {
-        return Err(AppError::bad("File is over the 50 MB limit."));
+        return Err(AppError::bad(crate::i18n::t("copypasta.err_file_too_big")));
     }
     let id = new_id();
     let safe = safe_filename(&filename);
     let dir = files_dir(&st);
-    std::fs::create_dir_all(&dir).map_err(|e| AppError::bad(format!("cannot store file: {e}")))?;
-    std::fs::write(dir.join(format!("{id}-{safe}")), &bytes).map_err(|e| AppError::bad(format!("cannot store file: {e}")))?;
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::bad(crate::i18n::tf("copypasta.err_cannot_store", &[("error", &e.to_string())])))?;
+    std::fs::write(dir.join(format!("{id}-{safe}")), &bytes).map_err(|e| AppError::bad(crate::i18n::tf("copypasta.err_cannot_store", &[("error", &e.to_string())])))?;
     let title = if title.trim().is_empty() { safe.clone() } else { title.trim().to_string() };
     let created_at = now_iso();
     // v0.0.6 §live: clones for the event below — the closure moves
@@ -961,20 +1028,25 @@ async fn upload_file(State(st): State<AppState>, v: Viewer, mut mp: Multipart) -
     let event_id = id.clone();
     let event_title = title.clone();
     let event_filename = safe.clone();
+    // v0.0.40: an upload is a CREATE — stash it like one
+    // ("copypasta-item-new"; undo removes the item AND its file,
+    // see the restore arm) and land on the undo URL.
+    let item = CopyItem {
+        id,
+        kind: CopyKind::File,
+        title,
+        content: String::new(),
+        language: String::new(),
+        favorite: false,
+        protected: false,
+        created_at: created_at.clone(),
+        expires_at: Some(default_expires_at()),
+        filename: Some(safe),
+        size: Some(bytes.len() as u64),
+    };
+    let token = crate::trash::stash(&st, "copypasta-item-new", &event_title, serde_json::to_value(&item)?, serde_json::json!({}))?;
     st.copypasta.update(|file| {
-        file.items.insert(0, CopyItem {
-            id,
-            kind: CopyKind::File,
-            title,
-            content: String::new(),
-            language: String::new(),
-            favorite: false,
-            protected: false,
-            created_at: created_at.clone(),
-            expires_at: Some(default_expires_at()),
-            filename: Some(safe),
-            size: Some(bytes.len() as u64),
-        });
+        file.items.insert(0, item);
         Ok(())
     })?;
     st.copypasta_events.publish(CopyPastaEvent::created(
@@ -985,7 +1057,12 @@ async fn upload_file(State(st): State<AppState>, v: Viewer, mut mp: Multipart) -
         &created_at,
         v.name(),
     ));
-    Ok(Redirect::to("/copypasta"))
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action(
+        "/copypasta",
+        &token,
+        &event_title,
+        "add",
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1001,12 +1078,18 @@ struct EditForm {
 /// items.edit — protected items need a login.
 async fn update_item(State(st): State<AppState>, v: Viewer, Path(id): Path<String>, axum::Form(f): axum::Form<EditForm>) -> Result<Redirect, AppError> {
     if !st.app_reachable("copypasta") {
-        return Err(AppError::not_found("CopyPasta is disabled."));
+        return Err(AppError::not_found(crate::i18n::t("copypasta.err_disabled")));
     }
+    // v0.0.40: EDIT gets an undo — stash the whole previous item
+    // (kind "copypasta-item-edited"; the favourite/protect
+    // toggles below share it).
+    let prev = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::t("copypasta.item_not_found")))?;
+    let prev_title = prev.title.clone();
+    let token = crate::trash::stash(&st, "copypasta-item-edited", &prev_title, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     let (ev_title, ev_kind, ev_fav, ev_prot) = st.copypasta.update(|file| {
-        let it = file.items.iter_mut().find(|i| i.id == id).ok_or_else(|| anyhow::anyhow!("item not found"))?;
+        let it = file.items.iter_mut().find(|i| i.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("copypasta.item_not_found")))?;
         if it.protected && !v.logged_in() {
-            anyhow::bail!("This item is protected — log in to edit it.");
+            anyhow::bail!(crate::i18n::t("copypasta.err_protected_edit"));
         }
         if !f.title.trim().is_empty() {
             it.title = f.title.trim().to_string();
@@ -1028,19 +1111,35 @@ async fn update_item(State(st): State<AppState>, v: Viewer, Path(id): Path<Strin
     st.copypasta_events.publish(CopyPastaEvent::updated(
         &id, &ev_title, ev_kind, ev_fav, ev_prot, v.name(),
     ));
-    Ok(Redirect::to("/copypasta"))
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action(
+        "/copypasta",
+        &token,
+        &ev_title,
+        "edit",
+    )))
 }
 
 /// items.toggleFavorite
 async fn toggle_favorite(State(st): State<AppState>, v: Viewer, Path(id): Path<String>) -> Result<Redirect, AppError> {
+    // v0.0.40: undoable — stash the pre-toggle item. The client
+    // is optimistic and does NOT navigate; it reads the undo
+    // token out of the landed URL (copypasta.ts toggleFavorite).
+    let prev = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::t("copypasta.item_not_found")))?;
+    let label = prev.title.clone();
+    let token = crate::trash::stash(&st, "copypasta-item-edited", &label, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     let fav = st.copypasta.update(|file| {
-        let it = file.items.iter_mut().find(|i| i.id == id).ok_or_else(|| anyhow::anyhow!("item not found"))?;
+        let it = file.items.iter_mut().find(|i| i.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("copypasta.item_not_found")))?;
         it.favorite = !it.favorite;
         Ok(it.favorite)
     })?;
     // v0.0.6 §live: after the store write, never inside it.
     st.copypasta_events.publish(CopyPastaEvent::favorite(&id, fav, v.name()));
-    Ok(Redirect::to("/copypasta"))
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action(
+        "/copypasta",
+        &token,
+        &label,
+        "edit",
+    )))
 }
 
 /// Duplicate an item (v0.0.3 §a): a copy titled "X (copy)" (or
@@ -1060,7 +1159,7 @@ async fn toggle_favorite(State(st): State<AppState>, v: Viewer, Path(id): Path<S
 /// content is already visible on the card / fetchable from the
 /// content endpoint.
 async fn duplicate_item(State(st): State<AppState>, v: Viewer, Path(id): Path<String>) -> Result<Redirect, AppError> {
-    let orig = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found("item not found"))?;
+    let orig = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::t("copypasta.item_not_found")))?;
     let new_id = new_id();
     // Copy the file bytes first, so a disk failure fails before
     // any metadata is written (a stray file with no item is
@@ -1068,39 +1167,51 @@ async fn duplicate_item(State(st): State<AppState>, v: Viewer, Path(id): Path<St
     if orig.kind == CopyKind::File {
         if let Some(name) = &orig.filename {
             let dir = files_dir(&st);
-            std::fs::create_dir_all(&dir).map_err(|e| AppError::bad(format!("cannot store file: {e}")))?;
+            std::fs::create_dir_all(&dir).map_err(|e| AppError::bad(crate::i18n::tf("copypasta.err_cannot_store", &[("error", &e.to_string())])))?;
             std::fs::copy(dir.join(format!("{id}-{name}")), dir.join(format!("{new_id}-{name}")))
-                .map_err(|_| AppError::not_found("file not found on disk"))?;
+                .map_err(|_| AppError::not_found(crate::i18n::t("copypasta.err_file_not_on_disk")))?;
         }
     }
-    // v0.0.6 §live: the closure returns the copy's title (and its
-    // fresh created_at, which the client needs for `c` ordering);
-    // the publish runs after the store write, never inside it.
-    let insert = st.copypasta.update(|file| {
-        let pos = file.items.iter().position(|i| i.id == id).ok_or_else(|| anyhow::anyhow!("item not found"))?;
-        let titles: Vec<String> = file.items.iter().map(|i| i.title.clone()).collect();
-        let mut copy = file.items[pos].clone();
+    // v0.0.40: build the copy up front and stash it as
+    // "copypasta-item-new" (undo removes the copy + its file),
+    // mirroring the board/kanban clone pattern.
+    let (copy, copy_title, copy_created_at) = {
+        let titles: Vec<String> = st.copypasta.get().items.iter().map(|i| i.title.clone()).collect();
+        let mut copy = orig.clone();
         copy.id = new_id.clone();
         copy.title = unique_copy_title(&titles, &orig.title);
         // v0.0.30 TRUE-CLONE: protected survives (see the doc
         // comment above) — only id / created are regenerated.
         copy.created_at = now_iso();
         copy.expires_at = if copy.favorite { orig.expires_at.clone() } else { Some(default_expires_at()) };
-        let ev = (copy.title.clone(), copy.created_at.clone());
-        file.items.insert(pos + 1, copy);
-        Ok(ev)
-    });
-    let (copy_title, copy_created_at) = match insert {
-        Ok(ev) => ev,
+        let t = copy.title.clone();
+        let c = copy.created_at.clone();
+        (copy, t, c)
+    };
+    let token = match crate::trash::stash(&st, "copypasta-item-new", &copy_title, serde_json::to_value(&copy)?, serde_json::json!({})) {
+        Ok(t) => t,
         Err(e) => {
             if orig.kind == CopyKind::File {
                 if let Some(name) = &orig.filename {
                     let _ = std::fs::remove_file(files_dir(&st).join(format!("{new_id}-{name}")));
                 }
             }
-            return Err(AppError::bad(format!("could not duplicate item: {e}")));
+            return Err(e.into());
         }
     };
+    let insert = st.copypasta.update(|file| {
+        let pos = file.items.iter().position(|i| i.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("copypasta.item_not_found")))?;
+        file.items.insert(pos + 1, copy);
+        Ok(())
+    });
+    if let Err(e) = insert {
+        if orig.kind == CopyKind::File {
+            if let Some(name) = &orig.filename {
+                let _ = std::fs::remove_file(files_dir(&st).join(format!("{new_id}-{name}")));
+            }
+        }
+        return Err(AppError::bad(crate::i18n::tf("copypasta.err_duplicate_failed", &[("error", &e.to_string())])));
+    }
     st.copypasta_events.publish(CopyPastaEvent::created(
         &new_id,
         &copy_title,
@@ -1109,7 +1220,12 @@ async fn duplicate_item(State(st): State<AppState>, v: Viewer, Path(id): Path<St
         &copy_created_at,
         v.name(),
     ));
-    Ok(Redirect::to("/copypasta"))
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action(
+        "/copypasta",
+        &token,
+        &copy_title,
+        "clone",
+    )))
 }
 
 /// Protect toggle — editors only (same rule as protecting a board post).
@@ -1117,14 +1233,23 @@ async fn toggle_protect(State(st): State<AppState>, v: Viewer, Path(id): Path<St
     if !v.can_edit() {
         return Err(AppError::forbidden());
     }
+    // v0.0.40: undoable — stash the pre-toggle item.
+    let prev = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::t("copypasta.item_not_found")))?;
+    let label = prev.title.clone();
+    let token = crate::trash::stash(&st, "copypasta-item-edited", &label, serde_json::to_value(&prev)?, serde_json::json!({}))?;
     let prot = st.copypasta.update(|file| {
-        let it = file.items.iter_mut().find(|i| i.id == id).ok_or_else(|| anyhow::anyhow!("item not found"))?;
+        let it = file.items.iter_mut().find(|i| i.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("copypasta.item_not_found")))?;
         it.protected = !it.protected;
         Ok(it.protected)
     })?;
     // v0.0.6 §live: after the store write, never inside it.
     st.copypasta_events.publish(CopyPastaEvent::protect(&id, prot, v.name()));
-    Ok(Redirect::to("/copypasta"))
+    Ok(Redirect::to(&crate::trash::undo_redirect_with_action(
+        "/copypasta",
+        &token,
+        &label,
+        "edit",
+    )))
 }
 
 /// items.remove — protected items need a login.
@@ -1138,10 +1263,10 @@ async fn delete_item(State(st): State<AppState>, v: Viewer, Path(id): Path<Strin
     let (removed, index) = {
         let file = st.copypasta.get();
         let Some(pos) = file.items.iter().position(|i| i.id == id) else {
-            return Err(AppError::not_found("item not found"));
+            return Err(AppError::not_found(crate::i18n::t("copypasta.item_not_found")));
         };
         if file.items[pos].protected && !v.logged_in() {
-            return Err(AppError::bad("This item is protected — log in to delete it."));
+            return Err(AppError::bad(crate::i18n::t("copypasta.err_protected_delete")));
         }
         (file.items[pos].clone(), pos)
     };
@@ -1162,9 +1287,9 @@ async fn delete_item(State(st): State<AppState>, v: Viewer, Path(id): Path<Strin
         }
     }
     let removed = st.copypasta.update(|file| {
-        let pos = file.items.iter().position(|i| i.id == id).ok_or_else(|| anyhow::anyhow!("item not found"))?;
+        let pos = file.items.iter().position(|i| i.id == id).ok_or_else(|| anyhow::anyhow!(crate::i18n::t("copypasta.item_not_found")))?;
         if file.items[pos].protected && !v.logged_in() {
-            anyhow::bail!("This item is protected — log in to delete it.");
+            anyhow::bail!(crate::i18n::t("copypasta.err_protected_delete"));
         }
         Ok(file.items.remove(pos))
     })?;
@@ -1191,7 +1316,7 @@ async fn remove_all(State(st): State<AppState>, v: Viewer) -> Result<Redirect, A
     let token = crate::trash::stash(
         &st,
         "copypasta-all",
-        &format!("All {} items", all.len()),
+        &crate::i18n::tf("copypasta.all_items", &[("count", &all.len().to_string())]),
         serde_json::to_value(&all)?,
         serde_json::json!({}),
     )?;
@@ -1219,7 +1344,7 @@ async fn remove_all(State(st): State<AppState>, v: Viewer) -> Result<Redirect, A
     }
     // v0.0.6 §live: no ids — subscribers resync the list.
     st.copypasta_events.publish(CopyPastaEvent::deleted_all(v.name()));
-    Ok(Redirect::to(&crate::trash::undo_redirect("/copypasta", &token, &format!("All {} items", all.len()))))
+    Ok(Redirect::to(&crate::trash::undo_redirect("/copypasta", &token, &crate::i18n::tf("copypasta.all_items", &[("count", &all.len().to_string())]))))
 }
 
 /// items.getNoteContent — the copy/edit/delete-confirm source.
@@ -1228,7 +1353,7 @@ async fn remove_all(State(st): State<AppState>, v: Viewer) -> Result<Redirect, A
 /// GET /copypasta/files/{id}. 404 when the id is unknown. Full
 /// content is never embedded in the page HTML.
 async fn item_content(State(st): State<AppState>, v: Viewer, Path(id): Path<String>) -> Result<Response, AppError> {
-    let item = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found("item not found"))?;
+    let item = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::t("copypasta.item_not_found")))?;
     if item.kind == CopyKind::Note {
         return Ok(Json(json!({ "id": item.id, "title": item.title, "content": item.content })).into_response());
     }
@@ -1266,12 +1391,12 @@ struct InlineQuery {
 
 /// items.getNoteContent / file download.
 async fn download_file(State(st): State<AppState>, _v: Viewer, Path(id): Path<String>, Query(q): Query<InlineQuery>) -> Result<Response, AppError> {
-    let item = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found("item not found"))?;
+    let item = st.copypasta.get().items.iter().find(|i| i.id == id).cloned().ok_or_else(|| AppError::not_found(crate::i18n::t("copypasta.item_not_found")))?;
     if item.kind == CopyKind::Note {
         return Ok((StatusCode::OK, item.content).into_response());
     }
     let name = item.filename.clone().unwrap_or_default();
-    let bytes = std::fs::read(files_dir(&st).join(format!("{id}-{name}"))).map_err(|_| AppError::not_found("file not found on disk"))?;
+    let bytes = std::fs::read(files_dir(&st).join(format!("{id}-{name}"))).map_err(|_| AppError::not_found(crate::i18n::t("copypasta.err_file_not_on_disk")))?;
     // v0.0.3 §b: card <img> previews use ?inline=1. The default
     // (no query) still sends Content-Disposition: attachment, so
     // the Download button and the "open in new tab" link keep
@@ -1327,11 +1452,35 @@ async fn disk_info(State(st): State<AppState>, _v: Viewer) -> Json<Value> {
 /// items.cleanExpired — removes expired, non-favourite items (and
 /// their files). Returns how many were removed.
 async fn clean_expired(State(st): State<AppState>, v: Viewer) -> Result<Json<Value>, AppError> {
+    // v0.0.60 (item 5): collect the expired FILE items first. An
+    // expired card's bytes live on disk under
+    // data/copypasta/files/ (`{id}-{filename}`), and the metadata
+    // removal below must unlink them too — otherwise the card
+    // vanishes from the UI while its bytes stay orphaned on disk
+    // forever, and the banner's "permanently deleted" would be a
+    // lie. Single-delete and remove-all already unlink (same
+    // path, same best-effort rule); this sweep did not, although
+    // its doc comment always said "(and their files)".
+    let expired_files: Vec<(String, String)> = st
+        .copypasta
+        .get()
+        .items
+        .iter()
+        .filter(|i| is_expired(i))
+        .filter(|i| i.kind == CopyKind::File)
+        .filter_map(|i| i.filename.as_ref().map(|name| (i.id.clone(), name.clone())))
+        .collect();
     let removed = st.copypasta.update(|file| {
         let before = file.items.len();
         file.items.retain(|i| !is_expired(i));
         Ok(before - file.items.len())
     })?;
+    // Best-effort, after the store write — a failed unlink must not
+    // fail the sweep (same rule as delete_item / remove_all: the
+    // metadata is already gone, so there is nothing to roll back).
+    for (id, name) in &expired_files {
+        let _ = std::fs::remove_file(files_dir(&st).join(format!("{id}-{name}")));
+    }
     // v0.0.6 §live: only when something actually expired — the
     // hourly sweep usually removes nothing, and a no-op event
     // would make every open tab re-fetch the list for nothing.
@@ -1345,6 +1494,30 @@ async fn clean_expired(State(st): State<AppState>, v: Viewer) -> Result<Json<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// v0.0.64 (item 6 audit): only the UI's expiry choices are
+    /// honoured; a huge posted value reads as the 14-day default
+    /// instead of overflowing chrono.
+    #[test]
+    fn expires_hours_whitelist() {
+        for ok in [0, 24, 168, 336, 720] {
+            assert_eq!(valid_expires_hours(ok), ok);
+        }
+        for bad in [1, 25, 999_999_999_999, u64::MAX] {
+            assert_eq!(valid_expires_hours(bad), 336);
+        }
+    }
+
+    /// v0.0.64 (item 6 audit): upload names are capped, dot-only
+    /// names become "file", paths are stripped.
+    #[test]
+    fn safe_filename_caps_and_strips() {
+        assert_eq!(safe_filename(".."), "file");
+        assert_eq!(safe_filename("../../etc/passwd"), "passwd");
+        assert_eq!(safe_filename("漢字.png"), "__.png");
+        let long = format!("{}.png", "a".repeat(300));
+        assert!(safe_filename(&long).chars().count() <= 120);
+    }
 
     /// v0.0.4 §image: `?inline=1` — the exact query the card
     /// `<img>` emits — must parse as inline=true. Before the fix a
@@ -1430,6 +1603,8 @@ mod tests {
             version: "test".into(),
             cleaner_fake_winrm: false,
             log_level: "test".into(),
+            main_host: None,
+            default_site_board: None,
         };
         let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
         st.copypasta
@@ -1493,7 +1668,100 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// v0.0.60 (item 5): the hourly sweep must unlink an expired
+    /// FILE card's bytes, not just its metadata. Before the fix
+    /// clean_expired only retained the non-expired metadata, so
+    /// an expired attachment vanished from the UI while its bytes
+    /// stayed orphaned under data/copypasta/files/ forever — even
+    /// though the handler's own doc comment said "(and their
+    /// files)". Favourites never expire (metadata AND bytes stay)
+    /// and unexpired files are untouched. Driven through the REAL
+    /// router: POST /api/copypasta/clean-expired, no login needed
+    /// (the sweep calls it anonymously from the page).
+    #[tokio::test]
+    async fn clean_expired_unlinks_expired_file_bytes() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+        let dir = std::env::temp_dir().join(format!(
+            "ad4-copypasta-clean-expired-test-{}",
+            uuid::Uuid::new_v4().as_simple()
+        ));
+        let cfg = crate::config::Config {
+            bind: "127.0.0.1".into(),
+            port: 9999,
+            data_dir: dir.clone(),
+            static_dir: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../frontend/dist"),
+            dev: true,
+            trust_header: None,
+            remote_admins: vec![],
+            remote_default_role: crate::auth::Role::User,
+            admin_override: None,
+            version: "test".into(),
+            cleaner_fake_winrm: false,
+            log_level: "test".into(),
+            main_host: None,
+            default_site_board: None,
+        };
+        let st = crate::AppState::open(cfg).expect("test AppState opens from the seed");
+        let item = |id: &str, kind: CopyKind, favorite: bool, expires_at: Option<&str>, filename: Option<&str>| CopyItem {
+            id: id.to_string(),
+            kind,
+            title: id.to_string(),
+            content: String::new(),
+            language: "text".to_string(),
+            favorite,
+            protected: false,
+            created_at: "2026-11-01T00:00:00Z".to_string(),
+            expires_at: expires_at.map(str::to_string),
+            filename: filename.map(str::to_string),
+            size: None,
+        };
+        st.copypasta
+            .update(|file| {
+                file.items.push(item("expired-file", CopyKind::File, false, Some("2000-01-01T00:00:00Z"), Some("old.txt")));
+                file.items.push(item("expired-note", CopyKind::Note, false, Some("2000-01-01T00:00:00Z"), None));
+                file.items.push(item("fav-file", CopyKind::File, true, Some("2000-01-01T00:00:00Z"), Some("keep.txt")));
+                file.items.push(item("fresh-file", CopyKind::File, false, Some("2999-01-01T00:00:00Z"), Some("new.txt")));
+                Ok(())
+            })
+            .unwrap();
+        let files = files_dir(&st);
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("expired-file-old.txt"), b"orphan me").unwrap();
+        std::fs::write(files.join("fav-file-keep.txt"), b"keep me").unwrap();
+        std::fs::write(files.join("fresh-file-new.txt"), b"fresh").unwrap();
+        let res = crate::router(st.clone())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/copypasta/clean-expired")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "the sweep answers 200");
+        let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["removed"], 2, "exactly the two expired items are removed");
+        let ids: Vec<String> = st.copypasta.get().items.iter().map(|i| i.id.clone()).collect();
+        assert!(!ids.contains(&"expired-file".to_string()), "expired file metadata is gone");
+        assert!(!ids.contains(&"expired-note".to_string()), "expired note metadata is gone");
+        assert!(ids.contains(&"fav-file".to_string()), "a favourite never expires");
+        assert!(ids.contains(&"fresh-file".to_string()), "an unexpired file stays");
+        assert!(!files.join("expired-file-old.txt").exists(), "the expired file's bytes are unlinked");
+        assert!(files.join("fav-file-keep.txt").exists(), "the favourite's bytes stay");
+        assert!(files.join("fresh-file-new.txt").exists(), "the fresh file's bytes stay");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
+
+
+
+
 
 
 

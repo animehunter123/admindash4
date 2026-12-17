@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.5 flyout changes: the SINGLE-PIN rule
 // (§1) and the configurable hover-close delay (§2).
 //
@@ -24,13 +26,15 @@
 // from `data-flyout-close-delay` on <html> (falling back to the
 // search input #q, like the search settings' data attributes) and
 // used for the hover-close timer in BOTH nav modes. The hover-OPEN
-// delay stays 150 ms.
+// delay stays 150 ms. (v0.0.53 item 2: the timer is the hover
+// unit's scheduleUnitClose, waiting max(500, the configured
+// delay) — the assertions below follow it.)
 //
 // Method (same pattern as flyout-unpinned.test.mjs, no jsdom, no
 // browser): the harness extracts the REAL flyout functions out of
-// frontend/src/app.ts (from the `flyoutHomes` comment to the
-// `mouseover` listener — a wider span than flyout-unpinned, so it
-// also covers the hover timers, scheduleHoverClose and
+// frontend/src/app.ts (from the `flyoutHomes` comment through
+// the v0.0.53 hover-unit block — a wider span than
+// flyout-unpinned, so it also covers scheduleUnitClose and
 // flyoutCloseDelayMs) and evaluates them in a `vm` context against
 // a minimal fake DOM that mirrors layout.rs, with TWO top-level
 // menus — System > Virtualization > Proxmox and an unrelated Docs
@@ -50,10 +54,10 @@
 //   5. Esc (closeTopFlyout) closes only the topmost flyout.
 //   6. Hover never unpins: hovering Docs while Virtualization is
 //      pinned leaves the pin alone (Docs itself stays unpinned).
-//   7. Close delay: scheduleHoverClose uses the configured value
+//   7. Close delay: scheduleUnitClose uses the configured value
 //      from <html> (preferred) or #q (fallback), defaults to 600
-//      with no attribute, and clamps to 0..=2000 ms; a non-number
-//      falls back to 600.
+//      with no attribute, and clamps to 0..=2000 ms (floored at
+//      the unit's 500); a non-number falls back to 600.
 //   8. Source guards: no hardcoded 200 ms delay remains in the
 //      flyout code, the hover-open delay is still 150 ms, and
 //      pinFlyoutChain closes non-ancestor pinned flyouts.
@@ -68,12 +72,31 @@ const SRC = readFileSync(join(ROOT, "..", "src", "app.ts"), "utf8");
 
 // ---- extract the real flyout section from app.ts -----------------
 const START = SRC.indexOf("/** Where each open flyout belongs");
-const END = SRC.indexOf('document.addEventListener("mouseover"');
+// v0.0.53 (item 2): the hover timers became the ONE
+// HOVER UNIT block (pointermove-driven); the extraction
+// runs to the end of that block (the top-mode strip
+// section follows it).
+const END = SRC.indexOf("// v0.0.44 (Fix 1) — TOP MODE");
 if (START < 0 || END < 0 || END <= START) {
   console.log("FAIL  could not find the flyout section in app.ts — it moved; update this harness");
   process.exit(1);
 }
-const FLYOUT_SRC = transformSync(SRC.slice(START, END), { loader: "ts" }).code;
+// v0.0.44 harness repair: openFlyout/positionFlyout now consult
+// the topbar action strip's state (Fix 1) — stripHome / openStrip
+// / closeTopnavStrip are declared outside this harness's
+// extraction window. The fake DOM has no strip, so stub the state
+// as "no strip open" (closeTopnavStrip is then never called).
+// (Also: positionFlyout converts rect->style px through
+// UI_ZOOM/toLayoutPx — the fake geometry here is unzoomed, so
+// the factor is 1 and the conversion is the identity; the zoomed
+// behaviour is proven in real Chromium by v044-scale-browser.)
+// v0.0.53: the unit block (inside the extraction window
+// now) also consults the cluster/strip state declared
+// below it in app.ts. The fake DOM has neither, so stub
+// them as "nothing open" (the unit's open/close callbacks
+// are captured by the fake setTimeout, never run).
+const STRIP_STUBS = "let openStrip = null; const stripHome = new WeakMap(); function closeTopnavStrip() {} const UI_ZOOM = 1; function toLayoutPx(v) { return v; } let openCluster = null; const clusterHome = new WeakMap(); function closeSidenavCluster() {} function cancelClusterShow() {} function cancelClusterClose() {} function scheduleClusterClose() {} function clusterRow() { return null; } function openSidenavCluster() {} function clusterReserveFor() { return 0; } function cancelStripClose() {} function scheduleStripClose() {} function stripTriggerRow() { return null; } function openTopnavStrip() {} function anyDialogOpen() { return false; }\n";
+const FLYOUT_SRC = STRIP_STUBS + transformSync(SRC.slice(START, END), { loader: "ts" }).code;
 
 // ---- minimal fake DOM (as flyout-unpinned.test.mjs, extended) ----
 // Adds: document.documentElement (for the <html> data attribute),
@@ -181,8 +204,26 @@ function freshContext() {
     querySelectorAll: (sel) => bodyEl.querySelectorAll(sel),
     querySelector: () => null,
     getElementById: (id) => (id === "q" ? qEl : null),
+    hasFocus: () => true,
+    // v0.0.53: the unit block registers pointermove/focus
+    // listeners on document and mouseleave on <html>; the
+    // harness drives the unit's functions directly, so the
+    // registrations are accepted and ignored.
+    addEventListener: () => {},
   };
-  const window = { innerWidth: 1280, innerHeight: 800 };
+  htmlEl.addEventListener = () => {};
+  // v0.0.47: the extracted flyout section now registers a
+  // window "blur" listener (the hover-close stand-down while
+  // the window is unfocused) and its close callback reads
+  // document.hasFocus() — the fakes grow both stubs. The fake
+  // window is focused, like the real one in these scenarios.
+  // v0.0.53: the unit schedules through window.setTimeout —
+  // the same capturing fake as the global one.
+  const window = {
+    innerWidth: 1280, innerHeight: 800, addEventListener: () => {},
+    setTimeout: (fn, ms) => { delays.push(ms); return delays.length; },
+    clearTimeout: () => {},
+  };
   const ctx = vm.createContext({
     document,
     window,
@@ -380,20 +421,25 @@ for (const mode of ["top", "left"]) {
 }
 
 // ---- 7. close delay: configured value, default, clamp -------------
+// v0.0.53 (item 2): the close is the hover unit's now —
+// scheduleUnitClose waits unitGraceMs() = max(500, the
+// configured flyout-close delay): the unit's grace is
+// generous by design and never shorter than the Manage
+// setting, so sub-500 settings floor at 500.
 function delayFor(htmlDelay, qDelay) {
   const ctx = freshContext();
   if (htmlDelay !== undefined) ctx.__htmlEl.dataset.flyoutCloseDelay = htmlDelay;
   if (qDelay !== undefined) ctx.__qEl.dataset.flyoutCloseDelay = qDelay;
-  vm.runInContext(`scheduleHoverClose()`, ctx);
+  vm.runInContext(`scheduleUnitClose()`, ctx);
   return ctx.__delays[0];
 }
 check("close delay: no attribute anywhere defaults to 600 ms", delayFor(undefined, undefined), 600);
 check("close delay: <html> data attribute is used", delayFor("1200", undefined), 1200);
-check("close delay: #q data attribute is the fallback", delayFor(undefined, "250"), 250);
+check("close delay: #q data attribute is the fallback (floored at the unit's 500)", delayFor(undefined, "250"), 500);
 check("close delay: <html> wins over #q", delayFor("900", "250"), 900);
 check("close delay: above 2000 ms clamps to 2000", delayFor("5000", undefined), 2000);
-check("close delay: below 0 clamps to 0", delayFor("-50", undefined), 0);
-check("close delay: 0 ms is kept (close at once)", delayFor("0", undefined), 0);
+check("close delay: below 0 clamps to 0, floored at 500", delayFor("-50", undefined), 500);
+check("close delay: 0 ms floors at the unit's 500", delayFor("0", undefined), 500);
 check("close delay: a non-number falls back to 600", delayFor("soon", undefined), 600);
 check("close delay: an empty attribute falls back to 600", delayFor("", undefined), 600);
 
@@ -415,22 +461,31 @@ check("close delay: an empty attribute falls back to 600", delayFor("", undefine
       true,
     );
   }
-  const schedFn = SRC.match(/function scheduleHoverClose\([\s\S]*?\n\}/);
+  // v0.0.53 (item 2): scheduleHoverClose became the unit's
+  // scheduleUnitClose, waiting unitGraceMs() — which is
+  // where the configured delay (floored at 500) lives.
+  const schedFn = SRC.match(/function scheduleUnitClose\([\s\S]*?\n\}/);
   if (!schedFn) {
-    console.log("FAIL  could not find function scheduleHoverClose in app.ts");
+    console.log("FAIL  could not find function scheduleUnitClose in app.ts");
     fail++;
   } else {
     check(
-      "scheduleHoverClose uses the configured delay, not a literal",
-      schedFn[0].includes("flyoutCloseDelayMs()"),
+      "scheduleUnitClose waits the unit grace, not a literal",
+      schedFn[0].includes("unitGraceMs()"),
       true,
     );
     check(
-      "scheduleHoverClose has no hardcoded 200 ms delay",
+      "scheduleUnitClose has no hardcoded 200 ms delay",
       !schedFn[0].includes("200"),
       true,
     );
   }
+  const graceFn = SRC.match(/function unitGraceMs\([\s\S]*?\n\}/);
+  check(
+    "unitGraceMs floors the configured delay at 500 ms",
+    !!graceFn && graceFn[0].includes("Math.max(500, flyoutCloseDelayMs())"),
+    true,
+  );
   const hoverFn = SRC.match(/function flyoutCloseDelayMs\([\s\S]*?\n\}/);
   if (!hoverFn) {
     console.log("FAIL  could not find function flyoutCloseDelayMs in app.ts");
@@ -457,14 +512,19 @@ check("close delay: an empty attribute falls back to 600", delayFor("", undefine
       true,
     );
   }
-  // The hover-OPEN delay is still a fixed 150 ms.
-  const mouseover = SRC.match(/document\.addEventListener\("mouseover"[\s\S]*?\n\}\);/);
-  if (!mouseover) {
-    console.log("FAIL  could not find the mouseover listener in app.ts");
-    fail++;
-  } else {
-    check("hover-open delay is still 150 ms", mouseover[0].includes("}, 150)"), true);
-  }
+  // The hover-OPEN delay is still a fixed 150 ms — the
+  // unit's UNIT_FLYOUT_OPEN_DELAY since v0.0.53 (the
+  // mouseover listener it lived in is gone).
+  check(
+    "hover-open delay is still 150 ms",
+    SRC.includes("const UNIT_FLYOUT_OPEN_DELAY = 150;"),
+    true,
+  );
+  check(
+    "the unit is driven by one pointermove listener",
+    SRC.includes('document.addEventListener("pointermove"'),
+    true,
+  );
   // No hardcoded 200 ms anywhere in the flyout section.
   const flyoutSpan = SRC.slice(START, END);
   check(
@@ -476,6 +536,10 @@ check("close delay: an empty attribute falls back to 600", delayFor("", undefine
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+
+
+
+
 
 
 

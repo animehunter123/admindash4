@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.7 left-nav brand two-liner, Manage
 // table hover and 5-second change flash
 // (frontend/src/pages/manage.ts + frontend/src/app.ts flashChanged,
@@ -40,7 +42,20 @@ import { transformSync } from "esbuild";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const MANAGE_SRC = readFileSync(join(ROOT, "..", "src", "pages", "manage.ts"), "utf8");
-const MANAGE_CODE = transformSync(MANAGE_SRC, { loader: "ts" }).code;
+const MANAGE_CODE = transformSync(MANAGE_SRC.replace(/^import \{ t \} from "\.\.\/i18n";$/m, ""), { loader: "ts" }).code;
+// v0.0.44 harness repair: the source under test now resolves UI text
+// through the i18n catalog (import { t } from "…/i18n"). The vm
+// sandbox cannot run ES imports, so the import line is stripped
+// from the transformed code and the sandbox supplies t() backed by
+// the real catalog's English values (these harnesses run en pages),
+// with {name} interpolation — the same contract as src/i18n.ts.
+const __catalog = JSON.parse(readFileSync(new URL("../../i18n/catalog.json", import.meta.url), "utf8"));
+function __t(key, args) {
+  let s = __catalog[key]?.en ?? key;
+  if (args) for (const [k, v] of Object.entries(args)) s = s.replaceAll(`{${k}}`, String(v));
+  return s;
+}
+
 const APP_SRC = readFileSync(join(ROOT, "..", "src", "app.ts"), "utf8");
 const APP_CSS = readFileSync(join(ROOT, "..", "src", "styles", "app.css"), "utf8");
 const PANELS_CSS = readFileSync(join(ROOT, "..", "src", "styles", "panels.css"), "utf8");
@@ -95,12 +110,23 @@ function matchesSelector(el, sel) {
   const parts = sel.split(" ");
   let cur = el;
   for (let i = parts.length - 1; i >= 0; i -= 1) {
-    let found = false;
-    while (cur) {
-      if (matchesPart(cur, parts[i])) { found = true; break; }
-      cur = cur.parentNode;
+    if (i === parts.length - 1) {
+      // v0.0.57: the subject (rightmost part) must match the
+      // element ITSELF. The old code walked ancestors for every
+      // part, so every descendant of a dirty-tracked form matched
+      // "form[data-manage-dirty]" too — the theme picker's fake
+      // input landed in trackedForms and snapshotForm crashed on
+      // its missing .elements. Ancestor-walking is only for the
+      // earlier parts (the "section form" half of a chain).
+      if (!matchesPart(cur, parts[i])) return false;
+    } else {
+      let found = false;
+      while (cur) {
+        if (matchesPart(cur, parts[i])) { found = true; break; }
+        cur = cur.parentNode;
+      }
+      if (!found) return false;
     }
-    if (!found) return false;
     if (i > 0) cur = cur.parentNode;
   }
   return true;
@@ -233,6 +259,7 @@ class FakeForm extends El {
   querySelector(sel) {
     if (sel === ".manage-form-error") return this.errorSlot;
     if (sel === 'input[name="key"]') return this.elements.find((e) => e.name === "key") ?? null;
+    if (sel === "#theme-picker") return this.elements.find((e) => e.id === "theme-picker") ?? null;
     return null;
   }
   querySelectorAll(sel) {
@@ -265,6 +292,7 @@ function loadManage({ sessionStore = createSessionStore() } = {}) {
   const toasts = [];
   const fetchCalls = [];
   const timers = [];
+  const confirmCalls = [];
   let timerSeq = 0;
   let reloadCalls = 0;
   let fetchImpl = async (url) => ({ ok: true, status: 200, url, text: async () => "" });
@@ -316,7 +344,9 @@ function loadManage({ sessionStore = createSessionStore() } = {}) {
   body.appendChild(usersDiv);
 
   // Theme form lives in the Site settings section too.
-  const themeForm = new FakeForm("theme-form", {}, "/prefs/theme");
+  // v0.0.57 (item 5): it is dirty-tracked like the other
+  // Manage forms (data-manage-dirty).
+  const themeForm = new FakeForm("theme-form", { manageDirty: "1", manageLabel: "Theme" }, "/prefs/theme");
   themeForm.dataset.admin = "1";
   themeForm.dataset.saveDefault = "/admin/theme";
   const picker = new FakeInput({ name: "theme", value: "dark" });
@@ -363,6 +393,9 @@ function loadManage({ sessionStore = createSessionStore() } = {}) {
     },
     location: { href: "http://localhost/admin/tree", reload: () => { reloadCalls += 1; } },
     Ad4Toast: (msg, type) => { toasts.push([msg, type ?? ""]); },
+    // v0.0.57 (item 5): the theme pick asks EUConfirm first —
+    // the stub resolves true (confirm) like manage-save's.
+    EUConfirm: async (...args) => { confirmCalls.push(args); return true; },
   };
 
   const ctx = vm.createContext({
@@ -396,16 +429,18 @@ function loadManage({ sessionStore = createSessionStore() } = {}) {
     HTMLSelectElement: class {},
     HTMLTextAreaElement: class {},
     console,
+    t: __t,
   });
   vm.runInContext(MANAGE_CODE, ctx);
 
   return {
     siteSection, siteForm, siteTitle, helpSection, scRow, scForm,
-    usersDiv, userRow, themeForm, picker, bar,
-    toasts, fetchCalls, timers,
+    usersDiv, userRow, themeForm, picker, bar, saveBtn, revertBtn,
+    toasts, fetchCalls, confirmCalls, timers,
     sessionStore,
     get reloadCalls() { return reloadCalls; },
     setFetchImpl(fn) { fetchImpl = fn; },
+    async click(btn) { btn.dispatch("click"); await sleep(20); },
     // Flash timers are the 5s ones (a restored flash: the time
     // still left of its 5s). The 900 ms reload timer is not one.
     flashTimers() { return timers.filter((t) => t.ms > 1000); },
@@ -511,12 +546,21 @@ function check(name, cond) {
 }
 
 // 6. Theme pick success flashes the Site settings section.
+// v0.0.57 (item 5): a pick asks the confirm modal first and
+// posts NOTHING until the floating Save bar saves both halves
+// (/prefs/theme, then /admin/theme for the site default).
 {
   const h = loadManage();
   h.picker.value = "ocean";
   h.picker.dispatch("change");
   await sleep(20);
-  check("theme: one POST to /admin/theme", h.fetchCalls.length === 1 && h.fetchCalls[0].url === "/admin/theme");
+  check("theme: confirm asked before anything saves", h.confirmCalls.length === 1);
+  check("theme: bar appears, nothing posted yet", h.bar.hidden === false && h.fetchCalls.length === 0);
+  await h.click(h.saveBtn);
+  await sleep(30);
+  check("theme: two POSTs (browser half, then site default)",
+    h.fetchCalls.length === 2 && h.fetchCalls[0].url === "/prefs/theme" && h.fetchCalls[1].url === "/admin/theme",
+    JSON.stringify(h.fetchCalls.map((c) => c.url)));
   check("theme: site section flashes", h.siteSection.classList.contains("row-changed"));
 }
 
@@ -556,6 +600,10 @@ check("guard: collapsed-rail head rule intact",
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
+
+
+
+
 
 
 

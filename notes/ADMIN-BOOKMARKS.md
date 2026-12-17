@@ -1,192 +1,226 @@
-# Trees and bookmarks — admindash4 v0.0.30
 
-The model, the seed counts, and the migration history. If this
-file and the code disagree, the code wins — re-count from
-`backend/seed/admindash4.json` and re-read
-`backend/src/model.rs` / `backend/src/schema.rs`.
+# Admin Bookmarks — the bookmark trees in admindash4 (v0.0.38)
 
-## 0. The model in one paragraph
+This guide explains the three different things admindash4 calls
+"bookmarks", how they share one node model, and how search,
+ButtonBoard and Manage all read the same data. If you only remember
+one sentence: **there is one node shape, stored once, edited once —
+every surface is a view of it.**
 
-There are **two nav trees** plus **two bookmark lists**. Do not
-merge them in your head — they have different data keys,
-different visibility, and different editors.
+## 1. The three lists at a glance
 
-| List | Data key | Who sees it | What it is |
-| --- | --- | --- | --- |
-| **Bookmarks** | `tree` | Everyone (visitors included) | The public nav tree. Was called "System" before v0.0.14. 23 seed nodes. |
-| **Administrative** | `admin_tree` | Logged-in users only, red-tinted | The imported admindash3 groups as a tree. Was called "Admin" before v0.0.14. 23 seed nodes. Its data is the old ButtonBoard data, converted by schema step v8→v9. |
-| **Admin Bookmarks** | `admin_bookmarks` | Logged-in users (per-user plain-URL list) | Ships empty since v0.0.34 (the old seed rows `Admindash3` (`/`) and `cp/` (`http://cp/`) were removed; existing installs keep their own bookmarks). Shown in the nav as **My Bookmarks**. Since v0.0.27 it is a tree in Manage, with the same editor as the other trees. |
-| **User bookmarks** (`/bookmarks` routes) | `bookmarks` in `bookmarks.rs` | Logged-in users | The per-user bookmark CRUD (create/edit/pin/clone/delete) behind `/bookmarks*`. |
+| List | Data key in `data/admindash4.json` | Who sees it | Edited in |
+|---|---|---|---|
+| **Bookmarks** | `tree` (`TreeFile`) | Everyone, including anonymous visitors | Manage → tree editor (`?tree=` default), navbar pencil |
+| **Administrative** | `admin_tree` (`TreeFile`) | Logged-in users only; red-tinted in the nav, shield icon | Manage → tree editor (Administrative tab), navbar pencil |
+| **My Bookmarks** | `admin_bookmarks` (`UserBookmarksFile`) | Only its owner, one flat list per user | Sidebar section itself |
 
-A **node** in a tree is one of three kinds: `link` (title + URL),
-`divider` (a horizontal rule), or `navitemjs` (its own HTML/CSS/JS
-that opens in an unsandboxed iframe modal — Lock explicitly wants
-it insecure; keep the warnings). Nodes nest: a node with children
-is a folder/group; the top-level nodes are the groups.
+Historical names you will meet in comments: Bookmarks was called
+"System", My Bookmarks was called "Admin Bookmarks" / "User
+Bookmarks" (the Rust types `UserBookmark` / `UserBookmarksFile` and
+the JSON key `admin_bookmarks` were deliberately kept through the
+renames — see `backend/src/bookmarks.rs` header). The Administrative
+tree is the old ButtonBoard data, converted by schema step
+v8 → v9 (`backend/src/schema.rs`).
 
-## 1. Who sees what (summary)
+### Cloned trees (the registry)
 
-| Viewer | Bookmarks tree | Administrative tree | My Bookmarks | ButtonBoard page |
-| --- | --- | --- | --- | --- |
-| Visitor | yes | no | no | nav: no (default); URL: no — the route rule needs a navbar flag |
-| Logged in | yes | yes | yes | nav: yes (default); URL: yes |
-| Admin | yes | yes, + edit | yes | yes |
+Since schema v12 → v13, `tree.trees` holds a **registry**
+(`Vec<TreeEntry>` in `model.rs`): one entry per tree — the two
+built-ins plus any tree cloned from them. Built-ins keep their nodes
+in the existing `tree` / `admin_tree` keys (their registry entry has
+`nodes_key: "tree"` or `"admin_tree"` and empty `nodes`); a clone
+carries a deep copy of its nodes inside its own registry entry, with
+fresh ids throughout. A registry entry also records `builtin`
+(built-ins can be renamed but never deleted) and whether the tree is
+logged-in-only — inherited from the source tree at clone time.
+Rename / clone / delete live in `backend/src/admin.rs`
+(`/admin/trees/{id}/rename|clone|delete`).
 
-The route rule (deliberate, do not "simplify"): a page is
-reachable when its `homepage` flag OR that viewer's navbar flag
-is set. "Any flag serves" would let anyone bypass the nav by
-typing the URL.
+## 2. The node model (`backend/src/model.rs`, `Node`)
 
-## 2. Search
+Both trees are `TreeFile { nodes: Vec<Node>, trees: Vec<TreeEntry> }`.
+A `Node` is recursive — folders are just nodes with `children`:
 
-The home search searches one or both trees, per login state:
-`site.search_scope_anon` / `site.search_scope_user`
-(`"bookmarks"`, `"administrative"` or `"both"`). **Both default
-to `"bookmarks"`** (logged-in default changed in v0.0.20 — it
-was Administrative before). `site.search_scope_toggle`
-(default `false`) hides the scope toggle in the search box.
-When the scope is Administrative the logged-in search box turns
-red. The index is built in `backend/src/pages.rs`
-(`search_index`) and served at `GET /api/search-index`.
+```json
+{
+  "id": "pve00001",
+  "title": "Proxmox",
+  "url": "https://pve.lab.local:8006",
+  "icon": "server",
+  "keywords": ["pve", "hypervisor"],
+  "tags": ["virtualization"],
+  "new_window": true,
+  "children": []
+}
+```
 
-## 3. The rename decision (v0.0.3, kept)
+Fields worth knowing (all `#[serde(default)]`, so old files load):
 
-The admindash3 import renamed things once, on purpose: the old
-admindash3 "buttons" became tree nodes, the old "groups" became
-top-level nodes, and the old ButtonBoard's data became the
-Administrative tree (v0.0.14). The ButtonBoard **page**
-(`/buttonboard`, re-added v0.0.20) is a visualiser over the two
-trees — it holds no data of its own. If you are looking for
-"where is the ButtonBoard data?", the answer is `admin_tree`.
+- `kind` — `link` (default), `divider`, or `js`. A `js` node
+  ("navitemjs") has no URL; its `html`/`css`/`js` fields run in a
+  modal iframe. Treat JS nodes as trusted code: only editors can
+  create them, and they run with the dashboard's origin.
+- `url: Option<String>` — `Node::href()` returns `None` for an
+  empty/blank URL, which is how a folder (children, no URL) works.
+- `new_window`, `in_navbar`, `in_cards` — default `true`. These are
+  per-node visibility switches for the nav and the Links/ButtonBoard
+  card surfaces.
+- `tags: Vec<String>` — stored **bare** (`rust`, not `#rust`) on
+  nodes. The site-wide tag list (`data.tags`) carries the `#`
+  spelling; `buttonboard::tag_key` normalizes between the two.
+- `keywords` — extra search words/aliases ("nas zfs" for TrueNAS).
+- `comments`, `secret` — free text; `secret` is shown in the editor
+  and treated as sensitive. It is plain text in the JSON file
+  (homelab rule — see MEMORY.md).
+- `icon` (a Lucide name — lowercase letters, digits, dashes only) and
+  `custom_icon` (an uploaded image under `/uploads/icons/…`, ≤ 2 MB;
+  wins over `icon` when set — `layout.rs` `node_icon`).
+- `widget_id` — when set, clicking the node launches that widget in
+  its sandboxed iframe instead of navigating; the widget wins over
+  `url` on click, but the URL still shows in search and the editor.
+- `updated_at` — stamped on edit/clone/move, **not** on pure
+  reorder (↑/↓).
+- The manual **"New!" flag**: `is_new` + `new_set_at` +
+  `new_duration_hours` (72 / 168 / 336 only). Expiry is *computed*,
+  never stored — `Node::is_new_active()` compares
+  `new_set_at + duration` against now, so an expired flag simply
+  stops rendering. It is only ever set by hand in the Edit Item UI.
+- `extra` — a flattened `serde_json::Map` that preserves unknown
+  fields from hand-edited files instead of dropping them.
 
-## 4. Seed counts (v0.0.30, counted from the seed file)
+Tree surgery lives in `model.rs` too: `locate`, `insert`, `move_to`,
+`place`, `clone_node`, `shift`, plus the cross-tree drag helpers
+(`clone_detached` — fresh ids throughout — and `insert_at`).
+Invariants they enforce: no cycles (a node cannot move into its own
+descendant), and a maximum depth (`MAX_DEPTH`).
 
-| Thing | Count |
-| --- | --- |
-| Bookmarks tree nodes | **23** |
-| Administrative tree nodes | **23** |
-| Admin Bookmarks rows | **2** |
-| Login users | **3** (`admin`, `editor`, `sas`) |
-| Domain users | **1** (`bob`) |
-| Tags | **6** (`#dioxus`, `#docs`, `#rust`, `#tests`, `#ubuntu`, `#example` — v0.0.27 added `#example` to all seed data) |
+### A tiny example tree
 
-Both trees still have 23 nodes. (An older version of this
-section said the v0.0.3 import scripts reproduce the seed
-byte-identically — that was true for the v0.0.3 seed. The seed
-has since evolved: the v0.0.16 `bob`→`sas` rename, a third
-widget, the v0.0.27 `#example` tags and the dns-dhcp-cleaner
-apps row. The scripts still reproduce the *eudashboard2 /
-admindash3 side* counts — see `notes/importing/IMPORTING.md`
-and the v0.0.27 changelog entry for the exact drift.)
+```json
+{ "tree": { "nodes": [
+  { "id": "virt0001", "title": "Virtualization", "icon": "server",
+    "children": [
+      { "id": "pve00001", "title": "Proxmox",
+        "url": "https://pve.lab.local:8006", "tags": ["virtualization"] },
+      { "id": "div00001", "title": "—", "kind": "divider" }
+    ] }
+] } }
+```
 
-## 5. Migration history (schema v1 → v20)
+The top node has children and no URL, so it renders as a folder.
+The divider renders as a separator line; its title is ignored.
 
-The full step table is in [RUNBOOK.md](RUNBOOK.md). The
-tree-relevant steps:
+## 3. My Bookmarks — the odd one out
 
-- **v1→v2** (v0.0.3): `user_bookmarks` → `admin_bookmarks`.
-- **v2→v3** (v0.0.3): Admindash3 (`/`) and cp/ (`http://cp/`)
-  nodes move out of the tree into Admin Bookmarks.
-- **v3→v4** (v0.0.3): seed user `alice` replaced by `bob`
-  (domain users only — the login users are separate).
-- **v8→v9** (v0.0.14): ButtonBoard data becomes the
-  Administrative tree; the ButtonBoard app/section is removed;
-  Links home default off.
-- **v9→v10** (v0.0.16): seed operator login `bob` → `sas`,
-  password `operator`. (The domain user `bob` stays `bob` —
-  that is a different list.)
-- **v10→v11** (v0.0.20): ButtonBoard app row re-added as a tree
-  visualiser.
-- **v11→v12** (v0.0.23): apps registry normalised (one row per
-  id); ButtonBoard `navbar_anon` set false once.
-- **v12→v13** (v0.0.27): trees registry created (`tree.trees`);
-  "New!" flag fields are serde defaults on `Node`.
-- **v13→v14** (v0.0.27): dns-dhcp-cleaner apps row appended for
-  existing installs.
-- **v16→v17** (v0.0.28): `dns_dhcp` section added (the full
-  DNS/DHCP Cleaner config + run history, placeholders only);
-  the AD page's `cleaner_enabled` switch is turned on for
-  existing installs.
-- **v17→v18** (v0.0.29): AD/DNS master flag `ad.ad_tools_enabled`
-  (default false) set from the cleaner's enabled state — on only
-  when both `ad.cleaner_enabled` and `dns_dhcp.enabled` were
-  explicitly true; a file that already carries the flag is never
-  rewritten.
-- **v18→v19** (v0.0.30): kanban cards rename `desc` → `contents`
-  and gain `color: ""`; columns gain `color: ""`. (Tree data is
-  untouched by this step.)
-- **v19→v20** (v0.0.32): the cleaner baseline gains the fetched
-  record vecs (A / PTR / reservations / leases) + found and
-  missing zones. (Tree data is untouched by this step.)
-- **v20→v21** (v0.0.33): a stored `site.favicon_url` of exactly
-  `/static/icons/home.svg` is rewritten to
-  `/static/favicon.ico`; any other value is never touched.
-  (Tree data is untouched by this step.)
+My Bookmarks is **not** a tree. `bookmarks.rs` defines
+`UserBookmark { id, username, title, url, comments, tags, pinned,
+new_window, icon, custom_icon, updated_at }` — a flat, per-user
+list with the same *fields* as a tree link (since v0.0.4) plus an
+owner and a pin. Differences that matter:
 
-## 6. v0.0.27 tree features
+- **Owner-only.** Every handler checks `username` against the
+  logged-in user (case-insensitive); anonymous users get 403 on
+  every endpoint, and the sidebar renders nothing for them.
+- **Plain URLs only.** Users cannot create `js` nodes in their own
+  list — JS items are an editor privilege in the system trees.
+- **No drag-and-drop** in the navbar (the two system trees drag;
+  this flat list does not — see the v0.0.37 eye-check list in
+  `TODO.md`).
+- Routes: `POST /bookmarks`, `GET /bookmarks/new`,
+  `GET /bookmarks/{id}/edit`, `POST|DELETE /bookmarks/{id}`,
+  `POST /bookmarks/{id}/pin`, `POST /bookmarks/{id}/clone`.
+  Mutations return the re-rendered sidebar section and htmx swaps it
+  into `#user-bookmarks` (`hx-swap="outerHTML"`).
+- Backwards compatibility: the old `desc` field name is a serde
+  alias for `comments`, so pre-rename files load unchanged.
 
-- **Rename / clone a whole tree.** A tree has a pencil icon
-  (nav + Manage) to rename it, and Manage can clone it whole
-  (cloning "Bookmarks" makes "Bookmarks2", which appears as
-  another tree in Manage → Trees).
-- **Move button in Edit Items.** Move a bookmark from one folder
-  to another (bookmarks, nav, ButtonBoard) without drag.
-- **Drag in Manage → Trees.** Drag an item to another section
-  with a landing indicator and an "are you sure?" confirm.
-- **"New!" flags.** A bookmark URL can be flagged "New!" by
-  hand, lasting 72 hours, 1 week or 2 weeks from save, then
-  unflagging itself. Editing a URL never flags it automatically.
-- **Cleanup filter.** Tree views filter by name / description /
-  URL / hashtag. Seed data carries `#example`, so filtering
-  `#example` selects the seed rows for bulk delete (confirm
-  modal).
-- **My Bookmarks is a tree.** It appears in Manage as a tree and
-  in the nav in both top and left modes, styled like the other
-  trees.
+## 4. Tags
 
-## 7. The true-clone rule (v0.0.30)
+- Node tags are bare words; the site tag list in `data.tags` uses
+  `#word`. They are the same tag — never store both spellings on a
+  node.
+- The **Tag Editor** (ButtonBoard page → `/buttonboard/tags`,
+  editors only) renames, deletes and adds tags **across both trees
+  plus the site list in one operation** (`rewrite_tag` in
+  `backend/src/apps/buttonboard/mod.rs`). Renaming deduplicates: if
+  the target tag already exists on a node, you get one copy, not two.
+- In search, a `#token` is stripped of all its `#`s and scores like a
+  plain word, plus tag matches score — see `frontend/src/search.ts`.
+- The seeded example content is marked with the tag `example`;
+  Manage → Reset → "Erase seeded examples" removes by that tag.
 
-A clone copies EVERY user-visible field + EVERY state flag
-(pinned, protected/locked, colour, tags/hashtags, comments,
-secrets, icon, widget code where applicable) — with ONLY the
-identity (id) and creation timestamp regenerated — and where a
-cloned item's name/title would collide, it is disambiguated
-("… (copy)"). The rule was written down because two clone
-handlers broke it: the board post clone and the CopyPasta
-duplicate both did a whole-struct clone and then explicitly
-reset the flags (`copy.pinned = false; copy.protected = false;`)
-— the fix was deleting those lines. Widget, node, tree and user
-clones already followed the rule (pin tests exist so a future
-reset gets caught). Alt+drop drag-clone also disambiguates its
-title now ("X (copy)" / "X (copy 2)" against the destination
-folder). A column clone in kanban copies the column definition
-(name + colour) ONLY, never its cards — cloning the cards too
-would duplicate every card; that is the documented exception.
-Harness: `frontend/tests/true-clone.test.mjs` (18 checks).
+## 5. Search scopes
 
-## 8. Undo (v0.0.30)
+Search only ever searches the two system trees (never My Bookmarks).
+The scope is a site setting resolved per viewer in
+`SiteConfig::search_scope(logged_in)` (`model.rs`, `SearchScope`):
 
-Deleting a tree node, a whole tree, or a cleanup selection
-offers **Undo for 20 s** (a toast with an Undo button, top
-right). Undo restores the deleted item whole — same id, same
-place, same fields (the true-clone rule applies to restores
-too). The mechanism is a server-side trash (`data/trash.json`,
-one-time tokens, `POST /api/undo/{token}`) — see
-[CHANGELOG.md](CHANGELOG.md) §14 for the design and its
-limits (20 s window, 5 min server entry, closing the tab drops
-pending undos). Manage reset is NOT covered by the toast — its
-undo path is the full system backup it takes first.
+| Scope value | Meaning |
+|---|---|
+| `bookmarks` | Bookmarks tree only |
+| `administrative` | Administrative tree only |
+| `both` | Both trees |
 
-## 9. Parity note (eudashboard2 v3.17 → admindash4)
+- Stored as `site.search_scope_anon` (default `bookmarks`) and
+  `site.search_scope_user` (default `both` in current code).
+- When the Administrative scope is in play, the search box is tinted
+  red and labeled "Searching: Administrative" — a deliberate
+  warning that results include the logged-in-only tree.
+  (v0.0.40: that label now renders BELOW the box and only when
+  the Manage setting `show_search_scope_label` is enabled —
+  default off; the scope itself still follows navbar visibility
+  per the v0.0.39 rule above.)
+- Logged-in users can switch scope from the search box itself when
+  `site.search_scope_toggle` is enabled, without visiting Manage.
+- The index itself is built server-side (`pages::search_index_json`,
+  `GET /api/search-index?scope=…`) and embedded in the page; the
+  frontend re-fetches it after an edit via `EURefreshSearchIndex`
+  (see DEVELOPER-ONBOARDING-TYPESCRIPT-NEWBIE.md). Index entries for
+  tree nodes carry the node id and which tree they came from, which
+  is what powers the pencil-on-hover edit from a search result.
 
-admindash4 started as a copy of eudashboard2 v3.17 plus the
-admindash3 import. The per-version parity table that used to
-live here (v3.0.0–v3.17.0, every feature mapped) is retired:
-it was written for v0.0.3, every row said "not re-verified", and
-it described behaviour (docked search, clock, Manage mode) that
-no longer exists in this codebase. What carries over and still
-matters: the single-file data model, the `eu_freq`/`eu_recent`
-search-history keys, the flyout/pin behaviour, the toast system,
-and the "one Manage link" navigation. If you need the old table,
-it is in the v0.0.9-era notes history — do not treat it as
-current.
+## 6. ButtonBoard and Manage — same data, three doors
+
+There is **no separate ButtonBoard data**. The Button Board page
+(`/buttonboard`, `backend/src/apps/buttonboard/mod.rs`) renders the
+same two trees as tiles; Manage (`/admin/tree`, `backend/src/admin.rs`)
+renders them as an editor list; the navbar renders them as menus.
+An edit through any door — ButtonBoard pencil, navbar pencil hover,
+Manage row — writes the same `Node` in the same section of the same
+JSON file.
+
+Consequences to rely on:
+
+- **Order is shared.** Dragging a tile on ButtonBoard, dragging a
+  navbar row, and ↑/↓ in Manage all reorder the same `children`
+  vec. ButtonBoard drag posts to `POST /admin/nodes/{id}/drag`,
+  which also handles moving into folders and Alt-clone across the
+  two trees.
+- **Autosort** (`site.autosort`, `POST /buttonboard/autosort`) is a
+  *display* sort on ButtonBoard; while it is on, tile drag is off.
+  It does not rewrite the stored order.
+- **Navbar hover icons:** only **pencil** (edit — the modal it opens
+  is also where delete lives) and **plus** (add: inside a folder,
+  as a sibling after a link, or at the tree root). No trash icon in
+  the navbar, by design.
+- **Visibility of the ButtonBoard itself** is an apps-row setting
+  (Manage → Page & sections): navbar / homepage / logged-in
+  variants. It is not shown in the navbar until login by default and
+  is unchecked by default in Manage.
+
+## 7. Where to look in the code
+
+| Question | File |
+|---|---|
+| Node / TreeFile / TreeEntry shapes | `backend/src/model.rs` |
+| Tree surgery (move/place/clone) | `backend/src/model.rs` (`locate`, `place`, `move_to`) |
+| My Bookmarks handlers + model | `backend/src/bookmarks.rs` |
+| Tree editor, drag endpoint, tree registry | `backend/src/admin.rs` |
+| ButtonBoard page, autosort, Tag Editor | `backend/src/apps/buttonboard/mod.rs` |
+| Nav rendering, node icons | `backend/src/layout.rs` |
+| Search scope resolution | `backend/src/model.rs` (`SearchScope`, `SiteConfig::search_scope`) |
+| Search index endpoint | `backend/src/pages.rs` (`search_index_json`) |
+| Importing old bookmark data | `notes/importing/IMPORTING.md`, `scripts/import_admindash3.py` |
+
+

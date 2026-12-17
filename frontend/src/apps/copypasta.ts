@@ -1,4 +1,7 @@
+
+
 import { highlight } from "../highlight";
+import { t } from "../i18n";
 
 // The old Meteor CopyPasta used Material Symbols ligature strings.
 // admindash4 already ships a local Lucide SVG sprite, so render those
@@ -91,7 +94,7 @@ function resolveCopyTarget(selectedId: string | null, items: CardRef[]): CopyTar
     .filter((i) => i.kind === "note")
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
   if (notes.length > 0) return { id: notes[0].id };
-  return { toast: "No text card found" };
+  return { toast: t("copypasta.no_text_card") };
 }
 
 if (typeof window !== "undefined") {
@@ -628,16 +631,16 @@ function detectLanguage(content: string): string {
     fetch("/api/copypasta/disk")
       .then((r) => r.json())
       .then((d) => {
-        if (sizeBadge) sizeBadge.textContent = `Total Size: ${fmtBytes(d.totalSize ?? 0)}`;
+        if (sizeBadge) sizeBadge.textContent = t("copypasta.total_size", { size: fmtBytes(d.totalSize ?? 0) });
         if (diskBadge) {
           const avail = d.diskSpace?.free_human;
           diskBadge.textContent = avail
-            ? `Disk: ${avail} available on ${d.diskSpace.mount ?? "?"}`
-            : "Disk: unavailable";
+            ? t("copypasta.disk_available", { avail, mount: d.diskSpace.mount ?? "?" })
+            : t("copypasta.disk_unavailable");
         }
       })
       .catch(() => {
-        if (diskBadge) diskBadge.textContent = "Disk: unavailable";
+        if (diskBadge) diskBadge.textContent = t("copypasta.disk_unavailable");
       });
   }
 
@@ -741,7 +744,7 @@ function detectLanguage(content: string): string {
         toCopy = `${location.origin}/copypasta/files/${id}`;
       }
       if (!toCopy) {
-        window.Ad4Toast?.("No text card found", "error");
+        window.Ad4Toast?.(t("copypasta.no_text_card"), "error");
         return;
       }
       await writeClipboard(toCopy);
@@ -759,9 +762,9 @@ function detectLanguage(content: string): string {
       // an SSE resync in between would have replaced it, and the
       // flash would have landed on a detached node nobody sees.
       flashCopyCard(list.querySelector<HTMLElement>(`.cp-item[data-cp-id="${CSS.escape(id)}"]`));
-      window.Ad4Toast?.(recent ? "Most recent text card copied to clipboard" : "Content copied to clipboard", "success");
+      window.Ad4Toast?.(recent ? t("copypasta.copied_recent") : t("copypasta.copied"), "success");
     } catch {
-      window.Ad4Toast?.("Failed to copy content", "error");
+      window.Ad4Toast?.(t("copypasta.copy_failed"), "error");
     }
   }
 
@@ -882,18 +885,18 @@ function detectLanguage(content: string): string {
         const d = await r.json();
         text = ((d.content as string) ?? "").trim();
       } catch {
-        window.Ad4Toast?.("Could not load this note to open it", "error");
+        window.Ad4Toast?.(t("copypasta.open_note_failed"), "error");
         return;
       }
     }
     const url = resolveOpenUrl(text);
     if (!url) {
-      window.Ad4Toast?.("This note's content is not a URL, so there is nothing to open.", "error");
+      window.Ad4Toast?.(t("copypasta.not_a_url"), "error");
       return;
     }
     const tab = window.open(url, "_blank", "noopener");
     if (!tab) {
-      window.Ad4Toast?.("Your browser blocked the new tab — allow popups for this site and try again.", "error");
+      window.Ad4Toast?.(t("copypasta.popup_blocked"), "error");
     }
   }
 
@@ -924,13 +927,19 @@ function detectLanguage(content: string): string {
       void openEdit(id);
     } else if (btn.hasAttribute("data-cp-protect")) {
       ev.preventDefault();
-      void postAction(`/copypasta/${id}/protect`, "Protection updated").then((ok) => {
-        if (ok) location.reload();
+      void postAction(`/copypasta/${id}/protect`, t("copypasta.protection_updated")).then(({ ok, finalUrl }) => {
+        if (!ok) return;
+        // v0.0.40: protect is undoable — land on the undo URL.
+        if (finalUrl && finalUrl.includes("undo=")) location.assign(finalUrl);
+        else location.reload();
       });
     } else if (btn.hasAttribute("data-cp-duplicate")) {
       ev.preventDefault();
-      void postAction(`/copypasta/${id}/duplicate`, "Item duplicated").then((ok) => {
-        if (ok) location.reload();
+      void postAction(`/copypasta/${id}/duplicate`, t("copypasta.item_duplicated")).then(({ ok, finalUrl }) => {
+        if (!ok) return;
+        // v0.0.40: duplicate is undoable — land on the undo URL.
+        if (finalUrl && finalUrl.includes("undo=")) location.assign(finalUrl);
+        else location.reload();
       });
     } else if (btn.hasAttribute("data-cp-download")) {
       ev.preventDefault();
@@ -941,18 +950,39 @@ function detectLanguage(content: string): string {
     }
   });
 
-  async function postAction(url: string, okMsg?: string): Promise<boolean> {
+  async function postAction(url: string, okMsg?: string): Promise<{ ok: boolean; finalUrl?: string }> {
     try {
       const r = await fetch(url, { method: "POST" });
       if (!r.ok) {
-        window.Ad4Toast?.(`Request failed (${r.status})`, "error");
-        return false;
+        window.Ad4Toast?.(t("copypasta.request_failed_status", { status: String(r.status) }), "error");
+        return { ok: false };
       }
       if (okMsg) window.Ad4Toast?.(okMsg, "success");
-      return true;
+      // v0.0.40: also return the landed URL (postDelete's shape)
+      // so undoable actions can navigate to their `?undo=` URL.
+      return { ok: true, finalUrl: r.url };
     } catch {
-      window.Ad4Toast?.("Request failed", "error");
-      return false;
+      window.Ad4Toast?.(t("copypasta.request_failed"), "error");
+      return { ok: false };
+    }
+  }
+
+  /** v0.0.40: show the Undo toast for a mutation whose response
+   *  LANDED on a `?undo=` URL without navigating (the optimistic
+   *  favourite toggle). Reads the token/label/action out of the
+   *  final URL and hands them to the shared Ad4Undo renderer. */
+  function showUndoFromLandedUrl(url: string, fallbackLabel: string): void {
+    try {
+      const u = new URL(url);
+      const token = u.searchParams.get("undo");
+      if (!token) return;
+      const label = u.searchParams.get("undo_label") || fallbackLabel;
+      const show = (window as unknown as {
+        Ad4Undo?: { show: (t: string, l: string, e?: number, o?: { verb?: string }) => void };
+      }).Ad4Undo?.show;
+      show?.(token, label, undefined, { verb: "Edited" });
+    } catch {
+      /* a malformed URL must never break the toggle */
     }
   }
 
@@ -965,12 +995,12 @@ function detectLanguage(content: string): string {
     try {
       const r = await fetch(url, { method: "POST" });
       if (!r.ok) {
-        window.Ad4Toast?.(`Request failed (${r.status})`, "error");
+        window.Ad4Toast?.(t("copypasta.request_failed_status", { status: String(r.status) }), "error");
         return { ok: false };
       }
       return { ok: true, finalUrl: r.url };
     } catch {
-      window.Ad4Toast?.("Request failed", "error");
+      window.Ad4Toast?.(t("copypasta.request_failed"), "error");
       return { ok: false };
     }
   }
@@ -985,11 +1015,11 @@ function detectLanguage(content: string): string {
     const icon = btn?.querySelector(".material-symbols-rounded");
     btn?.classList.toggle("is-favorite", fav);
     btn?.setAttribute("aria-pressed", String(fav));
-    btn?.setAttribute("aria-label", fav ? "Remove favorite" : "Add favorite");
+    btn?.setAttribute("aria-label", fav ? t("copypasta.remove_favorite") : t("copypasta.add_favorite"));
     if (btn) {
       btn.title = fav
-        ? "Unfavorite — automatic 14-day cleanup will apply again"
-        : "Favorite — protect from automatic 14-day cleanup";
+        ? t("copypasta.unfavorite_title")
+        : t("copypasta.favorite_title");
     }
     if (icon) setCpIcon(icon, fav ? "star" : "star_border");
     item.classList.toggle("favorite-card", fav);
@@ -998,13 +1028,13 @@ function detectLanguage(content: string): string {
     if (fav && !existing && head) {
       const line = document.createElement("div");
       line.className = "cp-fav-line";
-      line.title = "Favorites are excluded from automatic expiration cleanup";
+      line.title = t("copypasta.fav_line_title");
       const check = document.createElement("span");
       check.className = "material-symbols-rounded";
       check.setAttribute("aria-hidden", "true");
       setCpIcon(check, "verified");
       const text = document.createElement("span");
-      text.textContent = "FAVORITE · Protected from automatic 14-day cleanup";
+      text.textContent = t("copypasta.fav_line");
       line.append(check, text);
       head.after(line);
     } else if (!fav && existing) {
@@ -1021,11 +1051,11 @@ function detectLanguage(content: string): string {
     const icon = btn?.querySelector(".material-symbols-rounded");
     btn?.classList.toggle("is-protected", prot);
     btn?.setAttribute("aria-pressed", String(prot));
-    btn?.setAttribute("aria-label", prot ? "Unprotect item" : "Protect item");
+    btn?.setAttribute("aria-label", prot ? t("copypasta.unprotect_item") : t("copypasta.protect_item"));
     if (btn) {
       btn.title = prot
-        ? "Unprotect — allow anonymous edits/deletes again"
-        : "Protect — only logged-in users can edit or delete";
+        ? t("copypasta.unprotect_title")
+        : t("copypasta.protect_title");
     }
     if (icon) setCpIcon(icon, prot ? "lock" : "lock_open");
     item.classList.toggle("protected-card", prot);
@@ -1034,7 +1064,7 @@ function detectLanguage(content: string): string {
     if (prot && foot && !tag) {
       const s = document.createElement("span");
       s.className = "cp-info cp-protected-tag";
-      s.textContent = "🔒 protected";
+      s.textContent = t("copypasta.protected_tag");
       foot.append(s);
     } else if (!prot && tag) {
       tag.remove();
@@ -1065,13 +1095,16 @@ function detectLanguage(content: string): string {
       markLocalLive("favorite", item.dataset.cpId || "");
       window.Ad4Toast?.(
         !wasFav
-          ? "Favorited — this item is protected from automatic 14-day cleanup"
-          : "Favorite removed — this item will expire normally",
+          ? t("copypasta.favorited")
+          : t("copypasta.favorite_removed"),
         "success",
       );
+      // v0.0.40: the toggle is undoable — the fetch landed on a
+      // `?undo=` URL; surface its toast without navigating.
+      showUndoFromLandedUrl(r.url, item.dataset.cpTitle || "item");
     } catch {
       applyCardFavState(item, btn, wasFav);
-      window.Ad4Toast?.("Could not update favorite", "error");
+      window.Ad4Toast?.(t("copypasta.favorite_failed"), "error");
     }
   }
 
@@ -1089,9 +1122,9 @@ function detectLanguage(content: string): string {
       a.click();
       URL.revokeObjectURL(url);
       a.remove();
-      window.Ad4Toast?.("Content download started", "success");
+      window.Ad4Toast?.(t("copypasta.download_started"), "success");
     } catch {
-      window.Ad4Toast?.("Failed to download content", "error");
+      window.Ad4Toast?.(t("copypasta.download_failed"), "error");
     }
   }
 
@@ -1141,7 +1174,7 @@ function detectLanguage(content: string): string {
       const visible = visibleCards().length;
       const total = list.querySelectorAll(".cp-item").length;
       cpCount.textContent =
-        cpSearchQuery === "" ? "" : visible === 0 ? `No items match “${cpSearchQuery}”` : `${visible} of ${total} items`;
+        cpSearchQuery === "" ? "" : visible === 0 ? t("copypasta.no_items_match", { q: cpSearchQuery }) : t("copypasta.items_shown", { visible: String(visible), total: String(total) });
     }
   };
   filterBtn?.addEventListener("click", (ev) => {
@@ -1157,7 +1190,7 @@ function detectLanguage(content: string): string {
     try {
       localStorage.setItem("cp_filter", filter);
     } catch { /* private mode: no save, the filter still works */ }
-    if (filterLabel) filterLabel.textContent = filter === "all" ? "All" : filter === "files" ? "Files" : "Notes";
+    if (filterLabel) filterLabel.textContent = filter === "all" ? t("copypasta.filter_all_label") : filter === "files" ? t("copypasta.filter_files_label") : t("copypasta.filter_notes_label");
     filterMenu.querySelectorAll("[data-cp-filter]").forEach((b) => b.classList.toggle("active", b === opt));
     filterMenu.hidden = true;
     filterBtn?.setAttribute("aria-expanded", "false");
@@ -1173,7 +1206,7 @@ function detectLanguage(content: string): string {
   // not "all"): the button label, the active menu option and the
   // list itself, so the page opens exactly as it was left.
   if (filter !== "all") {
-    if (filterLabel) filterLabel.textContent = filter === "files" ? "Files" : "Notes";
+    if (filterLabel) filterLabel.textContent = filter === "files" ? t("copypasta.filter_files_label") : t("copypasta.filter_notes_label");
     filterMenu?.querySelectorAll("[data-cp-filter]").forEach((b) =>
       b.classList.toggle("active", (b as HTMLElement).dataset.cpFilter === filter),
     );
@@ -1204,8 +1237,8 @@ function detectLanguage(content: string): string {
   cpSearchBtn.id = "cp-search-btn";
   cpSearchBtn.type = "button";
   cpSearchBtn.className = "cp-icon-btn";
-  cpSearchBtn.setAttribute("aria-label", "Search notes and files");
-  cpSearchBtn.title = "Search notes and files";
+  cpSearchBtn.setAttribute("aria-label", t("copypasta.search_notes_files"));
+  cpSearchBtn.title = t("copypasta.search_notes_files");
   cpSearchBtn.innerHTML = cpIconSpanHtml("search");
   // Right after the trash icon (#cp-delete-all-btn) in the
   // second .cp-nav-group — NOT first in the group (v0.0.34 put
@@ -1222,8 +1255,8 @@ function detectLanguage(content: string): string {
   const cpSearchInput = document.createElement("input");
   cpSearchInput.id = "cp-search-input";
   cpSearchInput.type = "search";
-  cpSearchInput.placeholder = "Search notes and files… (title, contents)";
-  cpSearchInput.setAttribute("aria-label", "Search notes and files by title or contents");
+  cpSearchInput.placeholder = t("copypasta.search_placeholder");
+  cpSearchInput.setAttribute("aria-label", t("copypasta.search_label"));
   cpSearchInput.autocomplete = "off";
   const cpSearchCount = document.createElement("span");
   cpSearchCount.id = "cp-search-count";
@@ -1281,12 +1314,17 @@ function detectLanguage(content: string): string {
     if (viewBtn) {
       const icon = viewBtn.querySelector(".material-symbols-rounded");
       if (icon) setCpIcon(icon, view === "grid" ? "view_list" : "grid_view");
-      viewBtn.title = `Switch to ${view === "grid" ? "list" : "grid"} view`;
+      viewBtn.title = t("copypasta.switch_to_view", { view: t(view === "grid" ? "copypasta.view_list_word" : "copypasta.view_grid_word") });
     }
   };
   let view = "list";
   try {
-    view = localStorage.getItem("cp_view") || "list";
+    // v0.0.55 (item 6): only "list" and "grid" are real views —
+    // a hand-edited value used to be applied as-is (applyView
+    // treated anything non-"grid" as list, so it healed on the
+    // next toggle, but the stored garbage stayed until then).
+    const stored = localStorage.getItem("cp_view");
+    view = stored === "grid" || stored === "list" ? stored : "list";
   } catch {
     view = "list";
   }
@@ -1519,6 +1557,10 @@ function detectLanguage(content: string): string {
   // NOT start a second upload). "idle" means nothing has been
   // uploaded yet in this modal open.
   let uploadState: "idle" | "uploading" | "ready" = "idle";
+  // v0.0.40: the URL the upload POST landed on (its 303 carries
+  // the undo token) — closing the modal navigates there so the
+  // upload gets its Undo toast like every other create.
+  let uploadLandedUrl = "";
   // v0.0.7 §1 — Ctrl+Enter queues the save instead of abandoning
   // it. When the user presses Ctrl+Enter while an upload is in
   // flight — or to start one from an idle pasted file — the modal
@@ -1550,10 +1592,10 @@ function detectLanguage(content: string): string {
     // being "Upload" (clicking it again would re-upload the file)
     // and becomes "Done" — it closes the modal instead.
     if (uploadState === "ready") {
-      if (label) label.textContent = "Done";
+      if (label) label.textContent = t("copypasta.done");
       if (icon) setCpIcon(icon, "check");
     } else {
-      if (label) label.textContent = isUploadMode ? "Upload" : "Save";
+      if (label) label.textContent = isUploadMode ? t("copypasta.upload") : t("copypasta.save");
       if (icon) setCpIcon(icon, isUploadMode ? "upload" : "save");
     }
   };
@@ -1580,7 +1622,7 @@ function detectLanguage(content: string): string {
       ? Boolean(newContent?.value.trim() || chosenFile)
       : Boolean(chosenFile);
     if (hasDraft) {
-      openDiscard(target, "Switch input mode?", "Switching input modes will discard the current draft. Do you want to continue?", "Discard & Switch");
+      openDiscard(target, t("copypasta.switch_mode_title"), t("copypasta.switch_mode_msg"), t("copypasta.discard_and_switch"));
     } else {
       setNewMode(switchingToUpload);
     }
@@ -1608,7 +1650,7 @@ function detectLanguage(content: string): string {
   const pickFile = (f: File | undefined | null) => {
     if (!f) return;
     if (f.size > MAX_FILE_BYTES) {
-      window.Ad4Toast?.("File size must be under 50MB", "error");
+      window.Ad4Toast?.(t("copypasta.file_too_big"), "error");
       if (fileInput) fileInput.value = "";
       return;
     }
@@ -1669,7 +1711,7 @@ function detectLanguage(content: string): string {
     // v0.0.6 §upload: a fresh open starts idle — a previous
     // Ready must not make the next file's Save button read "Done".
     uploadState = "idle";
-    setUploadProgress(0, "Uploading…");
+    setUploadProgress(0, t("copypasta.uploading"));
     setNewMode(false);
     refreshNewSave();
   };
@@ -1693,9 +1735,9 @@ function detectLanguage(content: string): string {
       if (isUploading) {
         if (queueSave) {
           saveOnUploadReady = true;
-          window.Ad4Toast?.("Still uploading… — will save when ready");
+          window.Ad4Toast?.(t("copypasta.still_uploading_save"));
         } else {
-          window.Ad4Toast?.("Still uploading…");
+          window.Ad4Toast?.(t("copypasta.still_uploading"));
         }
         return;
       }
@@ -1703,7 +1745,8 @@ function detectLanguage(content: string): string {
       // the modal and shows the list (with the new card). It must
       // NOT upload again: the POST already created the item.
       if (uploadState === "ready") {
-        location.reload();
+        if (uploadLandedUrl.includes("undo=")) location.assign(uploadLandedUrl);
+        else location.reload();
         return;
       }
       if (!chosenFile) return;
@@ -1715,7 +1758,7 @@ function detectLanguage(content: string): string {
       if (queueSave) saveOnUploadReady = true;
       refreshNewSave();
       if (uploadProgress) uploadProgress.hidden = false;
-      setUploadProgress(0, "Uploading…");
+      setUploadProgress(0, t("copypasta.uploading"));
       const fd = new FormData();
       fd.append("file", chosenFile);
       if (newTitle?.value.trim()) fd.append("title", newTitle.value.trim());
@@ -1723,7 +1766,7 @@ function detectLanguage(content: string): string {
       xhr.open("POST", "/api/copypasta/files");
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable) return;
-        setUploadProgress((e.loaded / e.total) * 100, "Uploading…");
+        setUploadProgress((e.loaded / e.total) * 100, t("copypasta.uploading"));
       };
       // v0.0.6 §upload — WHY the bar stalled below 100% and never
       // showed done (reproduced in the node harness, not guessed):
@@ -1742,12 +1785,14 @@ function detectLanguage(content: string): string {
       // above). The same XHR path serves the manual Upload button
       // and Ctrl+V paste-to-attach — both funnel through
       // saveNew, so both get the fix.
-      xhr.upload.onload = () => setUploadProgress(100, "Uploading…");
+      xhr.upload.onload = () => setUploadProgress(100, t("copypasta.uploading"));
       xhr.onload = () => {
         isUploading = false;
         if (xhr.status >= 200 && xhr.status < 400) {
           uploadState = "ready";
-          setUploadProgress(100, "Ready");
+          // v0.0.40: remember where the upload landed (undo URL).
+          uploadLandedUrl = xhr.responseURL || "";
+          setUploadProgress(100, t("copypasta.ready"));
           refreshNewSave();
           // v0.0.7 §1: a queued Ctrl+Enter save fires here — the
           // upload is Ready, so closing now is safe (the POST
@@ -1755,10 +1800,11 @@ function detectLanguage(content: string): string {
           // the modal is closing, not waiting for Done.
           if (saveOnUploadReady) {
             saveOnUploadReady = false;
-            location.reload();
+            if (uploadLandedUrl.includes("undo=")) location.assign(uploadLandedUrl);
+            else location.reload();
             return;
           }
-          window.Ad4Toast?.("Upload ready — press Ctrl+Enter or Done to save", "success");
+          window.Ad4Toast?.(t("copypasta.upload_ready"), "success");
         } else {
           uploadState = "idle";
           // v0.0.7 §1: the upload failed, so a queued save can
@@ -1766,8 +1812,8 @@ function detectLanguage(content: string): string {
           // waiting is impossible: the error toast is the guard,
           // the modal stays open, and the user can retry.
           saveOnUploadReady = false;
-          setUploadProgress(0, "Uploading…");
-          window.Ad4Toast?.("Failed to upload file", "error");
+          setUploadProgress(0, t("copypasta.uploading"));
+          window.Ad4Toast?.(t("copypasta.upload_file_failed"), "error");
           refreshNewSave();
         }
       };
@@ -1777,8 +1823,8 @@ function detectLanguage(content: string): string {
         // v0.0.7 §1: as the failure branch above — a network
         // error means the queued save can never complete.
         saveOnUploadReady = false;
-        setUploadProgress(0, "Uploading…");
-        window.Ad4Toast?.("Failed to upload file", "error");
+        setUploadProgress(0, t("copypasta.uploading"));
+        window.Ad4Toast?.(t("copypasta.upload_file_failed"), "error");
         refreshNewSave();
       };
       xhr.send(fd);
@@ -1810,10 +1856,15 @@ function detectLanguage(content: string): string {
         body,
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      window.Ad4Toast?.("Note saved", "success");
-      location.reload();
+      window.Ad4Toast?.(t("copypasta.note_saved"), "success");
+      // v0.0.40: the create 303s to a `?undo=` landing URL —
+      // navigate to the FINAL url (like performDelete does)
+      // instead of a bare reload, which discarded the token and
+      // left note creation with no Undo toast.
+      if (r.url && r.url.includes("undo=")) location.assign(r.url);
+      else location.reload();
     } catch {
-      window.Ad4Toast?.("Error saving note", "error");
+      window.Ad4Toast?.(t("copypasta.note_save_error"), "error");
     }
   }
   newSave?.addEventListener("click", () => void saveNew());
@@ -1880,7 +1931,7 @@ function detectLanguage(content: string): string {
     }
     pickFile(f);
     setNewMode(true);
-    window.Ad4Toast?.(`Attached ${f.name} — press Ctrl+Enter or Upload to save it`, "success");
+    window.Ad4Toast?.(t("copypasta.attached_file", { name: f.name }), "success");
     // v0.0.7 §1 — focus the Save/Done button, NOT the upload
     // area (the v0.0.6 bug: focus landed on the Upload button,
     // whose Enter/Space just re-opens the file picker). Done is
@@ -1907,7 +1958,7 @@ function detectLanguage(content: string): string {
     if (!files.length) return; // plain text: paste as normal
     ev.preventDefault();
     ev.stopPropagation();
-    if (files.length > 1) window.Ad4Toast?.("Only the first pasted file was attached", "error");
+    if (files.length > 1) window.Ad4Toast?.(t("copypasta.first_pasted_only"), "error");
     attachFileToNew(files[0] as unknown as File);
   });
 
@@ -1972,7 +2023,7 @@ function detectLanguage(content: string): string {
       if (editContent) {
         editContent.value = "";
         editContent.disabled = true;
-        editContent.placeholder = "Files can't be edited here — rename only.";
+        editContent.placeholder = t("copypasta.files_rename_only");
       }
       if (editLang) editLang.disabled = true;
       // v0.0.5: the old code forced editPreview.hidden = true
@@ -2011,7 +2062,7 @@ function detectLanguage(content: string): string {
       openModal(editModal);
       window.setTimeout(() => editContent?.focus(), 50);
     } catch {
-      window.Ad4Toast?.("Failed to load note content", "error");
+      window.Ad4Toast?.(t("copypasta.load_note_failed"), "error");
     }
   }
   const hasEditDraft = () =>
@@ -2037,10 +2088,13 @@ function detectLanguage(content: string): string {
         body,
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      window.Ad4Toast?.("Changes saved", "success");
-      location.reload();
+      window.Ad4Toast?.(t("copypasta.changes_saved"), "success");
+      // v0.0.40: edits are undoable now — land on the `?undo=`
+      // URL the 303 points at, like the create path above.
+      if (r.url && r.url.includes("undo=")) location.assign(r.url);
+      else location.reload();
     } catch {
-      window.Ad4Toast?.("Error saving edit", "error");
+      window.Ad4Toast?.(t("copypasta.edit_save_error"), "error");
     }
   }
   editSave?.addEventListener("click", () => void saveEdit());
@@ -2069,7 +2123,7 @@ function detectLanguage(content: string): string {
     ev.preventDefault();
     ev.stopPropagation();
     if (hasEditDraft()) {
-      window.Ad4Toast?.("Save or discard your edit first — the pasted file was not attached", "error");
+      window.Ad4Toast?.(t("copypasta.save_edit_first"), "error");
       return;
     }
     editingId = null;
@@ -2112,7 +2166,7 @@ function detectLanguage(content: string): string {
     }
     if (newPreview) newPreview.hidden = !previewShown;
     if (editPreview) editPreview.hidden = !previewShown;
-    const label = previewShown ? "Hide preview" : "Show preview";
+    const label = previewShown ? t("copypasta.hide_preview") : t("copypasta.show_preview");
     if (newPreviewToggle) {
       newPreviewToggle.textContent = label;
       newPreviewToggle.setAttribute("aria-expanded", String(previewShown));
@@ -2195,10 +2249,10 @@ function detectLanguage(content: string): string {
           deleteContent.textContent =
             text.length > MAX_PREVIEW_CHARS ? text.slice(0, MAX_PREVIEW_CHARS) + "..." : text;
         } catch {
-          deleteContent.textContent = "(could not load content)";
+          deleteContent.textContent = t("copypasta.could_not_load");
         }
       } else {
-        deleteContent.textContent = `File: ${title}`;
+        deleteContent.textContent = t("copypasta.file_prefix", { title });
       }
     }
     openModal(deleteModal);
@@ -2211,7 +2265,7 @@ function detectLanguage(content: string): string {
     if (!deletingId) return;
     if (deletingProtected) {
       if (deleteProtectedText) {
-        deleteProtectedText.textContent = `Are you really sure you want to delete “${deletingTitle}”? It was marked as protected.`;
+        deleteProtectedText.textContent = t("ui.delete_protected_msg", { name: deletingTitle });
       }
       protectedPending = "single";
       closeModal(deleteModal);
@@ -2247,7 +2301,7 @@ function detectLanguage(content: string): string {
     const nProtected = visibleCards().filter((c) => c.classList.contains("protected-card")).length;
     if (nProtected > 0) {
       if (deleteProtectedText) {
-        deleteProtectedText.textContent = `Are you really sure you want to delete all ${visibleCards().length} items? ${nProtected} ${nProtected === 1 ? "of them is" : "of them are"} marked as protected.`;
+        deleteProtectedText.textContent = t("copypasta.delete_all_protected", { count: String(visibleCards().length), n: String(nProtected), verb: t(nProtected === 1 ? "copypasta.verb_is" : "copypasta.verb_are") });
       }
       protectedPending = "all";
       closeModal(deleteAllModal);
@@ -2307,7 +2361,7 @@ function detectLanguage(content: string): string {
   function requestClose(name: string) {
     if (name === "new") {
       if (isUploading) {
-        window.Ad4Toast?.("Please wait for the upload to finish before closing this modal.", "error");
+        window.Ad4Toast?.(t("copypasta.wait_upload"), "error");
         return;
       }
       // v0.0.6 §upload: once the upload is Ready the file is
@@ -2320,7 +2374,7 @@ function detectLanguage(content: string): string {
         return;
       }
       if (hasNewDraft()) {
-        openDiscard("new", "Discard unsaved changes?", "You have work in this modal that has not been saved. Close it and lose those changes?", "Discard Changes");
+        openDiscard("new", t("copypasta.discard_changes_title"), t("copypasta.discard_changes_msg"), t("copypasta.discard_changes"));
       } else {
         resetNewModal();
         closeModal(newModal);
@@ -2328,7 +2382,7 @@ function detectLanguage(content: string): string {
       }
     } else if (name === "edit") {
       if (hasEditDraft()) {
-        openDiscard("edit", "Discard unsaved changes?", "You have work in this modal that has not been saved. Close it and lose those changes?", "Discard Changes");
+        openDiscard("edit", t("copypasta.discard_changes_title"), t("copypasta.discard_changes_msg"), t("copypasta.discard_changes"));
       } else {
         editingId = null;
         closeModal(editModal);
@@ -2407,7 +2461,7 @@ function detectLanguage(content: string): string {
   const withEditor = (fn: (s: TextState) => TextState) => () => {
     const ta = activeEditor();
     if (!ta) {
-      window.Ad4Toast?.("Open a note first — this trick needs the editor", "error");
+      window.Ad4Toast?.(t("copypasta.open_note_first"), "error");
       return;
     }
     applyEdit(ta, fn({ value: ta.value, selectionStart: ta.selectionStart ?? 0, selectionEnd: ta.selectionEnd ?? 0 }));
@@ -2419,20 +2473,20 @@ function detectLanguage(content: string): string {
 
   function buildPaletteCommands(): PaletteCommand[] {
     return [
-      { id: "dup-down", label: "Duplicate line down", hint: "Alt+Shift+↓", kind: "editor", run: withEditor((s) => duplicateLine(s, "down")) },
-      { id: "dup-up", label: "Duplicate line up", hint: "Alt+Shift+↑", kind: "editor", run: withEditor((s) => duplicateLine(s, "up")) },
-      { id: "move-down", label: "Move line down", hint: "Alt+↓", kind: "editor", run: withEditor((s) => moveLine(s, "down")) },
-      { id: "move-up", label: "Move line up", hint: "Alt+↑", kind: "editor", run: withEditor((s) => moveLine(s, "up")) },
-      { id: "del-line", label: "Delete line", hint: "Ctrl+Shift+K", kind: "editor", run: withEditor(deleteLine) },
-      { id: "comment", label: "Toggle line comment", hint: "Ctrl+/", kind: "editor", run: withEditor((s) => toggleLineComment(s, editorLang())) },
-      { id: "indent", label: "Indent selection", hint: "Tab", kind: "editor", run: withEditor((s) => indentSelection(s, false)) },
-      { id: "outdent", label: "Outdent selection", hint: "Shift+Tab", kind: "editor", run: withEditor((s) => indentSelection(s, true)) },
-      { id: "new", label: "New item", hint: "n", kind: "page", run: () => openNew() },
-      { id: "copy-recent", label: "Copy most recent text card", hint: "c", kind: "page", run: () => copyRecent() },
-      { id: "copy-sel", label: "Copy selected card", hint: "c", kind: "page", run: () => copyKey() },
-      { id: "view", label: "Toggle grid / list view", hint: "", kind: "page", run: () => viewBtn?.click() },
-      { id: "help", label: "Show help", hint: "?", kind: "page", run: () => openModal(helpModal) },
-      { id: "delete-all", label: "Delete all items…", hint: "d", kind: "page", run: () => openDeleteAll() },
+      { id: "dup-down", label: t("copypasta.cmd_dup_down"), hint: "Alt+Shift+↓", kind: "editor", run: withEditor((s) => duplicateLine(s, "down")) },
+      { id: "dup-up", label: t("copypasta.cmd_dup_up"), hint: "Alt+Shift+↑", kind: "editor", run: withEditor((s) => duplicateLine(s, "up")) },
+      { id: "move-down", label: t("copypasta.cmd_move_down"), hint: "Alt+↓", kind: "editor", run: withEditor((s) => moveLine(s, "down")) },
+      { id: "move-up", label: t("copypasta.cmd_move_up"), hint: "Alt+↑", kind: "editor", run: withEditor((s) => moveLine(s, "up")) },
+      { id: "del-line", label: t("copypasta.cmd_delete_line"), hint: "Ctrl+Shift+K", kind: "editor", run: withEditor(deleteLine) },
+      { id: "comment", label: t("copypasta.cmd_comment"), hint: "Ctrl+/", kind: "editor", run: withEditor((s) => toggleLineComment(s, editorLang())) },
+      { id: "indent", label: t("copypasta.cmd_indent"), hint: "Tab", kind: "editor", run: withEditor((s) => indentSelection(s, false)) },
+      { id: "outdent", label: t("copypasta.cmd_outdent"), hint: "Shift+Tab", kind: "editor", run: withEditor((s) => indentSelection(s, true)) },
+      { id: "new", label: t("copypasta.cmd_new"), hint: "n", kind: "page", run: () => openNew() },
+      { id: "copy-recent", label: t("copypasta.cmd_copy_recent"), hint: "c", kind: "page", run: () => copyRecent() },
+      { id: "copy-sel", label: t("copypasta.cmd_copy_sel"), hint: "c", kind: "page", run: () => copyKey() },
+      { id: "view", label: t("copypasta.cmd_view"), hint: "", kind: "page", run: () => viewBtn?.click() },
+      { id: "help", label: t("copypasta.cmd_help"), hint: "?", kind: "page", run: () => openModal(helpModal) },
+      { id: "delete-all", label: t("copypasta.cmd_delete_all"), hint: "d", kind: "page", run: () => openDeleteAll() },
     ];
   }
 
@@ -2459,7 +2513,7 @@ function detectLanguage(content: string): string {
     if (!paletteShown.length) {
       const p = document.createElement("div");
       p.className = "muted";
-      p.textContent = "No matching command";
+      p.textContent = t("copypasta.no_matching_command");
       paletteList.append(p);
     }
   }
@@ -2473,23 +2527,23 @@ function detectLanguage(content: string): string {
     const modal = document.createElement("div");
     modal.className = "cp-modal cp-modal-small";
     modal.setAttribute("role", "dialog");
-    modal.setAttribute("aria-label", "Command palette");
+    modal.setAttribute("aria-label", t("copypasta.command_palette"));
     const head = document.createElement("div");
     head.className = "cp-modal-head";
     const title = document.createElement("h2");
-    title.textContent = "Command palette";
+    title.textContent = t("copypasta.command_palette");
     const close = document.createElement("button");
     close.type = "button";
     close.className = "cp-icon-btn";
-    close.setAttribute("aria-label", "Close command palette");
+    close.setAttribute("aria-label", t("copypasta.close_palette"));
     close.textContent = "✕";
     head.append(title, close);
     const body = document.createElement("div");
     body.className = "cp-modal-body";
     const input = document.createElement("input");
     input.type = "text";
-    input.placeholder = "Type to filter commands…";
-    input.setAttribute("aria-label", "Filter commands");
+    input.placeholder = t("copypasta.filter_commands_placeholder");
+    input.setAttribute("aria-label", t("copypasta.filter_commands"));
     input.autocomplete = "off";
     const list = document.createElement("div");
     list.className = "cp-palette-list";
@@ -2498,7 +2552,7 @@ function detectLanguage(content: string): string {
     foot.className = "cp-modal-foot";
     const hint = document.createElement("span");
     hint.className = "muted";
-    hint.textContent = "↑↓ navigate · Enter run · Esc close";
+    hint.textContent = t("copypasta.palette_hint");
     foot.append(hint);
     modal.append(head, body, foot);
     overlay.append(modal);
@@ -2621,10 +2675,10 @@ function detectLanguage(content: string): string {
   const liveBadge = $("cp-live-badge");
   const setLiveBadge = (on: boolean) => {
     if (!liveBadge) return;
-    liveBadge.textContent = on ? "Live updates on" : "Live updates off";
+    liveBadge.textContent = on ? t("copypasta.live_on") : t("copypasta.live_off");
     liveBadge.title = on
-      ? "Live updates are connected — cards from other tabs and users appear here"
-      : "Live updates are off — reload the page to see new cards";
+      ? t("copypasta.live_on_title")
+      : t("copypasta.live_off_title");
   };
   // "Just applied" markers: `${type}:${id}` → Date.now().
   const liveEcho = new Map<string, number>();
@@ -2662,7 +2716,7 @@ function detectLanguage(content: string): string {
   function buildLiveCard(ev: LiveEvent, content: string | null): HTMLElement {
     const isFile = ev.kind === "file";
     const id = ev.id || "";
-    const title = ev.title || ev.filename || id || "Item";
+    const title = ev.title || ev.filename || id || t("copypasta.item_fallback");
     const name = isFile ? ev.filename || title : title;
     const fav = !!ev.favorite;
     const prot = !!ev.protected;
@@ -2690,27 +2744,27 @@ function detectLanguage(content: string): string {
       `<span class="cp-type">${cpIconSpanHtml(isFile ? "description" : "edit_note")}` +
       `<span class="cp-name" title="${escHtml(name)}">${escHtml(trunc)}</span></span>` +
       `<span class="cp-actions">` +
-      `<button class="cp-card-btn${fav ? " is-favorite" : ""}" type="button" data-cp-fav="${escHtml(id)}" title="${fav ? "Unfavorite — automatic 14-day cleanup will apply again" : "Favorite — protect from automatic 14-day cleanup"}" aria-label="${fav ? "Remove favorite" : "Add favorite"}" aria-pressed="${fav}">${cpIconSpanHtml(fav ? "star" : "star_border")}</button>` +
+      `<button class="cp-card-btn${fav ? " is-favorite" : ""}" type="button" data-cp-fav="${escHtml(id)}" title="${fav ? t("copypasta.unfavorite_title") : t("copypasta.favorite_title")}" aria-label="${fav ? t("copypasta.remove_favorite") : t("copypasta.add_favorite")}" aria-pressed="${fav}">${cpIconSpanHtml(fav ? "star" : "star_border")}</button>` +
       (canProtect
-        ? `<button class="cp-card-btn${prot ? " is-protected" : ""}" type="button" data-cp-protect="${escHtml(id)}" title="${prot ? "Unprotect — allow anonymous edits/deletes again" : "Protect — only logged-in users can edit or delete"}" aria-label="${prot ? "Unprotect item" : "Protect item"}" aria-pressed="${prot}">${cpIconSpanHtml(prot ? "lock" : "lock_open")}</button>`
+        ? `<button class="cp-card-btn${prot ? " is-protected" : ""}" type="button" data-cp-protect="${escHtml(id)}" title="${prot ? t("copypasta.unprotect_title") : t("copypasta.protect_title")}" aria-label="${prot ? t("copypasta.unprotect_item") : t("copypasta.protect_item")}" aria-pressed="${prot}">${cpIconSpanHtml(prot ? "lock" : "lock_open")}</button>`
         : "") +
-      `<a class="cp-card-btn" data-cp-open="${escHtml(id)}" href="${isFile ? `/copypasta/files/${encodeURIComponent(id)}` : `/api/copypasta/${encodeURIComponent(id)}/content`}" target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab">${cpIconSpanHtml("external-link")}</a>` +
-      `<button class="cp-card-btn" type="button" data-cp-copy="${escHtml(id)}" title="Copy content" aria-label="Copy content">${cpIconSpanHtml("copy")}</button>` +
-      `<button class="cp-card-btn" type="button" data-cp-edit="${escHtml(id)}" title="${isFile ? "Rename file" : "Edit content"}" aria-label="${isFile ? "Rename file" : "Edit content"}">${cpIconSpanHtml("pencil")}</button>` +
+      `<a class="cp-card-btn" data-cp-open="${escHtml(id)}" href="${isFile ? `/copypasta/files/${encodeURIComponent(id)}` : `/api/copypasta/${encodeURIComponent(id)}/content`}" target="_blank" rel="noopener noreferrer" title="${t("copypasta.open_in_new_tab")}" aria-label="${t("copypasta.open_in_new_tab")}">${cpIconSpanHtml("external-link")}</a>` +
+      `<button class="cp-card-btn" type="button" data-cp-copy="${escHtml(id)}" title="${t("copypasta.copy_content")}" aria-label="${t("copypasta.copy_content")}">${cpIconSpanHtml("copy")}</button>` +
+      `<button class="cp-card-btn" type="button" data-cp-edit="${escHtml(id)}" title="${isFile ? t("copypasta.rename_file") : t("copypasta.edit_content")}" aria-label="${isFile ? t("copypasta.rename_file") : t("copypasta.edit_content")}">${cpIconSpanHtml("pencil")}</button>` +
       (isFile
-        ? `<a class="cp-card-btn" href="/copypasta/files/${encodeURIComponent(id)}" download title="Download file" aria-label="Download file">${cpIconSpanHtml("download")}</a>`
-        : `<button class="cp-card-btn" type="button" data-cp-download="${escHtml(id)}" title="Download content" aria-label="Download content">${cpIconSpanHtml("download")}</button>`) +
-      `<button class="cp-card-btn" type="button" data-cp-duplicate="${escHtml(id)}" title="Duplicate — creates a copy titled “X (copy)”" aria-label="Duplicate item">${cpIconSpanHtml("copy")}</button>` +
-      `<button class="cp-card-btn" type="button" data-cp-delete="${escHtml(id)}" title="Delete" aria-label="Delete">${cpIconSpanHtml("trash-2")}</button>` +
+        ? `<a class="cp-card-btn" href="/copypasta/files/${encodeURIComponent(id)}" download title="${t("copypasta.download_file")}" aria-label="${t("copypasta.download_file")}">${cpIconSpanHtml("download")}</a>`
+        : `<button class="cp-card-btn" type="button" data-cp-download="${escHtml(id)}" title="${t("copypasta.download_content")}" aria-label="${t("copypasta.download_content")}">${cpIconSpanHtml("download")}</button>`) +
+      `<button class="cp-card-btn" type="button" data-cp-duplicate="${escHtml(id)}" title="${t("copypasta.duplicate_title")}" aria-label="${t("copypasta.duplicate_item")}">${cpIconSpanHtml("copy")}</button>` +
+      `<button class="cp-card-btn" type="button" data-cp-delete="${escHtml(id)}" title="${t("copypasta.delete")}" aria-label="${t("copypasta.delete")}">${cpIconSpanHtml("trash-2")}</button>` +
       `</span></div>` +
       (fav
-        ? `<div class="cp-fav-line" title="Favorites are excluded from automatic expiration cleanup">${cpIconSpanHtml("shield-check")}<span>FAVORITE · Protected from automatic 14-day cleanup</span></div>`
+        ? `<div class="cp-fav-line" title="${t("copypasta.fav_line_title")}">${cpIconSpanHtml("shield-check")}<span>${t("copypasta.fav_line")}</span></div>`
         : "") +
       (isFile
         ? `<div class="cp-file">${liveIsImage(ev.filename || "") ? `<img class="cp-file-img" src="/copypasta/files/${encodeURIComponent(id)}?inline=1" alt="${escHtml(ev.filename || "")}" loading="lazy">` : ""}<span class="cp-filetype" title="${escHtml(ev.filename || "")}">${escHtml(fileLabel)}</span></div>`
         : `<pre class="cp-preview" data-cp-lang="" title="${escHtml(content ?? "")}"><code></code></pre>`) +
       `<div class="cp-foot"><span class="cp-info">${cpIconSpanHtml("clock")}<time datetime="${escHtml(created)}">${escHtml(created ? liveTs(created) : "")}</time></span>` +
-      (prot ? `<span class="cp-info cp-protected-tag">🔒 protected</span>` : "") +
+      (prot ? `<span class="cp-info cp-protected-tag">${t("copypasta.protected_tag")}</span>` : "") +
       `</div>`;
     // The note preview, highlighted like the server cards (plain
     // when the language is unknown — see the limits note above).
@@ -2825,7 +2879,7 @@ function detectLanguage(content: string): string {
       insertLiveCard(card, !!ev.favorite, ev.created_at || "");
       applyFilter();
       if (card.style.display !== "none" && ev.title) {
-        window.Ad4Toast?.(`New card: ${ev.title}`, "success");
+        window.Ad4Toast?.(t("copypasta.new_card_toast", { title: ev.title }), "success");
       }
       return;
     }
@@ -2987,6 +3041,10 @@ function detectLanguage(content: string): string {
   // Focus the New Item button on mount (Meteor does the same).
   window.setTimeout(() => newBtn?.focus(), 0);
 })();
+
+
+
+
 
 
 

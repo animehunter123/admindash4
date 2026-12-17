@@ -1,3 +1,5 @@
+
+
 // CopyPasta as an anonymous visitor (public project).
 //
 // CopyPasta is visible to visitors (navbar_anon on in the seed).
@@ -40,3 +42,7 @@ test("anonymous visitors see no protect button on a card", async ({ page, adminR
   // The favourite star IS rendered for everyone.
   await expect(cpCard(page, title).locator("[data-cp-fav]")).toHaveCount(1);
 });
+
+
+
+

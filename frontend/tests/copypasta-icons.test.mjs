@@ -1,3 +1,5 @@
+
+
 // CopyPasta icon regression guard: the old Material Symbols ligature
 // words must resolve to the local Lucide sprite, not appear as text.
 import { readFileSync } from "node:fs";
@@ -23,6 +25,10 @@ check("server-rendered icons use the local layout sprite", back.includes("layout
 check("CopyPasta no longer depends on the Material Symbols stylesheet", !back.includes("fonts/fonts.css"));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;
+
+
+
+
 
 
 

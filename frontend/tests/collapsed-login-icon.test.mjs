@@ -1,3 +1,5 @@
+
+
 // Collapsed-rail login icon (v0.0.29 §7) — in real headless
 // Chromium against a fresh seed, left-nav mode:
 //   logged out, desktop collapsed rail: the log-in icon is present
@@ -268,3 +270,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

@@ -1,0 +1,1312 @@
+
+{
+  "track": "htmx/beginner",
+  "lang": "html",
+  "title": "htmx — Basic",
+  "blurb": "Learn htmx from zero the way a server-rendered app like admindash4 uses it: fetch HTML fragments, swap them into the page, and build live search, inline editing, modals and polling without writing a frontend framework. Every starter names the endpoint it would call, so you can attempt it against any tiny backend.",
+  "exercises": [
+    {
+      "n": 1,
+      "slug": "hello-htmx-get",
+      "title": "Hello, Fragment",
+      "concept": "hx-get issues a GET request on click and swaps the returned HTML fragment into the page.",
+      "task": "Build a button labelled 'Summon the cat fact' that fetches a fragment from /fragments/cat-fact and shows it under the button. The server does the clever part; your job is just to ask nicely and make room for the answer.",
+      "starter": "<button hx-get='/fragments/cat-fact' hx-target='#fact'>Summon the cat fact</button>\n<div id='fact'>No fact yet. The cat is judging you.</div>",
+      "hints": [
+        "hx-get goes on the element the user clicks, not on the element that receives the HTML.",
+        "By default the response replaces the clicking element itself, which is why this starter pairs hx-get with a target.",
+        "Check the Network tab: a successful attempt is a GET to /fragments/cat-fact returning HTML, not JSON."
+      ]
+    },
+    {
+      "n": 2,
+      "slug": "post-a-greeting",
+      "title": "Post It, Don't Reload It",
+      "concept": "hx-post sends a POST request and swaps the response fragment in, without a full page reload.",
+      "task": "Make a 'Wave at the server' button that POSTs to /actions/wave and drops the returned greeting into a status line. Each click should replace the previous greeting, not stack them like unread notifications.",
+      "starter": "<button hx-post='/actions/wave' hx-target='#status'>Wave at the server</button>\n<p id='status'>Nobody has waved yet.</p>",
+      "hints": [
+        "hx-post works on any element, including a plain button outside a form.",
+        "A POST with no form and no extra values sends an empty body; that is fine for a wave.",
+        "If the whole page reloads, something other than htmx handled the click — check the script tag is loaded."
+      ]
+    },
+    {
+      "n": 3,
+      "slug": "wire-up-the-script",
+      "title": "One Script Tag to Rule the Page",
+      "concept": "htmx is loaded with a single script tag, after which hx-* attributes in the HTML become live with no build step or initialisation call.",
+      "task": "Assemble the smallest complete HTML page that loads htmx from a CDN and contains one working hx-get button fetching /fragments/hello. Admire how suspiciously little ceremony is involved.",
+      "starter": "<!doctype html>\n<html><head><title>htmx day one</title></head>\n<body>\n<!-- TODO: load htmx here, then add your button -->\n</body></html>",
+      "hints": [
+        "The script tag belongs in the head or before your markup; there is no htmx.init() to call afterwards.",
+        "Pin a version in the CDN URL so the page does not change behaviour overnight.",
+        "Attributes only come alive for elements htmx has processed — content present at page load is handled automatically."
+      ]
+    },
+    {
+      "n": 4,
+      "slug": "aim-with-hx-target",
+      "title": "Aim Before You Fire",
+      "concept": "hx-target takes a CSS selector for the element that receives the response, which does not have to be the element that made the request.",
+      "task": "Build a weather panel with three city buttons — Reykjavik, Lisbon, Tokyo — that all fetch /weather?city=... style endpoints (use /weather/reykjavik and friends) and all render into one shared forecast box. One box, three buttons, zero duplicated markup.",
+      "starter": "<button hx-get='/weather/reykjavik' hx-target='#forecast'>Reykjavik</button>\n<button hx-get='/weather/lisbon' hx-target='#forecast'>Lisbon</button>\n<div id='forecast'>Pick a city, any city.</div>",
+      "hints": [
+        "Every button can share the same hx-target selector; the target is resolved when the request fires.",
+        "An id selector like #forecast is the most common form, but any CSS selector works.",
+        "If a response lands in the wrong place, inspect which element your selector matched first."
+      ]
+    },
+    {
+      "n": 5,
+      "slug": "target-the-neighbour",
+      "title": "Mind the Neighbour",
+      "concept": "hx-target supports extended selectors such as next, previous, closest and find, which locate the target relative to the requesting element.",
+      "task": "Build a list of three chore cards, each with its own 'Mark done' button that GETs /chores/done and updates only the status span sitting next to that button. No ids allowed — the whole point is that each card is identical markup.",
+      "starter": "<div class='chore'><span class='status'>Pending</span>\n<button hx-get='/chores/done'>Mark done</button></div>\n<div class='chore'><span class='status'>Pending</span>\n<button hx-get='/chores/done'>Mark done</button></div>",
+      "hints": [
+        "Look up the extended selector that finds an ancestor first, then a descendant inside it.",
+        "closest .chore combined with find .status is the shape of the answer — as a single hx-target value.",
+        "Relative targets are what make repeated, server-rendered rows practical without unique ids everywhere."
+      ]
+    },
+    {
+      "n": 6,
+      "slug": "swap-inside-innerhtml",
+      "title": "Out With the Old Contents",
+      "concept": "hx-swap='innerHTML', the default swap, replaces the target element's inner contents while keeping the target element itself.",
+      "task": "Make a joke box: a bordered div whose inside is replaced by a fresh joke from /jokes/random every time a 'New joke' button is clicked. The box, its border and its heading must survive every swap; only the joke text changes.",
+      "starter": "<div id='joke-box'><h3>Joke of the moment</h3><p id='joke'>Press the button. Comedy awaits.</p></div>\n<button hx-get='/jokes/random'>New joke</button>",
+      "hints": [
+        "Decide whether the button should target the whole box or just the paragraph — both work, and the difference is what the server must return.",
+        "innerHTML is the default, so writing it explicitly is optional but makes your intent readable.",
+        "The target element's own attributes and classes are untouched by an innerHTML swap."
+      ]
+    },
+    {
+      "n": 7,
+      "slug": "replace-yourself-outerhtml",
+      "title": "Become the Replacement",
+      "concept": "hx-swap='outerHTML' replaces the target element itself, including its tag and attributes, with the response fragment.",
+      "task": "Build a light-switch button that GETs /switch/toggle and replaces itself entirely with whatever the server returns — an ON button becomes an OFF button, new label, new styling and all. If the button keeps its old label, the swap mode is wrong.",
+      "starter": "<button hx-get='/switch/toggle' hx-swap='outerHTML'>Switch is OFF</button>\n<p>Click it. Become someone else.</p>",
+      "hints": [
+        "With outerHTML the returned fragment must be a complete element, not bare text meant to sit inside the old one.",
+        "The new element's own hx-* attributes are processed automatically, so the replacement can fetch again.",
+        "Targeting yourself is the default when no hx-target is given, which suits this pattern perfectly."
+      ]
+    },
+    {
+      "n": 8,
+      "slug": "append-to-the-feed-beforeend",
+      "title": "And Another One",
+      "concept": "hx-swap='beforeend' appends the response fragment as the last child of the target, leaving existing content in place.",
+      "task": "Build a party guest list with an 'Invite another penguin' button that POSTs to /guests/invite and appends each new guest as a list item at the end of the list. Guests must accumulate — a swap that replaces the list fails the party.",
+      "starter": "<ul id='guests'><li>Waddles (host)</li></ul>\n<button hx-post='/guests/invite' hx-target='#guests'>Invite another penguin</button>",
+      "hints": [
+        "The button targets the list, and the swap mode does the appending — the server returns just one new li.",
+        "Compare with innerHTML: same target, very different party.",
+        "beforeend pairs naturally with hx-target pointing at a container rather than at the button itself."
+      ]
+    },
+    {
+      "n": 9,
+      "slug": "prepend-breaking-news-afterbegin",
+      "title": "Stop the Presses, at the Top",
+      "concept": "hx-swap='afterbegin' inserts the response fragment as the first child of the target, pushing existing content down.",
+      "task": "Build a breaking-news ticker where a 'Fetch latest headline' button GETs /news/latest and inserts each headline above all the previous ones, newest first. Yesterday's news should sink politely downwards.",
+      "starter": "<div id='ticker'><p>08:00 — Local cat still asleep.</p></div>\n<button hx-get='/news/latest' hx-target='#ticker'>Fetch latest headline</button>",
+      "hints": [
+        "afterbegin is beforeend's mirror image: first child instead of last child.",
+        "The server returns a single headline element; ordering is entirely the swap mode's job.",
+        "If headlines arrive oldest-first, you picked the append mode instead of the prepend mode."
+      ]
+    },
+    {
+      "n": 10,
+      "slug": "vanish-with-delete-swap",
+      "title": "Now You See It, Now You Don't",
+      "concept": "hx-swap='delete' removes the target element from the page and ignores the response body entirely.",
+      "task": "Build a cookie-consent banner (the irony is noted) with a 'Fine, whatever' button that POSTs to /consent/accept and makes the whole banner disappear. The server may return an empty body — the banner should vanish anyway.",
+      "starter": "<div id='banner'><p>We value your privacy and your clicks.</p>\n<button hx-post='/consent/accept'>Fine, whatever</button></div>",
+      "hints": [
+        "Decide whether the button targets itself or the banner — only one of those removes the whole banner.",
+        "The delete swap does not need the server to return any markup at all.",
+        "This is the simplest swap to test: success is literally nothing appearing where something was."
+      ]
+    },
+    {
+      "n": 11,
+      "slug": "triggers-beyond-buttons",
+      "title": "Divs Can Fetch Too",
+      "concept": "The default hx-trigger depends on the element: click for most elements, change for inputs and selects, and submit for forms.",
+      "task": "Build a colour swatch div — not a button — that GETs /palette/random on click and swaps its own background description text with the result. Then write down why no hx-trigger attribute was needed for the click to work.",
+      "starter": "<div hx-get='/palette/random' hx-swap='outerHTML' style='border:1px solid #888;padding:1rem'>\nClick me, I am a div and I fetch things now.\n</div>",
+      "hints": [
+        "htmx attaches a sensible default trigger per element type; buttons and divs both default to click.",
+        "Adding hx-trigger='click' explicitly changes nothing here, which is exactly the lesson.",
+        "Non-button click targets are common for cards and rows in server-rendered apps."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "change-means-go",
+      "title": "Changed Your Mind? Fetch",
+      "concept": "hx-trigger='change' fires the request when a form control's value is committed, which is the natural trigger for selects and checkboxes.",
+      "task": "Build a pizza-size select (Small / Medium / Regrettably Large) that GETs /pizza/price for the chosen size and updates a price line the moment the selection changes — no submit button allowed at the pizzeria.",
+      "starter": "<select name='size' hx-get='/pizza/price' hx-target='#price'>\n<option value='small'>Small</option><option value='medium'>Medium</option>\n<option value='large'>Regrettably Large</option></select>\n<p id='price'>Choose wisely.</p>",
+      "hints": [
+        "A select's value is sent automatically because the requesting element is a named form control.",
+        "change fires when the selection is committed, unlike keyup-style triggers meant for text inputs.",
+        "The select needs a name attribute or the server receives nothing to price."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "every-keystroke-counts",
+      "title": "Every Keystroke Counts",
+      "concept": "hx-trigger='keyup' fires a request on each key release in a text input, sending the input's current value with the request.",
+      "task": "Build a username-availability checker: as the user types into an input named 'username', GET /usernames/check and show 'free' or 'taken' beside the field. Marvel at how chatty it is — that problem gets fixed in a later exercise.",
+      "starter": "<label>Username <input name='username' hx-get='/usernames/check' hx-target='#availability'></label>\n<span id='availability'>Pick something original.</span>",
+      "hints": [
+        "The input's own name and value ride along automatically because the input issues the request.",
+        "keyup is the default-adjacent choice for text inputs, but you must name it in hx-trigger to get it.",
+        "Try typing fast and watch the Network tab fill up — remember this feeling for the debounce exercises."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "debounce-with-delay",
+      "title": "Wait for the Typist to Breathe",
+      "concept": "Adding delay:500ms to an hx-trigger waits until the event has been quiet for that long before firing, which debounces rapid events like keyup.",
+      "task": "Rebuild the username checker from the previous exercise so it only calls /usernames/check half a second after the user stops typing. Type 'aaaaaaaa' and count the requests: the correct answer is one.",
+      "starter": "<label>Username <input name='username' hx-get='/usernames/check' hx-target='#availability'></label>\n<span id='availability'>One request per pause, please.</span>",
+      "hints": [
+        "The delay modifier is written inside the hx-trigger value, after the event name.",
+        "delay restarts on every new event, so a continuous typist produces no request at all until they pause.",
+        "500ms is a common starting point; much longer starts to feel like the page is ignoring you."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "changed-guard-search",
+      "title": "Only When It Actually Changed",
+      "concept": "The changed modifier on an hx-trigger only fires when the element's value differs from the last request, preventing duplicate searches for the same text.",
+      "task": "Build a dictionary lookup input that GETs /define on 'keyup changed delay:300ms' and shows the definition below. Clicking in and out of the field, or retyping the same word, must not trigger a second identical request.",
+      "starter": "<input name='word' hx-get='/define' hx-target='#definition' placeholder='Try: serendipity'>\n<div id='definition'>Definitions appear here.</div>",
+      "hints": [
+        "Modifiers stack inside one hx-trigger value, separated by spaces, in a readable order.",
+        "changed compares against the value used for the previous request from that element.",
+        "This trio — keyup, changed, delay — is the classic active-search recipe you will reuse constantly."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "lazy-load-on-load",
+      "title": "Load It When You See It",
+      "concept": "hx-trigger='load' fires the request as soon as htmx processes the element, which lazy-loads a fragment without any user interaction.",
+      "task": "Build a profile page skeleton where the 'Expensive statistics' section is an empty placeholder div that GETs /profile/stats on load and fills itself in. The main page must render instantly; the pie charts can take their sweet time.",
+      "starter": "<h2>Profile</h2>\n<div hx-get='/profile/stats' hx-trigger='load'>Crunching numbers…</div>",
+      "hints": [
+        "With no hx-target, the placeholder replaces or fills itself depending on the default swap — contents land inside it.",
+        "Placeholder text matters: it is what users stare at while the fragment travels.",
+        "load fires once when the element is processed, including for content swapped in later."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "scroll-into-view-revealed",
+      "title": "Revealed at Last",
+      "concept": "hx-trigger='revealed' fires when the element first scrolls into the viewport, using an intersection observer under the hood.",
+      "task": "Build a long page of filler paragraphs with a comments section at the very bottom that GETs /comments only when the reader actually scrolls down to it. Readers who bounce early should cost the server nothing.",
+      "starter": "<p>Long article. Imagine 40 more paragraphs of this.</p>\n<div hx-get='/comments' hx-trigger='revealed'>Comments load when you reach them…</div>",
+      "hints": [
+        "revealed fires once, the first time the element becomes visible — it is not a repeat scroll event.",
+        "Give the page enough height that the comments div genuinely starts off-screen, or the test proves nothing.",
+        "This is also the engine behind the infinite-scroll pattern you will build later."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "include-the-whole-form",
+      "title": "Bring Your Friends",
+      "concept": "hx-include pulls values from other elements into a request; including a form element sends all of that form's named fields.",
+      "task": "Build a filter panel — a form with a category select and a 'min rating' input — plus a separate 'Apply filters' button outside the form that GETs /products with every filter value included. The button is outside the form, so without help it would send nothing.",
+      "starter": "<form id='filters'><select name='cat'><option>Books</option><option>Games</option></select>\n<input name='min_rating' type='number' value='4'></form>\n<button hx-get='/products' hx-target='#results'>Apply filters</button>\n<div id='results'></div>",
+      "hints": [
+        "hx-include takes a CSS selector; pointing it at the form's id includes every named control inside.",
+        "Only controls with a name attribute contribute values — unnamed inputs are invisible to requests.",
+        "Check the request's query string to confirm both filter values travelled."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "include-by-selector",
+      "title": "Hand-Picked Passengers",
+      "concept": "hx-include accepts any CSS selector, so a request can gather values from scattered individual fields rather than a whole form.",
+      "task": "Build a flight-price checker with a 'from' input on the left of the page, a 'to' input on the right, and a search button in the footer that GETs /flights/prices including exactly those two fields and nothing else on the page.",
+      "starter": "<input id='from-city' name='from' value='Oslo'>\n<input id='to-city' name='to' value='Bergen'>\n<button hx-get='/flights/prices' hx-target='#prices'>Check prices</button>\n<div id='prices'></div>",
+      "hints": [
+        "A selector list with commas can name several specific elements in one hx-include.",
+        "hx-include can also use relative selectors like closest form — useful when markup repeats.",
+        "Fields the selector does not match stay home, which is the entire point of hand-picking."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "extra-values-hx-vals",
+      "title": "Packing Extra Values",
+      "concept": "hx-vals adds extra name/value pairs to a request as a JSON object, on top of whatever the element and hx-include already send.",
+      "task": "Build a 'Report this comment' button that POSTs to /comments/42/report and additionally sends a source value of 'web-ui' and a reason of 'spam' that appear nowhere as visible fields on the page. The server should receive three pieces of information; the page shows one button.",
+      "starter": "<button hx-post='/comments/42/report' hx-target='#report-status'>Report as spam</button>\n<span id='report-status'></span>",
+      "hints": [
+        "hx-vals is written as JSON with quoted keys inside the attribute — mind your quote style.",
+        "Values in hx-vals override same-named field values if there is a clash.",
+        "Use single quotes for the HTML attribute so the JSON double quotes survive intact."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "computed-values-js-vals",
+      "title": "Values With a Little JavaScript",
+      "concept": "Prefixing an hx-vals value with js: evaluates it as JavaScript at request time, so values can be computed from the page when the request fires.",
+      "task": "Build a 'Copy diagnostics' button that POSTs to /diagnostics and sends the browser window's current width, computed live at click time via a js: expression. Resize the window between clicks and prove the sent value changes.",
+      "starter": "<button hx-post='/diagnostics' hx-target='#diag'>Copy diagnostics</button>\n<span id='diag'></span>",
+      "hints": [
+        "Only the value carrying the js: prefix is evaluated; plain values in the same object stay literal.",
+        "The expression runs when the request is made, not when the page loads — that timing is the feature.",
+        "Keep expressions tiny; anything bigger belongs in a named function the expression calls."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "are-you-sure-hx-confirm",
+      "title": "Are You Really Sure?",
+      "concept": "hx-confirm shows a browser confirmation dialog with the given text and only sends the request if the user accepts.",
+      "task": "Build a 'Delete my dragon' button that POSTs to /dragon/delete but first asks 'Delete the dragon? He has a family.' with hx-confirm. Cancelling must produce no request at all — check the Network tab to be sure the dragon survives cowardice.",
+      "starter": "<button hx-post='/dragon/delete' hx-target='#dragon-status'>Delete my dragon</button>\n<p id='dragon-status'>Dragon: alive and smug.</p>",
+      "hints": [
+        "hx-confirm is a plain attribute holding the message text; no JavaScript is involved.",
+        "The native confirm dialog is functional but unstylable — a later exercise replaces it with a custom event.",
+        "A cancelled confirm means zero network activity, which is easy to verify and worth verifying."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "disable-while-flying",
+      "title": "No Double Submits",
+      "concept": "hx-disabled-elt disables the selected elements while the request is in flight and re-enables them when it completes.",
+      "task": "Build a 'Launch rocket' button that POSTs to /rocket/launch, takes a moment, and must be impossible to double-click into a double launch. Disable the button itself during the request and watch it grey out.",
+      "starter": "<button hx-post='/rocket/launch' hx-target='#pad'>Launch rocket</button>\n<div id='pad'>Rocket on pad, awaiting enthusiasm.</div>",
+      "hints": [
+        "hx-disabled-elt accepts selectors and relative keywords — 'this' is the common case for a button disabling itself.",
+        "Several elements can be disabled at once with a selector list, such as a button plus its sibling input.",
+        "Disabling is a UX guard, not security; the server should still tolerate a double submission gracefully."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "spinner-by-class",
+      "title": "The Spinning Class",
+      "concept": "During a request htmx adds the htmx-request class to the requesting element, and elements with the htmx-indicator class become visible while an ancestor or target carries that class.",
+      "task": "Build a 'Fetch the weather' button containing a span labelled '…loading' styled as an htmx-indicator, so the text only appears while the GET to /weather/now is in flight. Before the click and after the swap, it must be invisible.",
+      "starter": "<button hx-get='/weather/now' hx-target='#wx'>Fetch weather <span class='htmx-indicator'>…loading</span></button>\n<div id='wx'></div>",
+      "hints": [
+        "Indicators are hidden by default CSS that htmx's class toggling overrides — no hx-indicator attribute is needed for this basic form.",
+        "The indicator usually lives inside the requesting element so it inherits the htmx-request class context.",
+        "A slow endpoint makes this testable; a fast one makes the spinner a rumour."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "aim-the-indicator",
+      "title": "Point the Spinner Somewhere Else",
+      "concept": "hx-indicator points at the element that should receive the htmx-request class, letting a spinner live somewhere other than inside the requesting element.",
+      "task": "Build a dashboard with one shared spinner in the header and two panel-refresh buttons that both GET their panels (/panels/a and /panels/b). Whichever button is clicked, the header spinner — and only it — shows the activity.",
+      "starter": "<header>Dashboard <span id='spin' class='htmx-indicator'>⟳ working…</span></header>\n<button hx-get='/panels/a' hx-target='#panel-a'>Refresh A</button>\n<div id='panel-a'></div>",
+      "hints": [
+        "hx-indicator takes a selector for the indicator element, which keeps the htmx-indicator class as usual.",
+        "One shared indicator for many requesters is the classic use case — think global activity lights.",
+        "The requesting element still gets its own classes; hx-indicator adds a second place that lights up."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "button-turns-spinner",
+      "title": "Button, But Make It Busy",
+      "concept": "Combining hx-disabled-elt, an htmx-indicator and a label swap inside the button creates the standard busy-button pattern used across server-rendered apps.",
+      "task": "Build a checkout button that, while POSTing to /checkout, disables itself, hides its 'Pay now' label and shows a 'Processing…' label with a spinner. When the response lands in the receipt area, the button must return to normal — ready to spend again, regrettably.",
+      "starter": "<button hx-post='/checkout' hx-target='#receipt'>\n<span>Pay now</span><span class='htmx-indicator'>Processing…</span></button>\n<div id='receipt'></div>",
+      "hints": [
+        "Two spans, one indicator class: CSS decides which label is visible in each state.",
+        "Pair the indicator with hx-disabled-elt on the same button so busy also means unclickable.",
+        "Test with network throttling or a slow endpoint, otherwise success and spinner finish in the same blink."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "a-form-without-a-reload",
+      "title": "The Form That Stays Put",
+      "concept": "Putting hx-post on a form submits all its named fields via AJAX on submit and swaps the response, replacing the classic full-page form round trip.",
+      "task": "Build a newsletter signup form with an email input that POSTs to /newsletter/signup and replaces a message area below with the server's welcome (or scolding). Submitting must never reload the page — the scrollbar position is your witness.",
+      "starter": "<form hx-post='/newsletter/signup' hx-target='#msg'>\n<label>Email <input name='email' type='email' required></label>\n<button>Sign me up</button></form>\n<div id='msg'></div>",
+      "hints": [
+        "A form's default trigger is submit, so no hx-trigger is needed — the button just submits.",
+        "All named inputs inside the form are sent automatically; hx-include is for values outside it.",
+        "Native validation like required and type=email still runs before htmx sends anything."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "get-form-search-panel",
+      "title": "Search Without Leaving",
+      "concept": "hx-get on a form serialises its fields into the query string, which suits search and filter forms whose state belongs in a URL.",
+      "task": "Build a library search form with a query input and a genre select that GETs /books/search and renders results underneath as the form is submitted. Then change only the genre and submit again — same form, new query string.",
+      "starter": "<form hx-get='/books/search' hx-target='#results'>\n<input name='q' placeholder='pirates, probably'>\n<select name='genre'><option>All</option><option>Fiction</option></select>\n<button>Search</button></form>\n<div id='results'></div>",
+      "hints": [
+        "GET forms put field values in the URL query string; POST forms put them in the body — watch the Network tab to confirm.",
+        "The form needs no action or method attributes once htmx owns the submission.",
+        "Adding hx-trigger variants to the form can turn this into live search later; plain submit is the honest starting point."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "server-says-no-validation",
+      "title": "Server Says No, Politely",
+      "concept": "When server-side validation fails, the server returns the form fragment again with error messages, and htmx swaps it back in — often using a non-200 status that htmx still swaps when configured or when the response targets the form.",
+      "task": "Build a username registration form POSTing to /register that, on an invalid name, re-renders itself with the typed value preserved and a red error under the field. Your markup job: make the form replace itself (outerHTML-style) so the returned form can take its place.",
+      "starter": "<form id='reg-form' hx-post='/register'>\n<label>Username <input name='username'></label>\n<button>Register</button></form>",
+      "hints": [
+        "For the returned form to replace the old one, think about which swap mode swaps the form element itself.",
+        "The server returns a whole form, not just an error string — that is what makes preserved values and inline errors possible.",
+        "Investigate how htmx treats 422 responses and what hx-target plus swap settings make the swap happen anyway."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "upload-a-photo-multipart",
+      "title": "Uploads Need the Right Envelope",
+      "concept": "hx-encoding='multipart/form-data' makes a form send file inputs properly; without it, htmx URL-encodes the form and the file never really travels.",
+      "task": "Build an avatar upload form with a file input named 'avatar' that POSTs to /profile/avatar with multipart encoding and shows the returned avatar fragment. Then remove the encoding attribute, retry, and inspect what the server actually received — the caveat is the lesson.",
+      "starter": "<form hx-post='/profile/avatar' hx-target='#avatar-box'>\n<input type='file' name='avatar' accept='image/*'>\n<button>Upload avatar</button></form>\n<div id='avatar-box'>No avatar yet.</div>",
+      "hints": [
+        "The encoding attribute belongs on the form element that carries hx-post.",
+        "A file input without a name attribute uploads nothing, encoding or not.",
+        "Progress bars for uploads need the separate htmx upload-progress event; this exercise is about getting the file there at all."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "poll-the-scoreboard",
+      "title": "Poll the Scoreboard",
+      "concept": "hx-trigger='every 2s' repeats the request on an interval, the simplest way to keep a fragment fresh without websockets.",
+      "task": "Build a live scoreboard div that GETs /scores/live every two seconds and keeps replacing its contents with the latest score fragment. Leave the tab open and watch it update like a tiny, devoted sports channel.",
+      "starter": "<h2>Live Scores</h2>\n<div hx-get='/scores/live' hx-trigger='every 2s'>Waiting for kickoff…</div>",
+      "hints": [
+        "The polling element usually targets itself, so each response simply replaces its contents.",
+        "Interval syntax accepts units like 2s or 500ms; pick something polite for the server's sake.",
+        "Polling stops mattering when the element leaves the DOM — swapping it away ends the loop."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "poll-with-a-conscience",
+      "title": "Polling, But House-Trained",
+      "concept": "Polling triggers can be combined with filters and placed on a wrapper so the pattern stays controllable, and polling only runs while the element is in the page and visible to htmx.",
+      "task": "Build a server-status widget that polls /status/health every five seconds, but structure it so removing the widget from the page (via a 'Dismiss' button using a delete swap on the wrapper) cleanly stops the requests. Verify in the Network tab that dismissal really ends the chatter.",
+      "starter": "<section id='status-widget'>\n<div hx-get='/status/health' hx-trigger='every 5s'>Checking…</div>\n</section>",
+      "hints": [
+        "The poll lives and dies with its element: no element, no interval, no requests.",
+        "A dismiss control needs to remove the wrapper, which is a swap-mode question from earlier exercises.",
+        "Five seconds is a floor for politeness in practice apps; two-second polling is for demos and scoreboards."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "infinite-scroll-sentinel",
+      "title": "The Bottomless List",
+      "concept": "Infinite scroll combines hx-trigger='revealed' on a sentinel element with hx-swap='outerHTML' or beforeend so each revealed sentinel fetches the next page and replaces itself with new items plus a fresh sentinel.",
+      "task": "Build a photo-feed page whose last element is a sentinel div that GETs /feed?page=2 when revealed, appending the next batch of photos and a new sentinel for page 3. Scrolling should feel endless; the markup pattern should be ruthlessly repetitive.",
+      "starter": "<div id='feed'><figure>Photo 1</figure><figure>Photo 2</figure></div>\n<div hx-get='/feed?page=2' hx-trigger='revealed'>Loading more…</div>",
+      "hints": [
+        "Decide the swap carefully: the sentinel must add items to the feed and hand its job to a new sentinel from the response.",
+        "The server response for a page contains both the new items and the next sentinel — that bundle is the pattern.",
+        "When the server has no more pages, it returns items with no sentinel, and the scroll politely ends."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "active-search-pattern",
+      "title": "Active Search, Assembled",
+      "concept": "Active search combines hx-get, hx-trigger='keyup changed delay:300ms', hx-target and an indicator so results update as the user types, with no submit button.",
+      "task": "Assemble the full active-search pattern for a contacts directory: an input named 'q' that searches /contacts/search as you type, shows a small searching indicator, and renders results into a list below. This is the exact pattern admindash-style sidebars live on — build it cleanly.",
+      "starter": "<input name='q' placeholder='Search contacts…'>\n<span class='htmx-indicator'>Searching…</span>\n<div id='contact-results'></div>",
+      "hints": [
+        "You need five attributes cooperating on the input; list them from the earlier exercises before writing.",
+        "The indicator needs to be associated with the input's requests — revisit how hx-indicator or nesting achieves that.",
+        "Test the edge cases: empty query, fast typing, and deleting back to the original text."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "click-to-edit-view-state",
+      "title": "Click to Edit: the View Half",
+      "concept": "Inline editing starts with a read-only fragment whose button GETs an edit form fragment and swaps it in with outerHTML, so view and edit states are both server-rendered fragments.",
+      "task": "Build the view half of a click-to-edit profile row: it shows 'Display name: Captain Biscuit' with an Edit button that GETs /profile/name/edit and replaces the whole row with the editing form the server returns.",
+      "starter": "<div class='row'><span>Display name: Captain Biscuit</span>\n<button hx-get='/profile/name/edit'>Edit</button></div>",
+      "hints": [
+        "The button should target the row, not itself, so the incoming form can replace the entire view state.",
+        "outerHTML is the swap that lets a div be replaced by a form without nested-form invalidity.",
+        "The view fragment and edit fragment are two separate server responses; your job is only wiring the transition."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "click-to-edit-save-state",
+      "title": "Click to Edit: the Save Half",
+      "concept": "The edit half of inline editing is a form that submits with hx-put or hx-post and swaps itself back to the updated view fragment with outerHTML, with a cancel control that GETs the view fragment again.",
+      "task": "Build the edit form for the profile row: a form with the name input that POSTs to /profile/name and swaps back to the read-only row, plus a Cancel button that GETs /profile/name/view to abandon ship without saving. Two exits, only one of them writes.",
+      "starter": "<form hx-post='/profile/name'>\n<input name='display_name' value='Captain Biscuit'>\n<button>Save</button> <button type='button'>Cancel</button></form>",
+      "hints": [
+        "The form's swap should replace the form itself so the returned view fragment lands exactly where the form was.",
+        "Cancel is just another GET for the view fragment — give the button its own hx-get, target and swap.",
+        "hx-put and hx-delete exist too; many backends accept POST for simplicity, and either is fine here."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "load-a-modal",
+      "title": "Summon the Modal",
+      "concept": "A common modal pattern keeps one empty modal container in the page; a button GETs the modal's inner fragment into it, and CSS or a dialog element shows it once filled.",
+      "task": "Build a page with an empty modal container and a 'Open treasure chest' button that GETs /modals/chest into the container. The returned fragment is the modal card itself, complete with a heading and a very smug pile of gold.",
+      "starter": "<button hx-get='/modals/chest' hx-target='#modal-box'>Open treasure chest</button>\n<div id='modal-box'></div>",
+      "hints": [
+        "The container pattern means one mount point serves every modal in the app — no per-modal markup in the base page.",
+        "Showing and hiding can be pure CSS based on whether the container has content, or a small class toggle via hx-on.",
+        "Keep the trigger simple: the interesting design decisions are the container and the close path, next exercise."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "close-the-modal",
+      "title": "Dismiss the Modal",
+      "concept": "Closing an htmx-loaded modal usually means swapping the container back to empty, often triggered by a close button inside the fragment or by a server response that targets the container.",
+      "task": "Give the treasure-chest modal a Close button inside the fragment that GETs /modals/empty (an empty response) into the modal container, clearing it. Also add a 'Save the gold' button that POSTs to /chest/save and relies on the server to close the modal — investigate which htmx trick lets a response aimed elsewhere also empty the container.",
+      "starter": "<div class='modal-card'><h3>Treasure Chest</h3><p>Gold. So much gold.</p>\n<button>Close</button> <button hx-post='/chest/save'>Save the gold</button></div>",
+      "hints": [
+        "An empty response swapped into the container with innerHTML is the simplest close there is.",
+        "For the save-closes-modal case, think back to out-of-band swaps — a response can update more than its target.",
+        "Escape-key and backdrop-click closing need a sprinkle of hx-on or plain JS; the swap-to-empty core stays the same."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "delete-row-with-confirm",
+      "title": "Delete the Row, Keep the Table",
+      "concept": "Row deletion combines hx-delete or hx-post, hx-confirm, hx-target on the row and hx-swap='outerHTML' or delete so only that row leaves the table.",
+      "task": "Build a three-row inventory table where each row has a Delete button that asks for confirmation, POSTs to that item's delete endpoint (such as /items/3/delete), and removes just its own row. The table headers and surviving rows must not flicker, reload or hold a grudge.",
+      "starter": "<table><tr id='row-3'><td>Left-handed screwdriver</td>\n<td><button>Delete</button></td></tr></table>",
+      "hints": [
+        "Target the row from the button using closest tr — the relative-selector exercise pays off here.",
+        "Two swap choices both work: delete ignores the response, outerHTML trusts the server to return nothing.",
+        "hx-confirm belongs on the same button as the request so cancelling sends nothing."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "tabs-that-fetch",
+      "title": "Tabs Without a Framework",
+      "concept": "Tabs in htmx are buttons that hx-get a panel fragment into one shared panel area, with styling marking the active tab — the server renders each tab's content on demand.",
+      "task": "Build a product page with three tabs — Description, Reviews, Shipping — that GET /products/9/description, /products/9/reviews and /products/9/shipping into a single panel below. Only the first tab's content should load eagerly; the others arrive on click.",
+      "starter": "<nav><button hx-get='/products/9/description' hx-target='#panel'>Description</button>\n<button hx-get='/products/9/reviews' hx-target='#panel'>Reviews</button></nav>\n<div id='panel'></div>",
+      "hints": [
+        "All tabs share one hx-target; the panel never needs to know which tab filled it.",
+        "Loading the first tab can reuse the load trigger on the panel itself.",
+        "Active-tab styling can be handled with a tiny hx-on click handler or server-returned tab bar — pick one and note the trade-off."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "out-of-band-badge",
+      "title": "Meanwhile, in the Header",
+      "concept": "hx-swap-oob='true' on an element inside a response swaps that element into the page element with the matching id, in addition to the main swap.",
+      "task": "Build a page with a cart-count badge in the header showing 0. An 'Add a trombone' button POSTs to /cart/add and its main response updates a mini-cart panel — but the badge must also jump to 1 even though it lives far away in the header. That second update is the out-of-band trick.",
+      "starter": "<header>Shop <span id='cart-count'>0</span></header>\n<button hx-post='/cart/add' hx-target='#mini-cart'>Add a trombone</button>\n<div id='mini-cart'></div>",
+      "hints": [
+        "The OOB element rides inside the server response with its id matching the page element it should replace.",
+        "hx-swap-oob='true' means swap this element outerHTML-style into its namesake; other values choose other swap modes.",
+        "Your markup job is the page side: a stable id on the badge and a main target for the rest of the response."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "oob-two-places-at-once",
+      "title": "Two Places at Once",
+      "concept": "A single response can carry several hx-swap-oob elements, each updating a different part of the page by id in the same round trip.",
+      "task": "Design the page side of a 'Publish post' flow: a form POSTs to /posts/publish, its main response refreshes the post list, and the same response should also update a drafts counter in the sidebar and a 'Published!' flash area at the top. Lay out all three page regions with the ids the server will aim at.",
+      "starter": "<div id='flash'></div>\n<aside>Drafts: <span id='draft-count'>3</span></aside>\n<form hx-post='/posts/publish' hx-target='#post-list'><input name='title'><button>Publish</button></form>\n<div id='post-list'></div>",
+      "hints": [
+        "Each OOB target needs a unique id that the corresponding response element will repeat exactly.",
+        "OOB elements can appear anywhere in the response body; htmx extracts them before doing the main swap.",
+        "If an OOB update silently fails, the ids do not match — this is the ids-must-match exercise in disguise."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "server-shouts-hx-trigger",
+      "title": "The Server Shouts an Event",
+      "concept": "The HX-Trigger response header tells the browser to fire a named client-side event after the swap, letting the server notify unrelated parts of the page.",
+      "task": "Build a page where saving a note (POST /notes/save) makes the server answer with an HX-Trigger: noteSaved header, and a separate 'Recent activity' widget listens for that event and refreshes itself from /activity. Wire the listening side: which attribute lets an element react to an event that happens elsewhere?",
+      "starter": "<form hx-post='/notes/save' hx-target='#save-msg'><input name='text'><button>Save note</button></form>\n<div id='save-msg'></div>\n<div hx-get='/activity'>Activity loads here.</div>",
+      "hints": [
+        "Server-sent trigger events land on the body, so listeners usually subscribe with a from: modifier — recall the trigger modifiers.",
+        "The header name and value are set by the server; your HTML only needs the listener wired correctly.",
+        "This decouples the saver from the refresher: neither element's markup mentions the other."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "listen-from-body",
+      "title": "Eavesdropping on the Body",
+      "concept": "hx-trigger with from:body (or from:document) lets an element fire its request when a custom event is dispatched anywhere, which is how HX-Trigger headers and app-wide refresh signals work.",
+      "task": "Build a stock-price widget that GETs /stocks/acme whenever a 'pricesChanged' event fires on the body, plus a cheeky test button that dispatches that event with a one-line hx-on click handler. No polling — the widget only moves when shouted at.",
+      "starter": "<div hx-get='/stocks/acme'>Price appears here.</div>\n<button>Shout pricesChanged</button>",
+      "hints": [
+        "The from: modifier is part of the hx-trigger value and names where the event is heard from.",
+        "hx-on:click with a small dispatch call is enough for the test button; keep the JavaScript to one line.",
+        "Events from HX-Trigger headers arrive at the body, which is why from:body is the idiomatic pairing."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "redirect-from-the-server",
+      "title": "Redirect, Server's Orders",
+      "concept": "The HX-Redirect response header makes the browser navigate to a new URL after an htmx request, unlike a normal HTTP redirect which htmx would follow silently behind the scenes.",
+      "task": "Build a login form that POSTs to /login and, on success, expects the server to send HX-Redirect: /dashboard so the whole browser navigates there. Explain in a comment in your markup why a plain 302 from an AJAX request would not visibly change the page.",
+      "starter": "<form hx-post='/login' hx-target='#login-error'>\n<input name='user'><input name='pass' type='password'>\n<button>Log in</button></form>\n<div id='login-error'></div>",
+      "hints": [
+        "The form still needs a target for the failure case, where an error fragment comes back instead of the header.",
+        "fetch-based requests follow HTTP redirects automatically, so the login response would be the dashboard's HTML arriving as a fragment — not a navigation.",
+        "Your deliverable is the form plus the comment; the header itself is set by server code you can stub mentally."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "refresh-from-the-server",
+      "title": "Full Refresh, Server's Orders",
+      "concept": "The HX-Refresh response header, set to true, forces a full page reload after an htmx request — the blunt instrument for when fragment surgery is not enough.",
+      "task": "Build an admin 'Rebuild search index' button that POSTs to /admin/rebuild-index and expects HX-Refresh back, reloading the whole page to show fresh stats everywhere. Add a comment noting one situation where this beats updating five fragments individually.",
+      "starter": "<button hx-post='/admin/rebuild-index' hx-target='#rebuild-status'>Rebuild search index</button>\n<span id='rebuild-status'></span>",
+      "hints": [
+        "HX-Refresh reloads unconditionally; treat it as the exception, not the default htmx style.",
+        "The button still declares a target because a failure response may be a fragment instead of the header.",
+        "Language-level note: this header pairs well with actions that invalidate the entire page's state."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "retarget-from-the-server",
+      "title": "The Server Changes Its Mind",
+      "concept": "HX-Retarget and HX-Reswap response headers override the requesting element's hx-target and hx-swap for that one response, letting the server redirect an error fragment to a dedicated error area.",
+      "task": "Build a comment form that normally POSTs to /comments and targets the comment list with beforeend — but arrange the page so that when the server rejects a comment it can retarget the response into a red error box above the form instead. Set up both regions and note which side (HTML or server) owns each decision.",
+      "starter": "<div id='comment-error'></div>\n<form hx-post='/comments' hx-target='#comments' hx-swap='beforeend'>\n<input name='text'><button>Comment</button></form>\n<div id='comments'></div>",
+      "hints": [
+        "Nothing new goes in the form's attributes for the error case — the override arrives as response headers.",
+        "The error box needs a stable id precisely so the server can name it in HX-Retarget.",
+        "This pattern keeps the happy path declarative in HTML while giving the server an escape hatch for failures."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "hx-on-inline-handler",
+      "title": "A Sprinkle of hx-on",
+      "concept": "hx-on attaches a small JavaScript handler to an element for a named event, such as hx-on:click, without a separate script block or addEventListener call.",
+      "task": "Build a 'Secret panel' toggle button that uses hx-on:click to toggle a 'hidden' class on a panel div sitting next to it — no server request at all. htmx attributes are allowed to do purely local tricks; nobody tell the purists.",
+      "starter": "<button>Toggle secret panel</button>\n<div id='secret'>The owl flies at midnight.</div>",
+      "hints": [
+        "hx-on handlers run plain JavaScript with 'this' bound to the element; document.querySelector is fair game for reaching the panel.",
+        "The double-colon form hx-on:: names htmx lifecycle events; the single-colon form names ordinary DOM events.",
+        "Keep handlers to a line or two — hx-on is seasoning, not the main course."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "after-request-housekeeping",
+      "title": "After the Dust Settles",
+      "concept": "hx-on::after-request runs a handler after an element's htmx request completes, which suits cleanup like resetting a form or refocusing a field.",
+      "task": "Build a quick-add task form that POSTs to /tasks and, after each successful request, clears its own input and puts the cursor back in it using hx-on::after-request — so a fast typist can add ten tasks without touching the mouse.",
+      "starter": "<form hx-post='/tasks' hx-target='#task-list' hx-swap='beforeend'>\n<input name='title' placeholder='New task…'><button>Add</button></form>\n<ul id='task-list'></ul>",
+      "hints": [
+        "The event name uses the double-colon syntax because it is an htmx lifecycle event, not a DOM event.",
+        "Inside the handler, 'this' is the form, so this.reset() plus a focus call on the input is the whole trick.",
+        "after-request fires for failures too; peeking at the event detail lets you reset only on success."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "errors-land-somewhere",
+      "title": "Errors Land Somewhere",
+      "concept": "htmx fires htmx:responseError and related events on failed requests, and by default does not swap 4xx/5xx responses; hx-on handlers or a small listener can route errors to a visible error area.",
+      "task": "Build a 'Load my report' button GETting /reports/mine, with an error banner area wired so that if the request fails, the banner shows 'That report is having a day off.' instead of the page silently doing nothing. Use an hx-on handler for the response-error event.",
+      "starter": "<button hx-get='/reports/mine' hx-target='#report'>Load my report</button>\n<div id='error-banner' hidden></div>\n<div id='report'></div>",
+      "hints": [
+        "The handler name needs the htmx lifecycle spelling — look at how after-request was written and adapt it.",
+        "Unhiding the banner and setting its text is a two-statement handler; keep it inline-sized.",
+        "Silence on failure is htmx's default manners, which is why an explicit error surface is a deliberate design step."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "debug-with-logall",
+      "title": "Turn On the Narrator",
+      "concept": "Calling htmx.logAll() in the browser console logs every htmx event, request and swap, turning invisible attribute behaviour into a readable story.",
+      "task": "Take any earlier exercise that misbehaves (or pretend the active-search input does), open the console, enable htmx logging, and write down the sequence of events for one keystroke — request issued, response received, swap performed. Deliverable: the annotated event trail and the one event that tells you the swap happened.",
+      "starter": "<input name='q' hx-get='/contacts/search' hx-trigger='keyup changed delay:300ms' hx-target='#results'>\n<div id='results'></div>\n<!-- Console first, conclusions second. -->",
+      "hints": [
+        "htmx is exposed as a global object, so its methods are callable straight from DevTools.",
+        "Look for events whose names mention beforeRequest, afterRequest and afterSwap as the spine of the story.",
+        "Logging is a diagnostic you enable live; nothing in the page markup needs to change."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "meet-extensions-hx-ext",
+      "title": "Extensions, Gently",
+      "concept": "hx-ext enables a named htmx extension on an element and its children; extensions are extra script files that add behaviours like JSON encoding or custom swap styles.",
+      "task": "Build a small page that loads one htmx extension script (pick the class-tools or json-enc extension from the htmx distribution) and activates it with hx-ext on a wrapper div around a demo element that uses it. The goal is the wiring pattern, not mastery of the extension itself.",
+      "starter": "<div>\n<p>Extension demo lives inside this wrapper.</p>\n</div>\n<!-- Extension script loads after htmx itself. -->",
+      "hints": [
+        "Order matters: htmx first, extension script second, hx-ext attribute third.",
+        "hx-ext on a container applies to everything inside it, so you rarely annotate individual elements.",
+        "Several extensions can be listed together, comma-separated, when a page needs more than one."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "boost-a-plain-link",
+      "title": "Boost Mode",
+      "concept": "hx-boost='true' on a container upgrades ordinary links and forms inside it into AJAX requests that swap the body content, giving SPA-like navigation to plain server-rendered pages.",
+      "task": "Build a two-page-feel demo in one file: a nav with ordinary anchor links to /about and /faq inside a boosted container, so clicking swaps in the new page's content without a full reload and without rewriting the links as hx-get buttons.",
+      "starter": "<div>\n<a href='/about'>About</a> <a href='/faq'>FAQ</a>\n<main>Home content. Perfectly ordinary HTML.</main></div>",
+      "hints": [
+        "The attribute goes on a shared ancestor — body is the classic choice — not on each link.",
+        "Boosted links keep working without JavaScript because their hrefs are real URLs; that is progressive enhancement doing its job.",
+        "Boost swaps the whole body by default, which is why boosted pages must return full pages, not fragments."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "push-the-url",
+      "title": "Make the URL Keep Up",
+      "concept": "hx-push-url='true' pushes the request URL into browser history and the address bar when a fragment loads, so back-button and shareable links match what the user sees.",
+      "task": "Extend the tabs exercise: clicking the Reviews tab GETs /products/9/reviews into the panel and also pushes that URL, so copying the address bar and opening it fresh lands on a page that makes sense. Note in a comment what the server must do for that deep link to work.",
+      "starter": "<button hx-get='/products/9/reviews' hx-target='#panel'>Reviews</button>\n<div id='panel'></div>",
+      "hints": [
+        "hx-push-url can also take an explicit URL value instead of true when the pushed address should differ from the request.",
+        "Pushing a URL the server cannot render standalone creates a beautiful lie — deep links must be real routes.",
+        "The History API does the pushing; htmx also restores content on back navigation when it can."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "select-a-slice-hx-select",
+      "title": "Just the Good Slice",
+      "concept": "hx-select picks a fragment out of a larger HTML response by CSS selector, so an endpoint that returns a full page can still feed a small target.",
+      "task": "Build a 'Headline of the day' widget that GETs the full front page from /frontpage but only extracts the element with id 'top-story' into the widget. The endpoint returns everything; your attribute does the cherry-picking.",
+      "starter": "<button hx-get='/frontpage' hx-target='#widget'>Grab top story</button>\n<div id='widget'></div>",
+      "hints": [
+        "hx-select's selector is matched against the response document, not against the current page.",
+        "This pairs naturally with hx-boost-era sites where endpoints return whole pages.",
+        "If the selector matches nothing, nothing swaps — a silent failure worth testing deliberately once."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "filter-params-hx-params",
+      "title": "Customs Inspection for Parameters",
+      "concept": "hx-params controls which parameters a request includes: '*' for all, 'none' for none, a comma list to allow only named fields, or 'not ...' to exclude specific ones.",
+      "task": "Build a search form that contains a hidden tracking field named 'utm_source' which must never be sent to /search/results. Use hx-params to exclude it while the visible query field still travels. Verify in the request URL that the tracker stayed home.",
+      "starter": "<form hx-get='/search/results' hx-target='#results'>\n<input name='q'><input type='hidden' name='utm_source' value='spring-campaign'>\n<button>Search</button></form>\n<div id='results'></div>",
+      "hints": [
+        "The exclusion syntax starts with the word not followed by the field names to drop.",
+        "hx-params filters what htmx collects; it does not change the fields' values or visibility.",
+        "Allowlists (naming only what may go) are stricter than denylists and age better as forms grow."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "send-a-header-hx-headers",
+      "title": "A Note in the Envelope",
+      "concept": "hx-headers adds custom HTTP headers, written as JSON, to an element's requests — commonly for things like a client identifier or a partial-rendering hint the server understands.",
+      "task": "Build a fragment loader that GETs /widgets/clock while sending an 'X-Requested-With: htmx-demo' style custom header of your own invention (name it X-Demo-Client with value 'htmx-basic'). Confirm it in the Network tab's request headers.",
+      "starter": "<h2>Widget Demo</h2>\n<div hx-get='/widgets/clock' hx-trigger='load'>Clock loading…</div>",
+      "hints": [
+        "The value is JSON inside the attribute — same quoting dance as hx-vals, single quotes outside, double inside.",
+        "Servers often use an HX-Request header that htmx already sends automatically; custom headers are for your own conventions.",
+        "Headers are invisible in the page; the Network tab is the only honest witness."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "sync-competing-requests",
+      "title": "One at a Time, Please",
+      "concept": "hx-sync coordinates requests from different elements that share a target or queue strategy, so a slow earlier response cannot overwrite a newer one — strategies include drop, abort, replace and queue.",
+      "task": "Build a two-button preview panel where 'Slow render' and 'Fast render' both GET into the same preview box. Add synchronisation so that starting the fast render replaces (aborts) a slow one still in flight, instead of the slow response barging in last and winning.",
+      "starter": "<button hx-get='/preview/slow' hx-target='#preview'>Slow render</button>\n<button hx-get='/preview/fast' hx-target='#preview'>Fast render</button>\n<div id='preview'></div>",
+      "hints": [
+        "hx-sync names a scope (a selector or 'this') plus a colon and a strategy word.",
+        "replace is the strategy that aborts the in-flight request when a new one starts — the search-box classic.",
+        "Inputs with hx-trigger already get sensible syncing against themselves; cross-element races are what hx-sync exists for."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "preserve-the-video",
+      "title": "Do Not Disturb the Video",
+      "concept": "hx-preserve on an element keeps that element untouched across a swap of its surroundings, preserving state like a playing video, a canvas drawing or a half-typed unrelated input.",
+      "task": "Build a 'Now playing' panel that refreshes its track-list area every ten seconds by polling /radio/now, while the audio-player element inside the swapped region carries hx-preserve so the music never restarts. Mark clearly which element is preserved and why the swap would otherwise kill it.",
+      "starter": "<div hx-get='/radio/now' hx-trigger='every 10s'>\n<audio controls src='/radio/stream'></audio>\n<p>Track info refreshes around the player.</p></div>",
+      "hints": [
+        "A preserved element needs a stable id so htmx can match the old and new copies across the swap.",
+        "Preservation works when the preserved element appears in both the current page and the incoming fragment.",
+        "Use it sparingly: preserved elements keep stale state by design, which is the point and the risk."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "swap-timing-swap-settle",
+      "title": "Timing the Landing",
+      "concept": "hx-swap modifiers swap: and settle: add delays before swapping and before settling classes are removed, which enables CSS transition effects between old and new content.",
+      "task": "Build a quote rotator whose panel fades: clicking 'Next quote' GETs /quotes/next, and the swap uses a settle delay plus a CSS opacity transition so the new quote eases in instead of snapping. The htmx side is one attribute value with two timing modifiers.",
+      "starter": "<div id='quote'>Old quote, ready to fade.</div>\n<button hx-get='/quotes/next' hx-target='#quote'>Next quote</button>\n<style>#quote { transition: opacity .3s; }</style>",
+      "hints": [
+        "Modifiers ride inside the hx-swap value after the swap mode, each as name:value pairs.",
+        "htmx adds swapping and settling classes during those windows — CSS hooks onto those class names.",
+        "Keep delays short; a 100ms swap delay is a transition, a 2s one is a hostage situation."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "fire-only-once",
+      "title": "One Night Only",
+      "concept": "The once modifier on hx-trigger makes a trigger fire a single time and then stop listening, ideal for one-shot reveals and first-view loads.",
+      "task": "Build a spoiler shield: a div that GETs /spoilers/movie-ending the first time it is revealed in the viewport and never refetches, no matter how much the reader scrolls up and down afterwards. Combine two modifiers you have met separately.",
+      "starter": "<p>Scroll down for the spoiler, if you must.</p>\n<div hx-get='/spoilers/movie-ending'>Spoiler loads once. Choose wisely.</div>",
+      "hints": [
+        "Modifiers compose in one hx-trigger value; revealed handles visibility, and a second modifier handles the single firing.",
+        "once applies per trigger, so an element with two triggers could still fire from the other one.",
+        "Compare with revealed's own once-ish behaviour and note when explicit once still earns its place."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "filtered-triggers",
+      "title": "Only If the Stars Align",
+      "concept": "Event filters in square brackets after an hx-trigger event restrict firing to when a JavaScript condition is true, such as a specific key being pressed.",
+      "task": "Build a command-palette input that only GETs /palette/results when the user presses Enter inside it — keyup events for every other key must be ignored. The filter expression is the whole exercise; the endpoint is an afterthought.",
+      "starter": "<input name='cmd' hx-get='/palette/results' hx-target='#palette-results' placeholder='Type, then Enter'>\n<div id='palette-results'></div>",
+      "hints": [
+        "The filter sits in brackets directly after the event name and can inspect the event object.",
+        "Checking the pressed key means comparing a property of the event against 'Enter'.",
+        "Filters turn chatty events into precise ones without writing an event listener by hand."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "escape-closes-things",
+      "title": "Escape Hatch",
+      "concept": "Listening for keyup on the document or body with a key filter creates global keyboard shortcuts, such as Escape closing a modal or '/' focusing a search box.",
+      "task": "Build a page with a search input and a hidden 'shortcut help' overlay, plus an invisible listener element that GETs nothing but uses a filtered document-level keyup trigger with hx-on to close the overlay when Escape is pressed anywhere. Wire the trigger; the handler just hides the overlay.",
+      "starter": "<div id='help-overlay'>Press Escape to close me. Anywhere. Go on.</div>\n<div id='esc-listener'></div>",
+      "hints": [
+        "from:document widens the ear; the bracket filter narrows it back down to one key.",
+        "The listener element needs no hx-get of its own if hx-on does the work — triggers and handlers can cooperate.",
+        "Global keys are powerful and rude in equal measure: never hijack keys while the user is typing in a field without thinking."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "dependent-dropdowns",
+      "title": "Pick a Country, Get Cities",
+      "concept": "Dependent dropdowns use hx-trigger='change' plus hx-target on a second select, whose options fragment the server renders based on the first select's value.",
+      "task": "Build a country select that, on change, GETs /geo/cities for the chosen country and replaces the contents of a city select below it. Changing country must always refresh the cities — yesterday's cities for a new country are how packages get lost.",
+      "starter": "<select name='country' hx-get='/geo/cities' hx-target='#city-select'>\n<option value='no'>Norway</option><option value='jp'>Japan</option></select>\n<select id='city-select' name='city'><option>Pick a country first</option></select>",
+      "hints": [
+        "The first select targets the second select element itself; decide whether the response is options (innerHTML) or a whole new select (outerHTML).",
+        "The country value travels automatically because the select is a named control issuing the request.",
+        "Returning a whole replacement select lets the server also set its name, disabled state and hx attributes."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "third-level-cascade",
+      "title": "And Then the District",
+      "concept": "Cascading selects chain the dependent-dropdown pattern: each level's replacement fragment carries the hx attributes that wire the next level, because swapped-in content is fully processed by htmx.",
+      "task": "Extend the country/city picker with a third level: choosing a city GETs /geo/districts and fills a district select. The catch to appreciate: the city select arrives as a swapped fragment, yet it must arrive already wired to drive level three.",
+      "starter": "<select name='country' hx-get='/geo/cities' hx-target='#city-wrap'>\n<option value='no'>Norway</option><option value='jp'>Japan</option></select>\n<span id='city-wrap'><select name='city'><option>—</option></select></span>\n<select id='district-select' name='district'><option>—</option></select>",
+      "hints": [
+        "Fragments are not inert: htmx processes hx attributes in swapped content automatically, which is what makes chaining possible.",
+        "The server-rendered city fragment must include the hx-get for districts — your page cannot pre-wire an element that does not exist yet.",
+        "Wrap targets in stable container ids so each level has somewhere reliable to land."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "bulk-select-mailbox",
+      "title": "Archive Them All",
+      "concept": "A button outside a list can hx-include a set of checkboxes by selector to act on all ticked items at once, sending every checked value in one request.",
+      "task": "Build a mini mailbox: three message rows each with a checkbox named 'ids', and an 'Archive selected' button that POSTs to /mail/archive including exactly the ticked message ids. Archive none, some, and all in your testing — the request payload tells the story.",
+      "starter": "<label><input type='checkbox' name='ids' value='11'> Invoice</label>\n<label><input type='checkbox' name='ids' value='12'> Party photos</label>\n<button hx-post='/mail/archive' hx-target='#mail-status'>Archive selected</button>\n<span id='mail-status'></span>",
+      "hints": [
+        "hx-include with an attribute selector can gather every checkbox sharing that name across the page.",
+        "Repeated names in one request arrive server-side as multiple values — that is expected, not a bug.",
+        "Unchecked checkboxes contribute nothing, which conveniently makes 'none selected' an empty request to handle."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "target-with-find",
+      "title": "Find It Inside",
+      "concept": "The find extended target selector swaps into a descendant of another element, letting a request update a precise inner region of a card or row.",
+      "task": "Build a server-status card containing a header, a big status light span and a footer. A 'Recheck' button on the card GETs /status/recheck and updates only the status light inside the card, using find rather than a page-wide id — the card markup should be reusable twice on one page.",
+      "starter": "<div class='card'><h4>API</h4><span class='light'>unknown</span>\n<button hx-get='/status/recheck'>Recheck</button></div>",
+      "hints": [
+        "Chain relative selectors: first climb to the card, then find the light inside it.",
+        "An id-based target breaks the moment the card appears twice; relative selectors are the reusable-component answer.",
+        "The button, target and light all living in one card is what makes the relative path short."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "load-more-button",
+      "title": "Load More, Honestly",
+      "concept": "The load-more pattern appends the next page with beforeend while the button replaces itself via an out-of-band or outerHTML swap, so the button always points at the following page.",
+      "task": "Build a search-results list showing page 1, with a 'Load more' button that GETs /results?page=2, appends those results to the list, and is itself replaced by a new button for page 3. Two swaps, one click — plan which mechanism handles each half.",
+      "starter": "<ul id='results'><li>Result 1</li><li>Result 2</li></ul>\n<button hx-get='/results?page=2' hx-target='#results' hx-swap='beforeend'>Load more</button>",
+      "hints": [
+        "The main swap appends results; the button's renewal must come from somewhere — recall how a response can also carry an element aimed at the button's id.",
+        "Give the button a stable id so the replacement can find its predecessor.",
+        "When pages run out, the server simply returns results with no new button, and the trail ends cleanly."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "disable-the-whole-form",
+      "title": "Freeze the Whole Form",
+      "concept": "hx-disabled-elt can target a fieldset, disabling every control inside it during a request — the clean way to freeze a form while it saves.",
+      "task": "Build a settings form whose fields all sit inside one fieldset, POSTing to /settings. While the save is in flight, the entire fieldset must go inert — inputs, select and button alike — then thaw when the response lands.",
+      "starter": "<form hx-post='/settings' hx-target='#settings-msg'>\n<fieldset id='settings-fields'><input name='nickname'>\n<select name='theme'><option>Light</option><option>Dark</option></select>\n<button>Save settings</button></fieldset></form>\n<div id='settings-msg'></div>",
+      "hints": [
+        "A disabled fieldset disables its descendants natively in HTML — htmx just has to toggle the fieldset.",
+        "Point hx-disabled-elt at the fieldset's selector rather than listing every control.",
+        "This prevents the classic mid-save edit, where the user changes a field after its value already left."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "toast-by-oob",
+      "title": "Toast, Delivered Sideways",
+      "concept": "A dedicated toast region updated via hx-swap-oob lets any action's response pop a notification without that action's main target being involved.",
+      "task": "Build a page with a toast stack region in the corner and two unrelated action buttons — 'Save draft' POSTing to /drafts and 'Invite user' POSTing to /invites — whose responses each also drop a toast into the stack. Lay out the region and reason about whether toasts should append or replace.",
+      "starter": "<div id='toasts'></div>\n<button hx-post='/drafts' hx-target='#draft-status'>Save draft</button>\n<span id='draft-status'></span>\n<button hx-post='/invites' hx-target='#invite-status'>Invite user</button>\n<span id='invite-status'></span>",
+      "hints": [
+        "OOB swaps support swap modes too — appending toasts and replacing a badge are different mode choices on the OOB attribute.",
+        "Dismissing toasts later is a job for a small hx-on timer or a close button with a delete swap.",
+        "One shared toast region is the pattern; per-button notification areas do not scale past two buttons."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "live-clock-fragment",
+      "title": "A Clock That Asks the Server",
+      "concept": "Polling a tiny fragment on a long interval keeps server-owned values — time, status, counts — fresh with almost no markup.",
+      "task": "Build a footer widget that shows 'Server time:' and refreshes just the time span from /widgets/server-time every 30 seconds, plus once immediately on page load. Decide how one element expresses both the initial load and the recurring poll in a single trigger attribute.",
+      "starter": "<footer>\nServer time: <span>—</span>\n</footer>",
+      "hints": [
+        "Multiple triggers can be listed in one hx-trigger value, comma-separated.",
+        "Target the span, not the footer, so the label text is not part of the swapped fragment.",
+        "Thirty seconds is the polite end of polling; the pattern matters more than the number."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "custom-confirm-event",
+      "title": "Confirm, But Pretty",
+      "concept": "htmx fires an htmx:confirm event before honouring hx-confirm; a listener can prevent the default dialog and substitute a custom confirmation UI, answering via the event's detail.",
+      "task": "Upgrade the dragon deletion: keep hx-confirm on the button, but intercept the confirm event with a small script or hx-on handler so a styled in-page dialog asks instead of the browser's grey box. The request must only proceed when the user clicks your dialog's 'Yes, delete the dragon' button.",
+      "starter": "<button hx-post='/dragon/delete' hx-confirm='Delete the dragon?' hx-target='#dragon-status'>Delete my dragon</button>\n<p id='dragon-status'>Dragon: alive.</p>\n<div id='confirm-dialog' hidden>Really delete? <button>Yes</button></div>",
+      "hints": [
+        "The event detail carries a way to issue the request once your UI gets a yes — read the event's shape in the docs or console.",
+        "Preventing the default on the event is what stops the native dialog from appearing.",
+        "This is the one exercise where a small script block is the honest tool; keep it under a dozen lines."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "reset-after-success-only",
+      "title": "Reset, But Only on Success",
+      "concept": "The after-request event's detail reports whether the request succeeded, so hx-on handlers can reset a form only when the server accepted it and keep the user's text when it did not.",
+      "task": "Improve the quick-add task form: after a successful POST to /tasks it clears for the next entry, but after a failed request the typed title must stay put so the user can fix and retry. Write the conditional handler that tells the two outcomes apart.",
+      "starter": "<form hx-post='/tasks' hx-target='#task-list' hx-swap='beforeend'>\n<input name='title'><button>Add</button></form>\n<ul id='task-list'></ul>",
+      "hints": [
+        "The event object passed to hx-on handlers exposes detail, and detail carries a successful flag worth checking.",
+        "An if statement inside the handler is fine — hx-on runs real JavaScript, just keep it short.",
+        "Losing a user's typed text on a server error is the bug this pattern exists to prevent."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "view-transition-swap",
+      "title": "Swaps With a Little Theatre",
+      "concept": "Adding transition:true to an hx-swap value routes the swap through the View Transitions API in supporting browsers, animating between old and new content automatically.",
+      "task": "Build a photo-of-the-hour panel whose 'Next photo' button GETs /photos/next and swaps with a view transition, so the old photo cross-fades into the new one. Note in a comment which part is htmx, which part is the browser, and what happens in a browser without support.",
+      "starter": "<figure id='photo'>Imagine a majestic goat.</figure>\n<button hx-get='/photos/next' hx-target='#photo'>Next photo</button>",
+      "hints": [
+        "The transition flag is another modifier inside the hx-swap value, alongside the swap mode.",
+        "Browsers without the View Transitions API simply swap instantly — graceful degradation is built in.",
+        "Naming elements with view-transition-name in CSS gives the browser matched pairs to animate."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "global-indicator-on-body",
+      "title": "One Light for the Whole App",
+      "concept": "htmx toggles htmx-request on the requesting element and, with hx-indicator pointed at a shared element, a single global activity indicator can serve every request on the page.",
+      "task": "Build a page skeleton for a small admin app: a top progress bar element, and three different fragment-loading controls (a refresh button, a lazy panel, a search input) that all light the same top bar via hx-indicator. Any request, one light.",
+      "starter": "<div id='topbar-progress' class='htmx-indicator'>━━━━━━━━ working</div>\n<button hx-get='/panels/summary' hx-target='#summary'>Refresh summary</button>\n<div id='summary'></div>",
+      "hints": [
+        "Every requester repeats the same hx-indicator selector — consistency is the entire implementation.",
+        "The indicator element still needs the htmx-indicator class so visibility follows the request class.",
+        "Admire the trade-off: a global light says 'something is happening', never what — pair it with local spinners for big panels."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "abort-a-slow-request",
+      "title": "Cancel the Slow Coach",
+      "concept": "The abort strategy in hx-sync cancels an in-flight request when a new one starts in the same sync scope, and htmx also exposes request abortion for runaway calls.",
+      "task": "Build a report generator with 'Generate report' and 'Generate different report' buttons sharing one output area, synced so starting either aborts the other if it is still crawling. A stale report landing after its replacement is the failure you are preventing.",
+      "starter": "<button hx-get='/reports/generate?kind=sales' hx-target='#report-out'>Sales report</button>\n<button hx-get='/reports/generate?kind=stock' hx-target='#report-out'>Stock report</button>\n<div id='report-out'></div>",
+      "hints": [
+        "Both buttons must name the same sync scope for the abort to apply across them.",
+        "abort and replace are close cousins; read the strategy list and pick deliberately, noting the difference.",
+        "Aborted requests fire their own lifecycle events, which your error banner from earlier should learn to ignore."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "inherit-and-disinherit",
+      "title": "Family Values, Selectively",
+      "concept": "Some hx attributes are inherited by descendants (such as hx-target and hx-swap defaults set on a container), and hx-disinherit lets a subtree opt out of specific inherited attributes.",
+      "task": "Build a toolbar container that sets a shared hx-target for all its buttons, containing three fragment buttons that inherit it — plus one rebel button that must update a different panel and uses disinheritance (or its own override) to escape the family default.",
+      "starter": "<div>\n<button hx-get='/fragments/one'>One</button>\n<button hx-get='/fragments/two'>Two</button>\n<button hx-get='/fragments/rebel'>Rebel</button></div>\n<div id='shared-panel'></div><div id='rebel-panel'></div>",
+      "hints": [
+        "Setting hx-target on the container and nothing on most buttons is the inheritance half of the trick.",
+        "An element's own attribute beats an inherited one; hx-disinherit is for removing inheritance entirely, which matters for attributes like hx-confirm.",
+        "Check the docs list of which attributes inherit — assuming all of them do is a classic wrong turn."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "json-enc-extension",
+      "title": "Speak JSON When Asked",
+      "concept": "The json-enc extension changes a request's encoding so form values are sent as a JSON body instead of form data, for APIs that insist on JSON while the UI stays htmx-shaped.",
+      "task": "Build a small form that POSTs to /api/preferences with the json-enc extension enabled on it, sending theme and language as a JSON payload. Include a comment naming the content type the server should expect, and one reason a fragment-returning endpoint usually does not need this.",
+      "starter": "<form hx-post='/api/preferences' hx-target='#pref-msg'>\n<input name='theme' value='dark'><input name='language' value='en'>\n<button>Save</button></form>\n<div id='pref-msg'></div>",
+      "hints": [
+        "The extension script must load and the form must opt in with hx-ext naming it — two separate steps.",
+        "The extension changes the request body format only; targets and swaps behave exactly as before.",
+        "Verify in the Network tab's payload view: JSON looks like an object, form data looks like pairs."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "sse-extension-basics",
+      "title": "Server-Sent Whispers",
+      "concept": "The sse extension connects an element to a server-sent events stream with hx-ext='sse' and sse-connect, and child elements with sse-swap update whenever a named event arrives — push instead of polling.",
+      "task": "Build a live announcements panel that connects to /announcements/stream and swaps in each 'announcement' event's HTML as it arrives, replacing the polling approach from earlier. Your markup declares the connection and the swap; the server holds the megaphone.",
+      "starter": "<div>\n<h3>Announcements</h3>\n<div>Waiting for the next announcement…</div></div>",
+      "hints": [
+        "Two attributes cooperate: one on the container opens the stream, one on the inner element names the event to swap on.",
+        "The extension must be loaded and enabled with hx-ext before the sse attributes mean anything.",
+        "Contrast honestly with polling: SSE pushes when there is news; polling asks on a schedule whether there is any."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "history-restore-point",
+      "title": "Back Button, Behave",
+      "concept": "hx-history-elt marks the element whose content htmx snapshots into local history cache, so back/forward navigation can restore the main region instead of the whole page.",
+      "task": "Lay out a boosted-style app page with a nav, a main content region and a footer, marking exactly one region as the history element. Add a comment explaining why marking the whole body, footer and all, would make restores heavier and weirder.",
+      "starter": "<body hx-boost='true'>\n<nav>Links</nav>\n<main>Page content that changes as you navigate.</main>\n<footer>Same footer since 1997.</footer></body>",
+      "hints": [
+        "The history element should be the region that actually changes between pages — usually the main content wrapper.",
+        "Only one element wears this attribute; it defines the snapshot boundary.",
+        "This pairs with hx-push-url: one records where you are, the other what it looked like."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "prompt-before-post",
+      "title": "The Browser Asks Why",
+      "concept": "hx-prompt shows a browser prompt dialog before the request and sends the entered text as the HX-Prompt header, a quick way to collect one small value.",
+      "task": "Build a 'Rename file' button that POSTs to /files/7/rename and uses hx-prompt to ask 'New name?' — the typed name travels in a header for the server to read. Note in a comment why a real rename feature graduates to a modal form instead.",
+      "starter": "<button hx-post='/files/7/rename' hx-target='#file-row'>Rename file</button>\n<span id='file-row'>quarterly-report-final-v2-FINAL.txt</span>",
+      "hints": [
+        "hx-prompt, like hx-confirm, needs no JavaScript — the dialog text is the attribute value.",
+        "Cancelling the prompt cancels the request entirely, same as confirm.",
+        "The answer arrives as a header, not a form field, which is why servers must know to look for it."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "validate-on-blur",
+      "title": "Check It When They Leave",
+      "concept": "Triggering a validation request on blur or focusout lets a single field be checked by the server as the user leaves it, returning a small feedback fragment beside the field.",
+      "task": "Build a signup email field that POSTs to /signup/validate-email when the user tabs or clicks away from it, showing a tick or a grumble in a feedback span. Typing must not trigger it — this field minds its own business until you leave.",
+      "starter": "<label>Email <input name='email' type='email'></label>\n<span id='email-feedback'></span>",
+      "hints": [
+        "The trigger event you want fires when the field loses focus; htmx also offers a focusout variant worth comparing.",
+        "The field validates itself, so the input carries the request attributes and targets the feedback span.",
+        "Pairing blur validation with a final full-form submit covers both early feedback and completeness."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "autosave-settings",
+      "title": "Autosave, No Button",
+      "concept": "Autosave combines a change or debounced keyup trigger with hx-post and a small 'Saved' indicator, removing the save button from settings-style forms entirely.",
+      "task": "Build a preferences panel with a nickname input and a notifications checkbox that each POST to /preferences/autosave when changed, with a 'Saving… / Saved' status line that lights up during the request. No save button exists. The button union has been notified.",
+      "starter": "<input name='nickname' value='Figa'>\n<label><input type='checkbox' name='notify' checked> Email me things</label>\n<span id='save-state'></span>",
+      "hints": [
+        "Different controls want different triggers: text wants debounce, a checkbox wants plain change.",
+        "Each control can target the shared status line for its feedback while its value posts — target and payload are separate concerns.",
+        "Autosave's danger is silent failure; revisit your error-handling exercise and give failures a visible home."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "swap-oob-with-mode",
+      "title": "OOB, but Append",
+      "concept": "hx-swap-oob can carry a swap mode and even a target selector, such as hx-swap-oob='beforeend:#toasts', so out-of-band content can append instead of replace.",
+      "task": "Rebuild the toast region so new toasts stack: arrange the page side and describe the response side so each action's toast is appended to the stack rather than replacing the previous one. Two saves in a row must leave two toasts politely queueing.",
+      "starter": "<div id='toasts'></div>\n<button hx-post='/drafts' hx-target='#draft-status'>Save draft</button>\n<span id='draft-status'></span>",
+      "hints": [
+        "The OOB attribute value can name both the swap strategy and a selector after a colon.",
+        "With a selector in the OOB value, the response element's own id no longer has to match the destination.",
+        "Replace-versus-append is a product decision disguised as an attribute value — badges replace, feeds append."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "request-timeout-and-retry-thinking",
+      "title": "Slow Servers, Calm Pages",
+      "concept": "hx-request can set a per-request timeout (and other fetch options) as JSON, after which the request aborts and error events fire instead of the user staring forever.",
+      "task": "Build a 'Generate annual report' button that GETs /reports/annual with a five-second timeout configured via hx-request, and an error area that explains, in friendly text, that the report is taking too long and to try again. The timeout is a client promise: something will happen by second five.",
+      "starter": "<button hx-get='/reports/annual' hx-target='#report-out'>Generate annual report</button>\n<div id='report-error'></div>\n<div id='report-out'></div>",
+      "hints": [
+        "hx-request takes a JSON object; the timeout key is measured in milliseconds.",
+        "A timed-out request surfaces through the same error events you met in the error-handling exercise — wire the message there.",
+        "Timeouts belong on requests that can legitimately crawl, not as a blanket setting on every click."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "mini-live-search-page",
+      "title": "Mini-Project: Live Search Page",
+      "concept": "A complete live search page integrates active search, an indicator, a results target and an empty-state fragment into one small feature.",
+      "task": "Mini-project: build a recipe search page with one input that searches /recipes/search as you type (debounced, change-guarded), a spinner while searching, results swapped into a grid, and a server-returned 'No soup for you' empty state when nothing matches. Assemble it from your earlier patterns without peeking at a framework.",
+      "starter": "<h1>Recipe Finder</h1>\n<input name='q' placeholder='Search recipes…'>\n<div id='recipe-results'>Type something delicious.</div>",
+      "hints": [
+        "You have built every ingredient already: the search trio trigger, the indicator, and a results target.",
+        "The empty state is the server's fragment for zero results, not a client-side special case.",
+        "Finish by testing the mean cases: one character, no results, and clearing the box back to empty."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "mini-todo-add-fragment",
+      "title": "Mini-Project: Todo, Add Slice",
+      "concept": "A fragment-based todo app adds items by POSTing a form and appending the returned item fragment with beforeend, resetting the form after success.",
+      "task": "Mini-project, part one: build the add half of a todo app — a form that POSTs to /todos, appends each new todo as a list item, and clears itself ready for the next entry. The list starts with one server-rendered example todo so the pattern has company.",
+      "starter": "<form hx-post='/todos'><input name='title' placeholder='Water the code…'><button>Add</button></form>\n<ul id='todo-list'><li>Existing todo, rendered by the server</li></ul>",
+      "hints": [
+        "The form targets the list with the append swap; the response is a single li fragment.",
+        "Form reset belongs to the after-request pattern, and only on success.",
+        "Keep the returned li's markup identical in shape to the server-rendered one — consistency is what later parts rely on."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "mini-todo-toggle-complete",
+      "title": "Mini-Project: Todo, Toggle Slice",
+      "concept": "Toggling a todo swaps the item fragment with its updated self via outerHTML, so the server re-renders the row in its new state.",
+      "task": "Mini-project, part two: give each todo item a checkbox (or button) that POSTs to that todo's toggle endpoint, such as /todos/5/toggle, and replaces the whole item with the server's updated version — strikethrough and all. The item's identity must survive the swap.",
+      "starter": "<ul id='todo-list'>\n<li id='todo-5'><label><input type='checkbox'> Water the code</label></li>\n</ul>",
+      "hints": [
+        "Target the li itself and replace it wholesale; patching just the label text fights the pattern.",
+        "The checkbox's change event is the natural trigger here, not click.",
+        "A stable id on the li is what lets repeated toggles keep finding their target."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "mini-todo-delete-and-count",
+      "title": "Mini-Project: Todo, Delete and Count",
+      "concept": "Deleting a todo while keeping a header counter honest combines row deletion with an out-of-band update to the count in the same response.",
+      "task": "Mini-project, part three: add a delete button per todo that confirms, POSTs to the todo's delete endpoint and removes the item — while the '3 remaining' counter in the header updates from the very same response. If your counter needs a second request, the OOB lesson has not landed yet.",
+      "starter": "<header>Todos — <span id='todo-count'>3</span> remaining</header>\n<ul id='todo-list'><li id='todo-5'>Water the code <button>Delete</button></li></ul>",
+      "hints": [
+        "The main swap handles the row; the counter rides along as an OOB element in the response.",
+        "Confirm belongs on the delete button, as established — dragons and todos alike.",
+        "Test the last-item case: deleting down to zero is where counters and empty states both get honest."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "mini-board-post-fragment",
+      "title": "Mini-Project: Board Post Composer",
+      "concept": "A message-board composer POSTs a new post and prepends the returned post fragment to the board with afterbegin, newest first, mirroring how admindash-style boards feel instant.",
+      "task": "Mini-project: build a message board top section — a composer form (title plus body) that POSTs to /board/posts and inserts the new post at the top of the board list, clearing the composer afterwards. The board below starts with two server-rendered posts.",
+      "starter": "<form hx-post='/board/posts'><input name='title' placeholder='Title'>\n<textarea name='body' placeholder='Say something wise…'></textarea>\n<button>Post</button></form>\n<div id='board'><article>Older post</article></div>",
+      "hints": [
+        "Newest-first means the prepend swap, not the append one — pick by reading your swap menu from the early exercises.",
+        "Both fields travel automatically because they are named controls inside the posting form.",
+        "A busy state on the Post button prevents the double-post that every board eventually suffers."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "mini-board-like-button",
+      "title": "Mini-Project: Board Like Button",
+      "concept": "A like button POSTs to the post's like endpoint and swaps just the button fragment with its new count and state, the smallest possible self-contained fragment loop.",
+      "task": "Mini-project: build a post card whose like button POSTs to /board/posts/9/like and replaces itself with the server's fresh button showing the new count and an 'Unlike' state. Clicking again should toggle back — the button is a two-state fragment, not a counter you increment locally.",
+      "starter": "<article><h3>Hot take: tabs vs spaces</h3>\n<button hx-post='/board/posts/9/like'>Like (12)</button></article>",
+      "hints": [
+        "The button targets and replaces itself; the count lives server-side and returns in the fragment.",
+        "Never compute the new count in the page — the server's number is the only one that is true for everyone.",
+        "Disabling the button in flight prevents a double-click from liking at the speed of light."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "mini-board-poll-for-new",
+      "title": "Mini-Project: Board, Who Posted?",
+      "concept": "A board can poll a lightweight endpoint for a 'new posts' notice and only fetch content when the user clicks it, which is cheaper and calmer than auto-prepending strangers' posts.",
+      "task": "Mini-project: add a notice bar above the board that polls /board/new-count every 20 seconds; when the response says new posts exist, it shows '3 new posts — click to load', and clicking GETs /board/new and prepends them. Poll the cheap question, fetch on consent.",
+      "starter": "<div id='new-posts-bar'></div>\n<div id='board'><article>Latest known post</article></div>",
+      "hints": [
+        "Two different requests live here: the poll targets the bar, the click targets the board with a prepend.",
+        "The bar's polling element and its clickable state are both server fragments — states again, always states.",
+        "Twenty seconds plus user consent beats five-second auto-insertion that shoves reading material down the page."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "mini-kanban-quick-edit",
+      "title": "Mini-Project: Kanban Card Quick-Edit",
+      "concept": "Kanban card quick-edit applies the click-to-edit pattern inside a board column: the card swaps to a small form and back, without a modal or page change.",
+      "task": "Mini-project: build one kanban column with two cards; clicking a card's title GETs /kanban/cards/4/edit into the card, and its form POSTs back to the card's normal view with the new title. A Cancel control restores the view. The rest of the board must not reload, flicker or comment on the edit.",
+      "starter": "<section class='column'><h3>Doing</h3>\n<div class='card' id='card-4'><span>Fix the flaky test</span> <button>Edit</button></div>\n<div class='card' id='card-5'><span>Water the code</span></div></section>",
+      "hints": [
+        "This is click-to-edit wearing a kanban hat: view fragment, edit fragment, outerHTML between them.",
+        "Stable card ids are what keep the edit aimed at one card among many identical siblings.",
+        "If the edit form replaces the whole column, your target climbed too high — closest-thinking applies."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "mini-admin-table-status-select",
+      "title": "Mini-Project: Admin Status Select",
+      "concept": "An inline status select in an admin table POSTs its change immediately and swaps in a small confirmation fragment, combining change triggers with row-level feedback.",
+      "task": "Mini-project: build a users table where each row's role select (Viewer / Editor / Admin) POSTs to that user's role endpoint on change, with a tiny per-row 'Saved' flash appearing beside it. Promoting someone to Admin should feel appropriately weighty and instant.",
+      "starter": "<table><tr id='user-8'><td>bob</td><td>\n<select name='role'><option>Viewer</option><option>Editor</option><option>Admin</option></select>\n<span class='row-flash'></span></td></tr></table>",
+      "hints": [
+        "The select issues its own request on change and targets its row's flash span — relative selectors keep rows independent.",
+        "A confirm on the Admin option is tempting; decide whether hx-confirm on change helps or just annoys, and note why.",
+        "The server's response can be as small as the word Saved — small fragments are a feature."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "mini-dashboard-lazy-panels",
+      "title": "Mini-Project: Lazy Dashboard",
+      "concept": "A dashboard of lazy panels uses load and revealed triggers so each widget fetches its own fragment independently, and one slow widget never blocks the others.",
+      "task": "Mini-project: build a dashboard page with four panels — Stats (loads immediately), Chart (loads immediately but slowly), Activity (loads when scrolled into view) and Weather (loads immediately) — each an empty shell with its own endpoint and loading placeholder. Open the Network tab and enjoy the independence.",
+      "starter": "<div class='panel'><h3>Stats</h3><div>Loading stats…</div></div>\n<div class='panel'><h3>Weather</h3><div>Loading weather…</div></div>",
+      "hints": [
+        "Each panel is its own requesting element; there is deliberately no master loader.",
+        "Mixing load and revealed across panels shows which content earns eager fetching.",
+        "Individual indicators per panel beat one global spinner here — the user should see which widget is daydreaming."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "mini-notification-centre",
+      "title": "Mini-Project: Notification Centre",
+      "concept": "A notification centre combines a polling OOB badge, a click-loaded dropdown panel and a mark-all-read action whose response updates both panel and badge.",
+      "task": "Mini-project: build a header bell with a count badge that refreshes via polling, a bell button that GETs /notifications into a dropdown panel, and inside that panel a 'Mark all read' button whose POST updates the list and zeroes the badge in one response. Three patterns, one bell.",
+      "starter": "<header><button hx-get='/notifications' hx-target='#notif-panel'>Bell <span id='notif-count'>2</span></button></header>\n<div id='notif-panel'></div>",
+      "hints": [
+        "The badge's refresh and the panel's content are separate concerns — do not make the poll fetch the whole panel.",
+        "Mark-all-read is the OOB exercise again: main swap for the list, OOB for the badge.",
+        "Give the badge its own small polling element rather than polling from the button, so opening the panel never disturbs the count."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "mini-infinite-photo-wall",
+      "title": "Mini-Project: Infinite Photo Wall",
+      "concept": "An infinite photo wall productionises the sentinel pattern with a loading indicator on the sentinel and a graceful end-of-album fragment.",
+      "task": "Mini-project: build a photo wall that starts with six server-rendered photos and a sentinel fetching /wall?page=2 when revealed, appending batches until the server answers with a final 'End of album — touch grass' fragment and no new sentinel. Include a loading hint inside the sentinel so the wait is visible.",
+      "starter": "<div id='wall'><figure>Goat 1</figure><figure>Goat 2</figure></div>\n<div>More goats incoming…</div>",
+      "hints": [
+        "The sentinel's own markup is part of the design: it is both trigger and loading indicator.",
+        "Appending belongs to the wall container while the sentinel replaces itself — two regions, two jobs.",
+        "The end state is a server decision delivered as a fragment; the page should not count pages itself."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "mini-settings-autosave-page",
+      "title": "Mini-Project: Settings That Save Themselves",
+      "concept": "A full autosave settings page combines per-field triggers, a shared save-state indicator, error surfacing and one dangerous action kept behind an explicit confirm and button.",
+      "task": "Mini-project: build a settings page with a display-name input (debounced autosave), a theme select (change autosave), a marketing-emails toggle (change autosave), one shared 'All changes saved' line — and a Delete Account button that pointedly does NOT autosave anything and demands confirmation. The contrast is the curriculum.",
+      "starter": "<h1>Settings</h1>\n<input name='display_name' value='Figa'>\n<span id='save-state'>All changes saved</span>\n<button>Delete account</button>",
+      "hints": [
+        "Three controls, two trigger styles, one shared feedback target — lay the wiring out field by field before writing.",
+        "The save-state line is an indicator pattern wearing a trench coat: in-flight text differs from settled text.",
+        "Destructive actions keep explicit buttons and confirms; autosave is for forgiving settings only."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "mini-modal-crud-flow",
+      "title": "Mini-Project: Modal CRUD Flow",
+      "concept": "Modal CRUD ties the container pattern, a form inside the modal, server-driven closing via OOB or retargeting, and a list update into one complete create-and-edit flow.",
+      "task": "Mini-project: build a bookmarks manager: a list, an 'Add bookmark' button that loads a form into a modal container from /bookmarks/new, and a form whose POST adds the bookmark to the list and closes the modal in the same response. Then make each row's Edit button load /bookmarks/{id}/edit into the same container. One container, every occasion.",
+      "starter": "<button hx-get='/bookmarks/new' hx-target='#modal-box'>Add bookmark</button>\n<ul id='bookmark-list'><li>Rust Book</li></ul>\n<div id='modal-box'></div>",
+      "hints": [
+        "Create and edit are the same shape: form fragment in, submit, list fragment plus a modal-closing side effect out.",
+        "Closing on save can ride OOB (empty the container) — you have all the pieces; inventory them before writing.",
+        "Validation errors should re-render the form inside the modal, not close it — decide which response shape signals which."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-mini-app-shell",
+      "title": "Capstone: The Tiny App Shell",
+      "concept": "A complete htmx app shell integrates boosted or tabbed navigation, a polling badge, active search, lazy panels and a modal container into one coherent server-rendered page.",
+      "task": "Capstone mini-project: assemble a tiny admin shell in one page — a sidebar with two fetch-driven tabs (Bookmarks and Board) swapping a main region, a header search using active search over /shell/search, a notification badge that polls, and an empty modal container ready for anything. Label each region with a comment naming the pattern it came from. This is admindash in miniature; build it like you mean it.",
+      "starter": "<header>Mini Admin <span id='shell-badge'>0</span></header>\n<nav><!-- tabs live here --></nav>\n<main id='shell-main'>Pick a tab.</main>\n<div id='modal-box'></div>",
+      "hints": [
+        "Do not invent anything new: every region is a pattern from exercises 1-99 wearing a name tag.",
+        "Draw the region map first — header, nav, main, modal — and assign each its endpoint and swap before writing attributes.",
+        "When something misbehaves, narrate it with htmx.logAll() before changing markup; debugging order is the final skill."
+      ]
+    }
+  ],
+  "path": "htmx/beginner"
+}
+
+

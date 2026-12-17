@@ -1,3 +1,5 @@
+
+
 // Home-page live sweep (v0.0.30 §3): every action available on
 // the home page must show its result WITHOUT an F5, logged in AND
 // logged out. One harness, real Chromium, no reload between an
@@ -270,7 +272,12 @@ try {
   }, LINK_NEW);
   await page.click('#modal-body button[type="submit"]');
   await page.waitForFunction(() => !document.getElementById("modal")?.open, { timeout: 5000 });
-  await sleep(2000);
+  // v0.0.54: the post-save home refresh fetches the fragments
+  // in turn and the Links panel can land 2–4 s after the modal
+  // closes (measured: the clone below shows up between +2 s
+  // and +4 s) — a fixed 2 s sleep raced it. Wait for the
+  // panel to actually show the new name instead.
+  await page.waitForFunction((t) => (document.getElementById("panel-links")?.textContent ?? "").includes(t), { timeout: 8000 }, LINK_NEW).catch(() => {});
   check("link edit: Links panel shows the new name with no reload", (await page.evaluate(() => document.getElementById("panel-links")?.textContent ?? "")).includes(LINK_NEW));
   check("link edit: home ButtonBoard tile shows the new name with no reload", (await page.evaluate(() => document.getElementById("panel-buttonboard")?.textContent ?? "")).includes(LINK_NEW));
   const searchRenamed = await searchFor("Docs-Sweep");
@@ -285,7 +292,12 @@ try {
   );
   await page.click('#modal-body [data-action="clone-item"]');
   await page.waitForFunction(() => !document.getElementById("modal")?.open, { timeout: 5000 });
-  await sleep(2000);
+  // v0.0.54: same post-save refresh race as the edit above
+  // (the second copy lands 2–4 s after the modal closes) —
+  // wait for the count instead of sleeping a fixed 2 s.
+  await page.waitForFunction((t, before) =>
+    (document.getElementById("panel-links")?.textContent.split(t).length - 1) === before + 1,
+    { timeout: 8000 }, LINK_NEW, linkCountBefore).catch(() => {});
   const linkCountAfter = await countIn("#panel-links", LINK_NEW);
   check("link clone: a second copy appears in the Links panel with no reload", linkCountAfter === linkCountBefore + 1, `before=${linkCountBefore} after=${linkCountAfter}`);
 
@@ -336,3 +348,7 @@ try {
 
 console.log(`\n${passes} passed, ${failures.length} failed${failures.length ? ": " + failures.join("; ") : ""}`);
 process.exit(failures.length ? 1 : 0);
+
+
+
+

@@ -1,10 +1,25 @@
+
 /data/
+# v0.0.78 (item 5): docker-upgrade-inplace.sh run logs
+# (./logs/upgradeslogs/YYYYMMDD-HHMM-upgraderesults.log) —
+# never check these in (they can carry compose diffs).
+/logs/
 backend/target/
 frontend/node_modules/
 frontend/dist/
 frontend/tests-playwright/.auth/
+# v0.0.61 (item 3): Playwright run outputs — test-results/ (the
+# default outputDir: failure screenshots, traces, per-test dirs)
+# and playwright-report/ (the HTML report, written only with the
+# CI reporter) are regenerated on every run. The tests themselves
+# (frontend/tests-playwright/specs/), fixtures and global.setup.ts
+# are NOT ignored by these rules.
+frontend/test-results/
+frontend/playwright-report/
 *.tmp
 data/
+
+
 
 
 

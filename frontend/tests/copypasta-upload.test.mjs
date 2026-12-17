@@ -1,3 +1,5 @@
+
+
 // Headless test for the CopyPasta upload flow (v0.0.6 §upload).
 //
 // No jsdom, no browser: the built dist/copypasta.js is loaded in
@@ -480,6 +482,10 @@ await closeNewModal();
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+
 
 
 

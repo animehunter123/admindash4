@@ -1,0 +1,1182 @@
+
+{
+  "track": "future/postgres",
+  "lang": "sql",
+  "title": "PostgreSQL — Future Extra (Continued)",
+  "blurb": "Ninety more hint-only PostgreSQL exercises: rich types (JSONB, arrays, enums, timestamptz), constraints and indexes, upserts, CTEs and recursive tree queries, window functions, transactions and roles, psql and backup workflows, full-text search, LISTEN/NOTIFY, and modelling admindash's own data in Postgres.",
+  "exercises": [
+    {
+      "n": 11,
+      "slug": "jsonb-build-objects",
+      "title": "Building JSONB Souvenirs",
+      "concept": "jsonb_build_object() and jsonb_build_array() construct JSONB values from SQL expressions.",
+      "task": "For a gift-shop table of items, build one JSONB souvenir object per row holding the item name, price and a nested array of its tags, without writing any literal JSON by hand.",
+      "starter": "-- items(name text, price numeric, tags text[])\n-- TODO: SELECT a jsonb object per item\nSELECT name FROM items;",
+      "hints": [
+        "jsonb_build_object takes alternating keys and values: ('name', name, ...).",
+        "Wrap tags with jsonb_build_array or to_jsonb(tags).",
+        "The result type is jsonb, so -> and @> work on it straight away."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "jsonb-extract-paths",
+      "title": "Treasure Hunt with #>",
+      "concept": "The #> and #>> operators extract a nested JSONB value (as jsonb or text) by an array path.",
+      "task": "Each spellbook row stores a JSONB tome like {\"author\": {\"name\": \"...\"}}: extract every author's name as plain text, plus the whole author object as JSONB, using path extraction.",
+      "starter": "-- spellbooks(tome jsonb)\n-- TODO: extract tome author's name as text and as jsonb\nSELECT tome FROM spellbooks;",
+      "hints": [
+        "#>> returns text; #> returns jsonb.",
+        "The path is an array literal like '{author,name}'.",
+        "Try both operators side by side to see the type difference."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "jsonb-containment-queries",
+      "title": "Does the Dragon Contain It?",
+      "concept": "The @> containment operator tests whether one JSONB value contains another, and is GIN-indexable.",
+      "task": "Dragon hoards are stored as JSONB: find every hoard that contains a gold crown and at least 100 gems, expressing both conditions as a single containment test.",
+      "starter": "-- hoards(loot jsonb) e.g. {\"crown\": \"gold\", \"gems\": 140}\n-- TODO: find hoards containing a gold crown and >= 100 gems\nSELECT loot FROM hoards;",
+      "hints": [
+        "@> checks the right-hand pattern is contained in the left value.",
+        "Containment alone cannot express >=; combine @> with a numeric extraction for gems.",
+        "Extract gems with (loot->>'gems')::int for the comparison."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "jsonb-set-update",
+      "title": "jsonb_set: Renaming the Potion",
+      "concept": "jsonb_set(target, path, new_value) returns a copy of a JSONB value with one path replaced or created.",
+      "task": "A potion inventory stores JSONB stats: raise every potion's potency to 9 and add a new nested 'safety' rating, updating the stored column in one UPDATE per change.",
+      "starter": "-- potions(id int, stats jsonb)\n-- TODO: UPDATE stats setting potency to 9, then add safety rating\nSELECT id, stats FROM potions;",
+      "hints": [
+        "jsonb_set's new_value must be jsonb — wrap numbers with to_jsonb(9) or '9'::jsonb.",
+        "The fourth argument create_missing defaults to true.",
+        "Chain two jsonb_set calls or run two UPDATEs; compare which reads better."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "arrays-basics-pg",
+      "title": "Arrays in a Lunchbox",
+      "concept": "Postgres arrays are typed columns like text[]; elements are read with 1-based subscripts and array literals.",
+      "task": "Create a lunchboxes table with a text[] snacks column, pack three lunchboxes, then show the first snack in each box and only the boxes whose second snack is 'apple'.",
+      "starter": "-- TODO: CREATE TABLE lunchboxes(id int, snacks text[])\n-- TODO: INSERT three rows, then two SELECTs\n",
+      "hints": [
+        "Array literals look like ARRAY['a','b'] or '{a,b}'.",
+        "snacks[1] is the first element — Postgres arrays start at 1.",
+        "Filter with snacks[2] = 'apple' in the WHERE clause."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "array-operators-any-all",
+      "title": "ANY Snack Will Do",
+      "concept": "= ANY(array) tests membership; @> and && test array containment and overlap.",
+      "task": "From the lunchboxes table, find boxes containing 'cheese' anywhere, boxes containing both 'cheese' and 'grapes', and boxes sharing at least one snack with a VIP box.",
+      "starter": "-- lunchboxes(id int, snacks text[])\n-- TODO: three SELECTs using ANY, @> and &&\nSELECT * FROM lunchboxes;",
+      "hints": [
+        "'cheese' = ANY(snacks) scans the array for a match.",
+        "@> means 'contains all of' for arrays too.",
+        "&& is true when two arrays overlap by even one element."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "array-agg-unnest",
+      "title": "Unnest the Picnic",
+      "concept": "unnest() explodes an array into rows; array_agg() folds rows back into an array.",
+      "task": "Explode every lunchbox's snacks into one row per snack with a count of how often each snack appears across all boxes, then re-pack the distinct snacks into a single sorted array.",
+      "starter": "-- lunchboxes(id int, snacks text[])\n-- TODO: unnest + GROUP BY count, then array_agg of distinct snacks\nSELECT * FROM lunchboxes;",
+      "hints": [
+        "Use unnest(snacks) in the FROM clause or SELECT list.",
+        "GROUP BY the unnested value and COUNT(*).",
+        "array_agg(DISTINCT snack ORDER BY snack) re-packs neatly."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "enums-create-type",
+      "title": "Ticket Status, Enum Style",
+      "concept": "CREATE TYPE ... AS ENUM defines an ordered set of allowed labels stored efficiently as a custom type.",
+      "task": "Define a ticket_status enum (open, triaged, in_progress, resolved, closed), use it for a support_tickets column, insert tickets, and list them sorted by workflow order rather than alphabetically.",
+      "starter": "-- TODO: CREATE TYPE ticket_status AS ENUM (...)\n-- TODO: CREATE TABLE support_tickets(id int, status ticket_status)\n-- TODO: INSERT and SELECT ordered by status\n",
+      "hints": [
+        "Enum values sort by their declaration order, not A-Z.",
+        "Inserting a label outside the enum raises an error — try one on purpose.",
+        "Cast a text value with 'open'::ticket_status when needed."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "enums-alter-add-value",
+      "title": "Adding 'Reopened' Without Tears",
+      "concept": "ALTER TYPE ... ADD VALUE appends an enum label; historically it could not run inside a transaction block.",
+      "task": "The support team demands a 'reopened' status between 'resolved' and 'closed': add it in the right position, prove existing rows are untouched, and show the full ordered label list from the system catalog.",
+      "starter": "-- ticket_status enum and support_tickets already exist\n-- TODO: ALTER TYPE to add 'reopened' BEFORE 'closed'\n-- TODO: list all labels in order from pg_enum\n",
+      "hints": [
+        "ADD VALUE supports BEFORE/AFTER an existing label.",
+        "pg_enum joined to pg_type lists labels with their sort order.",
+        "If psql wraps your command in a transaction, run the ALTER on its own."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "timestamptz-now-defaults",
+      "title": "now() and the Timezone Tango",
+      "concept": "timestamptz stores an instant and displays it per session timezone; now() is the transaction start time.",
+      "task": "Create an events table defaulting created_at to now(), insert events, then display the same instants in Tokyo and in UTC by changing the session timezone, noting what does and does not change.",
+      "starter": "-- TODO: CREATE TABLE events(id int, created_at timestamptz DEFAULT now())\n-- TODO: INSERT rows, SET TIME ZONE twice, SELECT after each\n",
+      "hints": [
+        "SET TIME ZONE 'Asia/Tokyo' changes display only, never the stored instant.",
+        "Compare with a plain timestamp column to feel the difference.",
+        "now() stays constant inside one transaction; clock_timestamp() does not."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "intervals-date-arithmetic",
+      "title": "Deadline Maths with Intervals",
+      "concept": "Adding an interval to a timestamptz does calendar-aware date arithmetic; age() measures the gap between two instants.",
+      "task": "For a library loans table, compute each loan's due date (borrowed_at + 21 days), flag loans overdue right now, and report how long each overdue loan has been late using age().",
+      "starter": "-- loans(id int, borrowed_at timestamptz)\n-- TODO: SELECT due date, overdue flag, and lateness\nSELECT * FROM loans;",
+      "hints": [
+        "borrowed_at + interval '21 days' gives the due instant.",
+        "Overdue means due date < now().",
+        "age(now(), due) returns a human-friendly interval."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "date-trunc-buckets",
+      "title": "Bucketing Signups by Month",
+      "concept": "date_trunc('month', ts) floors a timestamp to the start of its bucket for grouping time series.",
+      "task": "A newsletter table has one row per signup: produce a monthly signup chart (month, count) with no gaps in months that had zero signups, using a generated month series.",
+      "starter": "-- signups(email text, signed_up timestamptz)\n-- TODO: monthly counts, filling empty months with 0\nSELECT signed_up FROM signups;",
+      "hints": [
+        "GROUP BY date_trunc('month', signed_up).",
+        "generate_series can mint the month spine to LEFT JOIN against.",
+        "Trunc the series values the same way so the join keys match."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "uuid-primary-keys",
+      "title": "UUIDs for the Invite List",
+      "concept": "gen_random_uuid() (built in since PG13) generates UUID primary keys that are safe to mint anywhere.",
+      "task": "Build a party_invites table keyed by a UUID defaulting to gen_random_uuid(), invite five guests, and fetch one invite by its UUID pasted as text, casting carefully.",
+      "starter": "-- TODO: CREATE TABLE party_invites(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), guest text)\n-- TODO: INSERT guests RETURNING id, then SELECT one by id\n",
+      "hints": [
+        "No extension is needed on modern Postgres for gen_random_uuid().",
+        "RETURNING id shows the minted UUIDs.",
+        "Compare a text literal with id = '...'::uuid so the comparison is typed."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "numeric-money-rounding",
+      "title": "Money Without Float Regret",
+      "concept": "numeric(p,s) stores exact decimals; float types accumulate rounding error and are wrong for money.",
+      "task": "Create an invoices table with numeric(10,2) amounts, add a 7.5% tax column computed per invoice, and show the grand total rounded once at the end versus rounded per row — then explain the difference in a comment.",
+      "starter": "-- TODO: CREATE TABLE invoices(id int, amount numeric(10,2))\n-- TODO: INSERT amounts, SELECT per-row tax and two totals\n",
+      "hints": [
+        "round(x, 2) rounds a numeric to 2 places.",
+        "SUM first, round once, for the accountant-approved total.",
+        "Try the same maths with a float8 column to watch the cents drift."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "constraints-check-domain",
+      "title": "CHECK: No Negative Cookies",
+      "concept": "CHECK constraints reject rows violating a boolean expression, at insert and update time.",
+      "task": "A cookie_jars table tracks cookies_eaten: add CHECK constraints so the count can never go below 0 or above the jar's capacity column, then deliberately attempt two illegal updates and capture the errors.",
+      "starter": "-- cookie_jars(id int, capacity int, cookies_eaten int)\n-- TODO: ALTER TABLE ADD CHECK constraints\n-- TODO: try the illegal UPDATEs and note the errors\n",
+      "hints": [
+        "A CHECK can reference two columns of the same row.",
+        "Name constraints with CONSTRAINT name CHECK (...) for readable errors.",
+        "A CHECK passes when the expression is true OR null — remember that trap."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "foreign-keys-cascade",
+      "title": "Cascade: The Vanishing Shelf",
+      "concept": "FOREIGN KEY ... ON DELETE CASCADE removes child rows automatically when their parent is deleted.",
+      "task": "Model shelves and books with a foreign key: deleting a shelf should take its books with it, while a second authors table uses ON DELETE RESTRICT so an author with books cannot be deleted. Prove both behaviours.",
+      "starter": "-- TODO: CREATE TABLE shelves, authors, books with two different FK actions\n-- TODO: INSERT, DELETE a shelf, attempt to DELETE a busy author\n",
+      "hints": [
+        "Put ON DELETE CASCADE on books.shelf_id and RESTRICT on books.author_id.",
+        "Count books before and after the shelf delete.",
+        "The RESTRICT attempt should fail loudly — that failure is the success."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "unique-constraints-nulls",
+      "title": "Unique Emails and the NULL Loophole",
+      "concept": "UNIQUE treats NULLs as distinct by default, so multiple NULLs pass; NULLS NOT DISTINCT (PG15+) closes the loophole.",
+      "task": "A members table needs unique emails, but guests have NULL email: insert duplicate NULLs to demonstrate the loophole, then fix the constraint so only one NULL-email guest can exist.",
+      "starter": "-- members(id int, email text UNIQUE)\n-- TODO: INSERT two NULL emails, then recreate the constraint strictly\nSELECT * FROM members;",
+      "hints": [
+        "Standard UNIQUE lets any number of NULLs through.",
+        "Drop and re-add the constraint with NULLS NOT DISTINCT if your version supports it.",
+        "On older versions, a unique index on COALESCE(email, '') is the classic workaround."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "composite-primary-key",
+      "title": "Two Keys Are Better Than One",
+      "concept": "A composite primary key enforces uniqueness over a column combination, classic for join tables.",
+      "task": "Build a students_courses enrolment table whose primary key is (student_id, course_id): enrol students, show that re-enrolling in the same course fails but the same student in a new course succeeds.",
+      "starter": "-- TODO: CREATE TABLE students_courses(student_id int, course_id int, PRIMARY KEY (...))\n-- TODO: INSERT enrolments incl. one deliberate duplicate\n",
+      "hints": [
+        "Declare the key at table level: PRIMARY KEY (student_id, course_id).",
+        "The pair must be unique; each column alone may repeat freely.",
+        "Add a grade column to prove the table can still carry payload."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "generated-columns-pg",
+      "title": "Generated: Full Name, Free Maths",
+      "concept": "GENERATED ALWAYS AS (...) STORED computes a column from other columns and keeps it updated automatically.",
+      "task": "A products table stores price and quantity: add a generated line_total column and a generated lowercase search_name, then show that inserts compute them and direct writes to them are refused.",
+      "starter": "-- products(id int, name text, price numeric, qty int)\n-- TODO: ALTER TABLE ADD generated columns\n-- TODO: INSERT and SELECT; attempt one forbidden UPDATE\n",
+      "hints": [
+        "Syntax: line_total numeric GENERATED ALWAYS AS (price * qty) STORED.",
+        "Generated columns can only reference their own row.",
+        "lower(name) works for the search_name expression."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "partial-unique-index",
+      "title": "Only One Featured Post",
+      "concept": "A partial unique index enforces uniqueness only over rows matching its WHERE predicate.",
+      "task": "A blog posts table has a featured flag: guarantee at most one featured post per author with a partial unique index, while authors may have unlimited unfeatured posts.",
+      "starter": "-- posts(id int, author text, featured boolean)\n-- TODO: CREATE UNIQUE INDEX ... WHERE featured\n-- TODO: INSERT posts incl. one illegal second featured post\n",
+      "hints": [
+        "The index predicate goes after ON posts(author) as WHERE featured.",
+        "Unfeatured rows never enter the index, so they never collide.",
+        "This is a constraint a plain UNIQUE(author, featured) cannot express."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "btree-multicolumn-index",
+      "title": "Two-Column Treasure Map",
+      "concept": "A multicolumn B-tree index serves queries filtering on its leftmost prefix, in declared column order.",
+      "task": "Index a huge concerts table on (city, starts_at): show with EXPLAIN which of three queries (city only; city+date; date only) use the index and explain the odd one out in a comment.",
+      "starter": "-- concerts(id int, city text, starts_at timestamptz, band text)\n-- TODO: CREATE INDEX on (city, starts_at)\n-- TODO: EXPLAIN three SELECTs\n",
+      "hints": [
+        "Leftmost prefix: (city) and (city, starts_at) match; (starts_at) alone does not.",
+        "Look for 'Index Scan' vs 'Seq Scan' in the plans.",
+        "Small tables may seq-scan anyway — generate enough rows first."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "expression-index-lower",
+      "title": "Indexing lower(email)",
+      "concept": "An expression index indexes a computed value, so queries must use the same expression to match it.",
+      "task": "Users log in with emails in any case: create an index on lower(email), prove a case-insensitive login lookup uses it, and show that a plain email = '...' query does not.",
+      "starter": "-- users(id int, email text)\n-- TODO: CREATE INDEX ON users (lower(email))\n-- TODO: EXPLAIN a lower(email) lookup and a plain lookup\n",
+      "hints": [
+        "The query expression must match the index expression textually in spirit: lower(email) = lower($1).",
+        "EXPLAIN (without ANALYZE) is enough to compare plans.",
+        "This pairs naturally with a UNIQUE expression index for case-insensitive emails."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "gin-index-jsonb",
+      "title": "GIN for the Hoard",
+      "concept": "A GIN index on a JSONB column accelerates @> containment and key-existence queries.",
+      "task": "Return to the dragon hoards: add a GIN index on loot, rerun the gold-crown containment query under EXPLAIN ANALYZE, and compare the plan and timing with the pre-index run.",
+      "starter": "-- hoards(loot jsonb), populated earlier\n-- TODO: EXPLAIN ANALYZE the @> query, CREATE GIN INDEX, repeat\nSELECT loot FROM hoards;",
+      "hints": [
+        "CREATE INDEX ... ON hoards USING gin (loot).",
+        "GIN shines on @>, ?, ?| and ?& queries.",
+        "On tiny tables the planner may still seq-scan; add bulk rows if needed."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "gin-index-arrays-tags",
+      "title": "GIN Meets the Tag Array",
+      "concept": "GIN also indexes array columns, accelerating @>, && and ANY-style membership lookups.",
+      "task": "A photos table has text[] tags: add a GIN index, then run 'photos tagged with both sunset and beach' before and after, comparing EXPLAIN ANALYZE output.",
+      "starter": "-- photos(id int, tags text[])\n-- TODO: EXPLAIN ANALYZE tags @> query, add GIN index, repeat\nSELECT * FROM photos;",
+      "hints": [
+        "USING gin (tags) is the whole index definition.",
+        "tags @> ARRAY['sunset','beach'] is the both-tags query.",
+        "Note the Bitmap Index Scan node that appears after indexing."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "covering-index-include",
+      "title": "INCLUDE: The Covering Trick",
+      "concept": "INCLUDE adds payload columns to an index so queries can be answered index-only without heap visits.",
+      "task": "Orders are always looked up by customer and only need status and total: build an index on customer_id INCLUDE (status, total) and achieve an Index Only Scan for the lookup query.",
+      "starter": "-- orders(id int, customer_id int, status text, total numeric)\n-- TODO: CREATE INDEX ... INCLUDE (...)\n-- TODO: EXPLAIN ANALYZE the lookup; check for Index Only Scan\n",
+      "hints": [
+        "INCLUDE columns are stored but not sorted or searchable.",
+        "Run VACUUM or ANALYZE so the visibility map lets index-only scans happen.",
+        "Select exactly the indexed + included columns, nothing more."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "index-maintenance-reindex",
+      "title": "REINDEX Spring Cleaning",
+      "concept": "REINDEX rebuilds a bloated or corrupted index; CREATE INDEX CONCURRENTLY builds without locking writes.",
+      "task": "On a scratch table, create an index the normal way and a second one CONCURRENTLY, note which one blocks writes (test with a second psql session if you can), then REINDEX the first and inspect sizes with pg_relation_size.",
+      "starter": "-- scratch(id int, payload text)\n-- TODO: two CREATE INDEX variants, REINDEX, size SELECTs\nSELECT pg_relation_size('scratch');",
+      "hints": [
+        "CONCURRENTLY cannot run inside a transaction block.",
+        "pg_indexes lists a table's indexes for reference.",
+        "Compare pg_relation_size before/after REINDEX in bytes."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "upsert-do-nothing",
+      "title": "ON CONFLICT DO NOTHING",
+      "concept": "INSERT ... ON CONFLICT DO NOTHING skips rows that would violate a unique constraint instead of erroring.",
+      "task": "Import a guest list with duplicate emails into a unique-email table using a single bulk INSERT that calmly skips duplicates, then report how many rows actually landed.",
+      "starter": "-- guests(email text UNIQUE, name text)\n-- TODO: one INSERT of 5 rows (2 duplicate emails) ON CONFLICT DO NOTHING\nSELECT count(*) FROM guests;",
+      "hints": [
+        "The conflict target can be omitted when DO NOTHING is the plan.",
+        "GET DIAGNOSTICS or the command tag tells you inserted vs skipped.",
+        "Compare with the same INSERT without ON CONFLICT — it errors and inserts nothing."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "upsert-do-update-excluded",
+      "title": "EXCLUDED: The Newcomer's Values",
+      "concept": "ON CONFLICT DO UPDATE SET uses the special EXCLUDED pseudo-row to reference the would-be-inserted values.",
+      "task": "A high_scores table keyed by player should keep the best score ever: upsert new attempts so a row updates only when the incoming score beats the stored one.",
+      "starter": "-- high_scores(player text PRIMARY KEY, score int)\n-- TODO: INSERT ... ON CONFLICT (player) DO UPDATE ...\nSELECT * FROM high_scores;",
+      "hints": [
+        "EXCLUDED.score is the incoming attempt; high_scores.score is the stored one.",
+        "Add WHERE to the DO UPDATE so worse scores change nothing.",
+        "GREATEST(stored, excluded) is another way to phrase 'keep the best'."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "upsert-returning-xmax",
+      "title": "Inserted or Updated? Ask xmax",
+      "concept": "RETURNING with (xmax = 0) distinguishes freshly inserted rows from upsert-updated rows.",
+      "task": "Run a settings upsert (key/value) three times — once new, twice changed — and have each statement report whether it inserted or updated, using the xmax trick.",
+      "starter": "-- settings(key text PRIMARY KEY, value text)\n-- TODO: three upserts RETURNING key, (xmax = 0) AS inserted\nSELECT * FROM settings;",
+      "hints": [
+        "xmax is a system column naming the deleting/updating transaction.",
+        "A brand-new row has xmax = 0; an updated row does not.",
+        "RETURNING can include expressions, not just columns."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "upsert-bulk-from-select",
+      "title": "Bulk Upsert from Another Table",
+      "concept": "INSERT INTO ... SELECT ... ON CONFLICT merges a whole staging table in one set-based statement.",
+      "task": "A staging_import table holds tonight's price list: merge it into products so new products insert, existing ones take the staged price and a fresh updated_at, all in one statement.",
+      "starter": "-- products(sku text PRIMARY KEY, price numeric, updated_at timestamptz)\n-- staging_import(sku text, price numeric)\n-- TODO: one INSERT SELECT ON CONFLICT merge\nSELECT * FROM products;",
+      "hints": [
+        "The SELECT feeds rows; ON CONFLICT still keys off products' primary key.",
+        "Set updated_at = now() in the DO UPDATE clause.",
+        "Count rows before/after to verify the merge, not row-by-row loops."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "cte-basics-refactor",
+      "title": "WITH: Name It, Reuse It",
+      "concept": "A common table expression names a subquery so the main query reads top-down and can reference it once, clearly.",
+      "task": "Rewrite a nested-subquery report (top 3 spenders and their order counts) as a WITH query with two named steps: big_spenders first, then the final SELECT that formats the result.",
+      "starter": "-- orders(customer text, amount numeric)\n-- TODO: WITH big_spenders AS (...), counts AS (...)\n-- TODO: final SELECT joining the CTEs\nSELECT * FROM orders;",
+      "hints": [
+        "CTEs are separated by commas and defined before the main query.",
+        "A later CTE may reference an earlier one.",
+        "The main SELECT reads like it uses ordinary tables."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "cte-data-modifying",
+      "title": "The CTE That Moves Rows",
+      "concept": "Data-modifying CTEs run INSERT/UPDATE/DELETE inside WITH and can RETURNING rows into the main query.",
+      "task": "Archive old orders: in ONE statement, delete orders older than a year while inserting them into orders_archive, and return the count of moved rows from the main SELECT.",
+      "starter": "-- orders(id int, placed_at timestamptz), orders_archive(same shape)\n-- WITH moved AS (DELETE ... RETURNING *)\n-- TODO: INSERT INTO archive SELECT from moved; final count\n",
+      "hints": [
+        "DELETE ... RETURNING * inside the CTE hands the rows onward.",
+        "The main query can be the INSERT INTO ... SELECT.",
+        "All CTE steps see the same snapshot — they cannot see each other's changes."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "recursive-cte-tree-depth",
+      "title": "Walking the Bookmark Tree",
+      "concept": "A recursive CTE has an anchor member and a recursive member joined by UNION ALL, walking parent_id links level by level.",
+      "task": "Given a folders table (id, parent_id, name) shaped like admindash's bookmark tree, list every folder with its depth, roots at depth 0, in tree order.",
+      "starter": "-- folders(id int, parent_id int, name text)\n-- WITH RECURSIVE tree AS (anchor ... UNION ALL recursive ...)\n-- TODO: finish both members and SELECT with depth\n",
+      "hints": [
+        "Anchor: roots are rows WHERE parent_id IS NULL, depth 0.",
+        "Recursive member joins folders to tree ON folders.parent_id = tree.id, depth + 1.",
+        "ORDER BY a path or depth, name to make it readable."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "recursive-cte-breadcrumb",
+      "title": "Breadcrumbs Down the Tree",
+      "concept": "Recursive CTEs can accumulate a path string (or array) as they descend, producing breadcrumbs per node.",
+      "task": "Extend the folder walk so every folder also reports its full breadcrumb like 'Bookmarks / Dev / Rust', built by concatenating names along the descent.",
+      "starter": "-- folders(id int, parent_id int, name text)\n-- WITH RECURSIVE tree AS (... path text ...)\n-- TODO: accumulate path in both members\n",
+      "hints": [
+        "Anchor path is just the root's name.",
+        "Recursive step: tree.path || ' / ' || folder.name.",
+        "An array path (path || folder.id) sorts more reliably than the string."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "recursive-cte-subtree-rollup",
+      "title": "How Big Is This Subtree?",
+      "concept": "Walking a tree downward from one node, then aggregating, gives subtree sizes and rollups.",
+      "task": "Pick the 'Dev' folder: count how many bookmarks live in it and all its descendants combined, where bookmarks hang off folders by folder_id.",
+      "starter": "-- folders(id int, parent_id int, name text), bookmarks(id int, folder_id int, title text)\n-- WITH RECURSIVE subtree AS (...)\n-- TODO: walk down from 'Dev', then COUNT bookmarks in those folders\n",
+      "hints": [
+        "Anchor the recursion at the single 'Dev' row, not the roots.",
+        "The recursive member finds children of folders already in subtree.",
+        "Join bookmarks to the finished subtree set and COUNT."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "recursive-cte-cycle-guard",
+      "title": "Loop Insurance for Trees",
+      "concept": "Recursive CTEs loop forever on cyclic data unless guarded with a path check or the built-in CYCLE clause (PG14+).",
+      "task": "Someone created a folder whose parent chain loops back on itself: write the tree walk so it terminates, marking the row where the cycle closes instead of spinning forever.",
+      "starter": "-- folders(id int, parent_id int, name text) -- contains a cycle!\n-- WITH RECURSIVE tree AS (...)\n-- TODO: add a cycle guard (path array check or CYCLE clause)\n",
+      "hints": [
+        "Track visited ids in an array path; stop when id = ANY(path).",
+        "PG14+ offers SEARCH and CYCLE clauses that do this declaratively.",
+        "Test termination first, prettiness second."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "recursive-cte-org-chart",
+      "title": "The Org Chart Ladder",
+      "concept": "The same recursive pattern walks any self-referencing hierarchy, e.g. employees and managers.",
+      "task": "From an employees table (id, manager_id, name, salary), list everyone under the CEO with their level, then compute the total salary bill of the CEO's whole organisation.",
+      "starter": "-- employees(id int, manager_id int, name text, salary numeric)\n-- WITH RECURSIVE org AS (...)\n-- TODO: walk from the CEO, then SUM salaries\n",
+      "hints": [
+        "Anchor on manager_id IS NULL (the CEO).",
+        "Level increments exactly like folder depth did.",
+        "Reuse the finished CTE in a second query for the SUM."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "cte-materialized-hint",
+      "title": "MATERIALIZED: Pinning the Plan",
+      "concept": "AS MATERIALIZED / AS NOT MATERIALIZED hint whether a CTE is computed once and stored, or inlined into the main query.",
+      "task": "Take an expensive CTE used twice in one query: run EXPLAIN ANALYZE both ways (default, MATERIALIZED, NOT MATERIALIZED) and record which wins and why, in comments.",
+      "starter": "-- orders(customer text, amount numeric) -- large!\n-- TODO: one query, three CTE variants, EXPLAIN ANALYZE each\nSELECT * FROM orders LIMIT 1;",
+      "hints": [
+        "Since PG12 CTEs are inlined when referenced once — materialisation is a choice, not a default.",
+        "A CTE referenced twice is a good candidate for MATERIALIZED.",
+        "Trust the timings on your data, not folklore."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "window-row-number-top-n",
+      "title": "Top Two per Category",
+      "concept": "row_number() OVER (PARTITION BY x ORDER BY y) numbers rows within each group, enabling top-N-per-group.",
+      "task": "A products table spans many categories: return the two cheapest products in every category, using row_number in a subquery or CTE and filtering outside it.",
+      "starter": "-- products(id int, category text, name text, price numeric)\n-- TODO: number rows per category, keep rn <= 2\nSELECT * FROM products;",
+      "hints": [
+        "Window functions are computed after WHERE, so the filter on rn needs an outer query.",
+        "PARTITION BY category restarts numbering per category.",
+        "ORDER BY price inside OVER decides who is 'top'."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "window-rank-ties",
+      "title": "Rank, Dense Rank, Photo Finish",
+      "concept": "rank() skips numbers after ties; dense_rank() does not; row_number() never ties.",
+      "task": "Score a baking contest with deliberate tied scores: show all three ranking functions side by side per baker and write a comment explaining each column's behaviour at the tie.",
+      "starter": "-- bakers(name text, score int)\n-- TODO: SELECT name, score, row_number/rank/dense_rank OVER (...)\nSELECT * FROM bakers;",
+      "hints": [
+        "All three share OVER (ORDER BY score DESC).",
+        "With scores 100, 95, 95, 90: rank gives 1,2,2,4.",
+        "dense_rank gives 1,2,2,3 for the same data."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "window-lag-lead",
+      "title": "Yesterday's Weather, Tomorrow's Too",
+      "concept": "lag()/lead() read a value from the previous/next row in the window without a self-join.",
+      "task": "From daily temperature readings, show each day alongside yesterday's temperature and the day-over-day change, handling the first day's missing yesterday gracefully.",
+      "starter": "-- readings(day date, temp numeric)\n-- TODO: lag(temp) OVER (ORDER BY day) and the difference\nSELECT * FROM readings;",
+      "hints": [
+        "lag(temp) OVER (ORDER BY day) is the whole trick.",
+        "The first row's lag is NULL; COALESCE it or leave it honest.",
+        "lead() is the mirror image for tomorrow."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "window-running-total",
+      "title": "The Running Total Piggy Bank",
+      "concept": "SUM(x) OVER (ORDER BY ...) with the default frame gives a cumulative running total.",
+      "task": "A piggy_bank ledger lists deposits by date: produce the balance after every deposit as a running total, then a second version showing the last-3-deposits moving sum.",
+      "starter": "-- ledger(id int, on_date date, amount numeric)\n-- TODO: running SUM OVER, then a 3-row framed SUM\nSELECT * FROM ledger;",
+      "hints": [
+        "SUM(amount) OVER (ORDER BY on_date) accumulates by default.",
+        "For the moving sum add ROWS BETWEEN 2 PRECEDING AND CURRENT ROW.",
+        "ROWS frames count rows; RANGE frames count value distance."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "window-ntile-quartiles",
+      "title": "Quartiles for the Class",
+      "concept": "ntile(n) splits ordered rows into n near-equal buckets numbered 1..n.",
+      "task": "Split exam results into quartiles by score, label them Q1–Q4, and count how many students land in each quartile.",
+      "starter": "-- exams(student text, score int)\n-- TODO: ntile(4) OVER (ORDER BY score), then GROUP BY quartile\nSELECT * FROM exams;",
+      "hints": [
+        "ntile(4) OVER (ORDER BY score DESC) puts top scorers in bucket 1.",
+        "Wrap the window query in a CTE to GROUP BY its output.",
+        "Buckets differ in size by at most one row."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "window-first-value-frame",
+      "title": "First and Last in Frame",
+      "concept": "first_value()/last_value() read frame edges; last_value needs an explicit frame to mean 'last of the partition'.",
+      "task": "For each employee row, show their department's highest salary next to their own (using max or first_value), and their department's lowest via last_value with a correct full-partition frame.",
+      "starter": "-- employees(name text, dept text, salary numeric)\n-- TODO: window max + last_value with ROWS BETWEEN UNBOUNDED frames\nSELECT * FROM employees;",
+      "hints": [
+        "The default frame ends at CURRENT ROW, which breaks naive last_value.",
+        "Use ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING for last_value.",
+        "first_value(salary) OVER (... ORDER BY salary DESC) is the max alternative."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "transactions-savepoints",
+      "title": "Savepoints: Undo Pockets",
+      "concept": "SAVEPOINT marks a spot inside a transaction; ROLLBACK TO SAVEPOINT undoes later work without aborting everything.",
+      "task": "In one transaction, insert a hero row, set a savepoint, insert a regrettable sidekick row, roll back to the savepoint, insert a better sidekick, and commit — proving only the regret vanished.",
+      "starter": "-- party(name text)\nBEGIN;\n-- TODO: INSERT hero, SAVEPOINT, INSERT regret, ROLLBACK TO, INSERT, COMMIT\nSELECT * FROM party;",
+      "hints": [
+        "ROLLBACK TO SAVEPOINT keeps the transaction alive, unlike plain ROLLBACK.",
+        "The savepoint name is yours to choose.",
+        "SELECT inside the transaction to watch each stage."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "isolation-read-committed",
+      "title": "Read Committed Surprises",
+      "concept": "Under Read Committed each statement sees a fresh snapshot, so non-repeatable reads can happen mid-transaction.",
+      "task": "With two psql sessions, reproduce a non-repeatable read: session A reads a price twice while session B changes and commits it between the reads. Note both values A sees.",
+      "starter": "-- Session A: BEGIN; SELECT price ... (pause) ... SELECT price; COMMIT;\n-- Session B: UPDATE the price and COMMIT between A's reads\n-- TODO: run it and record what A observed\n",
+      "hints": [
+        "Keep A's transaction open across B's commit — that is the whole setup.",
+        "Read Committed is the default; check with SHOW transaction_isolation.",
+        "If sessions are awkward, two terminals or two psql tabs both work."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "isolation-repeatable-read",
+      "title": "Repeatable Read Time Capsule",
+      "concept": "REPEATABLE READ pins one snapshot for the whole transaction; conflicting concurrent updates raise a serialization error.",
+      "task": "Repeat the two-session price experiment under REPEATABLE READ so A sees one consistent price, then have both sessions update the same row and observe the error the second committer receives.",
+      "starter": "-- Session A: BEGIN ISOLATION LEVEL REPEATABLE READ; ...\n-- Session B: UPDATE + COMMIT mid-way, then race an UPDATE\n-- TODO: record A's stable reads and B's error\n",
+      "hints": [
+        "SET TRANSACTION or BEGIN ISOLATION LEVEL picks the level.",
+        "A's snapshot is taken at its first real query, not at BEGIN.",
+        "The loser's error mentions 'could not serialize access' — retry is the app's job."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "select-for-update-locking",
+      "title": "FOR UPDATE: One Cashier Only",
+      "concept": "SELECT ... FOR UPDATE locks selected rows until the transaction ends, serialising competing updaters.",
+      "task": "Simulate two cashiers selling the last ticket: both transactions SELECT the seat row FOR UPDATE before decrementing stock, and show that the second waits, then sees the updated stock instead of overselling.",
+      "starter": "-- seats(id int, remaining int)\n-- Session A: BEGIN; SELECT ... FOR UPDATE; UPDATE; (hold)\n-- Session B: same SELECT FOR UPDATE -- watch it wait\n-- TODO: finish both and verify remaining never goes negative\n",
+      "hints": [
+        "The lock is released at COMMIT/ROLLBACK, not at statement end.",
+        "NOWAIT and SKIP LOCKED are the impatient cousins — peek at their docs.",
+        "A CHECK (remaining >= 0) is a good belt to add to these braces."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "advisory-locks-intro",
+      "title": "Advisory Locks: The Polite Queue",
+      "concept": "pg_advisory_lock(key) takes a cooperative application-defined lock unrelated to any table row.",
+      "task": "Guard a pretend 'nightly report' job: session A takes an advisory lock on a chosen key, session B's pg_try_advisory_lock on the same key returns false, and succeeds after A unlocks.",
+      "starter": "-- Session A: SELECT pg_advisory_lock(4242);\n-- Session B: SELECT pg_try_advisory_lock(4242); -- expect false, then true\n-- TODO: unlock in A and retry in B\n",
+      "hints": [
+        "Advisory locks only work if every participant plays along — nothing enforces them.",
+        "pg_advisory_unlock releases; session end releases everything.",
+        "The _xact_ variants auto-release at transaction end."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "roles-create-login",
+      "title": "Roles for the Whole Crew",
+      "concept": "CREATE ROLE ... LOGIN defines who can connect; roles can also be groups that other roles inherit from.",
+      "task": "Create three roles for a pretend admindash deployment — app_read, app_write and one login role per human — granting the group roles to the humans, and list memberships from the catalog.",
+      "starter": "-- TODO: CREATE ROLE app_read NOLOGIN; app_write NOLOGIN;\n-- TODO: CREATE ROLE figa LOGIN; GRANT app_write TO figa;\n-- TODO: query pg_roles / pg_auth_members\n",
+      "hints": [
+        "LOGIN is what separates a 'user' from a group role in Postgres.",
+        "GRANT group_role TO member_role confers membership.",
+        "pg_auth_members joins roles to their members."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "grants-least-privilege",
+      "title": "GRANT Only What's Needed",
+      "concept": "GRANT/REVOKE control table, schema and database privileges per role; USAGE on a schema gates everything inside it.",
+      "task": "Wire app_read to SELECT (only) on the bookmarks tables and app_write to SELECT/INSERT/UPDATE but not DELETE, then verify from psql as each role that the forbidden actions fail.",
+      "starter": "-- TODO: GRANT USAGE ON SCHEMA public; GRANT SELECT ... TO app_read;\n-- TODO: GRANT SELECT, INSERT, UPDATE ... TO app_write;\n-- TODO: SET ROLE / connect as each and test\n",
+      "hints": [
+        "Without USAGE on the schema, table grants are unreachable.",
+        "SET ROLE lets a superuser test-drive a role in one session.",
+        "\\dp tablename shows the current privilege matrix in psql."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "row-level-security-intro",
+      "title": "Row-Level Security: My Bookmarks Only",
+      "concept": "RLS policies filter rows per role/user automatically once ALTER TABLE ... ENABLE ROW LEVEL SECURITY is set.",
+      "task": "A shared bookmarks table has an owner column: enable RLS and write a policy so each login role sees and edits only rows where owner = current_user, then test as two different roles.",
+      "starter": "-- bookmarks(id int, owner text, title text)\n-- TODO: ENABLE ROW LEVEL SECURITY; CREATE POLICY ... USING (owner = current_user)\n-- TODO: SET ROLE to two users and SELECT\n",
+      "hints": [
+        "Table owners bypass RLS unless you also FORCE ROW LEVEL SECURITY.",
+        "USING filters reads; WITH CHECK guards writes — one policy can carry both.",
+        "Test as a non-owner role or you will think it does nothing."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "default-privileges",
+      "title": "Future Tables, Pre-Granted",
+      "concept": "ALTER DEFAULT PRIVILEGES sets grants applied automatically to objects created later in a schema.",
+      "task": "Set default privileges so every table created from now on in public is instantly SELECT-able by app_read, then create a new table and prove the grant exists without any manual GRANT.",
+      "starter": "-- TODO: ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO app_read;\n-- TODO: CREATE TABLE surprise(...); check \\dp surprise\n",
+      "hints": [
+        "Default privileges apply per creating-role — run the ALTER as the role that will create tables.",
+        "Existing tables are untouched; this is strictly for the future.",
+        "\\dp on the new table is the moment of proof."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "psql-meta-commands",
+      "title": "psql Detective Kit",
+      "concept": "Backslash meta-commands (\\d, \\dt, \\l, \\du, \\timing) inspect the server without writing SQL.",
+      "task": "Go on a psql scavenger hunt in your practice database: list databases, roles, tables and one table's full definition (indexes and constraints included), with timing on, capturing the session into a file with \\o.",
+      "starter": "-- In psql (not SQL): \\l  \\du  \\dt  \\d+ tablename\n-- TODO: \\timing on, run a query, \\o out.txt to capture, \\o to stop\n",
+      "hints": [
+        "\\d+ adds sizes and descriptions to \\d.",
+        "\\e opens your editor on the current query buffer.",
+        "\\o file redirects query output — handy evidence for the hunt."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "psql-copy-csv",
+      "title": "\\copy: CSV In, CSV Out",
+      "concept": "\\copy moves CSV between local files and tables client-side, unlike server-side COPY which uses server paths.",
+      "task": "Export the bookmarks table to bookmarks.csv with headers, empty the table, then \\copy it back in and verify the row count matches the original.",
+      "starter": "-- In psql: \\copy bookmarks TO 'bookmarks.csv' CSV HEADER\n-- TODO: TRUNCATE, \\copy FROM, SELECT count(*)\nSELECT count(*) FROM bookmarks;",
+      "hints": [
+        "\\copy runs in psql, so relative paths are on YOUR machine.",
+        "Column order in the CSV must match the table or name the columns.",
+        "Keep the CSV — it is your before/after evidence."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "psql-variables-set",
+      "title": "\\set: psql's Own Variables",
+      "concept": "psql variables set with \\set are substituted as :'name' (quoted) or :name (raw) into later commands.",
+      "task": "Write a small psql script that sets a target table name and a minimum score as variables, then reuses them in two different queries so changing one line re-aims the whole script.",
+      "starter": "-- In a .sql file run with psql -f:\n-- \\set min_score 50\n-- TODO: SELECTs using :'...' / :min_score substitutions\n",
+      "hints": [
+        ":'name' quotes safely for literals; :name splices raw SQL (e.g. a table name).",
+        "Run it with psql -f script.sql and then again after editing only the \\set lines.",
+        "\\echo :min_score shows a variable's current value."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "pg-dump-plain-restore",
+      "title": "pg_dump: The Plain Escape Pod",
+      "concept": "pg_dump exports a database as SQL text; psql replays it to restore, giving a portable, readable backup.",
+      "task": "Dump your practice database to backup.sql, create a fresh database practice2, restore into it, and verify one table's row count matches the original.",
+      "starter": "-- Shell: pg_dump practicedb > backup.sql\n-- Shell: createdb practice2 && psql practice2 < backup.sql\n-- TODO: compare SELECT count(*) in both databases\n",
+      "hints": [
+        "pg_dump runs from the shell, not inside psql.",
+        "--table=name dumps just one table when the whole DB is overkill.",
+        "Restore errors about existing objects are normal when replaying into a non-empty DB."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "pg-dump-custom-pgrestore",
+      "title": "Custom Format and pg_restore",
+      "concept": "pg_dump -Fc writes a compressed archive that pg_restore can selectively restore from, including single tables.",
+      "task": "Take a custom-format dump of the practice database, list its contents with pg_restore -l, then restore only the bookmarks table into a scratch database.",
+      "starter": "-- Shell: pg_dump -Fc practicedb > backup.dump\n-- Shell: pg_restore -l backup.dump\n-- TODO: pg_restore -t bookmarks into a scratch db\n",
+      "hints": [
+        "-Fc is the custom format; -Fd is its directory-format sibling.",
+        "pg_restore -l prints the archive's table of contents.",
+        "Selective restore is the superpower plain SQL dumps do not have."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "explain-analyze-index-proof",
+      "title": "Prove the Index Earns Its Keep",
+      "concept": "EXPLAIN ANALYZE with BUFFERS shows real row counts, timings and buffer hits so index claims can be verified.",
+      "task": "Pick your slowest earlier query: capture its plan, add the index you believe helps, capture the new plan, and write a three-line verdict comparing cost, actual time and buffers read.",
+      "starter": "-- TODO: EXPLAIN (ANALYZE, BUFFERS) <slow query>;\n-- TODO: CREATE INDEX ...; EXPLAIN (ANALYZE, BUFFERS) again\n-- Verdict goes in comments\n",
+      "hints": [
+        "Compare 'actual time' and shared read blocks, not just the planner's cost estimate.",
+        "Run the query twice — first runs may pay cache-warming costs.",
+        "Seq Scan on a big table for a selective filter is the classic smell."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "vacuum-analyze-stats",
+      "title": "VACUUM, ANALYZE, Happy Planner",
+      "concept": "VACUUM reclaims dead tuples; ANALYZE refreshes planner statistics; autovacuum normally handles both.",
+      "task": "Bulk-delete half a scratch table, observe stale statistics mislead a plan, then run VACUUM ANALYZE and show the plan and pg_stat_user_tables counts recovering.",
+      "starter": "-- scratch_big(id int, payload text) -- bulk loaded then half deleted\n-- TODO: EXPLAIN a count, VACUUM ANALYZE, EXPLAIN again\nSELECT * FROM pg_stat_user_tables LIMIT 3;",
+      "hints": [
+        "n_dead_tup in pg_stat_user_tables shows the bloat.",
+        "The planner trusts pg_class statistics — stale stats, strange plans.",
+        "Plain VACUUM does not return space to the OS; VACUUM FULL does, with a lock."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "fts-tsvector-tsquery",
+      "title": "Full-Text: tsvector Meets tsquery",
+      "concept": "to_tsvector() lexes text into a searchable vector; to_tsquery() builds the query; @@ tests the match.",
+      "task": "A posts table has title and body: find posts matching 'rust AND (axum OR htmx)' with a hand-built tsquery, combining title and body vectors with different weights in the search expression.",
+      "starter": "-- posts(id int, title text, body text)\n-- TODO: SELECT WHERE to_tsvector(...) @@ to_tsquery('rust & (axum | htmx)')\nSELECT * FROM posts;",
+      "hints": [
+        "& is AND, | is OR, ! is NOT inside tsquery strings.",
+        "setweight(to_tsvector(title), 'A') ranks title hits above body hits.",
+        "'english' as the config argument enables stemming (running -> run)."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "fts-websearch-rank",
+      "title": "websearch and ts_rank",
+      "concept": "websearch_to_tsquery() parses Google-style user input safely; ts_rank() orders matches by relevance.",
+      "task": "Build the search admindash deserves: take a user-style query string like 'rust web -beginner', convert it with websearch_to_tsquery, and return matching posts best-first with their rank.",
+      "starter": "-- posts(id int, title text, body text)\n-- TODO: websearch_to_tsquery('english', 'rust web -beginner')\n-- TODO: ORDER BY ts_rank(vector, query) DESC\n",
+      "hints": [
+        "The minus sign means NOT in websearch syntax — no manual tsquery escaping needed.",
+        "Compute the tsvector once in a CTE and reuse it for match and rank.",
+        "ts_rank rewards term frequency and proximity loosely — good enough for ranking."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "fts-gin-index-headline",
+      "title": "Indexed Search with Headlines",
+      "concept": "A GIN index on a stored tsvector column makes FTS fast; ts_headline() returns highlighted matching fragments.",
+      "task": "Add a generated tsvector column to posts with a GIN index, rerun the ranked search to confirm the index plan, and return ts_headline snippets with <mark> around the hits.",
+      "starter": "-- posts(id int, title text, body text)\n-- TODO: ADD generated search_vector column + GIN index\n-- TODO: search returning ts_headline(body, query, 'StartSel=<mark>, StopSel=</mark>')\n",
+      "hints": [
+        "GENERATED ALWAYS AS (to_tsvector('english', title || ' ' || body)) STORED keeps it fresh.",
+        "The query's vector expression must match the indexed expression.",
+        "ts_headline needs the original text plus the tsquery, not the vector."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "listen-notify-basics",
+      "title": "LISTEN/NOTIFY: Postgres Shouts",
+      "concept": "NOTIFY sends a lightweight event on a channel at commit; sessions LISTENing on that channel receive it asynchronously.",
+      "task": "In two psql sessions, have one LISTEN for 'bookmarks_changed' while the other sends notifications inside and outside a transaction, recording exactly when each notification arrives.",
+      "starter": "-- Session A: LISTEN bookmarks_changed;\n-- Session B: NOTIFY bookmarks_changed; BEGIN; NOTIFY ...; COMMIT;\n-- TODO: note arrival timing for both\n",
+      "hints": [
+        "Notifications are delivered at COMMIT, never mid-transaction.",
+        "A rolled-back transaction's NOTIFYs vanish entirely.",
+        "psql prints notifications between commands — press Enter to coax them out."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "listen-notify-payload-trigger",
+      "title": "Notify with a Payload, via Trigger",
+      "concept": "NOTIFY channel, 'payload' carries a short string; a trigger with pg_notify() can emit events on row changes automatically.",
+      "task": "Write a trigger so inserting a bookmark notifies 'bookmarks_changed' with the new bookmark's id as payload, and show a listening session receiving it with no manual NOTIFY anywhere.",
+      "starter": "-- bookmarks(id int, title text)\n-- TODO: CREATE FUNCTION notify_bookmark() RETURNS trigger ... pg_notify(...)\n-- TODO: CREATE TRIGGER ... AFTER INSERT ... EXECUTE FUNCTION ...\n",
+      "hints": [
+        "pg_notify(channel, payload) is the function form of NOTIFY.",
+        "NEW.id::text makes a fine payload; keep payloads under 8000 bytes.",
+        "The listener still only hears it after the inserting transaction commits."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "model-trees-adjacency",
+      "title": "Modelling admindash Trees",
+      "concept": "An adjacency-list table (id, parent_id, kind, title, url, position) models both admindash link trees in one table with a tree discriminator.",
+      "task": "Design the Postgres home for admindash's two trees: one nodes table holding folders and links for both 'bookmarks' and 'administrative' trees, with constraints so links must have URLs and folders must not, then seed a small two-tree forest.",
+      "starter": "-- TODO: CREATE TABLE nodes(id ..., tree text, parent_id ..., kind text, title text, url text, position int)\n-- TODO: CHECK constraints for kind/url rules, FK parent_id -> nodes(id)\n-- TODO: INSERT a root folder, child folder and two links per tree\n",
+      "hints": [
+        "parent_id REFERENCES nodes(id) makes it self-referencing; roots use NULL.",
+        "CHECK ((kind='link' AND url IS NOT NULL) OR (kind='folder' AND url IS NULL)).",
+        "A (tree, parent_id, position) index serves 'children of X, in order' — the navbar query."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "model-trees-recursive-query",
+      "title": "Rendering a Tree from Postgres",
+      "concept": "A recursive CTE over the nodes table returns a whole admindash tree flattened with depth and path, ready to render nested HTML.",
+      "task": "Write the one query a Postgres-backed admindash would run per page: the full 'bookmarks' tree with depth, breadcrumb path and sort path, ordered so a simple loop can emit nested lists.",
+      "starter": "-- nodes(id, tree, parent_id, kind, title, url, position)\n-- WITH RECURSIVE walk AS (...)\n-- TODO: anchor roots of tree='bookmarks', recurse, ORDER BY sort path\n",
+      "hints": [
+        "Carry an int-array sort path: anchor ARRAY[position], step path || child position.",
+        "ORDER BY sort_path yields true tree order, unlike ORDER BY depth.",
+        "Filter tree='bookmarks' in the anchor so the other tree never leaks in."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "model-posts-board",
+      "title": "Message Board, Postgres Edition",
+      "concept": "A posts table with author FK, timestamptz timestamps, soft-delete flag and a position column models admindash's board.",
+      "task": "Create users and posts tables for the board: posts reference their author, support pinning (pinned posts first) and soft deletion, and write the board's front-page query (visible posts, pinned first, newest first, 20 per page).",
+      "starter": "-- TODO: CREATE TABLE users(...), posts(id, author_id FK, title, body, pinned, deleted_at, created_at)\n-- TODO: the front-page SELECT with LIMIT/OFFSET paging\n",
+      "hints": [
+        "Soft delete = deleted_at timestamptz NULL; visible means deleted_at IS NULL.",
+        "ORDER BY pinned DESC, created_at DESC does the pinning sort.",
+        "LIMIT 20 OFFSET 20 is page two — keyset paging is the upgrade to ponder."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "model-kanban-boards-cards",
+      "title": "Kanban Boards and Cards",
+      "concept": "Multi-board Kanban needs boards, columns and cards tables with fractional or integer ordering per container.",
+      "task": "Model admindash's multi-board Kanban: boards own columns, columns own cards, every container orders its children by position; then write queries for one board fully loaded (board -> columns -> cards, all in order) and for moving a card to a new column at a given position (renumbering in one transaction).",
+      "starter": "-- TODO: CREATE TABLE boards, columns(board_id FK), cards(column_id FK, position int)\n-- TODO: SELECT one board's columns+cards ordered; BEGIN; move-card UPDATEs; COMMIT;\n",
+      "hints": [
+        "positions are per-parent: UNIQUE(column_id, position) on cards keeps order sane.",
+        "The full-board read is two ordered queries or one JOIN ordered by column then card position.",
+        "The move is: shift target column's positions, update the card, close the gap — all in one transaction."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "model-users-sessions",
+      "title": "Users, Roles and Sessions",
+      "concept": "Application users belong in a table (not Postgres roles); sessions store a token hash with an expiry for login state.",
+      "task": "Design admindash's account tables in Postgres: users (unique case-insensitive email, password hash text, is_admin flag) and sessions (token hash primary key, user FK, expires_at), plus the 'who owns this session right now' lookup query that rejects expired sessions.",
+      "starter": "-- TODO: CREATE TABLE users(...), sessions(token_hash text PRIMARY KEY, user_id FK, expires_at timestamptz)\n-- TODO: SELECT user JOIN sessions WHERE token AND expires_at > now()\n",
+      "hints": [
+        "Store hashes, never raw passwords or raw session tokens.",
+        "The case-insensitive email needs the lower() expression index from earlier.",
+        "ON DELETE CASCADE from users to sessions cleans up deleted accounts."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "model-search-index-table",
+      "title": "A Search Index Table for Bookmarks",
+      "concept": "A denormalised search table (node_id, breadcrumb, tags, tsvector) precomputes what admindash's search needs per bookmark.",
+      "task": "Build a bookmark_search table fed from the nodes tree: one row per link with its breadcrumb text, tags array and a weighted tsvector (title A, tags B, breadcrumb C), GIN-indexed, plus the ranked search query over it.",
+      "starter": "-- nodes(...) from the trees exercise; bookmark_search(node_id PK, breadcrumb text, tags text[], vec tsvector)\n-- TODO: populate via recursive CTE + setweight; CREATE GIN INDEX\n-- TODO: ranked search SELECT\n",
+      "hints": [
+        "Reuse the breadcrumb recursive CTE to fill the table in one INSERT SELECT.",
+        "setweight layers title/tags/breadcrumb importance into one vector.",
+        "This mirrors admindash's in-memory search index — same idea, database edition."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "model-tags-many-to-many",
+      "title": "Tags as a Join Table",
+      "concept": "Many-to-many tags normalise into tags + node_tags tables instead of comma-strings, enabling exact tag queries and renames.",
+      "task": "Replace array tags with a proper model: tags(name unique) and node_tags(node_id, tag_id) with a composite key; then write 'rename a tag everywhere' (one row!), 'links with ALL of two tags' and 'tag cloud with counts'.",
+      "starter": "-- TODO: CREATE TABLE tags(id, name UNIQUE), node_tags(node_id FK, tag_id FK, PRIMARY KEY(...))\n-- TODO: the rename UPDATE, the ALL-tags query, the cloud query\n",
+      "hints": [
+        "Renaming touches one tags row — that is the whole point of normalising.",
+        "ALL-of-two-tags: filter tag names, GROUP BY node, HAVING COUNT = 2.",
+        "The cloud is tags LEFT JOIN node_tags with COUNT, biggest first."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "seed-import-idempotent",
+      "title": "Idempotent Seed Imports",
+      "concept": "Seeds built from INSERT ... ON CONFLICT DO NOTHING/UPDATE can be re-run safely any number of times.",
+      "task": "Write admindash's seed script for Postgres: default admin user, the two trees' root folders and a handful of #example links, all upserted by natural keys so running the script twice changes nothing the second time (prove it with counts).",
+      "starter": "-- seed.sql -- run me twice!\n-- TODO: upserts for users(email), nodes(tree,parent,title natural key), example links\n-- TODO: SELECT counts after run 1 and run 2\n",
+      "hints": [
+        "Natural keys need UNIQUE constraints for ON CONFLICT to aim at.",
+        "DO NOTHING suits immutable seeds; DO UPDATE suits seeds that should refresh.",
+        "Idempotent seeds are how migrations and demos stop fearing re-runs."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "transactions-undo-log",
+      "title": "An Undo Log in Postgres",
+      "concept": "Storing inverse operations (or before-images) in an audit table inside the same transaction makes undo transactional.",
+      "task": "Give the nodes table an undo_log companion: a trigger (or explicit inserts) records each node's before-image on UPDATE/DELETE in the same transaction, and write the 'undo last change' statements that restore from the newest log entry.",
+      "starter": "-- nodes(...), undo_log(id, node_id, before jsonb, changed_at)\n-- TODO: trigger or manual logging on UPDATE; restore-from-log statements\nSELECT * FROM undo_log;",
+      "hints": [
+        "to_jsonb(OLD) captures the before-image in one call.",
+        "Same-transaction logging means a rollback erases change and log together — the key property.",
+        "Restoring is an upsert of the before-image keyed by node_id."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "views-dashboard-summary",
+      "title": "Views: The Dashboard Summary",
+      "concept": "A VIEW stores a query as a virtual table, giving every consumer one agreed definition of a report.",
+      "task": "Create a dashboard_summary view over the admindash model: per tree, counts of folders, links and distinct tags, plus the newest link's title — then query the view itself ordered by link count.",
+      "starter": "-- nodes(...), node_tags/tags from earlier exercises\n-- TODO: CREATE VIEW dashboard_summary AS ...\n-- TODO: SELECT * FROM dashboard_summary ORDER BY ...\n",
+      "hints": [
+        "Views store no data; every SELECT re-runs the definition.",
+        "Conditional counts use COUNT(*) FILTER (WHERE kind='link').",
+        "CREATE OR REPLACE VIEW evolves the definition without dropping it."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "materialized-view-refresh",
+      "title": "Materialized Views and REFRESH",
+      "concept": "A MATERIALIZED VIEW caches a query's result; REFRESH (optionally CONCURRENTLY) recomputes it on demand.",
+      "task": "Turn the tag cloud into a materialized view for a busy homepage: create it, show it serving stale data after new tags arrive, refresh it (concurrently, with the unique index that requires), and show fresh results.",
+      "starter": "-- tags/node_tags from earlier\n-- TODO: CREATE MATERIALIZED VIEW tag_cloud AS ... WITH unique index\n-- TODO: add tags, SELECT (stale), REFRESH CONCURRENTLY, SELECT (fresh)\n",
+      "hints": [
+        "CONCURRENTLY needs a UNIQUE index on the materialized view.",
+        "Staleness between refreshes is the trade you are buying speed with.",
+        "Schedule refreshes with cron/pg_cron in real life; here, manual is fine."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "jsonb-import-admindash-data",
+      "title": "Importing admindash4.json Wholesale",
+      "concept": "A whole JSON document can land in one jsonb row, then be shredded into relational tables with jsonb functions.",
+      "task": "Stage admindash's data file as a single jsonb document (paste a small sample), then extract its users into the users table and its site settings into key/value rows using jsonb_array_elements and ->> extraction.",
+      "starter": "-- staging(doc jsonb) with one sample document row\n-- TODO: INSERT INTO users SELECT ... FROM jsonb_array_elements(doc->'users')\n-- TODO: settings via jsonb_each(doc->'site')\n",
+      "hints": [
+        "jsonb_array_elements turns a JSON array into a set of jsonb rows.",
+        "jsonb_each turns an object into (key, value) rows.",
+        "Shred with (elem->>'email') style extraction and casts per column."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "partial-index-soft-delete",
+      "title": "Index Only the Living",
+      "concept": "A partial index WHERE deleted_at IS NULL keeps indexes small when most queries only touch live rows.",
+      "task": "On the soft-deleting posts table, index title searches over live posts only, compare its size with a full index via pg_relation_size, and confirm the board's front-page query can use the partial index.",
+      "starter": "-- posts(..., deleted_at timestamptz)\n-- TODO: CREATE INDEX ... WHERE deleted_at IS NULL, plus a full index to compare\n-- TODO: pg_relation_size both; EXPLAIN the front-page query\n",
+      "hints": [
+        "The query's WHERE must imply the index predicate for the planner to use it.",
+        "Soft-deleted rows simply never enter this index.",
+        "Size difference grows with the share of deleted rows."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "check-exclusion-intro",
+      "title": "No Overlapping Bookings",
+      "concept": "An EXCLUDE constraint with range types rejects rows whose ranges overlap for the same resource — beyond what UNIQUE can say.",
+      "task": "A meeting_rooms bookings table must never double-book: use an exclusion constraint over (room, tstzrange of the booking) so overlapping inserts fail, while back-to-back bookings succeed.",
+      "starter": "-- Needs: CREATE EXTENSION IF NOT EXISTS btree_gist;\n-- TODO: CREATE TABLE bookings(room text, during tstzrange, EXCLUDE USING gist (...))\n-- TODO: INSERT overlapping (fail) and adjacent (pass) bookings\n",
+      "hints": [
+        "EXCLUDE USING gist (room WITH =, during WITH &&) is the shape.",
+        "tstzrange(start, end) builds the range; '[)' bounds make adjacency legal.",
+        "btree_gist lets a gist index include the text room column."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "serializable-retry-pattern",
+      "title": "Serializable with a Retry Loop",
+      "concept": "SERIALIZABLE gives the strongest guarantees but aborts some transactions with SQLSTATE 40001, which clients must retry.",
+      "task": "Write the pseudocode-plus-SQL pattern for a balance transfer under SERIALIZABLE: the transaction, the error to catch, and a retry loop (in SQL comments or a DO block sketch) that re-runs the whole unit of work, never just the failed statement.",
+      "starter": "-- accounts(id int, balance numeric)\nBEGIN ISOLATION LEVEL SERIALIZABLE;\n-- TODO: transfer statements; COMMIT;\n-- TODO: comment/DO sketch: catch 40001, rollback, retry whole txn up to N times\n",
+      "hints": [
+        "Retry must re-run from BEGIN — the snapshot is gone after abort.",
+        "Cap retries and add a tiny backoff in real clients.",
+        "40001 is serialization_failure; 40P01 is its deadlock cousin."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "explain-join-strategies",
+      "title": "Hash, Merge, Nested Loop",
+      "concept": "The planner picks join strategies by table sizes and indexes; EXPLAIN reveals which and why.",
+      "task": "Join the nodes and users-scale tables at two very different sizes: capture plans showing at least two different join strategies across your experiments (grow a table, add/remove an index) and annotate what flipped the planner's choice.",
+      "starter": "-- small_table / big_table with a join key\n-- TODO: EXPLAIN ANALYZE the join at size A, grow/index, EXPLAIN again\nSELECT 1;",
+      "hints": [
+        "enable_seqscan=off is a lab tool for provoking plans — not a production fix.",
+        "Nested loop loves an index on the inner side; hash join loves big unsorted inputs.",
+        "ANALYZE after bulk loads or the planner is guessing blind."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "string-agg-grouping",
+      "title": "string_agg: Tags on One Line",
+      "concept": "string_agg(expr, sep ORDER BY ...) concatenates grouped values into display strings, the text cousin of array_agg.",
+      "task": "For admindash's board index page, produce one row per bookmark link with its tags rendered as a single comma-separated, alphabetised string — links with no tags showing an empty string, not NULL.",
+      "starter": "-- nodes(kind='link'), node_tags, tags from earlier\n-- TODO: GROUP BY link, string_agg(tag name, ', ' ORDER BY ...), COALESCE\nSELECT * FROM nodes LIMIT 3;",
+      "hints": [
+        "string_agg ignores NULL inputs, which conveniently skips untagged links after a LEFT JOIN.",
+        "ORDER BY inside the aggregate controls the tag order.",
+        "COALESCE(string_agg(...), '') fixes the all-NULL group."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "distinct-on-latest",
+      "title": "DISTINCT ON: Latest per Group",
+      "concept": "SELECT DISTINCT ON (key) ... ORDER BY key, time DESC returns the first row per key — Postgres's idiom for latest-per-group.",
+      "task": "An edits history table logs every change to every bookmark: fetch the single most recent edit per bookmark, with editor and timestamp, in one DISTINCT ON query.",
+      "starter": "-- edits(id int, node_id int, editor text, edited_at timestamptz, note text)\n-- TODO: SELECT DISTINCT ON (node_id) ... ORDER BY node_id, edited_at DESC\nSELECT * FROM edits;",
+      "hints": [
+        "The DISTINCT ON expressions must match the leading ORDER BY columns.",
+        "edited_at DESC after node_id makes 'first' mean 'latest'.",
+        "Compare with the row_number() approach from earlier — same answer, different flavour."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "insert-select-dedupe",
+      "title": "Deduping with a Self-Join Delete",
+      "concept": "Duplicates can be removed by keeping one row per natural key (MIN(id)) and deleting the rest via a join or IN subquery.",
+      "task": "A botched import doubled every bookmark link (same tree, parent, title, url — different ids): delete the duplicates keeping the lowest id of each set, inside a transaction, verifying counts before commit.",
+      "starter": "-- nodes with duplicated links\nBEGIN;\n-- TODO: DELETE duplicates keeping MIN(id) per (tree, parent_id, title, url)\n-- TODO: verify counts, then COMMIT\n",
+      "hints": [
+        "A self-join DELETE ... USING with a.id > b.id on equal keys works.",
+        "Or DELETE WHERE id NOT IN (SELECT MIN(id) ... GROUP BY keys).",
+        "Do it in a transaction so a wrong count means ROLLBACK, not regret."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "cte-upsert-tree-move",
+      "title": "Moving a Subtree Safely",
+      "concept": "Reparenting a folder is one UPDATE of its parent_id — descendants follow automatically in an adjacency model; a recursive check prevents cycles.",
+      "task": "Write the admindash drag-and-drop move in SQL: before reparenting folder X under folder Y, use a recursive CTE to prove Y is not inside X's subtree (which would create a cycle), then perform the move and a position update in one transaction.",
+      "starter": "-- nodes(id, tree, parent_id, kind, title, position)\n-- BEGIN; WITH RECURSIVE subtree AS (...) SELECT check...\n-- TODO: UPDATE nodes SET parent_id = :new_parent WHERE id = :folder\n-- COMMIT;\n",
+      "hints": [
+        "Walk DOWN from X: if Y appears, the move is illegal.",
+        "This is the recursive-guard pattern from the cycle exercise, aimed at a write.",
+        "Update positions of old and new siblings in the same transaction to keep order dense."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "window-board-leaderboard",
+      "title": "Board Leaderboard Windows",
+      "concept": "Combining window aggregates with plain aggregates produces per-group leaderboards with share-of-total stats.",
+      "task": "From the Postgres message board, rank authors by post count this month, showing each author's count, their rank, and their percentage of all posts — windows and GROUP BY cooperating in one query.",
+      "starter": "-- posts(author_id, created_at), users(id, name)\n-- TODO: per-author counts CTE, then rank() and share via SUM() OVER ()\nSELECT * FROM posts LIMIT 3;",
+      "hints": [
+        "Aggregate first (counts per author), window second — windows see the grouped rows.",
+        "SUM(count) OVER () is the grand total on every row.",
+        "Round the percentage with round(x::numeric, 1)."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "fts-admindash-search-page",
+      "title": "The admindash Search Page Query",
+      "concept": "Combining websearch FTS over a precomputed index table with tree filters reproduces admindash's scoped search in SQL.",
+      "task": "Write the final search query: given a user query string and a scope ('bookmarks' tree, 'administrative' tree, or both), return ranked link results with breadcrumb and highlighted title, restricted to the chosen trees.",
+      "starter": "-- bookmark_search(node_id, tree, breadcrumb, tags, vec) from earlier\n-- TODO: websearch_to_tsquery + @@ + ts_rank, WHERE tree scope, ORDER BY rank\nSELECT * FROM bookmark_search LIMIT 3;",
+      "hints": [
+        "Scope is just a WHERE on the tree column — IN ('bookmarks','administrative') means both.",
+        "ts_headline on the title makes matches visible in results.",
+        "Empty user input should return no rows, not all rows — guard the tsquery."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "backup-restore-drill",
+      "title": "The Full Restore Drill",
+      "concept": "A backup is only real once restored: drill = dump, destroy (a scratch copy!), restore, verify with checksums/counts.",
+      "task": "Run a complete fire drill on a COPY of the admindash-model database: custom-format dump, drop and recreate the copy, pg_restore, then verify with per-table counts and one aggregate checksum per major table, recording the drill in comments.",
+      "starter": "-- Shell drill: pg_dump -Fc admindash_copy > drill.dump\n-- Shell: dropdb/createdb the COPY only; pg_restore -d admindash_copy drill.dump\n-- TODO: count(*) per table + md5(string_agg(...)) checksum comparison\n",
+      "hints": [
+        "Drill on a copy — never let a first restore attempt be the real emergency.",
+        "pg_restore --no-owner avoids role mismatches on a fresh cluster.",
+        "Counts plus a content checksum beat 'it looked fine'."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "roles-admindash-deployment",
+      "title": "Deployment Roles, Final Wiring",
+      "concept": "Production wiring = a migrator role owning DDL, an app role with runtime-only privileges, and default privileges bridging them.",
+      "task": "Wire the admindash deployment properly: migrator owns the schema and runs DDL, admindash_app gets only the runtime grants (including on future tables via default privileges), and prove the app role can serve the search query but cannot DROP or ALTER anything.",
+      "starter": "-- TODO: CREATE ROLE migrator / admindash_app; ALTER DEFAULT PRIVILEGES FOR ROLE migrator ...\n-- TODO: GRANT runtime privileges; SET ROLE admindash_app; try SELECT (pass) and DROP (fail)\n",
+      "hints": [
+        "Default privileges must be declared FOR ROLE migrator — the creator is what matters.",
+        "Sequences need USAGE/SELECT grants too, or inserts with defaults fail mysteriously.",
+        "Verify negatively: the failed DROP is a required deliverable."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-postgres-admindash",
+      "title": "Capstone: admindash on Postgres",
+      "concept": "A complete small schema composes types, constraints, indexes, CTEs, FTS and roles into one coherent design.",
+      "task": "Assemble the whole track into one schema file for a Postgres-backed admindash: users/sessions, nodes trees, posts, kanban boards/columns/cards, tags, search index table, the front-page/search/tree queries, seed data, and app-role grants — runnable top-to-bottom on a fresh database.",
+      "starter": "-- capstone.sql -- fresh database, run with psql -f\n-- Sections: 1 types+tables 2 constraints 3 indexes 4 views/queries\n-- 5 seed (idempotent) 6 roles+grants 7 smoke-test SELECTs\n",
+      "hints": [
+        "Order matters: types before tables, tables before indexes, everything before grants.",
+        "Steal shamelessly from your own earlier exercises — that is the point of a capstone.",
+        "End with smoke tests: tree walk, board page, one ranked search, one kanban load."
+      ]
+    }
+  ],
+  "path": "future/postgres"
+}
+
+

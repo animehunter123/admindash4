@@ -1,3 +1,5 @@
+
+
 // Search (public project, anonymous + a logged-in check via a
 // fresh admin context).
 //
@@ -46,10 +48,15 @@ async function rowTitles(page: import("@playwright/test").Page): Promise<string[
 test.beforeEach(async ({ adminRequest }) => {
   // Seeded before any page loads (embedded index). Unique titles
   // so parallel runs / leftovers can never collide.
+  // v0.0.56 (item 1): the URLs are unique per test too — node
+  // URLs are unique by value among siblings, so re-seeding a
+  // bare "/board" in every test is now refused with a 400.
+  // The query param keeps each seed an internal /board or
+  // /kanban link while staying unique.
   TAG = uid("pwsearch");
-  await seedNode(adminRequest, { title: `${TAG} Alpha`, url: "/board" });
-  await seedNode(adminRequest, { title: `${TAG} Beta`, url: "/kanban", newWindow: true });
-  await seedNode(adminRequest, { title: `${TAG} AdminOnly`, url: "/board", tree: "admin" });
+  await seedNode(adminRequest, { title: `${TAG} Alpha`, url: `/board?seed=${TAG}` });
+  await seedNode(adminRequest, { title: `${TAG} Beta`, url: `/kanban?seed=${TAG}`, newWindow: true });
+  await seedNode(adminRequest, { title: `${TAG} AdminOnly`, url: `/board?seed=${TAG}-admin`, tree: "admin" });
 });
 
 function tag(): string {
@@ -76,7 +83,7 @@ test("ArrowDown moves the selection, Enter opens the row in a new tab", async ({
   const newPagePromise = context.waitForEvent("page");
   await page.keyboard.press("Enter");
   const newPage = await newPagePromise;
-  await expect(newPage).toHaveURL(/\/kanban$/);
+  await expect(newPage).toHaveURL(/\/kanban(\?|$)/);
   await newPage.close();
 });
 
@@ -92,7 +99,7 @@ test("back-nav (new-tab result): listbox re-opens, same selection", async ({
   const newPagePromise = context.waitForEvent("page");
   await page.keyboard.press("Enter");
   const newPage = await newPagePromise;
-  await expect(newPage).toHaveURL(/\/kanban$/);
+  await expect(newPage).toHaveURL(/\/kanban(\?|$)/);
   await newPage.close();
   await page.bringToFront();
   await sleep(600);
@@ -125,7 +132,7 @@ test("back-nav (new-tab result): query text fully selected", async ({ page, cont
   const newPagePromise = context.waitForEvent("page");
   await page.keyboard.press("Enter");
   const newPage = await newPagePromise;
-  await expect(newPage).toHaveURL(/\/kanban$/);
+  await expect(newPage).toHaveURL(/\/kanban(\?|$)/);
   await newPage.close();
   await page.bringToFront();
   await sleep(600);
@@ -186,3 +193,7 @@ test("default scope is Bookmarks: an Administrative-tree node is not searchable"
     await adminCtx.close();
   }
 });
+
+
+
+

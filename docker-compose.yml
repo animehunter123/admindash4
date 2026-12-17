@@ -1,4 +1,15 @@
+
+
 services:
+  # v0.0.62 (items 1+2) — the v0.0.61 REMEMBER is SUPERSEDED:
+  # the binary in this image is STATIC (musl + vendored OpenSSL),
+  # so it links no system libssl and no system libc at all — it
+  # runs on any x86_64 Linux, Rocky 9 included, whichever host
+  # built it. No recompile-on-target before deploying elsewhere.
+  # The image is x86_64 only: a Docker image only runs on the CPU
+  # it was built for, so to run on another CPU, build the image
+  # on a machine with that CPU (or `docker buildx build
+  # --platform <arch>` from a host that can run that toolchain).
   app:
     build: .
     image: admindash4:latest
@@ -13,6 +24,52 @@ services:
       # EnvFilter directive, e.g. admindash4=info); the server also
       # accepts LOG_LEVEL as an alias. See backend/src/config.rs.
       RUST_LOG: debug
+      # v0.0.67 (item 1), clarified v0.0.77: AD4_MAIN_HOST —
+      # this copy's main hostname for the home link when a
+      # page is opened via a short hostname (cp /
+      # remoteshell). Uncomment and set the name you normally
+      # use for THIS copy of the dashboard.
+      # SUPERFICIAL / PER-DEPLOYMENT: this env var overrides
+      # only this copy's frontend appearance: this copy's
+      # navbar shows this value as its site title (v0.0.78)
+      # and its home link points here. It does NOT override
+      # or change the Manage > Site settings > Site title or
+      # Main hostname values: those live in the dataset and
+      # SYNC to the other copies, while this variable lives
+      # only here in this copy's compose file (it never syncs)
+      # — so synced copies can each wear their own
+      # name and point home at their own hostname.
+      # Manage shows the env value read-only when it is set
+      # (the fields there still show the synced values), and
+      # the boot log prints it too. After changing it,
+      # RECREATE the app container: docker compose up -d app
+      # (a plain `docker compose restart` reuses the old
+      # container environment, so the new value silently
+      # never applies).
+      # AD4_MAIN_HOST: admindash4-TEST
+      # v0.0.69, exclusive since v0.0.70: DEFAULT_SITE_BOARD —
+      # this site's default tree, by NAME. Per-deployment
+      # override: it lives here in the compose file, NOT in
+      # the dataset, and it is NOT synced, so synced copies
+      # can each default to their own site's tree (Site #1
+      # sets "OR", Site #2 sets "SW" — same synced data,
+      # different default board). If the name matches an
+      # existing tree, ONLY that tree starts open in the left
+      # navbar (every other tree starts closed) and the
+      # home-page ButtonBoard shows ONLY its board. If it is
+      # unset, empty, or names no existing tree, the left
+      # navbar uses the Manage settings and the home page
+      # shows only the Bookmarks board (Manage shows a
+      # warning for a name that matches nothing). The
+      # /buttonboard page always shows every board. The tree
+      # must also be ticked "Show in navbar" / "Show in
+      # buttonboard" in Manage > Trees — hiding a tree still
+      # wins. After changing this (or AD4_MAIN_HOST above),
+      # RECREATE the app container: docker compose up -d app
+      # A plain `docker compose restart` reuses the old
+      # container environment, so the new value silently
+      # never applies. See notes/SYNC.md.
+      # DEFAULT_SITE_BOARD: OR
       ADMIN_USERNAME: admin          # optional: overrides/adds an admin login (same names as the old Dioxus app)
       ADMIN_PASSWORD: admin
       # --- optional SSO / Windows auto-login: a reverse proxy doing Kerberos/SPNEGO sets this header ---
@@ -24,21 +81,36 @@ services:
     restart: unless-stopped
 
   # nginx reverse proxy — short hostnames for the apps (see nginx/nginx.conf):
-  #   http://cp/          -> CopyPasta (rewrites / to /copypasta/)
-  #   http://remoteshell/ -> RemoteShell (rewrites / to /remoteshell/)
+  #   http://cp/          -> CopyPasta (redirects / to /copypasta)
+  #   http://remoteshell/ -> RemoteShell (redirects / to /remoteshell)
   #   anything else       -> the app as-is (ButtonBoard home on /).
   # Point the CNAMEs at this host. ./dev.sh does NOT use nginx — local
   # development talks to the app directly on http://localhost:9999.
+  # v0.0.60 (item 3): nginx starts only AFTER the app is healthy
+  # (condition: service_healthy, using the HEALTHCHECK in the app
+  # image's Dockerfile) — the old plain `depends_on: [app]` only
+  # waited for the container to EXIST, and nginx then died at
+  # startup resolving `app:8080` before the app was up, and
+  # spam-rebooted under `restart: unless-stopped`. The nginx
+  # config itself no longer resolves the upstream at startup
+  # either (variable proxy_pass + Docker DNS resolver), so even
+  # a restart while the app is briefly down answers 502 for
+  # that request instead of killing nginx.
   nginx:
     image: nginx:alpine
     container_name: admindash4-nginx
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     ports:
       - "80:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped
+
+
+
+
 
 
 

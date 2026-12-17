@@ -1,3 +1,4 @@
+
 # admindash4 .dockerignore — the image only needs the two built
 # artifacts (see the Dockerfile header): the release binary and the
 # built frontend. Everything else is excluded so the build context
@@ -5,18 +6,27 @@
 # ever sent to the Docker daemon.
 .git/
 data/
+logs/
 notes/
 frontend/node_modules/
-# backend/target is huge (GBs); keep only the release binary.
+# backend/target is huge (GBs); keep only the musl release binary.
 # Docker cannot re-include a file whose parent directory is
 # excluded, so exclude the *contents* level by level instead of the
-# directory itself: the children of target/ are out, release/ is
-# back in, the children of release/ are out, and the binary is back
-# in. (Last matching pattern wins.)
+# directory itself: the children of target/ are out, the musl
+# target dir is back in, the children of its release/ are out, and
+# the binary is back in. (Last matching pattern wins.)
+# v0.0.62 (items 1+2): the binary is built for musl now, so it
+# lives at backend/target/x86_64-unknown-linux-musl/release/
+# (the glibc backend/target/release/ path no longer exists for
+# the image build — dev.sh and the build scripts build musl).
 backend/target/*
-!backend/target/release
-backend/target/release/*
-!backend/target/release/admindash4
+!backend/target/x86_64-unknown-linux-musl
+backend/target/x86_64-unknown-linux-musl/*
+!backend/target/x86_64-unknown-linux-musl/release
+backend/target/x86_64-unknown-linux-musl/release/*
+!backend/target/x86_64-unknown-linux-musl/release/admindash4
+
+
 
 
 

@@ -1,0 +1,1182 @@
+
+{
+  "track": "future/sqlx",
+  "lang": "rust",
+  "title": "SQLx (Rust) — Future Extra",
+  "blurb": "When admindash grows a real database, SQLx is the Rust way in: compile-time-checked queries, connection pools, migrations and transactions for Postgres or SQLite. Exercises 1-10 covered connecting, basic queries, transactions, migrations and in-memory testing; this set goes deeper — the query! family of macros, FromRow mapping, sqlx-cli, pool tuning, error mapping, fixture-based tests, and finally a step-by-step migration of the JSON bookmark store onto sqlx. Hint-only, as always.",
+  "exercises": [
+    {
+      "n": 11,
+      "slug": "query-macro-first-steps",
+      "title": "Your First query!",
+      "concept": "sqlx::query! runs a literal SQL string and generates an anonymous record struct checked against the database at compile time.",
+      "task": "When admindash grows a real database, its bookmark counter will want proof at compile time. Use query! to select the title and url of one bookmark by id and print both fields off the generated record — no struct of your own allowed.",
+      "starter": "use sqlx::PgPool;\nasync fn demo(pool: &PgPool, id: i64) -> sqlx::Result<()> {\n    // TODO: query! for title and url of the bookmark with this id\n    Ok(())\n}",
+      "hints": [
+        "The macro takes the SQL string first, then each bind value as a separate argument.",
+        "The result row is an anonymous struct whose fields are named after your columns.",
+        "fetch_one(&pool) works on the value the macro returns, just like a runtime query."
+      ]
+    },
+    {
+      "n": 12,
+      "slug": "query-as-macro-struct",
+      "title": "query_as! Dresses Up",
+      "concept": "sqlx::query_as!(Struct, ...) maps macro-checked query results onto your own named struct.",
+      "task": "The future admindash admin panel lists users in fancy dress: id, name and role. Use query_as! to fetch all users ordered by name into a Vec of a User struct you define, and print how many came back.",
+      "starter": "struct User { id: i64, name: String, role: String }\nasync fn demo(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: query_as! all users ordered by name\n    Ok(())\n}",
+      "hints": [
+        "Your struct does not need FromRow for the macro version — field names and types must match the columns instead.",
+        "Column order in the SELECT should match the struct field order.",
+        "If a column is nullable, the matching field must be Option<T> or the macro complains."
+      ]
+    },
+    {
+      "n": 13,
+      "slug": "query-scalar-macro",
+      "title": "One Number to Rule the Count",
+      "concept": "sqlx::query_scalar! returns a single column of a single type, checked at compile time.",
+      "task": "The dashboard header wants one lonely number: how many bookmarks live in the Bookmarks tree. Use query_scalar! with a COUNT query and print the number like it owns the place.",
+      "starter": "async fn demo(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: query_scalar! a COUNT of bookmarks\n    Ok(())\n}",
+      "hints": [
+        "COUNT(*) in Postgres comes back as i64, not i32 — let the macro error teach you if you guess wrong.",
+        "query_scalar! skips the record struct entirely; the value is the column itself.",
+        "fetch_one is still how you run it against the pool."
+      ]
+    },
+    {
+      "n": 14,
+      "slug": "macro-bind-placeholders",
+      "title": "Placeholder Ping-Pong",
+      "concept": "Macro queries bind arguments positionally: $1, $2 in Postgres and ? in SQLite, in argument order.",
+      "task": "Search the future bookmark table by tree name and a minimum title length — two conditions, two binds. Write the query! twice: once with Postgres placeholders, once with SQLite placeholders, and notice which parts changed and which did not.",
+      "starter": "// Postgres version:\n// let rows = sqlx::query!(\"SELECT ... WHERE tree = $1 AND ...\", tree, min_len)\n// SQLite version:\n// TODO: same query, different placeholder style",
+      "hints": [
+        "Only the placeholder tokens differ between the two dialects; the argument list stays the same.",
+        "Arguments are matched to placeholders by position, not by name.",
+        "In SQLite every placeholder is the same character, so order is the only thing keeping you honest."
+      ]
+    },
+    {
+      "n": 15,
+      "slug": "macro-nullable-bang-override",
+      "title": "The Confident Bang",
+      "concept": "In query! output expressions, appending ! to a column expression (col!) tells the macro the value is never NULL, overriding its inference.",
+      "task": "A reporting query computes COALESCE(nickname, name) AS display_name, but the macro still thinks display_name might be NULL and hands you an Option. Use the bang override in the SELECT so the generated field is a plain String, and print it without unwrapping.",
+      "starter": "async fn demo(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: query! with COALESCE(...) and a ! override on the alias\n    Ok(())\n}",
+      "hints": [
+        "The override lives inside the SQL: write the expression, then AS, then the alias with the marker attached in sqlx's syntax.",
+        "Look up the exact spelling — it resembles Rust's own punctuation for 'trust me'.",
+        "Only override when the SQL truly guarantees non-NULL, or you have built a runtime surprise."
+      ]
+    },
+    {
+      "n": 16,
+      "slug": "macro-optional-question-override",
+      "title": "The Humble Question Mark",
+      "concept": "Appending ? to a column expression in a macro query forces the generated field to Option<T> even when the macro infers non-NULL.",
+      "task": "A LEFT JOIN against the tags table means some bookmarks genuinely have no tag, but the macro — trusting the tags column definition — insists the field is a plain String. Use the ? override so the joined tag field becomes Option<String> and print 'untagged' for the None cases.",
+      "starter": "async fn demo(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: query! a bookmarks LEFT JOIN tags with a ? override on the tag column\n    Ok(())\n}",
+      "hints": [
+        "JOINs are exactly where the macro's per-column inference goes wrong, because it cannot see the outer join.",
+        "The override goes on the joined column's alias in the SELECT list.",
+        "Handle the Option with match or unwrap_or when printing."
+      ]
+    },
+    {
+      "n": 17,
+      "slug": "offline-mode-prepare",
+      "title": "Packing Queries for Offline",
+      "concept": "cargo sqlx prepare records macro query metadata into a .sqlx cache so the crate compiles without a live database (SQLX_OFFLINE=true).",
+      "task": "Your CI machine has never met your database and never will. Run the prepare step for a small crate using query!, inspect what landed in the .sqlx directory, then prove the crate still builds with the database switched off and offline mode enabled.",
+      "starter": "# TODO: the prepare command\n# TODO: the build command with offline mode on\nls .sqlx/",
+      "hints": [
+        "The prepare subcommand belongs to sqlx-cli and needs DATABASE_URL set while it runs.",
+        "Each cached query is a JSON file named by a hash of the SQL.",
+        "Commit the .sqlx directory — it is source code now, not a build artefact."
+      ]
+    },
+    {
+      "n": 18,
+      "slug": "database-url-vs-offline",
+      "title": "Two Ways to Convince the Compiler",
+      "concept": "Macro checking uses DATABASE_URL at compile time, or the .sqlx offline cache when SQLX_OFFLINE is set — never the runtime connection string.",
+      "task": "A teammate swears the macros read the same .env the app uses at runtime. Demonstrate the truth: build once with only DATABASE_URL pointing at a dev database, then rename that database away and build again using only the offline cache, and write down which build noticed the missing database.",
+      "starter": "# Build A: DATABASE_URL set, no cache\n# Build B: DATABASE_URL unset, SQLX_OFFLINE=true, cache present\n# TODO: commands + one-line verdict for each",
+      "hints": [
+        "Compile-time and runtime configuration are separate worlds that happen to share a variable name.",
+        "cargo clean (or touching the source) matters — cached build artefacts can hide the experiment's result.",
+        "A .env file in the crate root is read by sqlx at compile time too."
+      ]
+    },
+    {
+      "n": 19,
+      "slug": "query-file-macro",
+      "title": "SQL Gets Its Own Room",
+      "concept": "sqlx::query_file! loads the SQL from a separate .sql file at compile time, keeping long queries out of Rust strings.",
+      "task": "The future search query for admindash has outgrown a string literal and demands its own room. Move a multi-line bookmark search into queries/search_bookmarks.sql, load it with query_file!, and fetch matching bookmarks by a search term argument.",
+      "starter": "-- queries/search_bookmarks.sql\n-- TODO: the SELECT lives here now\n// main code: let rows = sqlx::query_file!(...);",
+      "hints": [
+        "The path is relative to the crate root, not to the .rs file.",
+        "Bind arguments are passed to query_file! after the path, in placeholder order.",
+        "Editing the .sql file is enough to make cargo re-check the query on the next build."
+      ]
+    },
+    {
+      "n": 20,
+      "slug": "query-builder-dynamic-filters",
+      "title": "The QueryBuilder Buffet",
+      "concept": "sqlx::QueryBuilder assembles SQL at runtime with push, push_bind and build_query_as for conditions you cannot know at compile time.",
+      "task": "The admin search form has optional filters — maybe a tree, maybe a tag, maybe neither, the user is feeling mysterious. Use QueryBuilder to start from a base SELECT and append each WHERE fragment only when its filter is Some, binding values safely as you go.",
+      "starter": "use sqlx::query_builder::QueryBuilder;\n// TODO: base query, then push(\" AND tree = \") + push_bind(tree) per present filter\n// TODO: build_query_as::<Bookmark>() and fetch_all",
+      "hints": [
+        "push writes raw SQL text; push_bind writes the placeholder AND queues the value — never format values into the string yourself.",
+        "Remember the spaces: QueryBuilder does not add separators between pushes.",
+        "build_query_as needs the row type to implement FromRow."
+      ]
+    },
+    {
+      "n": 21,
+      "slug": "runtime-query-when-macros-cant",
+      "title": "When Macros Sit This One Out",
+      "concept": "sqlx::query / query_as (the non-macro functions) check nothing at compile time and suit dynamic table names or generated SQL.",
+      "task": "A diagnostics page lets an admin pick which of three tables to count — a table name can never be a bind parameter or a macro-checked literal. Use the runtime query function with the chosen table name formatted in (from a fixed allow-list!) and fetch the count as a generic row.",
+      "starter": "const TABLES: [&str; 3] = [\"bookmarks\", \"tags\", \"users\"];\n// TODO: validate the pick against TABLES, then sqlx::query(&format!(...))",
+      "hints": [
+        "Identifiers like table names cannot be bound with $1 — that is precisely the macro's blind spot too.",
+        "The allow-list is the security boundary here; formatting arbitrary user input into SQL is the classic disaster.",
+        "Row::get::<i64, _>(0) reads the count back from the untyped row."
+      ]
+    },
+    {
+      "n": 22,
+      "slug": "macro-cast-for-inference",
+      "title": "Casting to Keep the Macro Happy",
+      "concept": "Casting expressions in SQL (::type or CAST) steers the type the macro infers for computed columns.",
+      "task": "Your query computes price_cents / 100.0 and the macro hands you a type you did not order. Add an explicit cast in the SELECT so the generated field is the floating-point type you actually want, and print a formatted price.",
+      "starter": "async fn demo(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: query! selecting the division WITH a cast to the type you want\n    Ok(())\n}",
+      "hints": [
+        "Integer division in Postgres stays integer — the cast changes both the math and the inferred Rust type.",
+        "Postgres spells it expr::float8; the portable CAST(expr AS ...) works too.",
+        "Read the macro's suggested type in its error message before and after the cast."
+      ]
+    },
+    {
+      "n": 23,
+      "slug": "type-derive-custom-column",
+      "title": "Teaching sqlx a New Type",
+      "concept": "#[derive(sqlx::Type)] with #[sqlx(type_name = ...)] maps a Rust enum onto a Postgres enum type.",
+      "task": "Bookmark visibility deserves better than a magic string: define a Rust enum Visibility { Public, LoggedIn, Admin } backed by a Postgres enum, then use it as a field in a query_as! struct and insert a bookmark with Visibility::Admin.",
+      "starter": "#[derive(sqlx::Type)]\n#[sqlx(type_name = \"visibility\", rename_all = \"snake_case\")]\nenum Visibility { Public, LoggedIn, Admin }\n// TODO: migration SQL for CREATE TYPE, then use Visibility in a query",
+      "hints": [
+        "The database type must exist first — a migration with CREATE TYPE is part of the exercise.",
+        "rename_all controls how variant names are spelled in the database.",
+        "The enum also needs Debug/Clone style derives of your own for everyday use; sqlx only adds the database mapping."
+      ]
+    },
+    {
+      "n": 24,
+      "slug": "macro-json-column",
+      "title": "JSON in a Typed World",
+      "concept": "A JSON/JSONB column maps to serde_json::Value, or to a struct via sqlx's JSON wrapper when the feature is enabled.",
+      "task": "The future admindash stores each widget's config as JSONB — delightfully flexible, mildly chaotic. Fetch a widget's config with query!, read it as serde_json::Value, and print its 'refresh_seconds' key if present.",
+      "starter": "async fn demo(pool: &sqlx::PgPool, id: i64) -> sqlx::Result<()> {\n    // TODO: query! the config column, then poke at the Value\n    Ok(())\n}",
+      "hints": [
+        "serde_json::Value indexing with a string key returns Value::Null for missing keys instead of panicking.",
+        "The runtime feature for JSON support must be enabled in Cargo.toml.",
+        "For a typed struct instead, look at sqlx::types::Json<T> as the field type."
+      ]
+    },
+    {
+      "n": 25,
+      "slug": "reading-macro-errors",
+      "title": "Compiler Error Archaeology",
+      "concept": "query! compile errors report the database's own complaint (unknown column, type mismatch) at the macro call site.",
+      "task": "Deliberately break a working query! three ways — a misspelled column, a bind of the wrong Rust type, and a missing table — rebuilding after each. For each, write down what the error said and which layer (Rust types vs database schema) caught it. Breaking things on purpose: the oldest study technique.",
+      "starter": "// Start from any passing query! from earlier exercises.\n// Break 1: rename a column in the SELECT\n// Break 2: pass a String where an i64 belongs\n// Break 3: point FROM at a table that does not exist",
+      "hints": [
+        "Two of the three errors come from the database's own parser/planner, relayed by the macro.",
+        "The wrong-Rust-type error mentions the expected database type name — compare it with your schema.",
+        "Keep the broken versions in comments; future you will want the museum."
+      ]
+    },
+    {
+      "n": 26,
+      "slug": "fromrow-derive-basics",
+      "title": "FromRow, At Your Service",
+      "concept": "#[derive(FromRow)] maps query columns onto struct fields by name for the runtime query_as function.",
+      "task": "Fetch all bookmarks with the runtime sqlx::query_as into a Bookmark struct deriving FromRow, then print them as a numbered list like a very organised butler.",
+      "starter": "#[derive(sqlx::FromRow)]\nstruct Bookmark { id: i64, title: String, url: String }\n// TODO: query_as::<_, Bookmark>(\"SELECT ...\") and fetch_all",
+      "hints": [
+        "query_as (no bang) is the runtime partner of FromRow; the macro version does not need the derive.",
+        "Column names must match field names exactly, case included.",
+        "Extra struct fields with no matching column are an error, not a default."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "fromrow-rename-column",
+      "title": "The Column With Two Names",
+      "concept": "#[sqlx(rename = \"...\")] maps one struct field to a differently-named database column.",
+      "task": "The legacy schema calls it link_url, but your Rust struct refuses to be seen in public with that name and wants plain url. Use a field rename attribute so query_as fills url from the link_url column.",
+      "starter": "#[derive(sqlx::FromRow)]\nstruct Bookmark {\n    id: i64,\n    // TODO: url field, renamed to the legacy column\n    title: String,\n}",
+      "hints": [
+        "The attribute sits on the field, not the struct.",
+        "Renaming beats aliasing every query with AS — do it once, in the type.",
+        "The rename string must match the column name the query actually returns."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "fromrow-rename-all",
+      "title": "rename_all: Diplomatic Relations",
+      "concept": "#[sqlx(rename_all = \"camelCase\")] on the struct converts all field names to the columns' naming convention at once.",
+      "task": "A table imported from a JavaScript tool names its columns createdAt and updatedAt, while Rust insists on snake_case. Apply one struct-level rename_all so created_at and updated_at map correctly without per-field attributes.",
+      "starter": "#[derive(sqlx::FromRow)]\n// TODO: struct-level attribute here\nstruct ImportedRow { id: i64, created_at: i64, updated_at: i64 }",
+      "hints": [
+        "rename_all accepts spellings like \"snake_case\", \"camelCase\" and \"PascalCase\".",
+        "Per-field rename still wins over the struct-level rule for rebels.",
+        "This is the same convention idea as serde's rename_all — deliberately."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "fromrow-flatten-nested",
+      "title": "Flattening the Family Tree",
+      "concept": "#[sqlx(flatten)] embeds one FromRow struct inside another, filling its fields from the same row.",
+      "task": "A bookmark query joins its tree, returning bookmark columns and tree columns side by side. Model it as a BookmarkRow containing a flattened Tree struct, fetch with query_as, and print 'title (in tree name)'.",
+      "starter": "#[derive(sqlx::FromRow)]\nstruct Tree { tree_id: i64, tree_name: String }\n#[derive(sqlx::FromRow)]\nstruct BookmarkRow { id: i64, title: String /* TODO: flattened Tree */ }",
+      "hints": [
+        "Use column aliases in the SQL (trees.id AS tree_id) so the flattened fields have unique names.",
+        "The inner struct must itself derive FromRow.",
+        "Flatten consumes columns by name from the same single row — no second query hides inside."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "fromrow-try-from-conversion",
+      "title": "try_from: The Bouncer",
+      "concept": "#[sqlx(try_from = \"DbType\")] converts a database type into your field type with TryFrom, failing the row on bad values.",
+      "task": "Roles are stored as plain text ('admin', 'operator', 'viewer') but your code wants a real Role enum. Store the column as String in the query and use try_from so a row containing 'superuser' fails loudly instead of sneaking past the bouncer.",
+      "starter": "enum Role { Admin, Operator, Viewer }\nimpl TryFrom<String> for Role { type Error = String; /* TODO */ }\n#[derive(sqlx::FromRow)]\nstruct User { name: String /* TODO: role field with try_from */ }",
+      "hints": [
+        "The attribute names the type as it arrives from the database, before conversion.",
+        "Your TryFrom error type just needs to be an error the decode machinery can carry — a String works.",
+        "Test both doors: a valid role row and the 'superuser' row."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "fromrow-skip-field",
+      "title": "The Skipped Guest",
+      "concept": "#[sqlx(skip)] excludes a field from row mapping and fills it with Default::default().",
+      "task": "Your Bookmark struct carries a click_count_cache field that the app computes later and the query should never touch. Mark it skipped, fetch bookmarks with query_as, and confirm the field arrives as its default while everything else maps normally.",
+      "starter": "#[derive(sqlx::FromRow)]\nstruct Bookmark { id: i64, title: String /* TODO: cache field, skipped */ }",
+      "hints": [
+        "The skipped field's type must implement Default.",
+        "Skipped is for fields the row genuinely does not provide — not for columns you dislike.",
+        "If the SELECT returns a column with the same name anyway, it is simply ignored."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "fromrow-default-missing-column",
+      "title": "Default: Arriving Fashionably Absent",
+      "concept": "#[sqlx(default)] on a field (or struct) substitutes Default::default() when the column is missing from the result.",
+      "task": "Two queries feed one struct: the full bookmark query returns click_count, the lightweight one does not. Put default on the click_count field so the lightweight query still decodes, landing on zero.",
+      "starter": "#[derive(sqlx::FromRow)]\nstruct Bookmark { id: i64, title: String /* TODO: click_count with default */ }\n// Query A selects click_count; Query B does not. Both must decode.",
+      "hints": [
+        "default differs from skip: a present column is still read and used.",
+        "Struct-level default applies the same courtesy to every field.",
+        "A present-but-NULL column is a different problem — that one wants Option."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "fromrow-newtype-wrapper",
+      "title": "Newtypes With Database Manners",
+      "concept": "A tuple struct wrapping a primitive can derive sqlx::Type (transparent) to act as a distinct column type.",
+      "task": "BookmarkId(i64) and TreeId(i64) keep swapping places in function calls — an embarrassment at every party. Make both transparent sqlx types, use them as FromRow fields, and show a function that takes a BookmarkId and cannot be handed a TreeId by accident.",
+      "starter": "#[derive(sqlx::Type)]\n#[sqlx(transparent)]\nstruct BookmarkId(i64);\n// TODO: TreeId the same way, then fields in a FromRow struct",
+      "hints": [
+        "transparent means the wrapper costs nothing in the database — same storage, same queries.",
+        "Derive Debug/Clone/Copy yourself for ergonomics; sqlx adds only the type mapping.",
+        "Bind a wrapper value exactly like the inner value in queries."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "fromrow-manual-row-get",
+      "title": "Reading Rows By Hand",
+      "concept": "sqlx::Row's get/try_get read columns by name or index from an untyped row when no struct fits.",
+      "task": "A one-off report query returns a grab-bag: a count, a name and a nullable score. Fetch it with sqlx::query (no struct), then read each column by name with try_get, handling the nullable one as Option.",
+      "starter": "use sqlx::Row;\n// TODO: sqlx::query(\"SELECT ...\") then row.try_get by column name",
+      "hints": [
+        "try_get returns a Result — decode errors are data problems, not panics, if you let them be.",
+        "Column names in get calls must match the SELECT's output names or aliases.",
+        "Index-based get(0) works too, but names survive column reordering better."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "fromrow-vs-macro-tradeoff",
+      "title": "Macro or Derive: Pick Your Fighter",
+      "concept": "query_as! checks fields at compile time; query_as + FromRow defers checks to runtime but allows dynamic SQL.",
+      "task": "Take one working bookmark listing and implement it both ways in the same file: macro version and FromRow version. Then rename a column in the schema and rebuild — write down which version the compiler caught and which one only failed when run.",
+      "starter": "// Version A: query_as!(Bookmark, \"...\")\n// Version B: query_as::<_, Bookmark>(\"...\") with #[derive(FromRow)]\n// TODO: both, then break the schema and observe",
+      "hints": [
+        "You will need two struct definitions (or one struct used by both, if the macro accepts it).",
+        "The runtime version's failure surfaces as a decode error mentioning the missing column.",
+        "Neither is 'better' — the exercise is naming the trade-off precisely."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "tx-move-bookmark-atomic",
+      "title": "Moving House Atomically",
+      "concept": "A transaction begun from the pool runs several statements on one connection; commit persists all, rollback discards all.",
+      "task": "Moving a bookmark from Bookmarks to Administrative means deleting it from one tree table and inserting it into the other — half-done is the worst outcome. Wrap both statements in one transaction so the bookmark is never in two trees or none.",
+      "starter": "async fn move_bookmark(pool: &sqlx::PgPool, id: i64) -> sqlx::Result<()> {\n    // TODO: begin, delete, insert, commit\n    Ok(())\n}",
+      "hints": [
+        "Statements inside the transaction execute on &mut *tx, not on the pool.",
+        "Every ? before commit is a free rollback — dropping an uncommitted transaction rolls it back.",
+        "The insert needs the row's data: fetch it inside the same transaction before deleting."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "tx-rollback-on-question-mark",
+      "title": "The ? Escape Hatch",
+      "concept": "Returning early with ? from a function holding a transaction rolls it back automatically when the transaction value is dropped.",
+      "task": "Write a create_tagged_bookmark function that inserts a bookmark, then its tags, returning sqlx::Result. Feed it a duplicate tag on purpose and prove — by counting rows afterwards — that the bookmark insert vanished too.",
+      "starter": "async fn create_tagged(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: tx, insert bookmark, insert tags (one duplicate!), commit\n    unreachable!()\n}",
+      "hints": [
+        "No explicit rollback call is needed on the error path; scope exit does it.",
+        "The proof is a SELECT COUNT after the failure, run outside the dead transaction.",
+        "Notice commit() is the only statement that can also fail at the very end — it consumes the transaction."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "tx-savepoint-nested",
+      "title": "Savepoints: Transactions All the Way Down",
+      "concept": "begin() on an existing transaction creates a savepoint, letting an inner unit roll back without dooming the outer one.",
+      "task": "Importing a folder of bookmarks should skip the one rotten link, not nuke the folder. Start an outer transaction, give each bookmark its own nested transaction (savepoint), roll back only the failures, and commit the survivors.",
+      "starter": "async fn import(pool: &sqlx::PgPool, items: Vec<String>) -> sqlx::Result<()> {\n    // TODO: outer tx; per item, nested tx with rollback on error\n    Ok(())\n}",
+      "hints": [
+        "Calling .begin() on a transaction (rather than the pool) is what creates the savepoint.",
+        "Rolling back the nested transaction returns you to the savepoint, outer work intact.",
+        "Keep a counter of imported vs skipped to report at the end."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "tx-isolation-levels",
+      "title": "Isolation: Choosing Your Bubble",
+      "concept": "Transaction isolation levels (Read Committed, Repeatable Read, Serializable) trade concurrency for stronger consistency guarantees.",
+      "task": "Two admins editing the same tree counter can lose each other's updates under the default level. Begin a transaction with an explicitly stronger isolation level using your database's syntax, redo the read-modify-write inside it, and note what the level promises about the race.",
+      "starter": "// Postgres flavour:\n// TODO: BEGIN ISOLATION LEVEL ... via the transaction's begin options or raw SQL\n// SQLite flavour: note what its locking model gives you instead",
+      "hints": [
+        "sqlx exposes per-database transaction options (e.g. PgTransactionOptions) for isolation on some backends.",
+        "Serializable can make transactions fail with serialization errors — retry becomes your problem (a later exercise).",
+        "SQLite serializes writers by file lock, which is a different shape of the same promise."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "tx-multi-table-bookmark-tags",
+      "title": "Three Tables, One Promise",
+      "concept": "A transaction spanning bookmarks, tags and a join table keeps a many-to-many write consistent.",
+      "task": "Creating a bookmark with brand-new tags touches three tables. Write it as one transaction: insert the bookmark (RETURNING its id), insert-or-reuse each tag, insert the join rows — then deliberately violate the last join insert and watch all three tables stay clean.",
+      "starter": "async fn create(pool: &sqlx::PgPool, title: &str, tags: &[&str]) -> sqlx::Result<i64> {\n    // TODO: one tx across bookmarks, tags, bookmark_tags\n    Ok(0)\n}",
+      "hints": [
+        "INSERT ... ON CONFLICT (name) DO UPDATE or a select-then-insert handles tag reuse.",
+        "The bookmark id from RETURNING feeds every later statement in the same transaction.",
+        "Your sabotage insert should fail on a constraint, not on a Rust panic, to prove the database side of the promise."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "tx-counter-race",
+      "title": "The Counter Race",
+      "concept": "UPDATE ... SET n = n + 1 inside a transaction is atomic per statement, unlike a separate SELECT then UPDATE.",
+      "task": "A click counter incremented by 'read it, add one, write it back' loses clicks when two requests race. Rewrite the increment as a single UPDATE statement inside a transaction, then run two concurrent tasks doing 50 increments each and demand exactly 100 at the end.",
+      "starter": "async fn bump(pool: &sqlx::PgPool, id: i64) -> sqlx::Result<()> {\n    // TODO: one UPDATE statement, no prior SELECT of the counter\n    Ok(())\n}",
+      "hints": [
+        "The database can increment its own column — the value never needs to visit Rust.",
+        "tokio::join! or spawned tasks give you the concurrency to expose the old bug first; keep the buggy version to watch it fail.",
+        "rows_affected tells you whether the bookmark existed at all."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "tx-retry-serialization",
+      "title": "Retry, But Politely",
+      "concept": "Transient transaction failures (serialization errors, deadlocks) are safe to retry as a whole unit of work.",
+      "task": "Wrap a small transaction in a retry loop: on a serialization-style database error, roll back and try the whole thing again up to three times with a tiny sleep; on any other error, give up immediately. Log each attempt like a polite but persistent door-knocker.",
+      "starter": "async fn with_retry(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    for attempt in 1..=3 {\n        // TODO: run the tx; match the error kind to decide retry vs return\n    }\n    Ok(())\n}",
+      "hints": [
+        "The retried unit must be the ENTIRE transaction — retrying one statement inside a dead transaction is impossible.",
+        "Inspect the database error's code (Postgres SQLSTATE 40001 is serialization_failure) rather than matching message text.",
+        "Retries need the work packaged as a closure or a helper function you can call again from scratch."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "tx-across-functions",
+      "title": "Passing the Transaction Baton",
+      "concept": "Functions can borrow &mut Transaction to compose one atomic operation out of reusable pieces.",
+      "task": "Refactor: write insert_bookmark and insert_tag_link as functions that each take a mutable transaction reference, then a third function that begins the transaction, calls both, and commits. The pieces must be unusable with a bare pool — the type signature is the baton pass.",
+      "starter": "async fn insert_bookmark(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, /* ... */) -> sqlx::Result<i64> { todo!() }\n// TODO: insert_tag_link with the same tx parameter, then the orchestrator",
+      "hints": [
+        "Executors in sqlx accept &mut *tx — deref the transaction to run queries on it.",
+        "Lifetime annotations on Transaction tie it to the pool borrow; let compiler errors guide the exact spelling.",
+        "This pattern is how a repository layer stays composable without nested transactions everywhere."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "tx-long-await-pitfall",
+      "title": "Don't Hold the Door Open",
+      "concept": "An open transaction holds a pooled connection (and locks) for its whole lifetime, including across slow awaits.",
+      "task": "Find the flaw: a handler begins a transaction, then awaits a slow HTTP call to fetch a page title, then inserts and commits. Restructure the code so the slow fetch happens BEFORE the transaction begins, and write a comment naming what the original version was hogging.",
+      "starter": "// Flawed sketch (rewrite it):\n// let mut tx = pool.begin().await?;\n// let title = fetch_title_slowly(url).await;  // <- seconds pass\n// insert...; tx.commit().await?",
+      "hints": [
+        "A pool with 5 connections and 5 door-holders is a pool with 0 connections.",
+        "Gather inputs first, transact second — the transaction should contain only database work.",
+        "Locks held across the await can also block OTHER transactions touching the same rows."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "tx-read-only-report",
+      "title": "The Read-Only Tourist",
+      "concept": "A read-only transaction gives several SELECTs one consistent snapshot without taking write locks.",
+      "task": "A stats page runs three SELECTs (bookmark count, tag count, newest bookmark) that must agree with each other. Run them inside a single read-only transaction and explain in a comment what could have gone inconsistent without it.",
+      "starter": "async fn stats(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: begin (read-only where the backend supports it), three SELECTs, end\n    Ok(())\n}",
+      "hints": [
+        "On Postgres the repeatable-read snapshot is what makes the three reads agree; read-committed alone re-reads between statements.",
+        "sqlx backend options or a raw SET TRANSACTION statement can request read-only mode.",
+        "Even a read-only transaction holds a pooled connection — keep the tour short."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "sqlx-cli-first-migration",
+      "title": "sqlx-cli Moves In",
+      "concept": "sqlx database create and sqlx migrate add/run drive schema changes from the command line, recorded in a _sqlx_migrations table.",
+      "task": "Install sqlx-cli (SQLite flavour is fine), create a dev database with it, add a migration that creates the bookmarks table, run it, and then inspect the bookkeeping table sqlx created to remember what it did.",
+      "starter": "# TODO: cargo install sqlx-cli --no-default-features --features sqlite\n# TODO: sqlx database create\n# TODO: sqlx migrate add create_bookmarks\n# TODO: sqlx migrate run, then peek at _sqlx_migrations",
+      "hints": [
+        "DATABASE_URL tells the CLI where the database lives; a sqlite:// path works.",
+        "migrate add only writes the .sql file — the CREATE TABLE is yours to author.",
+        "The bookkeeping table stores a checksum per migration; remember it exists for a later exercise's mystery."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "migrate-macro-at-startup",
+      "title": "Migrations While the Kettle Boils",
+      "concept": "sqlx::migrate!() embeds migrations into the binary and runs pending ones at startup.",
+      "task": "Make the app self-sufficient: run the embedded migrations as the first thing in main, before the Axum server starts listening, so a fresh database becomes correct with zero CLI steps. Prove it by deleting the database file and restarting.",
+      "starter": "#[tokio::main]\nasync fn main() -> anyhow::Result<()> {\n    // TODO: create pool, run sqlx::migrate!(), then start the server\n    Ok(())\n}",
+      "hints": [
+        "migrate!() with no argument looks in ./migrations relative to the crate root.",
+        "The macro embeds the .sql files at compile time — new migration, new build.",
+        "Running migrations twice is a no-op the second time; verify by starting the app twice."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "migration-reversible-pair",
+      "title": "Up, Down, Up Again",
+      "concept": "Reversible migrations (sqlx migrate add -r) come in up/down pairs so a change can be undone cleanly.",
+      "task": "Add a reversible migration that adds a pinned column to bookmarks, run it up, revert it with the CLI, and run it up once more. Check the column's existence after each step like a lift operator announcing floors.",
+      "starter": "# TODO: sqlx migrate add -r add_pinned_to_bookmarks\n# up file: ALTER TABLE ... ; down file: the exact opposite\n# TODO: migrate run / migrate revert / migrate run",
+      "hints": [
+        "The down file must be the precise inverse — for ADD COLUMN that is DROP COLUMN.",
+        "migrate revert undoes only the most recent migration by default.",
+        "Simple (non-reversible) migrations cannot be reverted by the CLI; that asymmetry is the lesson."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "migration-checksum-mystery",
+      "title": "The Checksum Mystery",
+      "concept": "Editing an already-applied migration changes its checksum and sqlx refuses to run until the drift is resolved.",
+      "task": "Commit a whodunit: apply a migration, then 'helpfully' edit its SQL file to fix a typo in a comment, and run migrations again. Read the error carefully, then restore order the honest way — a NEW migration for real changes — and write down why editing history is forbidden.",
+      "starter": "# 1. migrate run (applies 0001)\n# 2. edit 0001's comment\n# 3. migrate run -> ???\n# TODO: commands and the moral of the story",
+      "hints": [
+        "The checksum lives in _sqlx_migrations and is compared against the file on every run.",
+        "The fix for a comment typo in applied history is: put the file back. Real schema changes get the next number.",
+        "Teams hit this when a migration is edited after a colleague already applied it."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "migration-data-backfill",
+      "title": "Backfilling Without Tears",
+      "concept": "A data migration updates existing rows (separate from pure schema DDL), often batched to avoid one giant lock.",
+      "task": "A new slug column must be filled for 10,000 existing bookmarks from their titles (lowercase, spaces to dashes — your SQL's string functions can do a simple version). Write the migration to add the column nullable, backfill it, then set it NOT NULL — and say why that order beats doing it all in one ALTER.",
+      "starter": "-- TODO: ALTER TABLE bookmarks ADD COLUMN slug TEXT;\n-- TODO: UPDATE bookmarks SET slug = ... WHERE slug IS NULL;\n-- TODO: ALTER TABLE ... SET NOT NULL (syntax varies by backend)",
+      "hints": [
+        "Adding a NOT NULL column with no default fails or rewrites the whole table on a populated database.",
+        "Splitting steps lets each deploy stage stay safe: old code tolerates a nullable column.",
+        "For truly huge tables, batching by id ranges avoids one monstrous transaction — note where you'd split."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "migration-in-test-setup",
+      "title": "Migrations Report for Test Duty",
+      "concept": "Tests can run the same embedded migrations against a throwaway database so the schema under test is the real one.",
+      "task": "Build a test helper that creates a fresh SQLite in-memory pool, runs sqlx::migrate!() against it, and hands it to a repository test. The test inserts and reads back a bookmark, trusting a schema it did not hand-write.",
+      "starter": "async fn test_pool() -> sqlx::SqlitePool {\n    // TODO: in-memory pool + migrate!().run(&pool)\n    todo!()\n}\n#[tokio::test]\nasync fn roundtrip() { /* TODO */ }",
+      "hints": [
+        "sqlite::memory: gives every pool its own private database — perfect isolation, zero cleanup.",
+        "migrate!() returns a Migrator whose .run() takes the pool.",
+        "Hand-writing CREATE TABLE in tests is how test schemas quietly drift from production."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "migration-two-backends",
+      "title": "One Schema, Two Dialects",
+      "concept": "SQLite and Postgres differ in types and syntax, so multi-backend apps keep separate migration folders per backend.",
+      "task": "Write the bookmarks-table migration twice — migrations-sqlite/ and migrations-postgres/ — translating INTEGER PRIMARY KEY, boolean defaults and timestamp types honestly between dialects. List three differences you had to handle in comments at the top of the Postgres file.",
+      "starter": "-- migrations-sqlite/0001_bookmarks.sql\n-- TODO\n-- migrations-postgres/0001_bookmarks.sql\n-- differences: 1) ... 2) ... 3) ...\n-- TODO",
+      "hints": [
+        "Postgres wants BIGSERIAL or IDENTITY for auto ids; SQLite is happy with INTEGER PRIMARY KEY.",
+        "SQLite has no real boolean or timestamp types — it stores conventions; Postgres enforces them.",
+        "migrate!(\"./migrations-postgres\") takes a path argument when the folder is not the default."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "migration-add-index-later",
+      "title": "The Index That Arrived Late",
+      "concept": "Indexes are added by later migrations as access patterns emerge; CREATE INDEX has backend-specific concurrency options.",
+      "task": "Search by tag got slow (the users noticed before the graphs did). Write a migration adding an index on bookmarks(tree_id, title), and — for the Postgres version — look up and use the option that builds the index without locking writers out, noting why it cannot run inside a transaction block.",
+      "starter": "-- TODO: CREATE INDEX ... ON bookmarks (tree_id, title);\n-- Postgres variant: find the CONCURRENTLY spelling and its caveat",
+      "hints": [
+        "A composite index's column order should match your WHERE/ORDER habits: equality columns first.",
+        "sqlx wraps migrations in transactions by default; some DDL refuses that wrapper.",
+        "An index is a bet about future queries — write the query it serves in a comment."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "migration-info-and-status",
+      "title": "Reading the Migration Tea Leaves",
+      "concept": "sqlx migrate info reports applied vs pending migrations and surfaces checksum or missing-file problems.",
+      "task": "Create a small mess on purpose: two applied migrations and one pending, then run migrate info and annotate its output line by line — which ran, which waits, and what the version numbers are actually made of.",
+      "starter": "# TODO: set up 2 applied + 1 pending\n# TODO: sqlx migrate info\n# annotate: version / description / status per line",
+      "hints": [
+        "The version prefix comes from the migration filename's timestamp or sequence number, depending on how you added it.",
+        "info reads _sqlx_migrations and the folder together — drift between them is exactly what it reveals.",
+        "The same information is available in code from the Migrator if a health endpoint ever wants it."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "migration-seed-data",
+      "title": "Seeds Are Not Migrations (But Live Nearby)",
+      "concept": "Seed data (default users, example bookmarks) belongs in idempotent seed code or a seed migration guarded to run once.",
+      "task": "admindash seeds an operator account and example bookmarks. Implement seeding as a function run after migrations that inserts the defaults ONLY when the users table is empty, then call it twice in a test to prove the second run added nothing.",
+      "starter": "async fn seed_if_empty(pool: &sqlx::PgPool) -> sqlx::Result<()> {\n    // TODO: count users; insert defaults only when zero\n    Ok(())\n}",
+      "hints": [
+        "Guarding by emptiness beats ON CONFLICT here because 'already seeded, then admin deleted everything' is a different state from 'never seeded' — decide which you want.",
+        "Seeds in migrations can never change; seeds in code can grow with the app.",
+        "The test's second call is the whole point: idempotence is a behaviour, not a hope."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "pool-options-tuning",
+      "title": "Pool Options, Knobs and Dials",
+      "concept": "PgPoolOptions/SqlitePoolOptions set max_connections, min_connections and timeouts before connecting.",
+      "task": "Build the future admindash pool through the options builder instead of connect(): at most 10 connections, at least 2 kept warm, and a 5-second cap on waiting for one. Print the pool's size and idle count after a query to see the knobs in action.",
+      "starter": "use sqlx::postgres::PgPoolOptions;\n// TODO: PgPoolOptions::new().max_connections(..).min_connections(..)\n//       .acquire_timeout(..).connect(&url)",
+      "hints": [
+        "PoolOptions::connect is where the builder hands you the actual pool.",
+        "pool.size() and pool.num_idle() exist precisely for this kind of nosiness.",
+        "max_connections is per app instance — three instances at 10 each is 30 database connections."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "pool-acquire-timeout-error",
+      "title": "The Pool Is Full, Please Hold",
+      "concept": "When all connections are busy past acquire_timeout, acquiring fails with sqlx::Error::PoolTimedOut.",
+      "task": "Create a pool with max_connections(1), check out its only connection and hold it, then try to run a query and meet PoolTimedOut face to face. Match on the error and print a friendly 'the kitchen is slammed, try again' message instead of a stack of shame.",
+      "starter": "// TODO: pool with 1 connection; let _held = pool.acquire().await?;\n// TODO: attempt a query, match the error variant",
+      "hints": [
+        "Holding the acquired connection in a variable is the whole trick — drop it and the pool frees up.",
+        "PoolTimedOut is a distinct variant on sqlx::Error, made for exactly this match.",
+        "Shorten acquire_timeout so the experiment does not take all afternoon."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "pool-lazy-connect",
+      "title": "The Lazy Pool",
+      "concept": "connect_lazy builds a pool without opening any connection until the first query actually needs one.",
+      "task": "A CLI tool should start instantly and only touch the database if the chosen subcommand needs it. Build its pool lazily, print 'started' before any query runs, and show (via pool.size()) that zero connections exist until the first query.",
+      "starter": "// TODO: PgPoolOptions::new().connect_lazy(&url)?\n// println!(\"started, size = {}\", pool.size());\n// TODO: first query, then print size again",
+      "hints": [
+        "connect_lazy returns the pool directly, not a future — there is nothing to await because nothing happened yet.",
+        "A wrong URL stays hidden until first use with a lazy pool; that trade-off is the lesson.",
+        "The eager alternative fails fast at startup, which servers usually prefer."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "pool-in-axum-state",
+      "title": "One Pool for the Whole Tavern",
+      "concept": "An Axum AppState holding a single pool shares it across all handlers via State extraction.",
+      "task": "Wire the future admindash server: build the pool once in main, store it in AppState, and write two handlers (bookmark count, tag count) that each borrow it through State. Hammer both routes concurrently and confirm the pool size stays at your configured cap.",
+      "starter": "#[derive(Clone)]\nstruct AppState { pool: sqlx::PgPool }\n// TODO: two handlers taking State<AppState>, router, serve",
+      "hints": [
+        "Pools are cheap to clone — cloning a pool clones a handle, not the connections.",
+        "Handlers take State(state): State<AppState> and reach state.pool.",
+        "with_state on the Router is where the single instance enters every request."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "pool-sqlite-options-wal",
+      "title": "SQLite Pool, Grown-Up Settings",
+      "concept": "SqliteConnectOptions controls create_if_missing, journal_mode (WAL) and busy_timeout for file databases.",
+      "task": "Open admindash's future SQLite file through connect options: create the file if missing, enable WAL journaling so readers do not queue behind writers, and set a busy timeout. Verify the journal mode by querying it back with PRAGMA.",
+      "starter": "use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};\n// TODO: options with create_if_missing, journal_mode(Wal), busy_timeout\n// TODO: PRAGMA journal_mode to confirm",
+      "hints": [
+        "Connect options go to SqlitePoolOptions::connect_with, or a single connection via SqliteConnection::connect_with.",
+        "WAL persists on the database file — the -wal sidecar file is the visible evidence.",
+        "busy_timeout turns instant 'database is locked' errors into patient retries."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "pool-after-connect-hook",
+      "title": "House Rules on Every Connection",
+      "concept": "PoolOptions::after_connect runs a callback on each new physical connection to apply per-connection setup.",
+      "task": "Every SQLite connection in the future app must switch foreign_keys ON (it defaults off, the rascal). Register an after_connect hook that runs the PRAGMA on each new connection, then prove enforcement by attempting an insert that violates a foreign key.",
+      "starter": "// TODO: SqlitePoolOptions::new().after_connect(|conn, _meta| Box::pin(async move {\n//     conn.execute(\"PRAGMA foreign_keys = ON\").await?; Ok(())\n// }))",
+      "hints": [
+        "The hook's boxed-future shape is fiddly; copy the signature pattern from the sqlx docs for your version.",
+        "PRAGMA foreign_keys is per-connection — pool connections created later need it too, which is why the hook exists.",
+        "Your proof insert should reference a parent row that does not exist."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "pool-lifetimes-recycling",
+      "title": "Connection Retirement Plan",
+      "concept": "max_lifetime and idle_timeout recycle pooled connections so stale or leaked ones do not accumulate.",
+      "task": "Configure a pool whose connections retire after 30 minutes of life and 10 idle minutes, then write a short comment block explaining which production ailment each setting treats — and why setting them to zero/infinite is a smell.",
+      "starter": "// TODO: PgPoolOptions with max_lifetime and idle_timeout set\n// Ailments treated: 1) ... 2) ...",
+      "hints": [
+        "Databases and firewalls also kill old connections from their side; recycling beats discovering a corpse mid-request.",
+        "test_before_acquire is the related knob that pings a connection before handing it out.",
+        "Durations here are std::time::Duration values on the builder."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "pool-graceful-close",
+      "title": "Closing Time at the Pool",
+      "concept": "pool.close() stops new acquisitions and waits for outstanding connections to return before shutdown completes.",
+      "task": "Give the server a tidy exit: after the shutdown signal, close the pool and log how long graceful closing took. Start one deliberately slow query just before closing to watch close() wait for it like a patient lifeguard.",
+      "starter": "// TODO: tokio::signal::ctrl_c().await; pool.close().await; log elapsed",
+      "hints": [
+        "close() is async precisely because waiting is involved.",
+        "Handlers still running when close begins finish their work; new ones fail to acquire.",
+        "Pair this with the server's own graceful shutdown so requests drain before the pool does."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "pool-per-test-database",
+      "title": "Every Test Gets Its Own Pool Party",
+      "concept": "#[sqlx::test] creates a dedicated test database per test and runs migrations automatically (Postgres/MySQL).",
+      "task": "Annotate a test with #[sqlx::test] so it receives a fresh, migrated PgPool as an argument, insert a bookmark, and assert the count is exactly 1 — trusting that no other test's data can possibly be in there.",
+      "starter": "#[sqlx::test]\nasync fn lonely_bookmark(pool: sqlx::PgPool) {\n    // TODO: insert one bookmark, assert count == 1\n}",
+      "hints": [
+        "The pool parameter type is how the macro knows what to build for you.",
+        "The macro needs DATABASE_URL at test-compile/run time to create sibling databases.",
+        "This replaces hand-rolled setup/teardown: the test database is dropped afterwards."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "pool-sizing-arithmetic",
+      "title": "Pool Sizing Arithmetic",
+      "concept": "Total database load is instances x pool max_connections, and must stay under the database's own connection limit.",
+      "task": "Capacity-planning on a napkin: the Postgres server allows 100 connections, three app instances will run, and migrations plus an admin shell need headroom. Write a tiny Rust program (or test) that computes a safe per-instance max_connections from those inputs and asserts the total stays in budget.",
+      "starter": "fn per_instance(db_limit: u32, instances: u32, reserve: u32) -> u32 { todo!() }\n// test: per_instance(100, 3, 10) * 3 + 10 <= 100",
+      "hints": [
+        "Integer division rounding is your friend — round the per-instance share down, never up.",
+        "The reserve is for everything that is not the app: psql sessions, monitoring, migrations.",
+        "Bigger pools are not free performance; past a point they just queue inside the database instead."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "error-enum-thiserror",
+      "title": "One Error to Represent Them All",
+      "concept": "A thiserror enum with #[from] sqlx::Error converts repository failures into the app's own error type automatically.",
+      "task": "Define AppError with variants for sqlx errors, a NotFound case and a Conflict case. Write a repository function returning Result<_, AppError> where the sqlx calls use plain ? and arrive converted, no map_err in sight.",
+      "starter": "#[derive(thiserror::Error, Debug)]\nenum AppError {\n    #[error(\"database: {0}\")]\n    Db(#[from] sqlx::Error),\n    // TODO: NotFound, Conflict variants\n}",
+      "hints": [
+        "#[from] generates the From impl that makes ? do the conversion.",
+        "Keep the sqlx variant's message honest but boring; the fancy wording belongs to the HTTP layer.",
+        "thiserror is for library-style errors; anyhow (a later exercise) plays a different position."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "error-row-not-found-404",
+      "title": "RowNotFound Walks Into a 404",
+      "concept": "fetch_one on zero rows yields sqlx::Error::RowNotFound, which the app maps to its NotFound/404 outcome.",
+      "task": "Write get_bookmark(id) so a missing id produces your AppError::NotFound instead of a raw sqlx error bubbling up as a 500. Test both a real id and an id belonging to a bookmark that exists only in your imagination.",
+      "starter": "async fn get_bookmark(pool: &sqlx::PgPool, id: i64) -> Result<Bookmark, AppError> {\n    // TODO: fetch_one, then translate the RowNotFound case\n    todo!()\n}",
+      "hints": [
+        "Match on the error after the call, or use fetch_optional and map None — both roads reach NotFound.",
+        "fetch_optional returning Ok(None) is often the cleaner translation point than matching error variants.",
+        "A 404 for a missing row and a 500 for a dead database must never share a code path."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "error-unique-violation-409",
+      "title": "Unique Violation, Politely Declined",
+      "concept": "Database errors expose kind() (e.g. ErrorKind::UniqueViolation) via the DatabaseError trait for portable mapping.",
+      "task": "Tag names are unique; creating a duplicate should answer 'already exists', not explode. Catch the insert error, ask it for its kind, and map UniqueViolation to AppError::Conflict while letting every other error pass through as a database error.",
+      "starter": "use sqlx::error::ErrorKind;\n// TODO: insert tag; on Err, downcast to a database error and check kind()",
+      "hints": [
+        "err.as_database_error() gets you the DatabaseError; its kind() is an enum, not a string to grep.",
+        "ErrorKind lives under sqlx::error and is shared across backends.",
+        "Match the constraint name too if only ONE unique constraint should mean Conflict — the trait exposes constraint() for that."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "error-foreign-key-violation",
+      "title": "The Orphan Prevention Society",
+      "concept": "ErrorKind::ForeignKeyViolation signals an insert/update referencing a parent row that does not exist (or a delete that would orphan children).",
+      "task": "Inserting a bookmark into tree 9999 (a tree of legend, not of record) must fail gracefully. Map the foreign-key violation to a clear AppError::InvalidTree and prove the mapping with a test that attempts the insert.",
+      "starter": "// TODO: insert bookmark with tree_id 9999 inside a test\n// TODO: assert the mapped error is InvalidTree",
+      "hints": [
+        "Same DatabaseError kind() machinery as unique violations — different variant, different user-facing meaning.",
+        "Decide deliberately: is a bad parent id a 400 (client sent nonsense) or a 422? Pick one and defend it in a comment.",
+        "The schema must actually declare the FOREIGN KEY for the database to enforce it."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "error-anyhow-context",
+      "title": "anyhow, With Context Breadcrumbs",
+      "concept": "anyhow::Context attaches human-readable context to errors as they bubble through application layers.",
+      "task": "In a startup routine (load config, build pool, run migrations, seed), return anyhow::Result and wrap each step with a context message saying which stage failed. Sabotage the database URL and read the resulting error chain like a trail of breadcrumbs.",
+      "starter": "async fn start() -> anyhow::Result<()> {\n    // TODO: each step .context(\"...\")? or with_context\n    Ok(())\n}",
+      "hints": [
+        "Use {:?} when printing the error to see the whole chain, not just the top line.",
+        "Context strings describe the step ('running migrations'), not the cause — the cause is underneath.",
+        "anyhow at the app boundary, thiserror inside the library: the two exercises are a matched pair."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "error-into-response-axum",
+      "title": "Errors That Answer the Phone",
+      "concept": "Implementing IntoResponse for AppError turns repository failures into correct HTTP statuses in Axum handlers.",
+      "task": "Implement IntoResponse for your AppError: NotFound -> 404, Conflict -> 409, database errors -> 500 with a generic body. Then write a handler that simply returns Result<Json<Bookmark>, AppError> and lets the conversion do all the talking.",
+      "starter": "impl axum::response::IntoResponse for AppError {\n    fn into_response(self) -> axum::response::Response { todo!() }\n}\n// TODO: handler returning Result<_, AppError>",
+      "hints": [
+        "The body for 500s should say 'internal error', never the database's confession — log the detail server-side instead.",
+        "(StatusCode, &'static str).into_response() is a handy building block inside your impl.",
+        "Once this exists, handlers shrink to business logic plus ? — that is the entire point."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "error-decode-mismatch",
+      "title": "Decode Errors: The Type Was a Lie",
+      "concept": "Reading a column into the wrong Rust type (or NULL into non-Option) fails at decode time with a ColumnDecode error.",
+      "task": "Provoke two decode failures on purpose: select a nullable column into a String field, and a text column into an i64. Print each error with {:?} and write down which check (nullability vs type) fired in each case.",
+      "starter": "// Row A: subtitle is NULL, struct wants String\n// Row B: title is text, struct wants i64\n// TODO: fetch both, capture both errors verbatim",
+      "hints": [
+        "With FromRow these surface when fetch executes, not at compile time — the runtime query trade-off again.",
+        "Option<T> fixes the first; an honest field type (or a CAST in SQL) fixes the second.",
+        "try_get on an untyped row gives the same errors one column at a time, useful for isolating the culprit."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "error-retry-transient-pool",
+      "title": "Transient Errors Get One More Chance",
+      "concept": "PoolTimedOut and IO errors are often transient; a bounded retry with backoff suits them, unlike constraint violations.",
+      "task": "Write a helper that runs an async database operation and retries up to three times ONLY on PoolTimedOut or IO-flavoured errors, sleeping a little longer each time. Feed it a fake operation that fails twice then succeeds, and one that fails with a unique violation, and show their different fates.",
+      "starter": "async fn retry<T, F, Fut>(mut op: F) -> Result<T, sqlx::Error>\nwhere F: FnMut() -> Fut, Fut: std::future::Future<Output = Result<T, sqlx::Error>> { todo!() }",
+      "hints": [
+        "Matching error variants to decide retryability is the same skill as mapping them to HTTP statuses.",
+        "Retrying a unique violation three times produces the same violation three times, slower.",
+        "The fake operation can be a closure with a counter — no database required for the logic test."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "error-check-constraint-named",
+      "title": "Named Constraints, Named Errors",
+      "concept": "DatabaseError::constraint() names the violated constraint, letting you map specific rules to specific messages.",
+      "task": "Bookmarks have two rules: unique URL per tree, and a CHECK that titles are non-empty. Catch violations of each and return different user messages ('already in this tree' vs 'title required'), keyed off the constraint name rather than the raw database text.",
+      "starter": "-- schema: CONSTRAINT bookmarks_url_tree UNIQUE (tree_id, url),\n--        CONSTRAINT bookmarks_title_nonempty CHECK (length(title) > 0)\n// TODO: match err constraint() to pick the message",
+      "hints": [
+        "Naming constraints in the schema is what makes this possible — anonymous constraints get generated names you cannot rely on.",
+        "Check violations report ErrorKind::CheckViolation on Postgres.",
+        "Keep a small match on constraint names in ONE place (the error module), not scattered through handlers."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "error-result-alias-module",
+      "title": "A Tidy Error Module",
+      "concept": "A crate-level type alias (pub type Result<T> = Result<T, AppError>) plus conversion impls keeps signatures short and consistent.",
+      "task": "Tidy the whole error story into one error.rs: the AppError enum, the Result alias, From<sqlx::Error> with smart mapping (RowNotFound -> NotFound), and IntoResponse. Refactor two earlier repository functions onto the alias and confirm their bodies lose every explicit map_err.",
+      "starter": "// error.rs\n// TODO: enum, alias, From impl with the RowNotFound special case, IntoResponse\npub type Result<T> = std::result::Result<T, AppError>;",
+      "hints": [
+        "Putting the RowNotFound translation inside From means every ? in the codebase gets it for free.",
+        "Careful: automatic NotFound conversion is wrong for fetch_optional-style flows — note where you'd opt out.",
+        "The module is done when a new repository function needs zero error imports beyond crate::error::Result."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "test-fixture-sql-files",
+      "title": "Fixtures: Pre-Cooked Rows",
+      "concept": "#[sqlx::test(fixtures(\"...\"))] runs named .sql fixture files against the test database before the test body.",
+      "task": "Stop hand-inserting the same three bookmarks in every test. Put them in a fixtures file, declare it on a #[sqlx::test], and write a search test that simply assumes the bookmarks are already there, like furniture.",
+      "starter": "-- fixtures/bookmarks.sql (under tests/fixtures/)\n-- TODO: INSERT three bookmarks\n#[sqlx::test(fixtures(\"bookmarks\"))]\nasync fn search_finds_seeded(pool: sqlx::PgPool) { todo!() }",
+      "hints": [
+        "Fixture paths resolve relative to the tests/fixtures directory by default.",
+        "Multiple fixtures can be listed and run in order — seed trees before bookmarks that reference them.",
+        "Fixtures are plain SQL: if it runs in psql, it runs here."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "test-rollback-isolation",
+      "title": "Tests That Clean Up After Themselves",
+      "concept": "Wrapping each test's work in a transaction that is rolled back at the end isolates tests without deletes.",
+      "task": "Without #[sqlx::test], build the poor-man's version: a helper that begins a transaction, hands it to the test body, and rolls it back at the end. Run two tests that both insert a bookmark with id 1 and show them passing side by side.",
+      "starter": "async fn in_rolled_back_tx(pool: &sqlx::PgPool) { // TODO: begin tx, insert, assert, rollback\n}\n#[tokio::test] async fn a() { todo!() }\n#[tokio::test] async fn b() { todo!() }",
+      "hints": [
+        "The repository functions must accept the transaction as executor for this to work — remember the baton-passing exercise.",
+        "Rollback at the end is explicit here; dropping would also do it, but explicit reads better in a test.",
+        "Two tests sharing one database file is exactly the situation this pattern rescues."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "test-builder-helpers",
+      "title": "Bookmark Factories",
+      "concept": "Test data builders (functions with sensible defaults and override knobs) keep tests focused on the one field they care about.",
+      "task": "Write a make_bookmark(pool, overrides...) helper — or a tiny builder struct — that inserts a bookmark with a random unique title and URL by default, letting a test override just the tree or tags. Rewrite an older verbose test to use it and count the lines you saved.",
+      "starter": "struct BookmarkSpec { title: Option<String>, tree: Option<String> } // TODO: builder + insert fn\n// usage: insert_bookmark(&pool, BookmarkSpec::default()).await",
+      "hints": [
+        "Uniqueness by default (a counter or random suffix) prevents tests colliding on unique constraints.",
+        "Default everything, override one thing: that ratio is what makes the helper worth having.",
+        "The helper returns the new id so tests can fetch exactly what they made."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "test-constraint-behaviour",
+      "title": "Testing the Database Says No",
+      "concept": "Repository tests should assert on mapped error kinds, not just happy paths, to lock in constraint behaviour.",
+      "task": "Write tests that prove the rules: duplicate tag name -> Conflict, bookmark in a missing tree -> InvalidTree, missing bookmark -> NotFound. Each test attempts the forbidden act and matches the exact AppError variant it expects.",
+      "starter": "#[tokio::test]\nasync fn duplicate_tag_is_conflict() {\n    // TODO: arrange pool, create tag, create it again, assert variant\n}",
+      "hints": [
+        "assert!(matches!(err, AppError::Conflict)) is the assertion shape you want.",
+        "These tests protect the error-mapping layer — if someone deletes a mapping, a test turns red.",
+        "Use your fixture/builder helpers so each test is three lines of story, not thirty of setup."
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "test-migrations-from-scratch",
+      "title": "Migration Dress Rehearsal",
+      "concept": "A test that migrates an empty database and then exercises the schema catches broken migrations before production does.",
+      "task": "Write a test that starts from a brand-new SQLite file, runs ALL migrations via the Migrator, then runs a smoke insert/select against every table. Delete one character from a migration's SQL in a scratch copy and watch the test catch what code review would not.",
+      "starter": "#[tokio::test]\nasync fn migrations_build_a_working_schema() {\n    // TODO: temp file pool, migrate!().run, smoke queries per table\n}",
+      "hints": [
+        "A temp file (not :memory:) proves the on-disk path your app really uses; either is defensible — say which you picked and why.",
+        "sqlx::migrate!() embeds the files at compile time, so the scratch-copy sabotage needs its own copy of the tree.",
+        "Smoke-test behaviour (insert + read back), not just 'migration did not error'."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "test-repository-sqlite-fast",
+      "title": "The Fast Lane: SQLite Repository Tests",
+      "concept": "Repository functions generic over the backend (or written per-backend) can be tested against in-memory SQLite while production runs Postgres.",
+      "task": "Take a bookmark repository written for SQLite and run its full test suite against sqlite::memory: pools — one fresh pool per test. Time the suite, then list in a comment which Postgres-only features (if any) would make this fast lane a lie for this repository.",
+      "starter": "async fn repo() -> (sqlx::SqlitePool, BookmarkRepo) {\n    // TODO: memory pool + migrations + repo\n    todo!()\n}",
+      "hints": [
+        "In-memory SQLite plus migrations per test is still milliseconds — measure before believing.",
+        "RETURNING, enums and JSONB are the usual Postgres-isms that break portability.",
+        "sqlx's AnyPool exists, but per-backend repos with shared tests are the common honest answer."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "test-seed-fixture-admin",
+      "title": "The Fixture Admin",
+      "concept": "A shared fixture can seed relational graphs (user -> trees -> bookmarks) in dependency order for handler-level tests.",
+      "task": "Build one fixture file that seeds the full little world: the operator user, both trees, three bookmarks and their tags, in an order foreign keys allow. Then write a handler test that logs in as that operator (or calls the repository as them) and lists exactly their world.",
+      "starter": "-- fixtures/world.sql\n-- TODO: user, then trees, then bookmarks, then tags + joins\n#[sqlx::test(fixtures(\"world\"))] async fn world_test(pool: sqlx::PgPool) { todo!() }",
+      "hints": [
+        "Insert parents before children; the foreign keys are your ordering checklist.",
+        "Fixed ids in fixtures make assertions readable ('bookmark 2 has tag rust').",
+        "One world fixture reused by ten tests beats ten bespoke setups — until tests need different worlds; note where that line is."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "test-concurrent-writers",
+      "title": "Concurrency, Tested Not Hoped",
+      "concept": "Spawning concurrent tasks against one pool in a test verifies transaction and counter logic under real contention.",
+      "task": "Turn the counter-race exercise into a regression test: spawn 8 tasks each incrementing the same bookmark's counter 25 times through your repository, await them all, and assert the final value is exactly 200. Run it ten times; flaky once means broken always.",
+      "starter": "#[tokio::test]\nasync fn counter_survives_a_stampede() {\n    // TODO: fixture bookmark, spawn tasks, join, assert 200\n}",
+      "hints": [
+        "tokio::task::spawn plus a Vec of JoinHandles is the stampede machinery.",
+        "The pool's max_connections caps real parallelism — a pool of 1 makes the test pass for the wrong reason; size it honestly.",
+        "If it fails intermittently, the bug is in the increment's atomicity, not in the test."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "test-pagination-edges",
+      "title": "Pagination Edge Patrol",
+      "concept": "LIMIT/OFFSET repository functions need tests at the boundaries: empty page, partial page, page past the end.",
+      "task": "Write list_bookmarks(page, per_page) with LIMIT/OFFSET, then patrol the edges in tests: 7 bookmarks, per_page 3 — page 1 has 3, page 3 has 1, page 4 has 0 and does not error. Assert counts, not vibes.",
+      "starter": "async fn list(pool: &sqlx::PgPool, page: i64, per: i64) -> sqlx::Result<Vec<Bookmark>> {\n    // TODO: ORDER BY id LIMIT ? OFFSET ?\n    todo!()\n}",
+      "hints": [
+        "Without ORDER BY, 'page 2' is a random sample wearing a trench coat.",
+        "OFFSET math: page is 1-based in the API, 0-based in the arithmetic — the off-by-one lives exactly there.",
+        "Bind LIMIT and OFFSET as parameters; both databases accept placeholders there."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "test-search-ranking-fixture",
+      "title": "A Fixture Worth Searching",
+      "concept": "Search behaviour (matching, ordering) is testable with a small, deliberately adversarial fixture set.",
+      "task": "Seed six bookmarks whose titles and tags are designed to trip up naive search: substring matches, tag-only matches, a case difference, one exact title. Write tests asserting which results a search for 'rust' returns and in what order your implementation promises.",
+      "starter": "-- fixture: 'Rust Book', 'rustacean notes', 'Cooking' (tag: rust), 'RUST', ...\n#[tokio::test] async fn search_rust() { /* TODO: assert ids in order */ }",
+      "hints": [
+        "The fixture IS the specification — design titles that separate substring, prefix and tag matching.",
+        "Decide case sensitivity on purpose (LOWER() both sides, or a citext/ICU collation) and let a test pin the decision.",
+        "Assert the full ordered id list; 'contains' assertions let ranking bugs slip through."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "json-to-sql-schema-design",
+      "title": "Designing the Landing Zone",
+      "concept": "A JSON tree (trees -> folders -> links, with tag lists) maps to relational tables: trees, nodes with parent_id, tags and a join table.",
+      "task": "Before any migration code: design the schema for admindash's data file. Trees contain nested folder/link nodes; links carry multiple tags. Write the CREATE TABLE migration with primary keys, a self-referencing parent_id for nesting, and a join table for tags — with a comment defending each foreign key.",
+      "starter": "-- TODO: CREATE TABLE trees (...)\n-- TODO: CREATE TABLE nodes (..., parent_id REFERENCES nodes)\n-- TODO: CREATE TABLE tags (...), node_tags (...)",
+      "hints": [
+        "Folders and links can be one nodes table with a kind column, or two tables — pick one and defend it in the comment.",
+        "Order within a parent matters for a navbar: keep a position column from day one.",
+        "Tags belong in their own table the moment two nodes can share one — stringly-typed tag columns are future pain."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "json-read-the-old-world",
+      "title": "Reading the Old World",
+      "concept": "serde structs mirroring the existing JSON file let the importer parse admindash4.json with full type safety.",
+      "task": "Define serde structs for the current data file's shape (top-level trees, recursive nodes, tag lists) and parse the real file into them. Print a census: trees, total nodes, folders vs links, distinct tags — the numbers every later migration step must reconcile against.",
+      "starter": "#[derive(serde::Deserialize)]\nstruct Node { title: String, url: Option<String>, children: Vec<Node> /* TODO: tags */ }\n// TODO: read file, serde_json::from_str, census",
+      "hints": [
+        "Recursive types need the Vec<Node> inside Node itself — Rust handles this because Vec is a pointer-sized indirection.",
+        "Option<String> for url is how folders (no url) and links (url) share one struct.",
+        "Save the census output; the verification exercise later compares the database against exactly these numbers."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "importer-insert-trees",
+      "title": "Importer, Step One: Trees",
+      "concept": "An importer inserts parent entities first and records a mapping from old identifiers to new database ids.",
+      "task": "Write the importer's first step: for each tree in the parsed JSON, insert a trees row and record (tree name -> new id) in a HashMap the later steps will consult. Run it against an empty database and list the trees table.",
+      "starter": "async fn import_trees(pool: &sqlx::PgPool, data: &OldData) -> sqlx::Result<HashMap<String, i64>> {\n    // TODO: INSERT ... RETURNING id per tree\n    todo!()\n}",
+      "hints": [
+        "RETURNING id (Postgres) or last_insert_rowid (SQLite) — know which your backend gives you.",
+        "The map is the importer's memory; nodes cannot be inserted without it.",
+        "Wrap steps in a transaction later — for now, get one step observably right."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "importer-recursive-nodes",
+      "title": "Importer, Step Two: The Recursive Walk",
+      "concept": "Inserting a tree of nodes is a recursive (or explicit-stack) walk that inserts a parent before its children to obtain parent ids.",
+      "task": "Write the recursive node inserter: insert a node with its parent's new id (None at the root), get its id, then recurse into children with that id. Import one real tree from the JSON and print the nodes table with indentation reconstructed from parent_id.",
+      "starter": "async fn insert_node(pool: &sqlx::PgPool, tree: i64, parent: Option<i64>, node: &Node, pos: i32) -> sqlx::Result<()> {\n    // TODO: insert self, then children with parent = my id\n    Ok(())\n}",
+      "hints": [
+        "Recursion in async Rust needs Box::pin on the recursive call — expect the compiler to introduce you.",
+        "The position parameter preserves the JSON array order inside each parent.",
+        "Folders and links differ by kind and by url being NULL — one insert path handles both."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "importer-tags-dedup",
+      "title": "Importer, Step Three: Tags Without Duplicates",
+      "concept": "Tags are inserted once per distinct name (INSERT ... ON CONFLICT DO NOTHING / select-then-insert) and linked via the join table.",
+      "task": "Finish the importer's data path: while inserting nodes, collect their tags, ensure each distinct tag exists exactly once in the tags table, and write node_tags rows linking them. Verify: distinct tag count in SQL equals the census count from the JSON.",
+      "starter": "// TODO: per node, per tag: ensure tag id (cache in a HashMap<String, i64>)\n// TODO: INSERT INTO node_tags (node_id, tag_id) VALUES (...)",
+      "hints": [
+        "A HashMap cache plus an upsert is belt and braces; either alone can work — use both and say why.",
+        "Tag normalisation (trim, case) is a policy decision: make it NOW and write it in a comment.",
+        "The join insert is where a transaction earns its keep — a crash here must not leave half-tagged nodes."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "importer-one-transaction",
+      "title": "Importer, Step Four: All or Nothing",
+      "concept": "Wrapping the entire import in one transaction makes the migration atomic: the database holds the old world or the new one, never a blend.",
+      "task": "Refactor the importer so trees, nodes and tags all insert inside a single transaction begun at the top. Prove atomicity by sabotaging the very last tag insert and showing the trees table is empty afterwards.",
+      "starter": "async fn import_all(pool: &sqlx::PgPool, data: &OldData) -> sqlx::Result<()> {\n    // TODO: one tx threaded through trees/nodes/tags steps\n    Ok(())\n}",
+      "hints": [
+        "This is the baton-passing pattern at full scale: every step's signature changes to take &mut tx.",
+        "Sabotage via a tag engineered to violate a constraint at the end, not a panic in the middle.",
+        "For very large files one giant transaction can strain the database — note the batching alternative in a comment, then keep atomicity anyway."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "importer-idempotent-rerun",
+      "title": "Importer, Step Five: Safe to Run Twice",
+      "concept": "Idempotent imports use natural keys with upserts so a re-run converges instead of duplicating.",
+      "task": "The importer will absolutely get run twice by someone (probably you, at 1am). Add natural-key upserts — trees by name, tags by name, nodes by (tree, parent, position) or a stored source id — so a second run updates in place. Run it twice and diff the table counts.",
+      "starter": "// TODO: INSERT ... ON CONFLICT (name) DO UPDATE / DO NOTHING per table\n// run import twice; counts must be identical",
+      "hints": [
+        "Choosing the natural key is the design act; nodes are the hard case because JSON gives them no ids.",
+        "Storing the import batch's source path/id on rows is one honest way to give nodes identity.",
+        "DO NOTHING vs DO UPDATE decides whether re-runs can also FIX changed titles — pick deliberately."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "importer-verify-reconciliation",
+      "title": "Importer, Step Six: Trust, But Count",
+      "concept": "A verification pass compares aggregate counts and spot-checks between source JSON and target database.",
+      "task": "Write the verifier: recompute the JSON census (trees, nodes by kind, distinct tags, links per tree) from the file, compute the same numbers with SQL, and print them side by side with a PASS/FAIL per line. It must catch a deliberately deleted node.",
+      "starter": "async fn verify(pool: &sqlx::PgPool, data: &OldData) -> anyhow::Result<()> {\n    // TODO: JSON-side counts vs SQL-side counts, compared line by line\n    Ok(())\n}",
+      "hints": [
+        "COUNT(*) with GROUP BY kind/tree translates most census lines directly.",
+        "Aggregates catch deletion; add one deep spot-check (a known nested path) to catch parent mix-ups counts cannot see.",
+        "Exit non-zero on any FAIL so a script can gate the cutover on it."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "repository-behind-a-trait",
+      "title": "The store.rs Seam, Revisited",
+      "concept": "Defining a Store trait with JSON-file and sqlx implementations lets handlers stay unchanged while the backend swaps.",
+      "task": "Mirror admindash's existing store seam: define a small trait (list_bookmarks, add_bookmark, search) with two implementations — one over the parsed JSON data, one over sqlx — and a test that runs the SAME assertions against both.",
+      "starter": "trait Store {\n    async fn list_bookmarks(&self, tree: &str) -> anyhow::Result<Vec<Bookmark>>;\n    // TODO: add_bookmark, search\n}\n// TODO: JsonStore, SqlxStore, one shared test body",
+      "hints": [
+        "async fn in traits is stable now, but returning impl Future is the explicit alternative — either is fine here.",
+        "The shared test body taking &dyn Store (or a generic) is where behavioural drift gets caught.",
+        "Keep the trait at handler-shaped operations, not raw SQL verbs, or the JSON side cannot keep up."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "cutover-config-flag",
+      "title": "The Cutover Switch",
+      "concept": "A configuration flag selecting the storage backend at startup enables gradual, reversible cutover.",
+      "task": "Wire startup so an environment variable (ADMINDASH_STORE=json|sqlx) picks which Store implementation the app builds, defaulting to json. Boot it both ways against the imported database and confirm identical bookmark counts from the home handler both times.",
+      "starter": "// TODO: read env var, match to construct Box<dyn Store>, log the choice\n// let store: Box<dyn Store> = match std::env::var(\"ADMINDASH_STORE\").as_deref() { ... };",
+      "hints": [
+        "Log the chosen backend at startup — future debugging starts there.",
+        "An unknown value should fail loudly at boot, not silently pick a default.",
+        "Reversibility is the point: the JSON file stays untouched as the escape hatch until the final exercise."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "dual-write-shadow",
+      "title": "Shadow Writes",
+      "concept": "During transition, writing to both stores (new writes mirrored) keeps the fallback fresh without trusting the new backend yet.",
+      "task": "Add a shadow mode: add_bookmark writes to the JSON store as primary AND mirrors into sqlx, logging (not failing on) mirror errors. Add two bookmarks in shadow mode and verify both stores agree; then break the mirror on purpose and show the app survives, with the log line to prove it noticed.",
+      "starter": "struct ShadowStore { primary: JsonStore, mirror: SqlxStore }\n// TODO: add_bookmark writes primary, then mirror with error logged",
+      "hints": [
+        "Mirror failures must not fail the user's request — that tolerance is the design, and also its danger; say both in a comment.",
+        "Reads still come from the primary during shadowing; flipping reads is the NEXT step, not this one.",
+        "A periodic verifier run (previous exercise) is how shadow drift gets caught."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "export-back-to-json",
+      "title": "The Way Back Machine",
+      "concept": "Exporting the database back to the original JSON shape proves the new store is a faithful superset and keeps backups portable.",
+      "task": "Write the exporter: read trees, nodes (rebuilt into nested children by parent_id) and tags from sqlx, assemble the exact JSON structure the old file used, and write it out. Round-trip test: import file A, export file B, and diff their censuses.",
+      "starter": "async fn export_json(pool: &sqlx::PgPool) -> sqlx::Result<serde_json::Value> {\n    // TODO: flat node rows -> nested tree by parent_id, ordered by position\n    todo!()\n}",
+      "hints": [
+        "Rebuilding nesting is a group-by-parent pass: fetch all nodes for a tree ordered by position, then assemble recursively.",
+        "Tags come back via a join query grouped per node.",
+        "Pretty-print with serde_json::to_string_pretty so a human diff stays readable."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "handlers-on-sqlx",
+      "title": "Handlers Meet the Pool",
+      "concept": "Axum handlers using State<PgPool> (or the Store trait) replace file reads with queries, keeping response shapes identical.",
+      "task": "Port the search handler: instead of scanning parsed JSON, run a SQL query matching title/url/tags with LIKE or your backend's full-text option, returning the same JSON response shape as before. Diff the responses of old and new handlers on five sample queries.",
+      "starter": "async fn search(State(pool): State<sqlx::PgPool>, Query(q): Query<SearchParams>) -> Json<serde_json::Value> {\n    // TODO: SQL-backed search, same response shape\n    todo!()\n}",
+      "hints": [
+        "Bind the pattern as a parameter with % wildcards built in Rust — never format user text into SQL.",
+        "Tags need a JOIN or EXISTS subquery; title-only matches are the easy half.",
+        "Keep the response struct identical so the front end cannot tell the backend moved."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "retire-the-json-file",
+      "title": "Retiring the JSON File",
+      "concept": "Final cutover removes the file backend, archives a last export, and leaves the sqlx store as the single source of truth.",
+      "task": "Do the honours: flip the default backend to sqlx, run the exporter one last time to archive the JSON as a dated backup, remove the JsonStore from the startup path (code stays in git history), and update the startup log to announce the database as home. Boot and run the full smoke list.",
+      "starter": "# TODO: final export -> backups/admindash4-YYYYMMDD.json\n# TODO: default ADMINDASH_STORE=sqlx\n# smoke: home, search, add bookmark, restart, bookmark still there",
+      "hints": [
+        "'Still there after restart' is the smoke test the JSON era could not pass without the file — savour it.",
+        "Keep the importer and exporter code; backups and future migrations both want them.",
+        "Deleting code is a commit, not a bonfire: the git history is the archive for the implementation itself."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-full-migration",
+      "title": "Capstone: admindash Grows a Database",
+      "concept": "The full arc: schema, migrations, importer, verification, trait seam, cutover and tests, composed into one deliverable.",
+      "task": "Assemble everything from exercises 86-99 into one clean run against a fresh checkout: design the schema, migrate, import the real admindash4.json in one transaction, verify the census, serve the app on sqlx behind the Store trait, and pass a test suite covering constraints, search and the JSON round-trip export. Write a one-page MIGRATION-NOTES.md: what you chose, what surprised you, what you would do differently with ten times the data.",
+      "starter": "# Capstone checklist:\n# [ ] schema + migrations  [ ] importer (atomic, idempotent)\n# [ ] verifier PASS        [ ] handlers on sqlx\n# [ ] tests green           [ ] MIGRATION-NOTES.md",
+      "hints": [
+        "Work the checklist in order; each stage's output is the next stage's input, exactly as the exercises built it.",
+        "The notes page is part of the deliverable — the next migrator (possibly future you) reads it first.",
+        "If a stage fails, fix that stage; the arc's discipline is never patching around a red verifier."
+      ]
+    }
+  ],
+  "path": "future/sqlx"
+}
+
+

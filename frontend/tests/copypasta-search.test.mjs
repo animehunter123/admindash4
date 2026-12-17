@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the CopyPasta search (v0.0.34 §3c).
 //
 // DESIGN (copypasta.ts, Lock's suggestion): a magnifying-glass
@@ -144,3 +146,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

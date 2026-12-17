@@ -1,3 +1,5 @@
+
+
 // Headless test for the CopyPasta paste-focus + Ctrl+Enter
 // upload-and-close flow (v0.0.7 §1).
 //
@@ -438,6 +440,10 @@ await closeNewModal();
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+
 
 
 

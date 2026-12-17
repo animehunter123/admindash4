@@ -1,0 +1,58 @@
+
+// TODO: mything — end-to-end harness skeleton.
+// Becomes frontend/tests/mything.test.mjs.
+//
+// Run: node frontend/tests/mything.test.mjs
+//   (build first: (cd frontend && npm run build) && (cd backend && cargo build))
+// Starts its own server on a RANDOM port with a throwaway DATA_DIR
+// and kills it afterwards. Random port on purpose: fixed ports
+// (9995–9999) leave zombie servers that later runs test by mistake
+// (see notes/RUNBOOK.md). For DOM-only bundle behaviour, write a
+// jsdom suite instead — copy the header/shape of an existing one.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const ROOT = new URL("../..", import.meta.url).pathname;
+const DATA = mkdtempSync(join(tmpdir(), "ad4-mything-"));
+const PORT = 10000 + Math.floor(Math.random() * 900);
+const BASE = `http://127.0.0.1:${PORT}`;
+
+let failures = 0;
+function check(name, cond) {
+  if (cond) console.log(`ok   ${name}`);
+  else { failures++; console.error(`FAIL ${name}`); }
+}
+
+const server = spawn(join(ROOT, "backend/target/debug/admindash4"), [], {
+  cwd: join(ROOT, "backend"),
+  env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, STATIC_DIR: "../frontend/dist", DEV: "1" },
+  stdio: "ignore",
+});
+
+async function waitForServer() {
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`${BASE}/healthz`)).ok) return; } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("server did not start");
+}
+
+try {
+  await waitForServer();
+  // TODO: log in if the app is gated (copy the login helper from an
+  // existing harness), then assert real behaviour, e.g.:
+  const page = await fetch(`${BASE}/mything`);
+  check("page responds", page.status === 200 || page.status === 303);
+  // TODO: your assertions — prefer one assertion per behaviour,
+  // named after the behaviour, not the implementation.
+} finally {
+  server.kill();
+  rmSync(DATA, { recursive: true, force: true });
+}
+
+if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
+console.log("all checks passed");
+
+

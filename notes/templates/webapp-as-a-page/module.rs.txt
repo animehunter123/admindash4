@@ -1,0 +1,130 @@
+
+//! TODO: one-paragraph description of this app — what it does, who
+//! may use it, and anything dangerous about it. Follow the house
+//! style: the module header is the design doc (see
+//! apps/dnsdhcp/mod.rs and apps/remoteshell/mod.rs for examples).
+//!
+//! Rename: this file becomes backend/src/apps/mything/mod.rs;
+//! replace `mything` everywhere (routes, ids, function names).
+
+use axum::{
+    Form, Router,
+    extract::{Path, State},
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
+};
+use maud::{Markup, html};
+use serde::Deserialize;
+
+use crate::{
+    AppState,
+    auth::Viewer,
+    error::AppError,
+    layout::{self, Shell},
+};
+
+// TODO: this id must match the apps-row id in Manage → Page &
+// sections and the PanelDef id (if the app gets a home panel).
+pub const APP_ID: &str = "mything";
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/mything", get(page))
+        // A fragment endpoint for htmx swaps (no shell — bare Markup).
+        .route("/panels/mything", get(panel_fragment))
+        // A mutation. Form<T> = application/x-www-form-urlencoded
+        // ONLY; a JSON caller gets 415 (see RUNBOOK.md).
+        .route("/mything/items", post(create_item))
+        .route("/mything/items/{id}/delete", post(delete_item))
+}
+
+/// The page gate: the apps row decides per-viewer reachability,
+/// the role check decides what this page may do. TODO: pick the
+/// role this app needs (login? editor? admin?) and keep the check
+/// first in every handler.
+fn gate(st: &AppState, v: &Viewer) -> Result<(), AppError> {
+    if !st.app_visibility(APP_ID).reachable_for(v.logged_in()) {
+        return Err(AppError::not_found("This app is not available."));
+    }
+    // TODO: e.g. if !v.is_admin() { return Err(AppError::forbidden()); }
+    let _ = v;
+    Ok(())
+}
+
+async fn page(State(st): State<AppState>, v: Viewer) -> Result<Markup, AppError> {
+    gate(&st, &v)?;
+    let body = html! {
+        main.mything {
+            h1 { "TODO: My Thing" }
+            // TODO: subnav (copy the Manage "On this page" pattern)
+            // and the page's sections.
+            p { "Nothing here yet." }
+        }
+    };
+    Ok(layout::shell(
+        &st,
+        &v,
+        Shell { title: "My Thing", current: "/mything", search_index: None, async_css: false },
+        body,
+    ))
+}
+
+/// Home-panel / htmx fragment: same gate, NO shell.
+async fn panel_fragment(State(st): State<AppState>, v: Viewer) -> Result<Markup, AppError> {
+    gate(&st, &v)?;
+    Ok(html! {
+        section.mything-panel {
+            h2 { "My Thing" }
+            p { "TODO: summary + a link to /mything." }
+        }
+    })
+}
+
+#[derive(Deserialize)]
+struct ItemForm {
+    // TODO: the fields the create form sends.
+    title: String,
+}
+
+async fn create_item(
+    State(st): State<AppState>,
+    v: Viewer,
+    Form(f): Form<ItemForm>,
+) -> Result<Response, AppError> {
+    gate(&st, &v)?;
+    let _ = (st, f.title);
+    // TODO: mutate via st.<section>.update(|s| { …; Ok(()) })?
+    // Never write the JSON file from here.
+    Ok(Redirect::to("/mything").into_response())
+}
+
+async fn delete_item(
+    State(st): State<AppState>,
+    v: Viewer,
+    Path(_id): Path<String>,
+) -> Result<Response, AppError> {
+    gate(&st, &v)?;
+    let _ = st;
+    // TODO: stash the item in the trash BEFORE deleting it and
+    // return the undo headers, exactly like the existing delete
+    // handlers do (see trash.rs and any apps/*/mod.rs delete):
+    //
+    //   let (token, label) = trash::stash(&st, …)?;
+    //   … delete …
+    //   Ok(([(trash::UNDO_TOKEN_HEADER, token),
+    //        (trash::UNDO_LABEL_HEADER, label)], …).into_response())
+    Ok(Redirect::to("/mything").into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    // TODO: test the pure decisions (gates, formatting, comparisons)
+    // here. Extract pure logic into its own functions — or a
+    // pure.rs — so these tests need no server and no Windows box.
+    #[test]
+    fn placeholder() {
+        assert_eq!(super::APP_ID, "mything");
+    }
+}
+
+

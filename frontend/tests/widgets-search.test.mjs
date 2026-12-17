@@ -1,3 +1,5 @@
+
+
 // Real-browser test for the Widgets search filter (v0.0.34 §3b).
 //
 // DESIGN (app.ts, /widgets only — the home page renders the same
@@ -120,17 +122,18 @@ try {
   await page.keyboard.press("Escape");
   await sleep(500);
 
-  // Layout: the box is on its own row under the panel head — the
-  // "+ New widget" button keeps its place (same x/y before and
-  // after typing), and the box never overlaps it.
+  // Layout (v0.0.53, item 1): the box sits INSIDE the panel
+  // head's actions span (the Message Board header pattern —
+  // it used to be its own row under the head), sharing the
+  // heading's row band and never overlapping the New button.
   const layout = await ev(() => {
     const head = document.querySelector("#panel-widgets .panel-head")?.getBoundingClientRect();
     const box = document.getElementById("ad4-widget-search")?.getBoundingClientRect();
     const btn = document.querySelector('#panel-widgets button[hx-get="/panels/widgets/new"]')?.getBoundingClientRect();
     const overlap = box && btn && !(box.right <= btn.left || box.left >= btn.right || box.bottom <= btn.top || box.top >= btn.bottom);
-    return { headBottom: head?.bottom ?? -1, boxTop: box?.top ?? -1, overlap: !!overlap, btnVisible: !!btn && btn.width > 0 };
+    return { headTop: head?.top ?? -1, headBottom: head?.bottom ?? -1, boxTop: box?.top ?? -1, boxBottom: box?.bottom ?? -1, overlap: !!overlap, btnVisible: !!btn && btn.width > 0 };
   });
-  check("layout: search row sits below the panel head, never over the New button", layout.boxTop >= layout.headBottom && !layout.overlap && layout.btnVisible, JSON.stringify(layout));
+  check("layout: search box sits in the panel head, never over the New button", layout.boxTop >= layout.headTop - 2 && layout.boxBottom <= layout.headBottom + 2 && !layout.overlap && layout.btnVisible, JSON.stringify(layout));
 
   // The box does NOT appear on the home page (same panel, but
   // there `n` is the board's and the search would steal it).
@@ -145,3 +148,7 @@ try {
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+
+
+

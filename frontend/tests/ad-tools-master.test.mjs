@@ -1,3 +1,5 @@
+
+
 // AD/DNS master flag (v0.0.29 §1) — end-to-end in real headless
 // Chromium + node fetch against a fresh seed:
 //   (a) fresh seed → /admin/ad + /dns-dhcp-cleaner hidden even for
@@ -121,7 +123,10 @@ async function enableCleanerNavBox(page) {
   return page.evaluate(async () => {
     const form = document.querySelector("#manage-apps-form");
     if (!form) return "no-apps-form";
-    form.querySelector('input[name="nav_loggedin_dns-dhcp-cleaner"]').checked = true;
+    // v0.0.45: the visibility boxes are the shared 2x2 grid now —
+    // the logged-in navbar box is vis_<id>_navbar_user (was
+    // nav_loggedin_<id> in the old 3-checkbox table).
+    form.querySelector('input[name="vis_dns-dhcp-cleaner_navbar_user"]').checked = true;
     const r = await fetch("/admin/apps", { method: "POST", body: new URLSearchParams(new FormData(form)) });
     return r.status;
   });
@@ -265,3 +270,7 @@ try {
   rmSync(BIN_DIR, { recursive: true, force: true });
 }
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+

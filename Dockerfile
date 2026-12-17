@@ -1,3 +1,5 @@
+
+
 # admindash4 — one image, one binary, one volume (/data).
 #
 # OFFLINE BUILD: this image does NOT compile anything. The frontend
@@ -5,7 +7,7 @@
 # built ON THE HOST first — by ./Dockerfile_BuildContainer_from_cwd.sh
 # (the supported path) or by hand:
 #   (cd frontend && npm run build)
-#   (cd backend && cargo build --locked --offline --release)
+#   (cd backend && cargo build --locked --offline --release --target x86_64-unknown-linux-musl)
 # and this Dockerfile only packages the two results. That is what
 # makes the image build work with NO network access at all: there is
 # no `npm ci` and no `cargo build` in here to download anything.
@@ -14,30 +16,32 @@
 # the build script verifies the offline build works before it
 # builds the image.
 #
-# The host-built binary must run in debian:bookworm-slim, i.e. the
-# host build must target the same libc/arch as the runtime image
-# (Debian 12 / x86_64 in practice — build on the Debian VM itself).
+# v0.0.62 (items 1+2) — the host build targets MUSL now, so the
+# binary is STATIC (vendored OpenSSL — backend/Cargo.toml:
+# ssh2 vendored-openssl — plus musl libc): it has NO dynamic
+# library dependencies at all (verified: `readelf -d` prints no
+# NEEDED entries, `ldd` says "statically linked"), so it runs in
+# ANY Linux base image, on any x86_64 host, whichever host built
+# it — no libssl.so.3/.so.4 problem, no "same libc as the runtime
+# image" rule any more, and no recompile-on-target before
+# deploying (that was the v0.0.61 REMEMBER — it is superseded).
+# The image stays x86_64 only: build the artifacts on a machine
+# with the target CPU.
 # `docker compose build` needs the artifacts present first; if they
 # are missing the COPY below fails — run the build script.
 #
 # Build:  ./Dockerfile_BuildContainer_from_cwd.sh   (or: build the artifacts, then docker compose build)
 # Run:    docker compose up -d
 FROM debian:bookworm-slim
-# v0.0.2 — ONE documented exception to the packaging-only rule:
-# RemoteShell's ssh2 transport links OpenSSL dynamically. The SSH
-# library itself needs nothing at runtime: libssh2-sys vendors the
-# libssh2 C sources and links libssh2.a statically into the binary
-# (verified with `ldd`: no libssh2.so). But that vendored libssh2
-# is built against the system OpenSSL, so the binary needs
-# libssl3 + libcrypto at runtime, plus zlib (libz.so.1). Hence
-# this single apt-get — runtime libraries only, no compilers, no
-# cargo, no npm, no libssh2-1. The host build needs the matching
-# -dev package instead (libssl-dev, already in the build script's
-# apt line) plus a C compiler (build-essential) for the vendored
-# libssh2 build; cmake is NOT needed (cc builds it).
-RUN apt-get update && apt-get install -y --no-install-recommends libssl3 zlib1g \
-    && rm -rf /var/lib/apt/lists/*
-COPY backend/target/release/admindash4 /app/admindash4
+# v0.0.62 (items 1+2) — the libssl3 + zlib1g install is GONE:
+# the binary is static now (see the header), so there is no
+# runtime library for it to need — the v0.0.2 apt-get was the
+# single exception to the packaging-only rule, and that exception
+# no longer exists. The image is just the binary + static files,
+# which is also why the image build needs no network at all.
+# (The HOST build still needs libssl-dev + musl-gcc + perl + make
+# — see the build script — but none of that ships in the image.)
+COPY backend/target/x86_64-unknown-linux-musl/release/admindash4 /app/admindash4
 COPY frontend/dist /app/static
 # v0.0.30: RUST_LOG=debug — the backend log level, so the default
 # survives a plain `docker run` too (not just compose, which sets
@@ -50,6 +54,10 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD ["/app/admindash4", "healthcheck"]
 ENTRYPOINT ["/app/admindash4"]
 CMD ["serve"]
+
+
+
+
 
 
 

@@ -1,0 +1,30 @@
+
+/* TODO: mything styles. Either append these rules to an existing
+   stylesheet (src/styles/pages.css is the usual home) or make this
+   a new entry point in frontend/build.mjs's CSS job.
+   Namespace every class with the app id so rules never leak into
+   the shell or other apps, and use the theme variables — never
+   hard-code colours; the app has multiple themes. */
+
+.mything {
+  /* TODO: page-level layout */
+}
+
+.mything-panel {
+  /* TODO: home-panel fragment layout */
+}
+
+.mything-item {
+  /* TODO: one row/card */
+}
+
+.mything-item-actions {
+  /* TODO: row buttons (pencil/plus icon buttons follow the shell's
+     existing icon-button styles — reuse them before adding new) */
+}
+
+.mything-empty {
+  /* TODO: the "nothing here yet" state — every list needs one */
+}
+
+

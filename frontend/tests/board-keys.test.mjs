@@ -1,3 +1,5 @@
+
+
 // Headless test for the v0.0.6 Message Board keyboard flow (§6):
 //   `n` opens the New Post composer (when not typing, no dialog),
 //   Tab order in the composer is Author -> Title -> message field
@@ -178,6 +180,10 @@ check("editor.ts documents the Alt+T / roving-toolbar rule", /Alt\+T/.test(edito
 
 console.log(failures === 0 ? "board-keys: all passed" : `board-keys: ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);
+
+
+
+
 
 
 

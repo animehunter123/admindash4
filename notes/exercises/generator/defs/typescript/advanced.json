@@ -1,0 +1,987 @@
+
+{
+  "track": "typescript/advanced",
+  "lang": "typescript",
+  "title": "TypeScript",
+  "blurb": "TypeScript past the utility-type basics: deep generics, exhaustive unions, precise DOM and drag-and-drop typing, hand-rolled runtime validation, and typed mini-projects. Hint-only and strict throughout.",
+  "exercises": [
+    {
+      "n": 26,
+      "slug": "generic-constraint-keyof",
+      "title": "keyof: Asking an Object for Its Keys",
+      "concept": "T extends keyof O constrains a generic to actual keys of an object type, making get(obj, key) fully type-safe.",
+      "task": "Write getProp<O, K extends keyof O>(obj: O, key: K): O[K] and pluck<O, K extends keyof O>(rows: O[], key: K): O[K][], then show a call with a misspelled key failing to compile in a // @ts-expect-error comment.",
+      "starter": "function getProp<O, K extends keyof O>(obj: O, key: K): O[K] { /* TODO */ }\ninterface Node { id: number; title: string; url: string }",
+      "hints": [
+        "The return type is an indexed access type O[K], not O or any.",
+        "@ts-expect-error proves the bad call errors — if it stops erroring, the comment itself errors.",
+        "pluck is getProp mapped over an array; reuse, don't duplicate logic."
+      ]
+    },
+    {
+      "n": 27,
+      "slug": "generic-inference-from-callback",
+      "title": "Inference Follows the Callback",
+      "concept": "TypeScript infers a generic from a callback's return type, so mapWith<T, U>(items, fn) needs no explicit type arguments at call sites.",
+      "task": "Implement mapWith and filterWith where U is inferred purely from the callback, call both on a Node[] producing string[] and Node[] respectively, and annotate zero explicit generics at the call sites.",
+      "starter": "function mapWith<T, U>(items: readonly T[], fn: (item: T, i: number) => U): U[] { /* TODO */ }\n// TODO: two call sites, no <...> written by hand",
+      "hints": [
+        "If callers must write the generics, the signature order or fn shape is wrong.",
+        "readonly T[] accepts both mutable and readonly arrays as input.",
+        "Hover the results in your editor: the inferred types are the deliverable."
+      ]
+    },
+    {
+      "n": 28,
+      "slug": "conditional-type-is-array",
+      "title": "Conditional Types: Is It a List?",
+      "concept": "T extends U ? X : Y picks a type by assignability, the basis of most type-level programming.",
+      "task": "Define Flatten<T> = T extends readonly (infer U)[] ? U : T, use it in a function signature flattenOne<T>(value: T): Flatten<T>, and add type-level test assignments proving Flatten<string[]> is string and Flatten<string> is string.",
+      "starter": "type Flatten<T> = T extends readonly (infer U)[] ? U : T;\n// TODO: Equal<A,B> helper or plain assignments as compile-time tests",
+      "hints": [
+        "infer inside the condition declares a new type variable on the spot.",
+        "A common test trick: const check: Flatten<string[]> = 'x' must compile, = 1 must not.",
+        "Distribution over unions happens automatically for naked T — note it in a comment."
+      ]
+    },
+    {
+      "n": 29,
+      "slug": "infer-unwrap-promise-and-fn",
+      "title": "infer: Pickpocketing Types",
+      "concept": "infer extracts inner types from Promise<T>, (args) => R and [first, ...rest] positions inside conditional types.",
+      "task": "Hand-write MyAwaited<T>, MyReturn<F> and First<Tuple> using only conditional types and infer (no built-in Awaited/ReturnType), each validated by two type-level assignments.",
+      "starter": "type MyAwaited<T> = T extends Promise<infer U> ? MyAwaited<U> : T;\ntype MyReturn<F> = /* TODO */\ntype First<Tuple> = /* TODO */",
+      "hints": [
+        "MyAwaited recurses because a Promise can wrap a Promise.",
+        "Functions match the pattern (...args: any[]) => infer R.",
+        "Tuples match [infer H, ...unknown[]] — rest syntax works at type level too."
+      ]
+    },
+    {
+      "n": 30,
+      "slug": "mapped-type-getters",
+      "title": "Getters for Everything",
+      "concept": "A mapped type { [K in keyof T as `get${Capitalize<K & string>}`]: () => T[K] } renames keys and reshapes values in one pass.",
+      "task": "Define Getters<T> producing a getX(): T[K] method per property, implement makeGetters<T extends object>(obj: T): Getters<T> at runtime with a loop and a careful cast at the boundary, and use it on a Node.",
+      "starter": "type Getters<T> = { [K in keyof T as `get${Capitalize<K & string>}`]: () => T[K] };\nfunction makeGetters<T extends object>(obj: T): Getters<T> { /* TODO */ }",
+      "hints": [
+        "Key remapping uses the `as` clause inside the mapped type.",
+        "Capitalize is a built-in intrinsic string manipulation type.",
+        "The runtime loop builds plain functions; one internal as-unknown cast is acceptable if commented."
+      ]
+    },
+    {
+      "n": 31,
+      "slug": "mapped-modifiers-deep-required",
+      "title": "Peeling Off the Question Marks, Deeply",
+      "concept": "Mapped-type modifiers (-? and -readonly) remove optionality, and recursing into nested objects makes the transformation deep.",
+      "task": "Write DeepRequired<T> that removes optional and readonly at every nesting level (objects only, arrays kept as arrays), and apply it to a nested Prefs type with an optional nested theme object.",
+      "starter": "type DeepRequired<T> = { [K in keyof T]-?: DeepRequired<T[K]> };\n// TODO: stop the recursion correctly for arrays and primitives — refine the above",
+      "hints": [
+        "The naive version mangles arrays and functions; guard with conditional checks.",
+        "-? also removes undefined from the value union — that is the point.",
+        "Test with a value that omits a nested field under // @ts-expect-error."
+      ]
+    },
+    {
+      "n": 32,
+      "slug": "key-remapping-filter-keys",
+      "title": "Keeping Only the String Keys' Values",
+      "concept": "Remapping a key to never in the `as` clause filters properties out of a mapped type by their value type.",
+      "task": "Define StringProps<T> keeping only properties whose values are string, and KeysOfType<T, V> returning the union of matching key names; apply both to a Node type that mixes strings, numbers and booleans.",
+      "starter": "type KeysOfType<T, V> = { [K in keyof T]: T[K] extends V ? K : never }[keyof T];\ntype StringProps<T> = /* TODO: Pick with KeysOfType, or one mapped type */",
+      "hints": [
+        "Indexing the mapped result by keyof T unions the per-key outcomes.",
+        "never entries vanish from the union — that is the filtering mechanism.",
+        "Compare your one-pass mapped version with the Pick composition in a comment."
+      ]
+    },
+    {
+      "n": 33,
+      "slug": "template-literal-route-types",
+      "title": "Routes You Can Only Spell Right",
+      "concept": "Template literal types build string unions like `/nodes/${number}` so only well-shaped route strings type-check.",
+      "task": "Define NodeRoute = `/nodes/${number}`, BoardRoute = `/boards/${string}` and a navigate(route: NodeRoute | BoardRoute) stub; show '/nodes/42' passing and '/nodes/abc' plus '/node/42' failing under @ts-expect-error.",
+      "starter": "type NodeRoute = `/nodes/${number}`;\ndeclare function navigate(route: NodeRoute | `/boards/${string}`): void;\n// TODO: passing and failing calls",
+      "hints": [
+        "${number} in a template type accepts any numeric string, not a number value.",
+        "Template literal types are still string subtypes — string concatenation widens and loses them.",
+        "as const on built route strings helps preserve the literal shape."
+      ]
+    },
+    {
+      "n": 34,
+      "slug": "generic-defaults-and-fallback",
+      "title": "Generics With a Sensible Default",
+      "concept": "A generic parameter can declare a default (T = string) used when inference has nothing to work from.",
+      "task": "Write createRegistry<T = string>() returning register/get functions over Map<string, T>, use one registry with an inferred Node type from its first registration and one relying on the string default.",
+      "starter": "function createRegistry<T = string>() {\n  const map = new Map<string, T>();\n  // TODO: register(key, value), get(key)\n}",
+      "hints": [
+        "Inference from register() arguments can still override the default.",
+        "get should return T | undefined — Map never promises a hit.",
+        "Show both registries side by side so the default's effect is visible."
+      ]
+    },
+    {
+      "n": 35,
+      "slug": "variadic-tuple-concat",
+      "title": "Tuples That Glue Themselves",
+      "concept": "Variadic tuple types [...A, ...B] type concat and zip operations with exact per-position element types.",
+      "task": "Type concat<A extends unknown[], B extends unknown[]>(a: A, b: B): [...A, ...B] and head/tail functions using [H, ...Rest] inference, then destructure a concatenated tuple and show each slot's type.",
+      "starter": "function concat<A extends readonly unknown[], B extends readonly unknown[]>(a: A, b: B): [...A, ...B] { /* TODO */ }\nfunction tail<T extends readonly unknown[]>(t: T): /* TODO */ { /* TODO */ }",
+      "hints": [
+        "The runtime is one spread line; all the work is in the signatures.",
+        "tail's return needs a conditional type to name the rest of the tuple.",
+        "Pass readonly tuples in a test call to see why the readonly constraint matters."
+      ]
+    },
+    {
+      "n": 36,
+      "slug": "generic-repository-class",
+      "title": "A Repository That Stores Anything (Typed)",
+      "concept": "A generic class Repository<T extends { id: number }> gives CRUD methods whose types all flow from the single parameter T.",
+      "task": "Implement Repository with add (rejecting duplicate ids), get, update(id, patch: Partial<T>), remove and list, then instantiate it for Node and for Widget without a line of duplicated logic.",
+      "starter": "class Repository<T extends { id: number }> {\n  #items = new Map<number, T>();\n  // TODO: add/get/update/remove/list\n}",
+      "hints": [
+        "update merging a Partial<T> over the stored item keeps the id immutable if you spread patch first, id last.",
+        "Duplicate-id rejection: return a boolean or throw — pick one and type it.",
+        "#private fields are real runtime privacy, unlike the private keyword."
+      ]
+    },
+    {
+      "n": 37,
+      "slug": "satisfies-operator-precision",
+      "title": "satisfies: Check Without Widening",
+      "concept": "value satisfies Type validates a literal against a type while keeping its narrow inferred type, unlike an annotation which widens it.",
+      "task": "Define a routes config object with satisfies Record<string, { path: string; admin?: boolean }>, then demonstrate a property only present on one entry still being accessible — something an annotated version would forbid — and comment the difference.",
+      "starter": "const routes = {\n  home: { path: '/' },\n  admin: { path: '/admin', admin: true },\n} satisfies Record<string, { path: string; admin?: boolean }>; // TODO: use routes.admin.admin",
+      "hints": [
+        "With an annotation, routes.admin.admin errors as possibly missing on the union; with satisfies it does not.",
+        "satisfies still catches a genuinely wrong shape — add a @ts-expect-error case.",
+        "This is the modern way to write config tables and test fixtures."
+      ]
+    },
+    {
+      "n": 38,
+      "slug": "exhaustive-switch-never",
+      "title": "The never Tripwire",
+      "concept": "Assigning the narrowed remainder to a never parameter in a switch default turns a missed union case into a compile error.",
+      "task": "Write renderNode(node: TreeNode) switching over a 3-member discriminated union with an assertNever default, then temporarily add a 4th member in a comment-block experiment and describe the error it triggers.",
+      "starter": "type TreeNode = { kind: 'link'; url: string } | { kind: 'folder'; children: TreeNode[] } | { kind: 'header'; label: string };\nfunction assertNever(x: never): never { throw new Error(String(x)); }",
+      "hints": [
+        "Each case must narrow fully; a case that falls through poisons the default's type.",
+        "assertNever's parameter being never is the entire trick.",
+        "Return types per branch must unify — string is a friendly choice here."
+      ]
+    },
+    {
+      "n": 39,
+      "slug": "result-type-discriminated",
+      "title": "Result<T, E>: Errors as Values",
+      "concept": "A discriminated Result union ({ ok: true, value } | { ok: false, error }) makes failure a type-checked branch instead of a thrown surprise.",
+      "task": "Define Result<T, E>, write parseNodeJson(text: string): Result<Node, string> using try/catch internally, and a caller that handles both branches with narrowing — no throws escaping.",
+      "starter": "type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };\nfunction parseNodeJson(text: string): Result<Node, string> { /* TODO */ }",
+      "hints": [
+        "JSON.parse returns any — validate the shape before claiming it is a Node.",
+        "if (r.ok) narrows to the value branch automatically via the discriminant.",
+        "Map a second Result with a mapResult helper as a stretch goal."
+      ]
+    },
+    {
+      "n": 40,
+      "slug": "api-response-status-union",
+      "title": "Narrowing by Status Code",
+      "concept": "A union discriminated by a numeric status literal lets a client narrow payload shapes per response kind.",
+      "task": "Define ApiResponse = { status: 200; data: Node[] } | { status: 404; message: string } | { status: 422; errors: string[] }, and write handleResponse that returns a display string per branch with an exhaustive default.",
+      "starter": "type ApiResponse =\n  | { status: 200; data: Node[] }\n  | { status: 404; message: string }\n  | { status: 422; errors: string[] };\nfunction handleResponse(r: ApiResponse): string { /* TODO */ }",
+      "hints": [
+        "Numeric literal types discriminate exactly like string literals.",
+        "switch (r.status) narrows each case's payload fields.",
+        "Reuse your assertNever in the default to lock in exhaustiveness."
+      ]
+    },
+    {
+      "n": 41,
+      "slug": "reducer-actions-discriminated",
+      "title": "Actions a Reducer Can't Misread",
+      "concept": "A discriminated union of action objects gives each reducer case exactly the payload fields that action carries.",
+      "task": "Model board actions (add-card, move-card, rename-column, delete-card) as a union, write reducer(state, action) with a switch, and make move-card's payload include from/to column ids and an index — all immutable updates.",
+      "starter": "type Action =\n  | { type: 'add-card'; columnId: number; title: string }\n  | { type: 'move-card'; cardId: number; from: number; to: number; index: number };\n  // TODO: two more actions + reducer",
+      "hints": [
+        "Each case narrows action to one member, so payload typos become compile errors.",
+        "Immutable update: build new arrays/objects instead of mutating state.",
+        "End the switch with assertNever so a future action type breaks the build loudly."
+      ]
+    },
+    {
+      "n": 42,
+      "slug": "union-narrowing-pitfalls",
+      "title": "When Narrowing Lies to You",
+      "concept": "Narrowing is invalidated by closures and mutable let bindings: a check outside a callback does not narrow inside it.",
+      "task": "Write code where a Node | undefined is checked then used inside a setTimeout callback, observe the compiler's complaint, and fix it the idiomatic way (const alias or early return) with a comment explaining why the alias works.",
+      "starter": "declare function findNode(id: number): Node | undefined;\nconst maybe = findNode(1);\nif (maybe) {\n  // TODO: use maybe inside a callback — watch it widen\n}",
+      "hints": [
+        "let and parameter bindings can change between check and callback execution.",
+        "Assigning to a const inside the guard freezes the narrowed type.",
+        "Early return (if (!maybe) return;) narrows the rest of the function scope."
+      ]
+    },
+    {
+      "n": 43,
+      "slug": "extract-payload-by-kind",
+      "title": "Extract: Fishing One Member Out",
+      "concept": "Extract<Union, { kind: 'x' }> isolates one union member so helpers can demand exactly that variant.",
+      "task": "Define payloadOf<K extends TreeNode['kind']>(node: TreeNode, kind: K): Extract<TreeNode, { kind: K }> | undefined and use it to write a linksOnly(nodes) helper returning just the link members, typed precisely.",
+      "starter": "type TreeNode = { kind: 'link'; url: string } | { kind: 'folder'; children: TreeNode[] } | { kind: 'header'; label: string };\nfunction payloadOf<K extends TreeNode['kind']>(n: TreeNode, kind: K): Extract<TreeNode, { kind: K }> | undefined { /* TODO */ }",
+      "hints": [
+        "The runtime check is node.kind === kind; the cast at return is the honest boundary.",
+        "TreeNode['kind'] gives the union of discriminant values for the constraint.",
+        "linksOnly's return type should name the extracted member, not TreeNode[]."
+      ]
+    },
+    {
+      "n": 44,
+      "slug": "discriminated-tree-events",
+      "title": "Tree Events, Every One Accounted For",
+      "concept": "UI event unions (select, expand, rename, drop) discriminated by type let one dispatch function handle a whole widget's interactions exhaustively.",
+      "task": "Define TreeEvent with four members, write dispatch(event) updating a small state object per event, and finish with an exhaustive default; the drop event must carry dragged and target ids plus a position literal ('before' | 'after' | 'inside').",
+      "starter": "type TreeEvent =\n  | { type: 'select'; id: number }\n  | { type: 'drop'; draggedId: number; targetId: number; position: 'before' | 'after' | 'inside' };\n  // TODO: two more events + dispatch",
+      "hints": [
+        "Nested literal unions inside a member are fine and narrow with the member.",
+        "Keep dispatch pure: take state, return new state, no DOM inside.",
+        "Position as a literal union beats a boolean pair (before/inside) — say why in a comment."
+      ]
+    },
+    {
+      "n": 45,
+      "slug": "assertion-function-is",
+      "title": "asserts x is T: Teaching the Compiler",
+      "concept": "An assertion function (function f(x: unknown): asserts x is T) narrows its argument for all following code when it does not throw.",
+      "task": "Write assertIsNode(x: unknown): asserts x is Node that throws on a wrong shape, then use it on a JSON.parse result so the next lines use the value as Node with no further checks.",
+      "starter": "function assertIsNode(x: unknown): asserts x is Node {\n  // TODO: shape checks that throw TypeError\n}\nconst data: unknown = JSON.parse('{}');",
+      "hints": [
+        "The asserts signature replaces a normal return type; the body returns void or throws.",
+        "Check typeof x === 'object', non-null, then each field's type.",
+        "After the call, the compiler treats data as Node — verify by hovering."
+      ]
+    },
+    {
+      "n": 46,
+      "slug": "assertion-condition-must-be",
+      "title": "mustBe: Assertions About Conditions",
+      "concept": "asserts condition (without 'is') asserts any boolean expression, narrowing via the facts that expression established.",
+      "task": "Write mustBe(condition: unknown, message: string): asserts condition and use it to narrow a string | undefined after a length check, plus a number range check before dividing.",
+      "starter": "function mustBe(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }\ndeclare const maybeTitle: string | undefined;\n// TODO: mustBe(maybeTitle !== undefined && maybeTitle.length > 0, '...') then use it",
+      "hints": [
+        "The asserted expression itself drives narrowing, so write the real check inline.",
+        "An && chain asserts both facts at once for the code that follows.",
+        "Compare with an if-throw written by hand — same runtime, worse ergonomics."
+      ]
+    },
+    {
+      "n": 47,
+      "slug": "typed-filter-predicate",
+      "title": "filter() That Actually Narrows",
+      "concept": "Passing a type-guard predicate to Array.filter narrows the result array's element type; a plain boolean predicate does not.",
+      "task": "Given (Node | undefined)[], produce a Node[] two ways — a plain predicate (observe the disappointing type) and a guard predicate (observe Node[]) — then write a reusable defined<T>(arr) helper using the guard form.",
+      "starter": "declare const mixed: (Node | undefined)[];\nconst a = mixed.filter(x => x !== undefined); // what type is a?\n// TODO: guard version + defined<T> helper",
+      "hints": [
+        "The guard signature is (x: Node | undefined) => x is Node.",
+        "defined<T>(arr: readonly (T | undefined)[]): T[] packages the pattern.",
+        "filter's overloads include a guard-aware one — that is what you are triggering."
+      ]
+    },
+    {
+      "n": 48,
+      "slug": "guard-composition-and-or",
+      "title": "Guards That Team Up",
+      "concept": "Small guards compose: and(a, b) and or(a, b) combinators build complex checks while preserving narrowing information where possible.",
+      "task": "Write isRecord and hasStringField(key) guards, combine them into isNodeLike without writing one monolith, and document in a comment where composed guards lose precision versus a single hand-written guard.",
+      "starter": "function isRecord(x: unknown): x is Record<string, unknown> { /* TODO */ }\nfunction hasStringField<K extends string>(key: K) { /* TODO: return a guard */ }",
+      "hints": [
+        "hasStringField returning a predicate means it is a guard factory, not a guard.",
+        "A generic combinator and<T, U> needs overloads or inference gymnastics — a pragmatic typed version is fine.",
+        "The composed version checks fields one at a time; note what the compiler cannot infer from that."
+      ]
+    },
+    {
+      "n": 49,
+      "slug": "hand-rolled-json-validation",
+      "title": "Trust No JSON: Validate by Hand",
+      "concept": "Runtime validation of unknown data is a chain of typeof/instanceof/Array.isArray checks mirrored by a guard's type predicate.",
+      "task": "Write isNodeArray(x: unknown): x is Node[] validating an array of nodes including their tags: string[] field, then use it to safely accept a fetched payload, logging a rejection otherwise.",
+      "starter": "function isStringArray(x: unknown): x is string[] { /* TODO */ }\nfunction isNode(x: unknown): x is Node { /* TODO */ }\nfunction isNodeArray(x: unknown): x is Node[] { /* TODO: every + isNode */ }",
+      "hints": [
+        "Array.isArray narrows unknown to any[] — the bridge into element checks.",
+        "every() with a guard does not narrow automatically; the outer predicate asserts the whole.",
+        "Validate nested fields too: a node with tags: 'rust' (not an array) must fail."
+      ]
+    },
+    {
+      "n": 50,
+      "slug": "branded-id-types",
+      "title": "Branded IDs: Numbers That Know Their Job",
+      "concept": "A brand (number & { readonly __brand: 'NodeId' }) makes structurally identical numbers incompatible across domains at compile time.",
+      "task": "Define NodeId and BoardId brands, constructor functions asNodeId/asBoardId that validate positivity, and a getNode(id: NodeId) that refuses a BoardId and a bare number under @ts-expect-error.",
+      "starter": "type NodeId = number & { readonly __brand: 'NodeId' };\ntype BoardId = number & { readonly __brand: 'BoardId' };\nfunction asNodeId(n: number): NodeId { /* TODO: validate + cast */ }",
+      "hints": [
+        "The brand field exists only at type level; the cast inside the constructor is the toll booth.",
+        "Runtime cost is zero — the brand vanishes in emitted JS.",
+        "Arithmetic on a branded id returns plain number, losing the brand; note it in a comment."
+      ]
+    },
+    {
+      "n": 51,
+      "slug": "queryselector-element-map",
+      "title": "querySelector Knows Its Tags",
+      "concept": "document.querySelector has overloads keyed by tag name via HTMLElementTagNameMap, and a generic form for custom selectors.",
+      "task": "Grab an input, a button and a canvas by tag selector (no generic argument), one element by a class selector with the generic form, and write a mustQuery<T extends Element>(selector, ctor) helper that throws if the found element is not an instance of the given constructor.",
+      "starter": "const input = document.querySelector('input'); // what type?\n// TODO: button, canvas, generic-form lookup, mustQuery helper",
+      "hints": [
+        "Tag selectors hit the tag-name map automatically — hover each result.",
+        "A class selector cannot be inferred, hence querySelector<HTMLDivElement>('.x').",
+        "instanceof inside mustQuery is the runtime half of its generic promise."
+      ]
+    },
+    {
+      "n": 52,
+      "slug": "event-target-vs-currenttarget",
+      "title": "target Is a Liar, currentTarget Is Not",
+      "concept": "event.target is the deepest element hit (typed as EventTarget | null in generic handlers) while currentTarget is the element the listener is attached to.",
+      "task": "Attach a click handler to a <ul> of node rows that reads the row id from currentTarget-safe code and the clicked button via target with an instanceof HTMLButtonElement check, typing the handler as (e: MouseEvent) => void explicitly.",
+      "starter": "const list = document.querySelector<HTMLUListElement>('#nodes')!;\nlist.addEventListener('click', (e: MouseEvent) => {\n  // TODO: currentTarget for the list, target + instanceof for the button\n});",
+      "hints": [
+        "Inside an arrow handler, e.currentTarget is typed from the addEventListener overload.",
+        "Casting target with as is the smell; instanceof narrowing is the fix.",
+        "Delegation (one listener, many rows) is why this distinction matters."
+      ]
+    },
+    {
+      "n": 53,
+      "slug": "formdata-to-typed-object",
+      "title": "FormData In, Typed Object Out",
+      "concept": "FormData entries are string | File values; converting them into a typed form model requires per-field extraction and validation.",
+      "task": "Write readNodeForm(fd: FormData): Result-ish { title: string; url: string; pinned: boolean } that pulls fields with fd.get, treats a missing pinned checkbox as false, rejects a File where a string belongs, and throws a field-naming error on bad input.",
+      "starter": "function readNodeForm(fd: FormData) {\n  const title = fd.get('title'); // FormDataEntryValue | null\n  // TODO: narrow each field deliberately\n}",
+      "hints": [
+        "typeof value === 'string' separates text fields from File uploads.",
+        "Checkbox semantics again: absent means false, the string 'on' means true.",
+        "A tiny str(fd, name) helper removes the repeated narrowing noise."
+      ]
+    },
+    {
+      "n": 54,
+      "slug": "dataset-typing-domstringmap",
+      "title": "dataset: Strings All the Way Down",
+      "concept": "element.dataset is a DOMStringMap: every value is string | undefined, so numeric ids must be parsed and validated at the boundary.",
+      "task": "Write readNodeId(el: HTMLElement): number that parses dataset.nodeId with a NaN guard, and writeNodeId(el, id) that sets it, then round-trip both through a created element in a small test script.",
+      "starter": "function readNodeId(el: HTMLElement): number {\n  const raw = el.dataset.nodeId; // string | undefined\n  // TODO: Number(...) + Number.isNaN guard\n}",
+      "hints": [
+        "data-node-id in HTML is dataset.nodeId in JS — kebab becomes camelCase.",
+        "Number('') is 0, so an empty-string check belongs in the guard too.",
+        "dataset values are always strings; the write side must stringify numbers."
+      ]
+    },
+    {
+      "n": 55,
+      "slug": "custom-event-detail-typing",
+      "title": "CustomEvent<T>: Payloads With Types",
+      "concept": "CustomEvent<T> types the detail payload; dispatching and listening with the same T keeps producer and consumer in sync.",
+      "task": "Define type NodeSelected = CustomEvent<{ id: number }>, dispatch it from a row element after selection, and listen for it on a parent with an event handler parameter typed so event.detail.id is a number with no casts.",
+      "starter": "type NodeSelectedEvent = CustomEvent<{ id: number }>;\n// TODO: dispatch new CustomEvent('node-selected', { detail: { id }, bubbles: true })\n// TODO: addEventListener with a typed handler — discover what needs casting and comment it",
+      "hints": [
+        "addEventListener's built-in map lacks your custom name, so the handler type needs help.",
+        "A small typed on() helper wrapping addEventListener is the reusable pattern.",
+        "bubbles: true is what lets the parent hear a child's event at all."
+      ]
+    },
+    {
+      "n": 56,
+      "slug": "keyboard-event-shortcuts",
+      "title": "Keyboard Shortcuts, Precisely Typed",
+      "concept": "KeyboardEvent carries key, modifiers and repeat; a typed shortcut map (Record<string, handler>) turns keydown handling into data.",
+      "task": "Build a shortcuts map for a search page ('/' focuses search, 'Escape' clears, 'ctrl+k' opens a palette stub) keyed by a computed combo string, with a handler that ignores events from input fields except Escape.",
+      "starter": "type ShortcutMap = Record<string, (e: KeyboardEvent) => void>;\nfunction combo(e: KeyboardEvent): string { /* TODO: e.g. 'ctrl+k' */ }\n// TODO: document-level keydown listener + target check",
+      "hints": [
+        "e.target instanceof HTMLInputElement detects typing contexts.",
+        "Normalise e.key to lowercase before building the combo string.",
+        "e.repeat is true for held keys — decide whether '/' should retrigger."
+      ]
+    },
+    {
+      "n": 57,
+      "slug": "mutation-observer-typing",
+      "title": "Watching the DOM Change Its Mind",
+      "concept": "MutationObserver callbacks receive MutationRecord[] whose type field discriminates attributes/childList/characterData records.",
+      "task": "Observe a board element for childList and attribute (data-count) changes, write the callback switching on record.type, and disconnect the observer in a stop() function with correct types throughout.",
+      "starter": "const observer = new MutationObserver((records: MutationRecord[]) => {\n  // TODO: switch on record.type\n});\n// TODO: observe(...) with a MutationObserverInit, and stop()",
+      "hints": [
+        "MutationObserverInit is the options type: { childList: true, attributes: true, attributeFilter: [...] }.",
+        "record.addedNodes is a NodeList — iterate it as nodes, not elements, until narrowed.",
+        "Observers leak if never disconnected; the stop function is not optional garnish."
+      ]
+    },
+    {
+      "n": 58,
+      "slug": "closest-generic-helper",
+      "title": "closest(), But It Returns the Right Type",
+      "concept": "Element.closest returns Element | null regardless of selector; a generic helper constrained by the tag map restores precise types.",
+      "task": "Write closestOf<K extends keyof HTMLElementTagNameMap>(el: Element, tag: K): HTMLElementTagNameMap[K] | null using closest plus a tagName check, and use it to find the enclosing <form> and <li> from a clicked button.",
+      "starter": "function closestOf<K extends keyof HTMLElementTagNameMap>(el: Element, tag: K): HTMLElementTagNameMap[K] | null {\n  // TODO: el.closest(tag) then verify tagName matches\n}",
+      "hints": [
+        "closest(tag) with a tag string returns a broad Element subtype; the runtime tagName check justifies the cast.",
+        "tagName is uppercase for HTML elements — compare case-insensitively.",
+        "This is the safe way to do event-delegation ancestor lookups."
+      ]
+    },
+    {
+      "n": 59,
+      "slug": "drag-datatransfer-null-safety",
+      "title": "dataTransfer Is Always 'Maybe'",
+      "concept": "DragEvent.dataTransfer is typed DataTransfer | null because some events and browsers lack it; every access needs a guard.",
+      "task": "Write dragstart/dragend handlers for a node row that set the node id via dataTransfer with a null guard, set effectAllowed, and clear a dragging CSS class on dragend — no non-null assertions on dataTransfer.",
+      "starter": "row.addEventListener('dragstart', (e: DragEvent) => {\n  const dt = e.dataTransfer;\n  // TODO: guard dt, setData('text/plain', id), effectAllowed\n});",
+      "hints": [
+        "if (!dt) return; is the honest guard — some drag events genuinely lack it.",
+        "setData with a custom MIME type plus text/plain fallback is common practice.",
+        "dragend fires on the source element even when the drop failed — class cleanup belongs there."
+      ]
+    },
+    {
+      "n": 60,
+      "slug": "dragover-position-calc-typed",
+      "title": "Before, After, or Inside?",
+      "concept": "A dragover handler computes insertion position from the pointer's offset within the target rect (getBoundingClientRect) — pure geometry over typed DOM values.",
+      "task": "Write dropPosition(e: DragEvent, el: HTMLElement): 'before' | 'after' | 'inside' using clientY against the element's rect thirds for folder rows (top/bottom quarters = before/after, middle = inside), and a dragover handler that preventDefaults and stores the result in dataset.",
+      "starter": "type DropPos = 'before' | 'after' | 'inside';\nfunction dropPosition(e: DragEvent, el: HTMLElement): DropPos {\n  const r = el.getBoundingClientRect();\n  // TODO: (e.clientY - r.top) / r.height thresholds\n}",
+      "hints": [
+        "No preventDefault on dragover means no drop event later — the classic trap.",
+        "Return the literal union, not a string, so callers switch exhaustively.",
+        "Storing position in dataset.dropPos makes the drop handler's read trivial."
+      ]
+    },
+    {
+      "n": 61,
+      "slug": "drag-ghost-image-element",
+      "title": "A Ghost Worth Dragging",
+      "concept": "dataTransfer.setDragImage(element, x, y) replaces the default drag preview with a cloned element that must exist in the document to render.",
+      "task": "On dragstart, clone the dragged row, style the clone as a compact badge showing the title, append it off-screen, pass it to setDragImage with centred offsets, and remove it on dragend.",
+      "starter": "// TODO: const ghost = row.cloneNode(true) as HTMLElement;\n// position it off-screen, document.body.append(ghost), dt.setDragImage(ghost, ...)",
+      "hints": [
+        "cloneNode(true) returns Node — narrow it to HTMLElement before styling.",
+        "An element not attached to the document renders as nothing in some browsers.",
+        "Offsets are numbers in pixels from the ghost's top-left corner."
+      ]
+    },
+    {
+      "n": 62,
+      "slug": "pointer-events-drag-fallback",
+      "title": "Dragging Without Drag Events",
+      "concept": "Pointer events (pointerdown/move/up plus setPointerCapture) implement drag on elements and touch devices where HTML5 drag-and-drop does not reach.",
+      "task": "Implement a minimal pointer-drag for a card: pointerdown captures the pointer and records the start offset, pointermove updates transform, pointerup releases capture and reports the final delta via a typed callback.",
+      "starter": "type DragHandlers = { onMove?: (dx: number, dy: number) => void; onEnd?: (dx: number, dy: number) => void };\nfunction makeDraggable(el: HTMLElement, handlers: DragHandlers) { /* TODO */ }",
+      "hints": [
+        "el.setPointerCapture(e.pointerId) keeps move events flowing outside the element.",
+        "PointerEvent has clientX/clientY like MouseEvent, plus pointerId and pointerType.",
+        "Attach move/up listeners on the element itself once capture is set."
+      ]
+    },
+    {
+      "n": 63,
+      "slug": "file-drop-datatransfer-items",
+      "title": "Dropping Actual Files",
+      "concept": "A file drop arrives via dataTransfer.files (FileList) and items (DataTransferItemList); Files are narrowed from items by kind and getAsFile().",
+      "task": "Write a drop handler on an upload zone that collects File objects from dataTransfer.files, filters to image/* types, returns them as File[], and also handles items-based extraction for a pasted-file variant.",
+      "starter": "function filesFromDrop(dt: DataTransfer | null): File[] {\n  // TODO: guard null, Array.from(dt.files), filter f.type.startsWith('image/')\n}",
+      "hints": [
+        "FileList is array-like, not an Array — Array.from converts it.",
+        "For items: item.kind === 'file' then item.getAsFile() which may return null.",
+        "preventDefault on drop also stops the browser opening the file — forget it and suffer."
+      ]
+    },
+    {
+      "n": 64,
+      "slug": "fetch-with-validator-param",
+      "title": "fetch, But It Must Prove Itself",
+      "concept": "A generic fetch taking a guard (x: unknown) => x is T turns untyped JSON into Promise<T> with the validation built into the call.",
+      "task": "Write fetchValidated<T>(url: string, guard: (x: unknown) => x is T): Promise<T> that throws a named ValidationError on guard failure, and call it for a Node[] endpoint using your earlier isNodeArray.",
+      "starter": "class ValidationError extends Error {}\nasync function fetchValidated<T>(url: string, guard: (x: unknown) => x is T): Promise<T> { /* TODO */ }",
+      "hints": [
+        "res.json() returns Promise<any> — assign it to unknown immediately.",
+        "Check res.ok first and throw with the status in the message.",
+        "The guard parameter is what makes T inferable; without it T is unknowable."
+      ]
+    },
+    {
+      "n": 65,
+      "slug": "mini-schema-combinators",
+      "title": "A Pocket Zod, Handmade",
+      "concept": "Validator combinators (string(), number(), object({...}), arrayOf(...)) are functions returning guards, composed to describe whole payloads.",
+      "task": "Build tiny combinators sString, sNumber, sArrayOf and sObject producing guard functions with a shared Guard<T> type, compose a nodeGuard from them, and show a payload failing on one nested field.",
+      "starter": "type Guard<T> = (x: unknown) => x is T;\nconst sString: Guard<string> = (x): x is string => typeof x === 'string';\n// TODO: sNumber, sArrayOf<T>(g: Guard<T>), sObject<S extends Record<string, Guard<unknown>>>",
+      "hints": [
+        "sObject's return type needs mapped inference: { [K in keyof S]: GuardedValue<S[K]> } — start simpler with a cast inside.",
+        "Each combinator's runtime is a few lines; the types are the exercise.",
+        "This is deliberately how real schema libraries are shaped — feel the pattern."
+      ]
+    },
+    {
+      "n": 66,
+      "slug": "recursive-node-validation",
+      "title": "Validating a Tree, All the Way Down",
+      "concept": "Recursive data needs recursive validation: a folder guard calls the node guard on every child, with the function referencing itself.",
+      "task": "Write isTreeNode(x: unknown): x is TreeNode handling link/header leaves and folder children recursively, reject a tree whose grandchild is malformed, and cap depth with a parameter to survive hostile cyclic-ish payloads.",
+      "starter": "function isTreeNode(x: unknown, depth = 0): x is TreeNode {\n  // TODO: discriminant check, then per-kind fields, folders recurse with depth + 1\n}",
+      "hints": [
+        "A depth cap (say 50) turns pathological input into a clean rejection.",
+        "The discriminant check comes first; field checks differ per kind.",
+        "Self-reference in a function declaration is fine — hoisting is your friend."
+      ]
+    },
+    {
+      "n": 67,
+      "slug": "validate-by-http-status",
+      "title": "Different Shapes per Status",
+      "concept": "Pairing status checks with per-status guards reconstructs a discriminated ApiResponse union from a raw fetch Response.",
+      "task": "Write readApiResponse(res: Response): Promise<ApiResponse> that branches on res.status, applies the matching guard to the JSON body for 200/404/422, and throws on any unexpected status — no unchecked casts.",
+      "starter": "async function readApiResponse(res: Response): Promise<ApiResponse> {\n  const body: unknown = await res.json();\n  // TODO: switch (res.status) + guard per branch\n}",
+      "hints": [
+        "Build small guards for each payload shape and reuse them per branch.",
+        "An unexpected status is a protocol bug — throwing beats inventing a shape.",
+        "The return union from exercise 40 is the target type; keep them in one file."
+      ]
+    },
+    {
+      "n": 68,
+      "slug": "abort-controller-timeout-fetch",
+      "title": "fetch With a Deadline",
+      "concept": "AbortController plus setTimeout gives fetch a timeout; AbortSignal.timeout(ms) is the modern one-liner where available.",
+      "task": "Write fetchWithTimeout<T>(url, ms, guard) combining an AbortController timer with your validated fetch, clearing the timer in a finally, and distinguishing a timeout abort from other errors in the thrown message.",
+      "starter": "async function fetchWithTimeout<T>(url: string, ms: number, guard: (x: unknown) => x is T): Promise<T> {\n  const ctrl = new AbortController();\n  const timer = setTimeout(() => ctrl.abort(), ms);\n  // TODO: fetch(url, { signal: ctrl.signal }), finally clearTimeout\n}",
+      "hints": [
+        "The signal goes in fetch's second argument init object.",
+        "An aborted fetch rejects with a DOMException named AbortError.",
+        "finally is where clearTimeout belongs so fast responses do not leak timers."
+      ]
+    },
+    {
+      "n": 69,
+      "slug": "fetch-error-taxonomy-result",
+      "title": "Four Ways fetch Can Ruin Your Day",
+      "concept": "Network failure, HTTP error status, invalid JSON and failed validation are four distinct failure classes deserving a typed taxonomy instead of one catch-all Error.",
+      "task": "Define FetchError as a discriminated union (network | http | parse | validation) and write safeFetch<T> returning Result<T, FetchError> that never throws, classifying each failure precisely.",
+      "starter": "type FetchError =\n  | { kind: 'network'; cause: unknown }\n  | { kind: 'http'; status: number }\n  | { kind: 'parse' }\n  | { kind: 'validation' };\n// TODO: safeFetch returning Result<T, FetchError>",
+      "hints": [
+        "Each failure arises at a different await point — structure the try blocks accordingly.",
+        "res.ok separates http errors before any body parsing happens.",
+        "Callers now switch on kind exhaustively; add assertNever in your demo caller."
+      ]
+    },
+    {
+      "n": 70,
+      "slug": "retry-generic-fetch",
+      "title": "Try Again, But Typed",
+      "concept": "A generic retry helper wraps any () => Promise<T>, preserving T while adding attempt limits and backoff.",
+      "task": "Write retry<T>(fn: () => Promise<T>, attempts: number, delayMs: number): Promise<T> with linear backoff, use it around a flaky fetchValidated call, and make it rethrow the last error after exhausting attempts.",
+      "starter": "async function retry<T>(fn: () => Promise<T>, attempts: number, delayMs: number): Promise<T> {\n  // TODO: loop, catch, sleep, rethrow last\n}",
+      "hints": [
+        "T is inferred entirely from fn's return — no explicit generics at the call site.",
+        "A sleep helper (new Promise(r => setTimeout(r, ms))) is the delay primitive.",
+        "Track the last caught error in a variable outside the loop for the final throw."
+      ]
+    },
+    {
+      "n": 71,
+      "slug": "typed-event-emitter-map",
+      "title": "An Event Emitter That Knows Its Events",
+      "concept": "An event-map generic (Emitter<Events>) types on/emit per event name: Events[K] is the payload type for event K.",
+      "task": "Implement class Emitter<Events extends Record<string, unknown>> with on<K extends keyof Events>(name, fn) and emit<K>(name, payload), then instantiate it for app events { 'node-selected': { id: number }, 'nodes-changed': undefined } and emit both correctly.",
+      "starter": "type Handler<T> = (payload: T) => void;\nclass Emitter<Events extends Record<string, unknown>> {\n  // TODO: Map<keyof Events, Set<Handler<never>>> storage — mind the variance\n}",
+      "hints": [
+        "Internally store handlers as Handler<any>-ish and cast at the typed boundary — emitters always have one such seam.",
+        "emit for an undefined-payload event still takes the argument; callers pass undefined explicitly.",
+        "A wrong payload shape at emit must fail compilation — that is your acceptance test."
+      ]
+    },
+    {
+      "n": 72,
+      "slug": "emitter-once-and-unsubscribe",
+      "title": "Listen Once, Leave Cleanly",
+      "concept": "on() returning an unsubscribe function and a once() variant are lifecycle features whose types mirror on()'s per-event payload typing.",
+      "task": "Extend your Emitter with once<K> (auto-removes after first call) and make on() return () => void for unsubscribing; demonstrate a listener that hears exactly one of two emits in a runnable script.",
+      "starter": "// Extend Emitter<Events> from the previous exercise:\n// on(...): () => void\n// once<K extends keyof Events>(name: K, fn: Handler<Events[K]>): void",
+      "hints": [
+        "once can wrap on with a self-unsubscribing closure — no new storage needed.",
+        "Removing during iteration is a classic bug: iterate over a snapshot copy.",
+        "The unsubscribe return type is part of the API contract; type it explicitly."
+      ]
+    },
+    {
+      "n": 73,
+      "slug": "async-emitter-await-all",
+      "title": "Emitting to Async Listeners",
+      "concept": "When handlers return promises, emit can collect and await them, surfacing failures as an AggregateError or first rejection.",
+      "task": "Write AsyncEmitter<Events> whose handlers may return void | Promise<void>, whose emit returns Promise<void> resolving after all handlers settle, and which reports handler failures without silencing the successful ones.",
+      "starter": "type AsyncHandler<T> = (payload: T) => void | Promise<void>;\n// TODO: class AsyncEmitter with emit using Promise.allSettled",
+      "hints": [
+        "Promise.allSettled never rejects — inspect results to find failures afterwards.",
+        "Decide and document: throw an AggregateError or return the errors; pick one and type it.",
+        "Sync handlers fit the union return type without special-casing."
+      ]
+    },
+    {
+      "n": 74,
+      "slug": "fluent-builder-accumulating-type",
+      "title": "A Builder That Remembers What You Set",
+      "concept": "A phantom generic tracking set keys (Builder<Set extends string>) lets build() demand required fields at compile time.",
+      "task": "Start a NodeBuilder with .title() and .url() returning Builder<Set | 'title'>-style widened types, and a build() available in full only when both required keys are in Set — demonstrate the incomplete builder failing to build under @ts-expect-error.",
+      "starter": "class NodeBuilder<Set extends string = never> {\n  // TODO: title(v): NodeBuilder<Set | 'title'>, url(v): NodeBuilder<Set | 'url'>\n  // TODO: build(this: NodeBuilder<'title' | 'url'>): Node\n}",
+      "hints": [
+        "The this: parameter trick restricts build() to sufficiently-filled builders.",
+        "Each setter returns a new (or re-typed same) builder with a wider Set union.",
+        "Runtime stores plain fields; the generic is phantom — it exists only for the compiler."
+      ]
+    },
+    {
+      "n": 75,
+      "slug": "query-builder-select-columns",
+      "title": "Selecting Columns, Keeping Types",
+      "concept": "A select(...cols) builder generic over row type and picked keys returns Pick<Row, K> projections end to end.",
+      "task": "Write from<Row>(rows: Row[]) returning a builder with .select<K extends keyof Row>(...cols: K[]) producing Pick<Row, K>[] and .where(pred) filtering before projection, then run a Node query selecting only title and url.",
+      "starter": "function from<Row>(rows: readonly Row[]) {\n  // TODO: builder object with where + select<K extends keyof Row>\n}",
+      "hints": [
+        "select's runtime maps rows to fresh objects copying only the listed keys.",
+        "where should return the same builder type so chaining order is free.",
+        "The final array's element type must literally be Pick<Node, 'title' | 'url'> — hover to verify."
+      ]
+    },
+    {
+      "n": 76,
+      "slug": "form-builder-typed-fields",
+      "title": "Forms Described Once, Typed Everywhere",
+      "concept": "A form builder keyed by a fields record derives both the values type and per-field error type from one declaration.",
+      "task": "Define defineForm<F extends Record<string, FieldSpec>>(spec) returning { initial(): Values<F>, validate(values): Partial<Record<keyof F, string>> }, where FieldSpec distinguishes text/number/checkbox inputs, and build a node-edit form with it.",
+      "starter": "type FieldSpec = { kind: 'text' } | { kind: 'number' } | { kind: 'checkbox' };\n// TODO: Values<F> mapped type: checkbox -> boolean, number -> number, text -> string",
+      "hints": [
+        "Values<F> is a mapped conditional type switching on each FieldSpec's kind.",
+        "validate returning per-field optional messages mirrors Partial<Record<...>>.",
+        "The discriminated FieldSpec union is what makes the mapping precise."
+      ]
+    },
+    {
+      "n": 77,
+      "slug": "declaration-merging-window",
+      "title": "Merging Into Window, Politely",
+      "concept": "Interface declaration merging lets a .d.ts augment Window with your app's globals (feature flags, injected config) in a typed way.",
+      "task": "Write a globals.d.ts declaring interface Window { appConfig: { apiBase: string; debug: boolean } }, set window.appConfig in one module, read it typed in another, and note why the declaration must live in a module with declare global.",
+      "starter": "// globals.d.ts\ndeclare global {\n  interface Window { /* TODO: appConfig */ }\n}\nexport {};",
+      "hints": [
+        "A .d.ts that is a module needs declare global to reach the global scope.",
+        "export {} at the bottom is what makes the file a module at all.",
+        "Reading window.appConfig elsewhere needs no import — that is the point and the danger."
+      ]
+    },
+    {
+      "n": 78,
+      "slug": "declare-module-untyped-lib",
+      "title": "Adopting an Untyped Library",
+      "concept": "declare module 'name' in a .d.ts gives an untyped package a typed surface tailored to exactly the functions you use.",
+      "task": "Imagine a tiny untyped 'tinybus' package with on/emit; write its declaration file with a generic emit/on pair (reusing an event-map shape), then use it from a .ts file with full type checking and one @ts-expect-error misuse.",
+      "starter": "// tinybus.d.ts\ndeclare module 'tinybus' {\n  // TODO: export function on<E extends string>(event: E, fn: (data: unknown) => void): void;\n  // TODO: a typed-enough emit — refine beyond unknown if you can\n}",
+      "hints": [
+        "Declarations describe, they do not implement — no function bodies allowed.",
+        "Keep the declared surface minimal: only what your code calls.",
+        "If node_modules lacks the package, a paths mapping or a stub js file satisfies the demo."
+      ]
+    },
+    {
+      "n": 79,
+      "slug": "augment-htmx-global-types",
+      "title": "Teaching TypeScript About htmx",
+      "concept": "Module/global augmentation can add htmx's global and its custom event details to the type environment of a project that loads htmx via a script tag.",
+      "task": "Write an htmx.d.ts declaring a global htmx object with process(el) and ajax methods (typed signatures of your design), plus a HtmxAfterSwapEvent detail type, and use both from a module without importing anything.",
+      "starter": "// htmx.d.ts\ndeclare global {\n  const htmx: { /* TODO: process(el: Element): void; ajax(...): Promise<void> */ };\n}\nexport {};",
+      "hints": [
+        "A const declaration inside declare global models a script-tag global.",
+        "Keep signatures honest but small; you are modelling, not re-typing all of htmx.",
+        "Pair it with exercise 77's Window merging in a comment: when is each appropriate?"
+      ]
+    },
+    {
+      "n": 80,
+      "slug": "no-unchecked-indexed-access",
+      "title": "Indexing Is a Promise You Can't Keep",
+      "concept": "noUncheckedIndexedAccess makes every index read T | undefined, forcing guards where code previously assumed presence.",
+      "task": "Take a small snippet using array indexing and Record lookups that compiles without the flag, enable the flag, and fix every new error with narrowing (not non-null assertions), listing each fix in comments.",
+      "starter": "// tsconfig: \"noUncheckedIndexedAccess\": true\ndeclare const byId: Record<number, Node>;\nconst first = [1, 2, 3][0]; // type changes under the flag\n// TODO: lookup + guard patterns",
+      "hints": [
+        "arr[0] becomes number | undefined — even for a literal array.",
+        "Destructuring const [first] = arr has the same widened type.",
+        "A local mustGet helper with a throw is a legitimate pattern for truly-invariant indexes."
+      ]
+    },
+    {
+      "n": 81,
+      "slug": "exact-optional-property-types",
+      "title": "Absent Is Not undefined (If You Say So)",
+      "concept": "exactOptionalPropertyTypes distinguishes a missing property from one present with value undefined, changing what assignments compile.",
+      "task": "With the flag on, model a NodePatch where title?: string rejects an explicit undefined, write applyPatch that treats 'key absent' vs 'key present' differently using the in operator, and show the assignment that the flag forbids.",
+      "starter": "// tsconfig: \"exactOptionalPropertyTypes\": true\ntype NodePatch = { title?: string; pinned?: boolean };\n// TODO: const bad: NodePatch = { title: undefined } — observe\n// TODO: applyPatch with `in` checks",
+      "hints": [
+        "'title' in patch detects presence even when the value were undefined.",
+        "Spreading a patch with an explicit undefined key can clobber values — that is the bug class this flag exposes.",
+        "To allow explicit undefined deliberately, write title?: string | undefined."
+      ]
+    },
+    {
+      "n": 82,
+      "slug": "strict-class-initialisation",
+      "title": "Constructors That Must Finish the Job",
+      "concept": "strictPropertyInitialization requires every class property to be set in the constructor or declared definite/optional; useUnknownInCatchVariables makes catch bindings unknown.",
+      "task": "Fix a Widget class with an uninitialised title property (choose: initialise inline, constructor assignment, or definite-assignment with a comment justifying it), and rewrite a catch (e) block to handle e as unknown with an instanceof Error branch.",
+      "starter": "class Widget {\n  title: string; // error under strictPropertyInitialization\n  // TODO: resolve deliberately\n}\ntry { /* ... */ } catch (e) { /* TODO: e is unknown */ }",
+      "hints": [
+        "title!: string (definite assignment) is a promise to the compiler — use it only when a framework truly assigns later.",
+        "useUnknownInCatchVariables is part of strict since TS 4.4 — e.message directly is an error.",
+        "A small errMsg(e: unknown): string helper is the reusable fix for catches."
+      ]
+    },
+    {
+      "n": 83,
+      "slug": "no-implicit-override-and-readonly",
+      "title": "override: Say What You Are Replacing",
+      "concept": "noImplicitOverride forces the override keyword on subclass members replacing a base member, catching rename drift between classes.",
+      "task": "Build a base Renderer class with render(node): string and two subclasses; enable the flag, add override where required, and demonstrate the error when the base method is renamed but a subclass is not updated.",
+      "starter": "// tsconfig: \"noImplicitOverride\": true\nclass Renderer { render(n: Node): string { return n.title; } }\nclass LinkRenderer extends Renderer { /* TODO: render with override */ }",
+      "hints": [
+        "The keyword goes before the method name, after accessibility modifiers.",
+        "The failure demo: rename base render to renderNode in a comment and describe the subclass error.",
+        "This flag shines in exactly the widget/renderer hierarchies admindash-style code grows."
+      ]
+    },
+    {
+      "n": 84,
+      "slug": "verbatim-module-syntax-imports",
+      "title": "import type, or Pay at Runtime",
+      "concept": "verbatimModuleSyntax requires type-only imports to use import type, so bundlers never emit phantom runtime imports for pure types.",
+      "task": "Given a module mixing a value export (createNode) and type exports (Node, NodePatch), write the consumer imports correctly under the flag, enable isolatedModules in the same tsconfig, and comment on what runtime error the wrong import could cause with some bundlers.",
+      "starter": "// tsconfig: \"verbatimModuleSyntax\": true, \"isolatedModules\": true\n// TODO: import { createNode } from './model';\n// TODO: import type { Node, NodePatch } from './model';",
+      "hints": [
+        "Inline `import { type Node }` also satisfies the flag for mixed imports.",
+        "Re-exporting a type needs export type { ... } under this mode too.",
+        "The phantom-import failure is a runtime 'does not provide an export' — types are erased, imports are not."
+      ]
+    },
+    {
+      "n": 85,
+      "slug": "esbuild-build-script-typed",
+      "title": "A Build Script With Types",
+      "concept": "esbuild's JS API is fully typed: build(options: BuildOptions) validates entry points, outfile, bundle and minify flags at compile time in your build script.",
+      "task": "Write build.ts calling esbuild.build with entryPoints, bundle: true, format: 'esm', outfile and a define for a version constant, run it on a two-file sample app, and inspect the emitted bundle for the define substitution.",
+      "starter": "import { build, type BuildOptions } from 'esbuild';\nconst opts: BuildOptions = { entryPoints: ['src/main.ts'], bundle: true /* TODO */ };\n// TODO: await build(opts)",
+      "hints": [
+        "Annotating opts as BuildOptions gives editor completion for every flag.",
+        "define values are strings of code: { 'process.env.VERSION': '\"1.0.0\"' } — note the inner quotes.",
+        "Top-level await in the script needs module: ESNext / type: module settings."
+      ]
+    },
+    {
+      "n": 86,
+      "slug": "dynamic-import-lazy-module",
+      "title": "Lazy Modules, Typed Arrivals",
+      "concept": "Dynamic import() returns Promise<typeof import('./mod')>, so lazily loaded code keeps full typing without eager bundling.",
+      "task": "Split a chart-widget module out of a main file, load it on first button click with import(), call its typed render function, and structure the code so the widget's types are available without importing its runtime eagerly.",
+      "starter": "// widget.ts exports renderChart(el: HTMLElement, data: number[]): void\nbutton.addEventListener('click', async () => {\n  // TODO: const mod = await import('./widget.js'); mod.renderChart(...)\n});",
+      "hints": [
+        "import type { ... } from the module gives types with zero runtime cost.",
+        "The awaited module namespace type is exactly the module's export surface.",
+        "Bundlers code-split at dynamic import points — check the output files esbuild emits."
+      ]
+    },
+    {
+      "n": 87,
+      "slug": "import-meta-env-typing",
+      "title": "import.meta.env, Declared",
+      "concept": "ImportMeta augmentation (interface ImportMetaEnv + ImportMeta) types build-time environment values like VITE_API_BASE.",
+      "task": "Write env.d.ts declaring ImportMetaEnv with readonly VITE_API_BASE: string and an optional VITE_DEBUG flag, then read import.meta.env values in a config module with a runtime fallback when the optional one is absent.",
+      "starter": "// env.d.ts\ninterface ImportMetaEnv {\n  readonly VITE_API_BASE: string;\n  // TODO: optional VITE_DEBUG\n}\ninterface ImportMeta { readonly env: ImportMetaEnv; }",
+      "hints": [
+        "Env values are always strings at runtime — type the flag as string and parse it, not boolean.",
+        "readonly matters: these are build-time constants, not mutable config.",
+        "Without the declaration, import.meta.env is a generic index type and typos pass silently."
+      ]
+    },
+    {
+      "n": 88,
+      "slug": "htmx-swap-mode-map",
+      "title": "Every Swap Mode, Handled",
+      "concept": "htmx swap styles form a closed string union; a Record<SwapMode, handler> map forces a handler per mode at compile time.",
+      "task": "Define SwapMode as the union of htmx swap styles ('innerHTML', 'outerHTML', 'beforebegin', 'afterbegin', 'beforeend', 'afterend', 'delete', 'none'), write applySwap(target, html, mode) dispatching through a complete Record map of small DOM functions, and prove adding a bogus mode errors.",
+      "starter": "type SwapMode = 'innerHTML' | 'outerHTML' | 'beforebegin' | 'afterbegin' | 'beforeend' | 'afterend' | 'delete' | 'none';\nconst swappers: Record<SwapMode, (t: Element, html: string) => void> = { /* TODO: all eight */ };",
+      "hints": [
+        "insertAdjacentHTML covers the begin/end positions natively.",
+        "'delete' ignores html and removes the target; 'none' does nothing — both still need entries.",
+        "Record completeness is the compiler doing your checklist for you."
+      ]
+    },
+    {
+      "n": 89,
+      "slug": "hx-attributes-props-builder",
+      "title": "Building hx-* Attributes From Typed Props",
+      "concept": "A typed props object for htmx attributes (hx-get, hx-target, hx-swap, hx-trigger) can be serialised to an attribute string with per-key value types.",
+      "task": "Define HxProps with optional get/post URLs, target selector, swap: SwapMode and trigger literal union, write hxAttrs(props): string emitting only present attributes with escaped quotes, and render a search input's attributes from it.",
+      "starter": "type HxProps = {\n  get?: string; post?: string; target?: string;\n  swap?: SwapMode; trigger?: 'keyup changed delay:300ms' | 'click' | 'load';\n};\nfunction hxAttrs(p: HxProps): string { /* TODO */ }",
+      "hints": [
+        "Build [name, value] pairs and join — string concatenation invites quoting bugs.",
+        "Escape double quotes in values before wrapping them in quotes.",
+        "The trigger literal union documents real htmx syntax while staying type-safe."
+      ]
+    },
+    {
+      "n": 90,
+      "slug": "htmx-after-swap-event-typing",
+      "title": "Listening for htmx's Own Events",
+      "concept": "htmx fires lifecycle events (htmx:afterSwap, htmx:afterRequest) whose detail payloads can be typed via a CustomEvent map and a typed listener helper.",
+      "task": "Define HtmxEventMap { 'htmx:afterSwap': CustomEvent<{ target: Element; successful: boolean }> }, write onHtmx<K extends keyof HtmxEventMap> wrapping addEventListener, and log the swapped target's id after each swap.",
+      "starter": "type HtmxEventMap = {\n  'htmx:afterSwap': CustomEvent<{ target: Element; successful: boolean }>;\n  // TODO: afterRequest with an xhr-ish detail of your design\n};\nfunction onHtmx<K extends keyof HtmxEventMap>(name: K, fn: (e: HtmxEventMap[K]) => void) { /* TODO */ }",
+      "hints": [
+        "Inside the helper, one cast bridges the generic name to the concrete listener — keep it inside.",
+        "detail.target is the swapped element per htmx's documented payload.",
+        "This is the same typed-listener pattern as the CustomEvent exercise, generalised."
+      ]
+    },
+    {
+      "n": 91,
+      "slug": "oob-swap-fragment-ids",
+      "title": "Out-of-Band Swaps, In-Band Types",
+      "concept": "Out-of-band fragments carry hx-swap-oob and an id matching a page element; typing fragment builders by target id keeps OOB updates consistent.",
+      "task": "Define OobTarget = 'node-count' | 'toast-area' | 'board-title', write oobFragment(target, html) emitting a div with that id and hx-swap-oob='true', and a handler-shaped function returning a main fragment plus two OOB fragments as one string.",
+      "starter": "type OobTarget = 'node-count' | 'toast-area' | 'board-title';\nfunction oobFragment(target: OobTarget, inner: string): string { /* TODO */ }",
+      "hints": [
+        "The fragment's id must equal the on-page element's id — the type makes typos compile errors.",
+        "Template literals build the wrapper; escape nothing here that the caller owns.",
+        "Returning one concatenated string mirrors how a server handler responds."
+      ]
+    },
+    {
+      "n": 92,
+      "slug": "boosted-nav-state-typing",
+      "title": "Boosted Navigation Without Losing Your Place",
+      "concept": "hx-boost turns links into AJAX navigation with history pushes; client state (scroll, open folders) must be captured and restored around swaps in a typed shape.",
+      "task": "Define PageState { openFolders: number[]; scrollY: number }, write captureState(): PageState reading the DOM and restoreState(state) applying it, and wire them around a simulated boosted navigation function with typed before/after hooks.",
+      "starter": "type PageState = { openFolders: number[]; scrollY: number };\nfunction captureState(): PageState { /* TODO: query open folders, read scrollY */ }\nfunction restoreState(s: PageState): void { /* TODO */ }",
+      "hints": [
+        "openFolders comes from elements with a data-open attribute and dataset ids you already know how to parse.",
+        "history.state can carry a PageState — note its structured-clone limits (no functions).",
+        "Keep capture/restore pure with respect to each other: capture reads, restore writes."
+      ]
+    },
+    {
+      "n": 93,
+      "slug": "mini-project-typed-undo-stack",
+      "title": "Mini-Project: The Undo Stack",
+      "concept": "A generic UndoStack<T> stores past/present/future states; undo/redo are stack moves with precise types and empty-stack behaviour in the type or the return.",
+      "task": "Implement UndoStack<T> with push (clearing the redo branch), undo(): T | undefined, redo(): T | undefined, current getter and a size limit, then drive it with a string document and a Node-list state in two demos.",
+      "starter": "class UndoStack<T> {\n  #past: T[] = []; #present: T; #future: T[] = [];\n  constructor(initial: T, readonly limit = 100) { this.#present = initial; }\n  // TODO: push/undo/redo/current\n}",
+      "hints": [
+        "push moves present into past and clears future — the branching-history rule.",
+        "States should be treated as immutable snapshots; note the aliasing risk in a comment.",
+        "The limit trims from the oldest end of past."
+      ]
+    },
+    {
+      "n": 94,
+      "slug": "undo-stack-events-and-branching",
+      "title": "Undo, With an Audience",
+      "concept": "Combining the undo stack with a typed emitter turns state changes into observable events (change with source: 'push' | 'undo' | 'redo').",
+      "task": "Extend UndoStack with an Emitter<{ change: { source: ChangeSource; value: T } }> from the emitter exercises, emit on every transition, and add labels to states (push takes an optional label) exposed via a history(): { label: string }[] view.",
+      "starter": "type ChangeSource = 'push' | 'undo' | 'redo';\n// TODO: labelled entries { value: T; label: string } + emitter wiring",
+      "hints": [
+        "Store entries as objects { value, label } — past/present/future all change shape together.",
+        "Default labels: 'edit', 'undo', 'redo' when the caller gives none.",
+        "history() returns a copy so callers cannot mutate the stack's internals."
+      ]
+    },
+    {
+      "n": 95,
+      "slug": "typed-tree-model-bookmarks",
+      "title": "Mini-Project: The Bookmarks Tree Model",
+      "concept": "A recursive discriminated union models a bookmarks tree where folders contain children and links carry URLs — the admindash data shape, fully typed.",
+      "task": "Define TreeNode (link/folder/header) with ids and tags, write constructors link()/folder() helpers, and implement countLinks(node): number plus findNode(root, id): TreeNode | undefined recursively.",
+      "starter": "type TreeNode =\n  | { kind: 'link'; id: number; title: string; url: string; tags: string[] }\n  | { kind: 'folder'; id: number; title: string; children: TreeNode[] }\n  | { kind: 'header'; id: number; title: string };\n// TODO: constructors, countLinks, findNode",
+      "hints": [
+        "Folders recurse; links and headers are leaves — the switch writes itself.",
+        "findNode returns the folder itself when its id matches, before descending.",
+        "Build a sample tree fixture and reuse it across the remaining mini-project exercises."
+      ]
+    },
+    {
+      "n": 96,
+      "slug": "tree-visitor-generic-return",
+      "title": "Walking the Tree, Returning Anything",
+      "concept": "A generic visitor (visit<T>(node, handlers): T) lets each traversal compute a different result type through the same recursive walk.",
+      "task": "Implement visit<T> with per-kind handler functions returning T and a folder combiner, then use it twice: once for an HTML string rendering and once for a flat list of all links with their folder paths.",
+      "starter": "type Visitors<T> = {\n  link: (n: Extract<TreeNode, { kind: 'link' }>, path: string[]) => T;\n  folder: (n: Extract<TreeNode, { kind: 'folder' }>, childResults: T[], path: string[]) => T;\n  header: (n: Extract<TreeNode, { kind: 'header' }>, path: string[]) => T;\n};",
+      "hints": [
+        "The folder handler receives already-visited child results — post-order traversal.",
+        "Two uses with different T prove the generic earns its keep.",
+        "Path accumulates folder titles as you descend; pass a fresh array per level."
+      ]
+    },
+    {
+      "n": 97,
+      "slug": "tree-move-cycle-safe",
+      "title": "Moving Nodes Without Eating the Tree",
+      "concept": "A move operation must refuse to drop a folder into its own descendant; expressing the operation as data (a MoveOp) separates validation from mutation.",
+      "task": "Define MoveOp { draggedId, targetId, position } and applyMove(root, op): Result<TreeNode, string> that rejects self/descendant drops, missing ids and header targets, returning a new tree immutably on success.",
+      "starter": "type MoveOp = { draggedId: number; targetId: number; position: 'before' | 'after' | 'inside' };\n// TODO: contains(root, ancestorId, descendantId) check + immutable rebuild",
+      "hints": [
+        "Check containment first: is target inside the dragged folder's subtree?",
+        "Remove-then-insert mirrors the server move you built in the Axum capstone.",
+        "Immutable rebuild via map/filter recursion keeps the original tree untouched for undo."
+      ]
+    },
+    {
+      "n": 98,
+      "slug": "tree-search-index-typed",
+      "title": "An Index Over the Tree",
+      "concept": "A search index is a Map<id, { node, path, haystack }> built once from the tree, making lookups and ranked substring search O(index) instead of O(tree).",
+      "task": "Build buildIndex(root): Map<number, IndexEntry> flattening the tree with breadcrumb paths and a lowercase haystack of title+tags+url, then searchIndex(index, query) returning entries whose haystack contains every query word.",
+      "starter": "type IndexEntry = { node: TreeNode; path: string[]; haystack: string };\nfunction buildIndex(root: TreeNode): Map<number, IndexEntry> { /* TODO */ }\nfunction searchIndex(idx: Map<number, IndexEntry>, q: string): IndexEntry[] { /* TODO */ }",
+      "hints": [
+        "Reuse the visitor or a simple recursive walk to fill the Map.",
+        "Multi-word AND: split q on whitespace and require every word in the haystack.",
+        "Headers index by title only; links add url and tags — a per-kind haystack build."
+      ]
+    },
+    {
+      "n": 99,
+      "slug": "typed-kanban-board-model",
+      "title": "Mini-Project: Kanban, Typed to the Card",
+      "concept": "A kanban model composes the track's tools: discriminated card events, immutable reducer moves, and a generic repository-free state shape.",
+      "task": "Model Board { columns: Column[] } with Card types, implement moveCard(state, cardId, toColumn, toIndex) immutably with index clamping, dispatch it through your discriminated Action reducer, and render column counts via a mapped summary type.",
+      "starter": "type Card = { id: number; title: string; tags: string[] };\ntype Column = { id: number; title: string; cards: Card[] };\ntype Board = { columns: Column[] };\n// TODO: moveCard + reducer wiring + summary",
+      "hints": [
+        "Clamp toIndex into [0, targetColumn.cards.length] after removal.",
+        "Same-column moves shift indexes — remove first, then insert, exactly like the server version.",
+        "The summary type Record<string, number> keyed by column title is a fine finish."
+      ]
+    },
+    {
+      "n": 100,
+      "slug": "capstone-typed-bookmark-manager",
+      "title": "Capstone: Typed Bookmark Manager Core",
+      "concept": "The capstone composes the whole track: tree model, validation, undo, search index, emitter and DOM/drag typing in one strict, any-free core module.",
+      "task": "Assemble a bookmark-manager core: load unknown JSON through your recursive validator into a TreeNode root, build the search index, wrap edits (add/move/rename) in the labelled undo stack emitting typed change events, render via the generic visitor, and type one dragstart/drop pair moving a node through applyMove — all compiling under tsc --strict with the strict flags from this track enabled.",
+      "starter": "// One strict .ts module. Sections:\n// 1. model + validation  2. index  3. undo + events  4. visitor render  5. drag wiring\n// TODO: assemble from your previous exercises — no new concepts",
+      "hints": [
+        "Reuse, do not rewrite: import or paste your validator, UndoStack, Emitter, visitor and applyMove.",
+        "Enable noUncheckedIndexedAccess and exactOptionalPropertyTypes for the final compile — fix, don't disable.",
+        "Finish with a comment inventory: every advanced feature used and the exercise it came from."
+      ]
+    }
+  ],
+  "path": "typescript/advanced"
+}
+
+
